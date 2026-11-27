@@ -53,6 +53,19 @@ export class OWAAccount extends ExchangeMailAccount {
    * In future it might be possible to perform requests from the front end?
    */
   authorizationHeader: string | undefined;
+  /**
+   * X-AnchorMailbox header for Hotmail or Office 365 environments.
+   */
+  anchorMailbox: string | undefined;
+  /**
+   * X-OWA-SessionId header required for Hotmail or Office 365 environments.
+   */
+  sessionid = "00000000-0000-0000-0000-000000000000".replace(/0/g, () => Math.floor(Math.random() * 16).toString(16));
+  /**
+   * ChannelId for Row Notifications for Hotmail or Office 365 environments.
+   * Not to be set until the notification channel itself is up.
+   */
+  cid = "";
   /** requests only work after the login form has been successfully submitted */
   @notifyChangedProperty
   protected hasLoggedIn = false;
@@ -100,7 +113,7 @@ export class OWAAccount extends ExchangeMailAccount {
       throw new NotReached();
     }
     assert(!this.hasLoggedIn, "Only for use during login");
-    this.authorizationHeader = await appGlobal.remoteApp.OWA.getAnyScrapedAuth(this.partition);
+    await this.scrapeAuth();
     let url = this.url + 'service.svc';
     let options = {
       body: JSON.stringify(owaFindFoldersRequest(false)),
@@ -108,16 +121,11 @@ export class OWAAccount extends ExchangeMailAccount {
       method: "POST",
     };
     if (this.authorizationHeader) {
-      let response = await fetch(url, options);
+      let response = await appGlobal.remoteApp.OWA.fetchCloud(this.partition, url, options);
       if ([401, 440].includes(response.status)) {
         return false;
       }
-      try {
-        await response.json();
-        return true;
-      } catch (ex) {
-        return false;
-      }
+      return !!response.json;
     }
     let response = await appGlobal.remoteApp.OWA.fetchJSON(this.partition, url, options);
     if ([401, 440].includes(response.status)) {
@@ -173,7 +181,7 @@ export class OWAAccount extends ExchangeMailAccount {
       await ensureLicensed();
       await super.login(interactive);
       await this.loginCommon(interactive);
-      this.authorizationHeader = await appGlobal.remoteApp.OWA.getAnyScrapedAuth(this.partition);
+      await this.scrapeAuth();
       this.hasLoggedIn = true;
       this.notifyObserversOfSubaccounts();
     });
@@ -279,13 +287,22 @@ export class OWAAccount extends ExchangeMailAccount {
 
   protected getRequestHeaders(action: string, mailbox?: string): Record<string, string> {
     return this.authorizationHeader
+    ? mailbox
     ? {
       Action: action,
       Authorization: this.authorizationHeader,
       "Content-type": "application/json",
-      "x-anchormailbox": mailbox ?? this.emailAddress,
+      "x-owa-sessionid": this.sessionid,
+      "x-anchormailbox": mailbox,
       "x-customowascenariodata": "MailboxAccess:SharedMailbox,ExplicitLogon",
-      "x-owa-explicitlogonuser": mailbox ?? this.emailAddress,
+      "x-owa-explicitlogonuser": mailbox,
+    }
+    : {
+      Action: action,
+      Authorization: this.authorizationHeader,
+      "Content-type": "application/json",
+      "x-owa-sessionid": this.sessionid,
+      "x-anchormailbox": this.anchorMailbox ?? this.emailAddress,
     }
     : {
       Action: action,
@@ -400,12 +417,21 @@ export class OWAAccount extends ExchangeMailAccount {
     return await this.callOWAShared(this.url + "service.svc/CreateAttachmentFromLocalFile", {
       // n.b. use `await attachment.content.arrayBuffer` if you want to inspect
       body: attachment.content,
-      headers: {
+      headers: mailbox
+      ? {
         Action: "CreateAttachmentFromLocalFile",
         Authorization: this.authorizationHeader,
-        "x-anchormailbox": mailbox ?? this.emailAddress,
+        "x-owa-sessionid": this.sessionid,
+        "x-anchormailbox": mailbox,
         "x-customowascenariodata": "MailboxAccess:SharedMailbox,ExplicitLogon",
-        "x-owa-explicitlogonuser": mailbox ?? this.emailAddress,
+        "x-owa-explicitlogonuser": mailbox,
+        "x-owa-urlpostdata": encodeURIComponent(JSON.stringify(aRequest)),
+      }
+      : {
+        Action: "CreateAttachmentFromLocalFile",
+        Authorization: this.authorizationHeader,
+        "x-owa-sessionid": this.sessionid,
+        "x-anchormailbox": this.anchorMailbox ?? this.emailAddress,
         "x-owa-urlpostdata": encodeURIComponent(JSON.stringify(aRequest)),
       },
       method: "POST",
@@ -433,21 +459,7 @@ export class OWAAccount extends ExchangeMailAccount {
     let response: any;
     try {
       if (this.authorizationHeader) {
-        let result = await fetch(url, options);
-        response = {
-          ok: result.ok,
-          status: result.status,
-          statusText: result.statusText,
-          url: result.url,
-          contentType: result.headers.get('Content-Type'),
-          text: await result.text(),
-        };
-        try {
-          response.json = JSON.parse(response.text);
-        } catch (ex) {
-          response.ok = false;
-          response.statusText = ex.message;
-        }
+        response = await appGlobal.remoteApp.OWA.fetchCloud(this.partition, url, options);
       } else {
         response = await appGlobal.remoteApp.OWA.fetchJSON(this.partition, url, options);
       }
@@ -566,6 +578,14 @@ export class OWAAccount extends ExchangeMailAccount {
     return this.authorizationHeader != null
       ? Provider.Office365
       : super.provider();
+  }
+
+  protected async scrapeAuth() {
+    this.authorizationHeader = await appGlobal.remoteApp.OWA.getAnyScrapedAuth(this.partition);
+    if (this.authorizationHeader) {
+      let payload = JSON.parse(atob(this.authorizationHeader.split(".")[1]));
+      this.anchorMailbox = `PUID:${payload.puid}@${payload.tid}`;
+    }
   }
 
   async createToplevelFolder(name: string): Promise<OWAFolder> {

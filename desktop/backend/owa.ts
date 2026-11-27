@@ -81,6 +81,51 @@ export async function fetchJSON(partition: string, url: string, options: any) {
   return result;
 }
 
+export async function fetchCloud(partition: string, url: string, options: any) {
+  let result = {
+    ok: false,
+    status: 0,
+    statusText: '',
+    url: '',
+    contentType: '',
+    json: null,
+  };
+  let session = Session.fromPartition(partition);
+  let response = await session.fetch(url, options);
+  result.ok = response.ok;
+  result.status = response.status;
+  result.statusText = response.statusText;
+  result.url = response.url;
+  result.contentType = response.headers.get('Content-Type');
+  result.text = await response.text();
+  if (result.text) {
+    try {
+      result.json = JSON.parse(result.text);
+    } catch (ex) {
+      result.ok = false;
+      result.statusText = ex.message;
+    }
+  }
+  return result;
+}
+
+export async function fetchEvents(partition: string, url: string, options: any) {
+  let result = {
+    ok: false,
+    status: 0,
+    statusText: '',
+    abort: new AbortController(),
+  };
+  options.signal = result.abort.signal;
+  let session = Session.fromPartition(partition);
+  let response = await session.fetch(url, options);
+  result.ok = response.ok;
+  result.status = response.status;
+  result.statusText = response.statusText;
+  result.body = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream(new EventDecoder()));
+  return result;
+}
+
 /**
  * Fetches an HTTPS URL using a specific electron partition.
  * @param partition {string}
@@ -141,4 +186,61 @@ export async function clearStorageData(partition: string) {
   let session = Session.fromPartition(partition);
   session.webRequest.onSendHeaders(null);
   await session.clearStorageData();
+}
+
+function newEventMessage() {
+  return {
+    name: "message",
+    data: "",
+    id: "",
+    retry: 0,
+  };
+}
+
+/**
+ * Implements a stream decoder for an EventSource from an HTTP server
+ * Similar to logic/util/eventSource.ts but adapted for use with JPC.
+ */
+class EventDecoder {
+  data = "";
+  event = newEventMessage();
+
+  transform(chunk: string, controller: TransformStreamDefaultController) {
+    this.data += chunk;
+    let lines = this.data.split(/\r\n?|\n/);
+    this.data = lines.pop();
+    for (let line of lines) {
+      if (!line) {
+        this.event.data = this.event.data.slice(0, -1);
+        controller.enqueue(this.event);
+        this.event = newEventMessage();
+        continue;
+      }
+      let value = "";
+      let pos = line.indexOf(":");
+      if (pos != -1) {
+        value = line.slice(pos + 1);
+        if (value[0] == " ") {
+          value = value.slice(1);
+        }
+        line = line.slice(0, pos);
+      }
+      switch (line) {
+        case "event":
+          this.event.name = value;
+          break;
+        case "data":
+          this.event.data += value + "\n";
+          break;
+        case "id":
+          this.event.id = value;
+          break;
+        case "retry":
+          if (Number.isInteger(value)) {
+            this.event.retry = Number(value);
+          }
+          break;
+      }
+    }
+  }
 }

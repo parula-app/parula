@@ -46,12 +46,16 @@ export class OWASubscribeToRowNotificationRequest {
       __type: "SubscriptionParameters:#Exchange",
       NotificationType: "RowNotification",
       FolderId: "",
+      ChannelId: undefined as undefined | string,
     },
   }];
 
-  constructor(folderID: string) {
+  constructor(folderID: string, cid?: string) {
     this.subscriptionData[0].SubscriptionId += folderID;
     this.subscriptionData[0].Parameters.FolderId = folderID;
+    if (cid) {
+      this.subscriptionData[0].Parameters.ChannelId = cid;
+    }
   }
 
   get action() {

@@ -1,6 +1,6 @@
 import { OWANotifications } from "./OWANotifications";
 import { OWASubscribeToHierarchyNotificationRequest, OWASubscribeToRowNotificationRequest } from "../Request/OWASubscribeToNotificationRequest";
-import { EventDecoder } from "../../../util/eventSource";
+import { appGlobal } from "../../../app";
 import { ensureArray, sleep } from "../../../util/util";
 import { URLPart } from "../../../util/blob";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -11,11 +11,11 @@ export class OWAOffice365Notifications extends OWANotifications {
 
   protected async listen(): Promise<never> {
     const kMinConnectionSeconds = 60;
-    let cid = "00000000-0000-0000-0000-000000000000".replace(/0/g, () => Math.floor(Math.random() * 16).toString(16));
+    this.account.cid = "00000000-0000-0000-0000-000000000000".replace(/0/g, () => Math.floor(Math.random() * 16).toString(16));
     // This loop only ends by exception (e.g. logout) or app shutdown.
     while (true) {
       let started = Date.now();
-      await this.connect(cid);
+      await this.connect(this.account.cid);
       if (Date.now() - started < kMinConnectionSeconds * 1000) {
         throw new Error("Office 365 ended the notification channel right after it opened");
       }
@@ -26,11 +26,13 @@ export class OWAOffice365Notifications extends OWANotifications {
   /** Returns when the server ended the connection */
   protected async connect(cid: string): Promise<void> {
     let hubURL = this.account.url + "notificationchannel";
-    let negotiate = await fetch(hubURL + URLPart`/negotiate?negotiateVersion=1&cid=${cid}`, {
+    let negotiate = await appGlobal.remoteApp.OWA.fetchCloud(this.account.partition, hubURL + URLPart`/negotiate?negotiateVersion=1&cid=${cid}`, {
       method: "POST",
       headers: {
         Authorization: this.account.authorizationHeader,
         "Content-Type": "text/plain;charset=UTF-8",
+        "x-owa-sessionid": this.account.sessionid,
+        "x-anchormailbox": this.account.anchorMailbox,
       },
     });
     if (!negotiate.ok) {
@@ -38,7 +40,7 @@ export class OWAOffice365Notifications extends OWANotifications {
       throw new Error(`negotiate failed with HTTP ${negotiate.status} ${negotiate.statusText}` +
         (allowed ? `, server allows ${allowed}` : ""));
     }
-    let json = await negotiate.json();
+    let json = negotiate.json;
     if (json.error) {
       throw new Error("Office 365 refused the notification channel: " + sanitize.label(json.error, ""));
     }
@@ -47,17 +49,19 @@ export class OWAOffice365Notifications extends OWANotifications {
     }
     let connectionURL = hubURL + URLPart`?id=${sanitize.nonemptystring(json.connectionToken ?? json.connectionId)}&cid=${cid}`;
 
-    let connection = new AbortController();
+    let connection: AbortController;
     let pingTimer: ReturnType<typeof setInterval>;
     try {
-      let stream = await fetch(connectionURL, {
+      let stream = await appGlobal.remoteApp.OWA.fetchEvents(this.account.partition, connectionURL, {
         headers: {
           Authorization: this.account.authorizationHeader,
           Accept: "text/event-stream",
           "Cache-Control": "no-cache",
+          "x-owa-sessionid": this.account.sessionid,
+          "x-anchormailbox": this.account.anchorMailbox,
         },
-        signal: AbortSignal.any([connection.signal, this.abort.signal]), // `abort`: e.g. a newer listener took over
       });
+      connection = stream.abort;
       if (!stream.ok) {
         throw new Error(`stream fetch failed with HTTP ${stream.status} ${stream.statusText}`);
       }
@@ -65,11 +69,10 @@ export class OWAOffice365Notifications extends OWANotifications {
       // Office 365 closes the connection when we didn't send anything for 5 minutes.
       pingTimer = setInterval(() => {
         this.send(connectionURL, { type: 6 })
-          .catch(ex => connection.abort(ex));
+          .catch(ex => connection.abort());
       }, 60 * 1000);
       let handshakeDone = false;
-      let eventStream = stream.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream(new EventDecoder()));
-      for await (let event of eventStream) {
+      for await (let event of stream.body) {
         this.watchdog.fulfilled(); // processing the notifications may take longer
         for (let record of event.data.split(OWAOffice365Notifications.kRecordSeparator)) {
           if (!record) {
@@ -88,7 +91,7 @@ export class OWAOffice365Notifications extends OWANotifications {
               await this.account.callOWA(new OWASubscribeToHierarchyNotificationRequest());
               for (let folder of this.account.folderMap.values()) {
                 if (folder.listening) {
-                  await this.account.callOWA(new OWASubscribeToRowNotificationRequest(folder.id));
+                  await this.account.callOWA(new OWASubscribeToRowNotificationRequest(folder.id, this.account.cid));
                 }
               }
               this.connected();
@@ -105,20 +108,20 @@ export class OWAOffice365Notifications extends OWANotifications {
         }
         this.watchdog.restart();
       }
-    } catch (ex) {
-      throw connection.signal.reason ?? ex;
     } finally {
       clearInterval(pingTimer);
-      connection.abort();
+      connection?.abort();
     }
   }
 
   protected async send(connectionURL: string, message: Record<string, any>): Promise<void> {
-    let response = await fetch(connectionURL, {
+    let response = await appGlobal.remoteApp.OWA.fetchCloud(this.account.partition, connectionURL, {
       method: "POST",
       headers: {
         Authorization: this.account.authorizationHeader,
         "Content-Type": "text/plain;charset=UTF-8",
+        "x-owa-sessionid": this.account.sessionid,
+        "x-anchormailbox": this.account.anchorMailbox,
       },
       body: JSON.stringify(message) + OWAOffice365Notifications.kRecordSeparator,
     });
