@@ -3,7 +3,7 @@ import { HTTPConnection, type HTTPConnectionOptions } from './HTTPConnection';
 import { NetSession } from './NetSession';
 import JPCWebSocket from '../../lib/jpc-ws';
 import * as OWA from './owa';
-import { dataAppName, production, siteRoot } from '../../app/logic/build';
+import { dataAppName, production } from '../../app/logic/build';
 import { WebContents } from './WebContents';
 import { SecondaryBrowserWindow } from './SecondaryBrowserWindow';
 import { Observable, notifyChangedProperty } from '../../lib/util/Observable';
@@ -29,10 +29,9 @@ import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import crypto from "node:crypto";
 import { RunOnce } from '../../app/logic/util/flow/RunOnce';
-import { isNSISInstallation } from './update';
 const { autoUpdater } = electronUpdater;
-// Windows: The setup.exe of the update can't update an installation from the MSI, see isNSISInstallation()
-autoUpdater.autoDownload = process.platform != "win32" || isNSISInstallation(fs.readdirSync(path.dirname(process.execPath)));
+// The setup.exe updates only installations that it made itself, which have its uninstaller next to the .exe, not MSI ones #2014
+autoUpdater.autoDownload = process.platform != "win32" || fs.readdirSync(path.dirname(process.execPath)).some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
 
 let jpc: JPCWebSocket | null = null;
 
@@ -431,11 +430,9 @@ async function ignoreMissingUpdateConfig(check: Promise<UpdateCheckResult | null
   }
 }
 
-/** @returns true, if the app quits to install the update.
- * false, if the user needs to download and install the update, e.g. the new MSI, from our website. */
+/** @returns false, if the user needs to install the update, e.g. the new MSI, see `autoDownload` above */
 export async function installUpdate(): Promise<boolean> {
-  if (!autoUpdater.autoDownload) { // can't install it, see above
-    await shell.openExternal(siteRoot + "/download");
+  if (!autoUpdater.autoDownload) {
     return false;
   }
   if (!await updateState.updateDownloaded()) {
