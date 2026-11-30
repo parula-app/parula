@@ -1,5 +1,5 @@
 import { appGlobal } from "../../../logic/app";
-import { saveBlobAsFile, saveFileExtension } from "../../../frontend/Util/util";
+import { saveBlobAsFile } from "../../../frontend/Util/util";
 import { beforeEach, expect, test } from "vitest";
 
 /** What the user chooses in the save dialog. null = Cancel */
@@ -47,19 +47,8 @@ test("Desktop: The save dialog keeps the extension when the user enters a name w
   expect(proposedFilters.some(filter => filter.extensions.includes("*"))).toBe(true);
 });
 
-test("The extension that the save dialog keeps", () => {
-  expect(saveFileExtension("Invoice.pdf")).toBe("pdf");
-  expect(saveFileExtension("November Invoice.PDF")).toBe("PDF");
-  expect(saveFileExtension("archive.tar.gz")).toBe("gz");
-  expect(saveFileExtension("notes.c++")).toBe("c++");
-  // No extension
-  expect(saveFileExtension("README")).toBe("");
-  expect(saveFileExtension("v1.2 notes")).toBe("");
-  expect(saveFileExtension(".bashrc")).toBe("");
-  expect(saveFileExtension("Invoice.")).toBe("");
-  expect(saveFileExtension(undefined)).toBe("");
-  // `showSaveFilePicker()` would throw
-  expect(saveFileExtension("photo.jpg;exe")).toBe("");
-  expect(saveFileExtension("Rechnung.übersicht")).toBe("");
-  expect(saveFileExtension("data.verylongextension")).toBe("");
+test("Desktop: The save dialog gets no file type for an unknown extension", async () => {
+  chosenPath = null;
+  await saveBlobAsFile(new File(["attachment content"], "v1.2 notes"));
+  expect(proposedFilters).toHaveLength(0);
 });

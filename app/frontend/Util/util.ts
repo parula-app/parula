@@ -2,6 +2,7 @@ import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 import type { URLString } from "../../logic/util/util";
 import { blobToDataURL } from "../../logic/util/blob";
 import { appGlobal } from "../../logic/app";
+import { fileExtensions } from "../../logic/Files/FileType/MIMETypes";
 import { gt } from "../../l10n/l10n";
 
 /** Returns what `onEnter` returns, so that an async `onEnter` can be awaited,
@@ -51,10 +52,10 @@ export async function saveBlobAsFile(blob: Blob, filename?: string) {
     filename = blob.name;
   }
   // With the extension as file type, the dialog appends it when the user enters a name without one
-  let ext = saveFileExtension(filename);
+  let ext = filename?.split(".").pop().toLowerCase();
   // #if [!WEBMAIL && !MOBILE]
   // Not with `showSaveFilePicker()`: Electron checks its write permission without the `WebContents`, so `isPermissionAllowed()` can't tell our app from a mail `<webview>` with our origin
-  let filePath = await appGlobal.remoteApp.askWhereToSaveFile(filename, ext ? [
+  let filePath = await appGlobal.remoteApp.askWhereToSaveFile(filename, Object.hasOwn(fileExtensions, ext) ? [
     { name: ext.toUpperCase(), extensions: [ext] },
     { name: gt`All files`, extensions: ["*"] }, // to save with another extension, or none
   ] : []);
@@ -72,8 +73,7 @@ export async function saveBlobAsFile(blob: Blob, filename?: string) {
   try {
     handle = await showSaveFilePicker({
       suggestedName: filename,
-      // "*/*" adds no other extensions and never throws. `blob.type` throws with parameters, and "application/octet-stream" adds *.exe. The browser adds "All files".
-      types: ext ? [{ accept: { "*/*": ["." + ext] } }] : [],
+      types: Object.hasOwn(fileExtensions, ext) ? [{ accept: { [fileExtensions[ext]]: ["." + ext] } }] : [],
     });
   } catch (ex) {
     if (ex.name == "AbortError") {
@@ -85,19 +85,6 @@ export async function saveBlobAsFile(blob: Blob, filename?: string) {
   await writable.write(blob);
   await writable.close();
   // #endif
-}
-
-/** @returns The extension that the save dialog should keep, without the dot,
- *   e.g. "pdf" for "Invoice.pdf" and "gz" for "archive.tar.gz".
- *   "" for "README", ".bashrc" and "v1.2 notes". */
-export function saveFileExtension(filename = ""): string {
-  let pos = filename.lastIndexOf(".");
-  let ext = pos > 0 ? filename.substring(pos + 1) : "";
-  // `showSaveFilePicker()` throws for other characters and longer ones. Like for Windows, a space means that there is no extension.
-  if (ext.length > 15 || ![...ext.toLowerCase()].every(c => (c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c == "+")) {
-    return "";
-  }
-  return ext;
 }
 
 /** Doesn't work anymore */
