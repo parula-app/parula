@@ -45,8 +45,7 @@
   }
 
   async function installUpdate() {
-    await appGlobal.remoteApp.installUpdate();
-    installingUpdate = true;
+    installingUpdate = await appGlobal.remoteApp.installUpdate();
   }
 
   let errorEx: Error;

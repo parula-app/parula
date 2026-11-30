@@ -3,7 +3,7 @@ import { HTTPConnection, type HTTPConnectionOptions } from './HTTPConnection';
 import { NetSession } from './NetSession';
 import JPCWebSocket from '../../lib/jpc-ws';
 import * as OWA from './owa';
-import { dataAppName, production } from '../../app/logic/build';
+import { dataAppName, production, siteRoot } from '../../app/logic/build';
 import { WebContents } from './WebContents';
 import { SecondaryBrowserWindow } from './SecondaryBrowserWindow';
 import { Observable, notifyChangedProperty } from '../../lib/util/Observable';
@@ -29,7 +29,10 @@ import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import crypto from "node:crypto";
 import { RunOnce } from '../../app/logic/util/flow/RunOnce';
+import { isNSISInstallation } from './update';
 const { autoUpdater } = electronUpdater;
+// Windows: The setup.exe of the update can't update an installation from the MSI, see isNSISInstallation()
+autoUpdater.autoDownload = process.platform != "win32" || isNSISInstallation(fs.readdirSync(path.dirname(process.execPath)));
 
 let jpc: JPCWebSocket | null = null;
 
@@ -428,11 +431,18 @@ async function ignoreMissingUpdateConfig(check: Promise<UpdateCheckResult | null
   }
 }
 
-export async function installUpdate() {
+/** @returns true, if the app quits to install the update.
+ * false, if the user needs to download and install the update, e.g. the new MSI, from our website. */
+export async function installUpdate(): Promise<boolean> {
+  if (!autoUpdater.autoDownload) { // can't install it, see above
+    await shell.openExternal(siteRoot + "/download");
+    return false;
+  }
   if (!await updateState.updateDownloaded()) {
     throw new Error("No update downloaded");
   }
   autoUpdater.quitAndInstall(true, true);
+  return true;
 }
 
 function setTheme(theme: "system" | "light" | "dark") {

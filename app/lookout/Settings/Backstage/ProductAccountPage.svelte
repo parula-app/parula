@@ -95,8 +95,9 @@
   }
 
   async function installUpdate() {
-    await appGlobal.remoteApp.installUpdate();
-    updateText = $t`Installing the update…`;
+    if (await appGlobal.remoteApp.installUpdate()) {
+      updateText = $t`Installing the update…`;
+    }
   }
 </script>
 
