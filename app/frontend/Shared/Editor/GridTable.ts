@@ -1,14 +1,14 @@
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
-import { DOMParser, Fragment, Slice, type Node } from "@tiptap/pm/model";
+import { Fragment, Slice, type Node } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
-import { convertTextToHTML } from "../../../logic/util/convertHTML";
 
 /** `Table` of `@tiptap/extension-table`, plus what it doesn't do:
  *
- * - A pasted Markdown table becomes a table. `Table` reads Markdown only with `@tiptap/markdown`.
+ * - The tables of a pasted Markdown text become tables. The rest of the text stays as it is.
+ *   `Table` reads Markdown only with `@tiptap/markdown`.
  *
- * - A pasted table gets a grid. The editor drops the styles of pasted HTML,
- *   see `sanitizeHTMLForEditor()`, and `Table` drops `border`, so it would have no lines.
+ * - Tables that the user adds get a grid. The editor drops the styles of pasted HTML,
+ *   see `sanitizeHTMLForEditor()`, and `Table` drops `border`, so they would have no lines.
  *   `border="1"` shows the grid also in the mail of the recipient. With `bordercolor`,
  *   the lines of the cells are solid and in that color.
  *   Other tables, e.g. the layout tables in a quoted mail, keep their `border`,
@@ -18,7 +18,8 @@ export const GridTable = Table.extend({
     return {
       ...this.parent?.(),
       border: {
-        default: null,
+        default: 1, // for new tables
+        parseHTML: element => element.getAttribute("border") ?? 0,
         renderHTML: ({ border }) => border > 0 ? { border, bordercolor: "#cccccc", cellpadding: 4, style: "border-collapse: collapse" } : {},
       },
     };
@@ -35,22 +36,18 @@ export const GridTable = Table.extend({
           /** A clipboard with only text, e.g. from a text editor or terminal.
            * Not for "Paste as plain text". */
           clipboardTextParser: (text, $context, plain, view) => {
-            let html = plain ? "" : convertTextToHTML(text);
-            if (!html.includes("<table")) {
+            let blocks = plain ? [] : parseMarkdownTables(text);
+            if (blocks.every(block => typeof block == "string")) {
               return null;
             }
-            // Not `innerHTML` of an element in our document, which would load the images
-            let body = new window.DOMParser().parseFromString(html, "text/html").body;
-            return DOMParser.fromSchema(view.state.schema).parseSlice(body, { context: $context });
-          },
-          /** VS Code and other code editors copy the text also as HTML, one `<div>` per line */
-          handlePaste: (view, event) => {
-            let html = event.clipboardData?.getData("text/html");
-            if (!html || /<table/i.test(html) || view.state.selection.$from.parent.type.spec.code) {
-              return false;
-            }
-            let markdownHTML = convertTextToHTML(event.clipboardData.getData("text/plain"));
-            return markdownHTML.includes("<table") && view.pasteHTML(markdownHTML);
+            let { schema } = view.state;
+            let { paragraph, table, tableRow, tableHeader, tableCell } = schema.nodes;
+            // Lines without table become paragraphs, like ProseMirror makes them without us
+            let nodes = blocks.filter(block => block.length).map(block => typeof block == "string"
+              ? paragraph.create(null, schema.text(block, $context.marks()))
+              : table.create(null, block.map((row, i) => tableRow.create(null, row.map(cell =>
+                (i == 0 ? tableHeader : tableCell).create(null, paragraph.create(null, cell ? schema.text(cell) : null)))))));
+            return new Slice(Fragment.from(nodes), 0, 0);
           },
           transformPasted: slice => new Slice(addBorders(slice.content), slice.openStart, slice.openEnd),
         },
@@ -68,4 +65,40 @@ function addBorders(fragment: Fragment): Fragment {
     nodes.push(node.isText ? node : node.type.create(attrs, addBorders(node.content), node.marks));
   });
   return Fragment.from(nodes);
+}
+
+/** @returns the lines of `text`, but each Markdown table as its rows of cell texts. The first row is the header. */
+function parseMarkdownTables(text: string): (string | string[][])[] {
+  let lines = text.replaceAll("\r\n", "\n").split("\n");
+  let blocks: (string | string[][])[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    let header = markdownTableRow(lines[i]);
+    let delimiter = markdownTableRow(lines[i + 1] ?? "");
+    let isTable = lines[i].includes("|") && lines[i + 1]?.includes("|") && delimiter.length == header.length &&
+      delimiter.every(cell => cell.includes("-") && [...cell].every(char => char == "-" || char == ":"));
+    if (!isTable) {
+      blocks.push(lines[i]);
+      i++;
+      continue;
+    }
+    let rows = [header];
+    for (i += 2; lines[i]?.includes("|"); i++) {
+      rows.push(markdownTableRow(lines[i]));
+    }
+    blocks.push(rows);
+  }
+  return blocks;
+}
+
+/** `| a | b \| c |` -> `["a", "b | c"]` */
+function markdownTableRow(line: string): string[] {
+  let row = line.trim().replaceAll("\\|", "\0");
+  if (row.startsWith("|")) {
+    row = row.slice(1);
+  }
+  if (row.endsWith("|")) {
+    row = row.slice(0, -1);
+  }
+  return row.split("|").map(cell => cell.replaceAll("\0", "|").trim());
 }

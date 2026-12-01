@@ -43,7 +43,7 @@ function getTable(editor: Editor): HTMLTableElement {
   return new DOMParser().parseFromString(editor.getHTML(), "text/html").querySelector("table");
 }
 
-const kMarkdownTable = "| Name | Age |\n|------|----:|\n| **Anna** | 42 |\n| Bob | 7 |";
+const kMarkdownTable = "| Name | Age |\n|------|----:|\n| **Anna** | 42 |\n| Bob \\| Rob | 7 |";
 
 test("A pasted HTML table becomes a table with a grid", () => {
   let editor = showEditor();
@@ -68,31 +68,26 @@ test("A pasted Markdown table becomes a table with a grid", () => {
   expect(table.getAttribute("border")).toBe("1");
   expect(table.querySelectorAll("tr").length).toBe(3);
   expect(table.querySelectorAll("th")[1].textContent).toBe("Age");
-  expect(table.querySelector("td strong")?.textContent).toBe("Anna");
+  expect(table.querySelectorAll("td")[0].textContent).toBe("**Anna**");
+  expect(table.querySelectorAll("td")[2].textContent).toBe("Bob | Rob");
   expect(table.querySelectorAll("td")[3].textContent).toBe("7");
 });
 
-test("A Markdown table copied from a code editor becomes a table", () => {
+test("Only the table of a pasted Markdown text becomes a table", () => {
   let editor = showEditor();
-  let lines = kMarkdownTable.split("\n").map(line => `<div><span>${line}</span></div>`);
-  paste(editor, {
-    "text/html": `<meta charset="utf-8"><div style="white-space: pre;">${lines.join("")}</div>`,
-    "text/plain": kMarkdownTable,
-  });
+  paste(editor, { "text/plain": `# Team\n${kMarkdownTable}\n\n- Carl | Ops` });
 
-  let table = getTable(editor);
-  expect(table.getAttribute("border")).toBe("1");
-  expect(table.querySelectorAll("tr").length).toBe(3);
+  let doc = new DOMParser().parseFromString(editor.getHTML(), "text/html");
+  expect(doc.querySelectorAll("table tr").length).toBe(3);
+  expect(doc.querySelector("h1, ul")).toBe(null);
+  expect(editor.getText()).toContain("# Team");
+  expect(editor.getText()).toContain("- Carl | Ops");
 });
 
 test("A Markdown table pasted into a code block stays text", () => {
   let editor = showEditor("<pre><code>x</code></pre>");
   editor.commands.setTextSelection(2); // after "x"
-  let lines = kMarkdownTable.split("\n").map(line => `<div><span>${line}</span></div>`);
-  paste(editor, {
-    "text/html": `<div style="white-space: pre;">${lines.join("")}</div>`,
-    "text/plain": kMarkdownTable,
-  });
+  paste(editor, { "text/plain": kMarkdownTable });
 
   expect(getTable(editor)).toBe(null);
   expect(editor.getText()).toContain("| **Anna** | 42 |");
@@ -122,6 +117,13 @@ test("A table in the loaded mail keeps its border", () => {
   expect(tables[0].hasAttribute("border")).toBe(false);
   expect(tables[0].querySelectorAll("td").length).toBe(2);
   expect(tables[1].getAttribute("border")).toBe("1");
+});
+
+test("An added table has a grid", () => {
+  let editor = showEditor();
+  editor.commands.insertTable();
+
+  expect(getTable(editor).getAttribute("border")).toBe("1");
 });
 
 test("Tab goes to the next cell", () => {
