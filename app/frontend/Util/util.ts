@@ -73,7 +73,7 @@ export async function saveBlobAsFile(blob: Blob, filename?: string) {
   try {
     handle = await showSaveFilePicker({
       suggestedName: filename,
-      // `Object.own()`, because `in` would also find "constructor" and "__proto__", and `showSaveFilePicker()` throws
+      // `Object.hasOwn()`, because `in` would also find "constructor" and "__proto__", and `showSaveFilePicker()` throws
       types: Object.hasOwn(fileExtensions, ext) ? [{ accept: { [fileExtensions[ext]]: ["." + ext] } }] : [],
     });
   } catch (ex) {
