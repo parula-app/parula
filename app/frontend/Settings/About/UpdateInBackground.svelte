@@ -23,7 +23,7 @@
       await sleep(k1DayS);
     }
     let notification = new SystemNotification(new NotificationKinds(["popup"]),
-      gt`Update for ${appName}`, gt`A new version is available. Click here to download it.`, "Update");
+      gt`Update for ${appName}`, gt`A new version is available.`, "Update");
     notification.onClick = () => catchErrors(() => openExternalURL(siteRoot + "/download"));
     await notification.show();
     // #endif
