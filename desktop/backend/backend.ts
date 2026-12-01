@@ -424,7 +424,8 @@ async function canInstallUpdate(): Promise<boolean> {
 
 /** Whether the setup.exe installed this app: It puts its uninstaller next to the .exe */
 async function isNSISInstaller(): Promise<boolean> {
-  return (await fsPromises.readdir(path.dirname(process.execPath))).some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
+  let files = await fsPromises.readdir(path.dirname(process.execPath));
+  return files.some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
 }
 
 /** Builds without a publish configuration ship no `app-update.yml`.
