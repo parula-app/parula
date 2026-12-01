@@ -13,7 +13,7 @@
   import { BoldStar, ItalicSlash, StrikeDoubleTidle } from './StdConventions';
   import { ParagraphNewLine } from './ParagraphNewLine';
   import { TabIndent } from './TabIndent';
-  import { GridTable } from './GridTable';
+  import { TableKit } from '@tiptap/extension-table';
   import { sanitizeHTMLForEditor } from '../../../logic/util/convertHTML';
   // import CodeBlockLowlightFeature from '@tiptap/extension-code-block-lowlight';
   // import { common as lowlightCommon, createLowlight } from 'lowlight'
@@ -70,7 +70,7 @@
         StrikeDoubleTidle,
         ParagraphNewLine,
         TabIndent,
-        GridTable, // after `TabIndent`, so that Tab goes to the next cell
+        TableKit, // after `TabIndent`, so that Tab goes to the next cell
         // CodeBlockLowlightFeature.configure({
         //  lowlight: createLowlight(lowlightCommon),
         // }),
