@@ -321,3 +321,20 @@ test(`Cmd+click unselects a selected row and selects another one, like Ctrl+clic
   click(1, { metaKey: true });
   expect(selected()).toEqual(["Item 2"]);
 });
+
+test(`Cmd+ArrowDown adds the next row to the selection and Cmd+A selects all rows, like Ctrl`, async () => {
+  let items = newItems(5);
+  let list = await mountList(items, false);
+  let pressWithCmd = (key: string) => {
+    list.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true }));
+    flushSync();
+  };
+  let selected = () => [...list.querySelectorAll(".row.selected .cell")].map(cell => cell.textContent);
+
+  list.querySelectorAll(".row")[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  flushSync();
+  pressWithCmd("ArrowDown");
+  expect(selected()).toEqual(["Item 1", "Item 2"]);
+  pressWithCmd("a");
+  expect(selected()).toEqual(items.contents);
+});
