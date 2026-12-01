@@ -357,6 +357,23 @@ test("A server rule says at once when the server can't check a criterion, and ca
   expect(save.disabled).toBe(false);
 });
 
+test("When the server rule is loaded again, the page shows the criteria and actions of the server", async () => {
+  account.hasServerRules = true;
+  let rule = newServerRule("Newsletters", {});
+  vi.spyOn(account as any, "fetchServerFilterRules").mockResolvedValue([rule.clone()]);
+  // The server doesn't have the user's change, e.g. because saving failed
+  rule.criteria.bodyText = "apple";
+  rule.markAsRead = true;
+  let refresh = vi.spyOn(account, "refreshServerFilterRules");
+  showRulesPage();
+  await refresh.mock.results[0].value;
+  flushSync();
+
+  expect(rule.criteria.bodyText).toBe(null);
+  expect(target.querySelector<HTMLInputElement>("input[type=search]").value).toBe("");
+  expect(checkboxState("Mark as read")).toBe(null);
+});
+
 test("While the server rules can't change, a new rule says why the mail server can't run it", () => {
   account.hasServerRules = true;
   // e.g. classic Outlook has rules that the server doesn't have

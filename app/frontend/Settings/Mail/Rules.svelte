@@ -84,14 +84,14 @@
             <HeaderGroupBox>
               <hbox slot="header">{$t`Criteria`}</hbox>
               <vbox class="content" inert={!!readonly}>
-                <SearchCriteria search={rule.criteria} showAccount={false} />
+                <SearchCriteria search={$criteria} showAccount={false} />
               </vbox>
             </HeaderGroupBox>
 
             <HeaderGroupBox>
               <hbox slot="header">{$t`Action`}</hbox>
               <vbox class="content" inert={!!readonly}>
-                <RuleActions {rule} />
+                <RuleActions rule={$rule} />
               </vbox>
             </HeaderGroupBox>
           </vbox>
