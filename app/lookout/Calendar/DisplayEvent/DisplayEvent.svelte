@@ -1,11 +1,11 @@
 <vbox flex class="event-reading-pane lo-card">
   {#if event}
-    <vbox class="header" style="--event-color: {$event.color ?? $calendar?.color ?? "var(--lo-accent)"}">
+    <vbox class="header" style="--event-color: {$event.tags.first?.color ?? $event.color ?? $calendar?.color ?? "var(--lo-accent)"}">
       <hbox class="calendar-name">
         <span class="dot" />
         <span>{$calendar?.name ?? ""}</span>
       </hbox>
-      <h2 class="title" class:muted={look.status == "declined" || look.status == "cancelled"}>{look.title}</h2>
+      <h2 class="title value" class:muted={look.status == "declined" || look.status == "cancelled"}>{look.title}</h2>
       {#if $event.isCancelled}
         <hbox class="notice">{$t`This meeting has been cancelled by the organizer`}</hbox>
         <hbox class="buttons">

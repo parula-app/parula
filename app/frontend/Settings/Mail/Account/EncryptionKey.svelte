@@ -83,7 +83,7 @@
           <hbox class="value">{key.cipher}</hbox>
           {#if key.keyLengthInBits}
             <hbox class="label-2-column">{$t`Length`}</hbox>
-            <hbox>{key.keyLengthInBits} {$t`bits`}</hbox>
+            <hbox class="value">{key.keyLengthInBits} {$t`bits`}</hbox>
           {/if}
         </hbox>
       {/if}
@@ -95,7 +95,7 @@
         <hbox class="label">{$t`User IDs`}</hbox>
         <vbox>
           {#each key.userIDs.each as userID}
-            <hbox class="userid">{userID}</hbox>
+            <hbox class="userid value">{userID}</hbox>
           {/each}
         </vbox>
       </hbox>
