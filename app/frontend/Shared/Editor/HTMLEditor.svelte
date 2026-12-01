@@ -71,7 +71,7 @@
         StrikeDoubleTidle,
         ParagraphNewLine,
         TabIndent,
-        TableKit, // after `TabIndent`, so that Tab goes to the next cell
+        TableKit.configure({ table: { HTMLAttributes: { cellpadding: 4 } } }), // after `TabIndent`, so that Tab goes to the next cell
         // CodeBlockLowlightFeature.configure({
         //  lowlight: createLowlight(lowlightCommon),
         // }),
@@ -163,7 +163,7 @@
     overflow-x: auto;
   }
   /* Like in the recipient's mail: It has no doctype, so it's in quirks mode,
-     which ignores these margins in table cells */
+     which ignores these margins in table cells. For webmail, see `MailBody.prepareForSending()` */
   .html-editor :global(:is(td, th) > :first-child) {
     margin-top: 0;
   }

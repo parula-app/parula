@@ -122,6 +122,13 @@ export class MailBody {
 
   /** Removes the marker of our signature, and adds `appendHTML` to the signature */
   prepareForSending(appendHTML: string | null) {
+    // Webmail shows the mail in standards mode, which keeps these margins and makes table rows high
+    for (let pE of this.doc.querySelectorAll<HTMLElement>(":is(td, th) > p:first-child")) {
+      pE.style.marginTop = "0";
+    }
+    for (let pE of this.doc.querySelectorAll<HTMLElement>(":is(td, th) > p:last-child")) {
+      pE.style.marginBottom = "0";
+    }
     let signatureE = this.ownSignature;
     for (let markedE of this.doc.querySelectorAll("[data-own-signature]")) {
       markedE.removeAttribute("data-own-signature");
