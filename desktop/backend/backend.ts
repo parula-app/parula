@@ -404,6 +404,7 @@ const checkForUpdateRunOnce = new RunOnce<boolean>();
 async function checkForUpdate(): Promise<boolean> {
   if (updateState.haveUpdate) return true;
   return await checkForUpdateRunOnce.runOnce(async () => {
+    autoUpdater.autoDownload = await canInstallUpdate();
     updateState.update = await ignoreMissingUpdateConfig(autoUpdater.checkForUpdates());
     return updateState.haveUpdate;
   });
@@ -412,9 +413,21 @@ async function checkForUpdate(): Promise<boolean> {
 export async function checkForUpdateAndNotify(): Promise<boolean> {
   if (updateState.haveUpdate) return true;
   return await checkForUpdateRunOnce.runOnce(async () => {
+    autoUpdater.autoDownload = await canInstallUpdate();
     updateState.update = await ignoreMissingUpdateConfig(autoUpdater.checkForUpdatesAndNotify());
     return updateState.haveUpdate;
   });
+}
+
+/** The setup.exe updates only installations that it made itself, not MSI ones #2014 */
+async function canInstallUpdate(): Promise<boolean> {
+  return process.platform != "win32" || await isNSISInstaller();
+}
+
+/** Whether the setup.exe installed this app: It puts its uninstaller next to the .exe */
+async function isNSISInstaller(): Promise<boolean> {
+  let files = await fsPromises.readdir(path.dirname(process.execPath));
+  return files.some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
 }
 
 /** Builds without a publish configuration ship no `app-update.yml`.
@@ -430,11 +443,16 @@ async function ignoreMissingUpdateConfig(check: Promise<UpdateCheckResult | null
   }
 }
 
-export async function installUpdate() {
+/** @returns false, if the user needs to install the update, e.g. the new MSI, see canInstallUpdate() */
+export async function installUpdate(): Promise<boolean> {
+  if (!autoUpdater.autoDownload) {
+    return false;
+  }
   if (!await updateState.updateDownloaded()) {
     throw new Error("No update downloaded");
   }
   autoUpdater.quitAndInstall(true, true);
+  return true;
 }
 
 function setTheme(theme: "system" | "light" | "dark") {
