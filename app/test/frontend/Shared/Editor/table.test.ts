@@ -110,13 +110,14 @@ test("Pasted text without a table stays text", () => {
 });
 
 test("A table in the loaded mail keeps its border", () => {
-  let editor = showEditor(`<blockquote><table><tr><td>Logo</td><td>Signature</td></tr></table><table border="1"><tr><td>Data</td></tr></table></blockquote>`);
+  let editor = showEditor(`<blockquote><table><tr><td>Logo</td><td>Signature</td></tr></table><table border="1"><tr><td>Data</td></tr></table><table border="x"><tr><td>Bad</td></tr></table></blockquote>`);
 
   let tables = new DOMParser().parseFromString(editor.getHTML(), "text/html").querySelectorAll("table");
-  expect(tables.length).toBe(2);
+  expect(tables.length).toBe(3);
   expect(tables[0].hasAttribute("border")).toBe(false);
   expect(tables[0].querySelectorAll("td").length).toBe(2);
   expect(tables[1].getAttribute("border")).toBe("1");
+  expect(tables[2].hasAttribute("border")).toBe(false);
 });
 
 test("An added table has a grid", () => {

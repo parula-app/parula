@@ -1,6 +1,7 @@
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { Fragment, Slice, type Node } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
+import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /** `Table` of `@tiptap/extension-table`, plus what it doesn't do:
  *
@@ -19,7 +20,7 @@ export const GridTable = Table.extend({
       ...this.parent?.(),
       border: {
         default: 1, // for new tables
-        parseHTML: element => element.getAttribute("border") ?? 0,
+        parseHTML: element => sanitize.integer(element.getAttribute("border"), 0),
         renderHTML: ({ border }) => border > 0 ? { border, bordercolor: "#cccccc", cellpadding: 4, style: "border-collapse: collapse" } : {},
       },
     };
