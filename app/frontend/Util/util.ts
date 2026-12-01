@@ -2,7 +2,7 @@ import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 import type { URLString } from "../../logic/util/util";
 import { blobToDataURL } from "../../logic/util/blob";
 import { appGlobal } from "../../logic/app";
-import { fileExtensions } from "../../logic/Files/FileType/MIMETypes";
+import { fileExtensions, fileExtensionForMIMEType } from "../../logic/Files/FileType/MIMETypes";
 import { gt } from "../../l10n/l10n";
 
 /** Returns what `onEnter` returns, so that an async `onEnter` can be awaited,
@@ -61,7 +61,7 @@ export async function saveBlobAsFile(blob: Blob, filename?: string) {
   // The attachment's MIME type, e.g. for a name without extension. Only one from our list, because `showSaveFilePicker()` throws for parameters or an invalid one.
   if (!mimetype && Object.values(fileExtensions).includes(blob.type)) {
     mimetype = blob.type;
-    ext ||= Object.keys(fileExtensions).find(key => fileExtensions[key] == mimetype);
+    ext ||= fileExtensionForMIMEType(mimetype);
   }
   // #if [!WEBMAIL && !MOBILE]
   // Not with `showSaveFilePicker()`: Electron checks its write permission without the `WebContents`, so `isPermissionAllowed()` can't tell our app from a mail `<webview>` with our origin
