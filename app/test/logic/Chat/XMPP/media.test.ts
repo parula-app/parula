@@ -1,6 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../../logic/app";
 import { XMPPMedia, isFileURL } from "../../../../logic/Chat/XMPP/XMPPMedia";
+import { XMPPChatMessage } from "../../../../logic/Chat/XMPP/XMPPChatMessage";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 /** In-memory HTTP store standing in for the upload server */
@@ -63,5 +64,14 @@ describe("XMPP media (XEP-0363 + OMEMO aesgcm)", () => {
     expect(isFileURL("  https://x/y.png  ")).toBe(true);
     expect(isFileURL("look at https://x/y.png")).toBe(false);
     expect(isFileURL("hello world")).toBe(false);
+  });
+
+  test("a shared calendar, contact or key file shows in the chat", () => {
+    let account = { storage: { supportsAttachments: true }, media: { download: () => new Promise(() => {}) } };
+    let message = new XMPPChatMessage({ account } as any);
+    for (let filename of ["meeting.ics", "bob.vcf", "PublicKey.asc"]) {
+      message.addMediaFromURL("https://files.localhost/" + filename);
+    }
+    expect(message.attachments.contents.every(attachment => !attachment.hidden)).toBe(true);
   });
 });
