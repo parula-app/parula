@@ -18,11 +18,11 @@ export class MarkdownWriter {
   /** A line break within a paragraph */
   protected readonly lineBreak: string = "\\\n";
   /** Elements that become their contents. All others are removed, with their contents,
-   * except Office's own elements like `<o:p>` and `<st1:City>`, which have text. */
+   * except Office's smart tags like `<st1:City>` around names, places and dates. */
   protected readonly allowedTags: string[] = ["A", "ABBR", "ACRONYM", "ADDRESS", "ARTICLE", "ASIDE", "B", "BDI", "BDO", "BIG",
     "BLOCKQUOTE", "BR", "CAPTION", "CENTER", "CITE", "CODE", "DATA", "DD", "DEL", "DETAILS", "DFN", "DIR", "DIV", "DL", "DT",
     "EM", "FIGCAPTION", "FIGURE", "FONT", "FOOTER", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HGROUP", "HR", "I",
-    "IMG", "INS", "KBD", "LI", "MAIN", "MARK", "MENU", "NAV", "NOBR", "OL", "P", "PICTURE", "PRE", "Q", "RP", "RT", "RUBY", "S", "SAMP",
+    "IMG", "INS", "KBD", "LI", "MAIN", "MARK", "MENU", "NAV", "NOBR", "O:P", "OL", "P", "PICTURE", "PRE", "Q", "RP", "RT", "RUBY", "S", "SAMP",
     "SECTION", "SMALL", "SPAN", "STRIKE", "STRONG", "SUB", "SUMMARY", "SUP", "TABLE", "TBODY", "TD", "TFOOT", "TH",
     "THEAD", "TIME", "TR", "TT", "U", "UL", "VAR", "WBR"];
   /** Elements that are always removed, with their contents, also if `allowedTags` has them */
@@ -39,7 +39,7 @@ export class MarkdownWriter {
 
   constructor() {
     this.turndown.remove(node => this.removedTags.includes(node.nodeName) ||
-      !this.allowedTags.includes(node.nodeName) && !node.nodeName.includes(":"));
+      !this.allowedTags.includes(node.nodeName) && !node.nodeName.startsWith("ST1:"));
     this.turndown.escape = text => this.escape(text);
     this.turndown.addRule("paragraph", {
       filter: "p",

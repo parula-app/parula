@@ -141,7 +141,8 @@ test("Code can't end its code block", () => {
 });
 
 test("Text in Office's elements stays, `&lt;` stays text, a heading stays one line", () => {
-  expect(convertHTMLToMarkdown("<p>Meet in <st1:City>Berlin</st1:City> at noon<o:p></o:p></p>")).toBe("Meet in Berlin at noon");
+  expect(convertHTMLToMarkdown("<p>Meet in <st1:City>Berlin</st1:City> at noon<o:p>!</o:p></p>")).toBe("Meet in Berlin at noon!");
+  expect(convertHTMLToMarkdown("<p>Meet<x:y>Other</x:y><st:City>Other</st:City></p>")).toBe("Meet");
   let doc = new DOMParser().parseFromString(convertMarkdownToHTML(convertHTMLToMarkdown("<p>&amp;lt; &amp;#60;</p>")), "text/html");
   expect(doc.body.textContent.trim()).toBe("&lt; &#60;");
   expect(convertHTMLToMarkdown("<h2>a<br>b</h2>")).toBe("## a b");
