@@ -270,12 +270,15 @@ test("A plaintext mail shows its signature as signature", () => {
   expect(doc(mail.html).body.textContent).toContain("Lunch at 12?");
 });
 
-test("Plaintext signature: Only `-- ` with space, and only if no quote follows it", () => {
+test("Plaintext signature: Only `-- ` with space, and only until a quote", () => {
   let signature = (text: string) => doc(receivedMail(null, text).html).querySelector("footer.signature")?.textContent.trim() ?? null;
   expect(signature("a\n--\nb")).toBeNull();
-  expect(signature("a\n-- \nb\n\n> quote")).toBeNull();
+  expect(signature("a\n-- \nb\n\n> quote")).toBe("b");
+  expect(signature("a\n-- \nb\n\n________________________________\nFrom: Anna\n\nquote")).toBe("b");
+  expect(signature("a\n-- \nb\n\n-----Original Message-----\nFrom: Anna\n\nquote")).toBe("b");
   expect(signature("> quote\n\na\n-- \nb")).toBe("b");
   expect(signature("a\r\n-- \r\nb")).toBe("b");
+  expect(doc(receivedMail(null, "a\n-- \nb\n\n> quote").html).querySelector("blockquote")?.textContent).toContain("quote");
 });
 
 // Sending
