@@ -23,6 +23,12 @@ test("Attachment whose file is gone from disk reports the filename", async () =>
   await expect(attachment.contentAsBase64()).rejects.toThrow("agenda.pdf");
 });
 
+test("Attachment without a name gets the extension of its file type", () => {
+  let attachment = new Attachment();
+  attachment.fromJSON({ mimeType: "application/vnd.ms-excel" }, 1, null);
+  expect(attachment.filename.endsWith(".xls")).toBe(true);
+});
+
 function newAttachment(): Attachment {
   let attachment = new Attachment();
   attachment.filename = "agenda.pdf";

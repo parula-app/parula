@@ -78,17 +78,6 @@ export function removeControlCharacters(text: string): string {
   return text.replace(/[\p{Cc}\p{Bidi_Control}]+/gu, " ");
 }
 
-/** TODO Implement this correctly */
-export function fileExtensionForMIMEType(mimetype: string) {
-  if (typeof (mimetype) == "string" && mimetype != "application/octet-stream") {
-    let type = mimetype.split("/")[1];
-    if (type) {
-      return type;
-    }
-  }
-  return ".ext";
-}
-
 /** Abstract class as base class for allowing more specific error classes */
 export class SpecificError extends Error {
   constructor(ex: Error, message: string) {
