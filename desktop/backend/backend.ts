@@ -417,9 +417,14 @@ export async function checkForUpdateAndNotify(): Promise<boolean> {
   });
 }
 
-/** The setup.exe updates only installations that it made itself, which have its uninstaller next to the .exe, not MSI ones #2014 */
+/** The setup.exe updates only installations that it made itself, not MSI ones #2014 */
 async function canInstallUpdate(): Promise<boolean> {
-  return process.platform != "win32" || (await fsPromises.readdir(path.dirname(process.execPath))).some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
+  return process.platform != "win32" || await isNSISInstaller();
+}
+
+/** Whether the setup.exe installed this app: It puts its uninstaller next to the .exe */
+async function isNSISInstaller(): Promise<boolean> {
+  return (await fsPromises.readdir(path.dirname(process.execPath))).some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
 }
 
 /** Builds without a publish configuration ship no `app-update.yml`.
