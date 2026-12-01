@@ -239,7 +239,7 @@
         let length = Math.abs(newIndex - oldIndex) + 1;
         console.log("from", startIndex, "len", length);
         selectedItems.addAll(items.getIndexRange(startIndex, length));
-      } else */ if (event.ctrlKey || event.shiftKey) {
+      } else */ if (event.ctrlKey || event.metaKey || event.shiftKey) {
         selectedItems.add(newElement);
       } else {
         selectedItems.clear();
@@ -248,7 +248,7 @@
       scrollIntoView(newIndex);
     }
 
-    if ((event.ctrlKey || event.altKey) && !event.shiftKey && !event.altKey) {
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
       if (event.key == "a") {
         selectedItems.clear();
         selectedItems.addAll(items);
@@ -307,7 +307,7 @@
       } else { // User selected bottom -> top
         selectedItems.addAll(itemsArray.getIndexRange(lastItemIndex, firstItemIndex - lastItemIndex));
       }
-    } else if (event.ctrlKey) { // add to current selection
+    } else if (event.ctrlKey || event.metaKey) { // add to current selection. On Mac, Ctrl+click is a right click.
       if (selectedItems.contains(clickedItem)) {
         selectedItems.remove(clickedItem);
       } else {

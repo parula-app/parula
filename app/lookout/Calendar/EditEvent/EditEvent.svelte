@@ -248,8 +248,8 @@
         return;
       }
     }
-    // Ctrl+
-    if (keyEvent.ctrlKey && !keyEvent.altKey) {
+    // Ctrl+ (or Cmd+)
+    if ((keyEvent.ctrlKey || keyEvent.metaKey) && !keyEvent.altKey) {
       if (key == "g" && !isIncoming) {
         keyEvent.preventDefault();
         keyEvent.stopPropagation();
