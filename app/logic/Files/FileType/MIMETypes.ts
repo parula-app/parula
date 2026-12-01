@@ -158,16 +158,16 @@ export const fileExtensions = {
 };
 
 export function fileExtensionForMIMEType(mimetype: string | undefined): string | null {
-  sanitize.alphanumdash(mimetype.replace(/[\/+]/, ""));
+  mimetype = mimetype?.split(";")[0].trim().toLowerCase(); // without parameters, e.g. "audio/ogg; codecs=opus"
   for (let ext in fileExtensions) {
     if (fileExtensions[ext] == mimetype) {
       return ext;
     }
   }
 
-  let type = mimetype.split("/")[1]; // Hack
+  let type = mimetype?.split("/")[1]; // Hack
   if (type && type != "octet-stream") {
-    return type;
+    return sanitize.alphanumdash(type, ".ext");
   }
 
   return ".ext";
