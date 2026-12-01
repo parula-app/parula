@@ -81,3 +81,43 @@ test("Tab goes to the next cell", () => {
   expect(cells[0].textContent).toBe("A");
   expect(cells[1].textContent).toContain("X");
 });
+
+const kMarkdownTable = "| Name | Age |\n|------|----:|\n| **Anna** | 42 |\n| Bob \\| Rob | 7 |";
+
+test("A pasted Markdown table becomes a table", () => {
+  let editor = showEditor();
+  paste(editor, { "text/plain": kMarkdownTable });
+
+  let table = getTable(editor);
+  expect(table.querySelectorAll("tr").length).toBe(3);
+  expect(table.querySelectorAll("th")[1].textContent).toBe("Age");
+  expect(table.querySelector("td strong")?.textContent).toBe("Anna");
+  expect(table.querySelectorAll("td")[2].textContent).toBe("Bob | Rob");
+});
+
+test("Pasted Markdown text gets its formatting", () => {
+  let editor = showEditor();
+  paste(editor, { "text/plain": "# Team\n\n- **Anna**\n- Bob" });
+
+  let doc = new DOMParser().parseFromString(editor.getHTML(), "text/html");
+  expect(doc.querySelector("h1")?.textContent).toBe("Team");
+  expect(doc.querySelectorAll("ul li").length).toBe(2);
+  expect(doc.querySelector("li strong")?.textContent).toBe("Anna");
+});
+
+test("Paste as plain text keeps the Markdown as text", () => {
+  let editor = showEditor();
+  editor.view.pasteText(kMarkdownTable); // like Ctrl+Shift+V
+
+  expect(getTable(editor)).toBe(null);
+  expect(editor.getText()).toContain("| **Anna** | 42 |");
+});
+
+test("Markdown pasted into a code block stays text", () => {
+  let editor = showEditor("<pre><code>x</code></pre>");
+  editor.commands.setTextSelection(2); // after "x"
+  paste(editor, { "text/plain": kMarkdownTable });
+
+  expect(getTable(editor)).toBe(null);
+  expect(editor.getText()).toContain("| **Anna** | 42 |");
+});
