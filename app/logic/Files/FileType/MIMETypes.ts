@@ -126,7 +126,7 @@ export function fileExtensionForMIMEType(mimetype: string | undefined): string |
 
   let type = mimetype?.split("/")[1]; // Hack
   if (type && type != "octet-stream") {
-    return sanitize.alphanumdash(type, ".ext"); // It goes into a file name
+    return sanitize.alphanumdash(type, ".ext");
   }
 
   return ".ext";
