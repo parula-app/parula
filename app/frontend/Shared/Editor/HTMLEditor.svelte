@@ -158,6 +158,14 @@
   .html-editor :global(.tableWrapper) {
     overflow-x: auto;
   }
+  /* Like in the recipient's mail: It has no doctype, so it's in quirks mode,
+     which ignores these margins in table cells */
+  .html-editor :global(:is(td, th) > :first-child) {
+    margin-top: 0;
+  }
+  .html-editor :global(:is(td, th) > :last-child) {
+    margin-bottom: 0;
+  }
   .html-editor :global(.selectedCell) {
     background-color: color-mix(in srgb, var(--selected-bg) 25%, transparent);
   }
