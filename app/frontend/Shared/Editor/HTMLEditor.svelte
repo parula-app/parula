@@ -92,7 +92,7 @@
         transformPastedHTML: html => sanitizeHTMLForEditor(html),
         // A clipboard with only text, e.g. Markdown from a text editor. Not for "Paste as plain text".
         clipboardTextParser: (text, $context, plain, view) => plain ? null : new Slice(createNodeFromContent(
-          sanitizeHTMLForEditor(convertTextToHTML(text)), view.state.schema, { parseOptions: { context: $context } }) as Fragment, 0, 0),
+          sanitizeHTMLForEditor(convertTextToHTML(text)), view.state.schema, { parseOptions: { context: $context, preserveWhitespace: true } }) as Fragment, 0, 0),
       },
     });
     lastHTML = html;
