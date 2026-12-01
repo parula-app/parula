@@ -14,6 +14,7 @@
   import { ParagraphNewLine } from './ParagraphNewLine';
   import { TabIndent } from './TabIndent';
   import { TableKit } from '@tiptap/extension-table';
+  import { CompactTableCells } from './CompactTableCells';
   import { sanitizeHTMLForEditor } from '../../../logic/util/convertHTML';
   // import CodeBlockLowlightFeature from '@tiptap/extension-code-block-lowlight';
   // import { common as lowlightCommon, createLowlight } from 'lowlight'
@@ -71,6 +72,7 @@
         ParagraphNewLine,
         TabIndent,
         TableKit.configure({ table: { HTMLAttributes: { cellpadding: 4 } } }), // after `TabIndent`, so that Tab goes to the next cell
+        CompactTableCells,
         // CodeBlockLowlightFeature.configure({
         //  lowlight: createLowlight(lowlightCommon),
         // }),
@@ -159,7 +161,7 @@
     overflow-x: auto;
   }
   /* Like in the recipient's mail: It has no doctype, so it's in quirks mode,
-     which ignores these margins in table cells. For webmail, see `MailBody.prepareForSending()` */
+     which ignores these margins in table cells. For the HTML that we send, see `CompactTableCells` */
   .html-editor :global(:is(td, th) > :first-child) {
     margin-top: 0;
   }

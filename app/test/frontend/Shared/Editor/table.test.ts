@@ -70,6 +70,19 @@ test("Add table", () => {
   expect(getTable(editor).querySelectorAll("tr").length).toBe(3);
 });
 
+test("A table cell has no margin above its first and below its last paragraph", () => {
+  let editor = showEditor();
+  editor.commands.insertTable();
+  editor.commands.insertContent("<p>Anna</p><p>Bob</p>");
+
+  let paragraphs = getTable(editor).querySelector("th").querySelectorAll("p");
+  expect(paragraphs[0].style.marginTop).toBe("0px");
+  expect(paragraphs[0].style.marginBottom).toBe("");
+  expect(paragraphs[1].style.marginTop).toBe("");
+  expect(paragraphs[1].style.marginBottom).toBe("0px");
+  expect(new DOMParser().parseFromString(editor.getHTML(), "text/html").querySelector("body > p")?.getAttribute("style")).toBe(null);
+});
+
 test("Tab goes to the next cell", () => {
   let editor = showEditor(`<table><tr><td><p>A</p></td><td><p>B</p></td></tr></table>`);
   editor.commands.setTextSelection(5); // after "A"
