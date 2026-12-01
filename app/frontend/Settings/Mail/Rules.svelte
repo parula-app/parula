@@ -103,7 +103,7 @@
             icon={SaveIcon}
             label={$t`Save`}
             onClick={onSave}
-            disabled={readonly}
+            disabled={rule.server ? cannotRunOnServer : readonly}
           />
         </hbox>
       {/if}
@@ -147,7 +147,11 @@
   $: unknownParts = $rule?.unknownParts ?? [];
   $: notice = $rule?.server ? $account.serverFilterRulesNotice : null;
   $: cannotRunHere = readonly ?? (unknownParts.length ? $t`${appName} cannot run all parts of this rule` : null);
-  $: cannotRunOnServer = readonly ?? ($rule?.server || !$account.canServerFilterRules ? null : $rule?.cannotRunOnServer);
+  // The criteria and their lists notify their changes, not the rule
+  $: criteria = rule?.criteria;
+  $: attachmentTypes = criteria?.hasAttachmentMIMETypes;
+  $: criteriaTags = criteria?.tags;
+  $: cannotRunOnServer = readonly ?? ($account.canServerFilterRules && $rule && $criteria && $attachmentTypes && $criteriaTags ? rule.cannotRunOnServer : null);
 
   function onAdd() {
     rule = new LocalFilterRule(account);
