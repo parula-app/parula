@@ -52,20 +52,20 @@ export class MarkdownWriter {
     });
     this.turndown.addRule("strong", {
       filter: ["strong", "b"],
-      replacement: content => this.emphasis(this.boldMarker, content),
+      replacement: content => MarkdownWriter.emphasis(this.boldMarker, content),
     });
     this.turndown.addRule("emphasis", {
       filter: ["em", "i"],
-      replacement: content => this.emphasis(this.italicMarker, content),
+      replacement: content => MarkdownWriter.emphasis(this.italicMarker, content),
     });
     this.turndown.addRule("underline", {
       filter: "u",
-      replacement: content => this.emphasis(this.underlineMarker, content),
+      replacement: content => MarkdownWriter.emphasis(this.underlineMarker, content),
     });
     this.turndown.addRule("strikethrough", {
       // A function, because the tag names of TypeScript don't have the deprecated `strike`
       filter: node => ["S", "DEL", "STRIKE"].includes(node.nodeName),
-      replacement: content => this.emphasis("~~", content),
+      replacement: content => MarkdownWriter.emphasis("~~", content),
     });
     this.turndown.addRule("listItem", {
       filter: "li",
@@ -146,12 +146,12 @@ export class MarkdownWriter {
     for (let line of content.split("\n")) {
       while (line.length > width) {
         let space = line.lastIndexOf(" ", width);
-        while (space > 0 && !this.isBreak(line, space)) {
+        while (space > 0 && !MarkdownWriter.isBreak(line, space)) {
           space = line.lastIndexOf(" ", space - 1);
         }
         if (space <= 0) {
           space = line.indexOf(" ", width); // A long word, e.g. a URL
-          while (space > 0 && !this.isBreak(line, space)) {
+          while (space > 0 && !MarkdownWriter.isBreak(line, space)) {
             space = line.indexOf(" ", space + 1);
           }
         }
@@ -167,7 +167,7 @@ export class MarkdownWriter {
   }
 
   /** Whether `wrap()` can break the line at this space: only before a letter */
-  protected isBreak(line: string, space: number): boolean {
+  protected static isBreak(line: string, space: number): boolean {
     let next = line[space + 1];
     return space > 0 && next?.toLowerCase() != next?.toUpperCase();
   }
@@ -180,7 +180,7 @@ export class MarkdownWriter {
   }
 
   /** Puts the spaces outside of the markers, because Markdown ignores `** bold**` */
-  protected emphasis(marker: string, content: string): string {
+  protected static emphasis(marker: string, content: string): string {
     let text = content.trim();
     if (!text) {
       return content;
@@ -196,13 +196,13 @@ export class MarkdownWriter {
 
   /** Only http, https and mailto, so that there's no `javascript:` link */
   protected link(content: string, link: HTMLElement): string {
-    let url = this.url(link.getAttribute("href"), ["https", "http", "mailto"]);
+    let url = MarkdownWriter.url(link.getAttribute("href"), ["https", "http", "mailto"]);
     return url ? "[" + content + "](" + url.replace(/[()\\]/g, "\\$&") + ")" : content;
   }
 
   /** With the width that the user gave the image in our editor */
   protected image(image: HTMLElement): string {
-    let src = this.url(image.getAttribute("src"), ["https", "http", "data"]);
+    let src = MarkdownWriter.url(image.getAttribute("src"), ["https", "http", "data"]);
     // `data:` only for images that markdown-it reads
     if (!src || /^data:(?!image\/(png|jpeg|gif|webp)[;,])/.test(src)) {
       return "";
@@ -217,7 +217,7 @@ export class MarkdownWriter {
 
   /** The URL as the browser reads it, only with one of these schemes.
    * With `%` for the characters that would end it in Markdown and plaintext. */
-  protected url(url: string, schemes: string[]): string | null {
+  protected static url(url: string, schemes: string[]): string | null {
     url = url?.trim() ?? "";
     let parsed = URL.parse(url);
     if (!parsed || !schemes.includes(parsed.protocol.replace(/:$/, ""))) {

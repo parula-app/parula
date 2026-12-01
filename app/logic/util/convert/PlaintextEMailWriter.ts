@@ -32,7 +32,7 @@ export class PlaintextEMailWriter extends MarkdownWriter {
     let text = link.textContent;
     let trimmed = text.trim();
     let href = link.getAttribute("href")?.trim();
-    let url = this.url(href, ["https", "http", "mailto"]);
+    let url = MarkdownWriter.url(href, ["https", "http", "mailto"]);
     if (!trimmed || !url || trimmed == href || "mailto:" + trimmed == href) {
       return text;
     }
