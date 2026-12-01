@@ -139,17 +139,16 @@ export class MarkdownWriter {
         width -= 2;
       }
     }
-    let isBreak = (line: string, space: number) => space > 0 && line[space + 1]?.toLowerCase() != line[space + 1]?.toUpperCase();
     let lines: string[] = [];
     for (let line of content.split("\n")) {
       while (line.length > width) {
         let space = line.lastIndexOf(" ", width);
-        while (space > 0 && !isBreak(line, space)) {
+        while (space > 0 && !this.isBreak(line, space)) {
           space = line.lastIndexOf(" ", space - 1);
         }
         if (space <= 0) {
           space = line.indexOf(" ", width); // A long word, e.g. a URL
-          while (space > 0 && !isBreak(line, space)) {
+          while (space > 0 && !this.isBreak(line, space)) {
             space = line.indexOf(" ", space + 1);
           }
         }
@@ -162,6 +161,12 @@ export class MarkdownWriter {
       lines.push(line);
     }
     return lines.join("\n");
+  }
+
+  /** Whether `wrap()` can break the line at this space: only before a letter */
+  protected isBreak(line: string, space: number): boolean {
+    let next = line[space + 1];
+    return space > 0 && next?.toLowerCase() != next?.toUpperCase();
   }
 
   /** `{` would be the attributes of an image before it. markdown-it also has `~~strikethrough~~`,
