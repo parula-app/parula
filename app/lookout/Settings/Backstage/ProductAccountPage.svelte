@@ -95,7 +95,7 @@
   async function showUpdateText() {
     // #if [!WEBMAIL && !MOBILE]
     if (!await appGlobal.remoteApp.canInstallUpdate()) { // e.g. installed from the MSI
-      updateText = $t`Download and install updates from our website`;
+      updateText = $t`Download updates`;
     }
     // #endif
   }
