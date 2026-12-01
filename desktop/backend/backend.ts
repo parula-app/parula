@@ -30,8 +30,6 @@ import fsPromises from "node:fs/promises";
 import crypto from "node:crypto";
 import { RunOnce } from '../../app/logic/util/flow/RunOnce';
 const { autoUpdater } = electronUpdater;
-// The setup.exe updates only installations that it made itself, which have its uninstaller next to the .exe, not MSI ones #2014
-autoUpdater.autoDownload = process.platform != "win32" || fs.readdirSync(path.dirname(process.execPath)).some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
 
 let jpc: JPCWebSocket | null = null;
 
@@ -404,6 +402,7 @@ const checkForUpdateRunOnce = new RunOnce<boolean>();
 async function checkForUpdate(): Promise<boolean> {
   if (updateState.haveUpdate) return true;
   return await checkForUpdateRunOnce.runOnce(async () => {
+    autoUpdater.autoDownload = await canInstallUpdate();
     updateState.update = await ignoreMissingUpdateConfig(autoUpdater.checkForUpdates());
     return updateState.haveUpdate;
   });
@@ -412,9 +411,15 @@ async function checkForUpdate(): Promise<boolean> {
 export async function checkForUpdateAndNotify(): Promise<boolean> {
   if (updateState.haveUpdate) return true;
   return await checkForUpdateRunOnce.runOnce(async () => {
+    autoUpdater.autoDownload = await canInstallUpdate();
     updateState.update = await ignoreMissingUpdateConfig(autoUpdater.checkForUpdatesAndNotify());
     return updateState.haveUpdate;
   });
+}
+
+/** The setup.exe updates only installations that it made itself, which have its uninstaller next to the .exe, not MSI ones #2014 */
+async function canInstallUpdate(): Promise<boolean> {
+  return process.platform != "win32" || (await fsPromises.readdir(path.dirname(process.execPath))).some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
 }
 
 /** Builds without a publish configuration ship no `app-update.yml`.
@@ -430,7 +435,7 @@ async function ignoreMissingUpdateConfig(check: Promise<UpdateCheckResult | null
   }
 }
 
-/** @returns false, if the user needs to install the update, e.g. the new MSI, see `autoDownload` above */
+/** @returns false, if the user needs to install the update, e.g. the new MSI, see canInstallUpdate() */
 export async function installUpdate(): Promise<boolean> {
   if (!autoUpdater.autoDownload) {
     return false;
