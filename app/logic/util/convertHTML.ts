@@ -4,7 +4,6 @@ import DOMPurify from "dompurify"; // https://github.com/cure53/DOMPurify
 import markdownit from "markdown-it";
 import { MarkdownWriter } from "./convert/MarkdownWriter";
 import { PlaintextEMailWriter } from "./convert/PlaintextEMailWriter";
-import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../l10n/l10n";
 
 /** With the conventions of plaintext emails, a line per paragraph @see `PlaintextEMailWriter` */
@@ -50,16 +49,12 @@ export function convertMarkdownToHTML(markdown: string): string {
       for (let block of state.tokens) {
         let tokens = block.children ?? [];
         for (let i = 1; i < tokens.length; i++) {
-          let text = tokens[i].content;
-          if (tokens[i - 1].type != "image" || tokens[i].type != "text" || !text.startsWith("{width=")) {
+          let width = tokens[i].content.match(/^\{width=([1-9]\d{0,4})\}/);
+          if (tokens[i - 1].type != "image" || tokens[i].type != "text" || !width) {
             continue;
           }
-          let end = text.indexOf("}");
-          let width = sanitize.integer(text.substring("{width=".length, end), null);
-          if (width > 0) {
-            tokens[i - 1].attrSet("width", String(width));
-            tokens[i].content = text.substring(end + 1);
-          }
+          tokens[i - 1].attrSet("width", width[1]);
+          tokens[i].content = tokens[i].content.substring(width[0].length);
         }
       }
     });

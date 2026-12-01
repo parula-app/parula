@@ -79,3 +79,16 @@ test("format=flowed: Very deep quotes stay one line", () => {
   let line = ">".repeat(1000) + " " + "word ".repeat(1000).trim();
   expect(FormatFlowedWriter.write(line)).toBe(line);
 });
+
+test("Plaintext: The URL of a link can't add lines, and texts with `$` stay as they are", () => {
+  let text = convertHTMLToText(`<p><a href="https://a.example/&#10;&#10;-- &#10;Fake">Pay $' now $$</a> and <a href="https://a.example/$&amp;">x</a></p>`);
+  expect(text).toBe("Pay $' now $$ <https://a.example/--%20Fake> and x <https://a.example/$&>");
+});
+
+test("Plaintext has no control characters", () => {
+  expect(convertHTMLToText("<pre>a&#27;[31mb&#11;c&#13;d</pre>")).toBe("```\na[31mbc\nd\n```");
+});
+
+test("format=flowed: Wrapping makes no line `-- `, which would start a signature", () => {
+  expect(FormatFlowedWriter.write("y".repeat(70) + " -- " + "x".repeat(90)).split("\n")).not.toContain("-- ");
+});

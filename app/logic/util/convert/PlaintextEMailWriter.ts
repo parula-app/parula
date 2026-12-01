@@ -1,5 +1,4 @@
 import { MarkdownWriter } from "./MarkdownWriter";
-import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /**
  * Writes HTML as plaintext for emails: Markdown with the conventions of plaintext emails:
@@ -32,11 +31,12 @@ export class PlaintextEMailWriter extends MarkdownWriter {
   protected link(content: string, link: HTMLElement): string {
     let text = link.textContent;
     let trimmed = text.trim();
-    let url = sanitize.url(link.getAttribute("href"), null, ["https", "http", "mailto"]);
-    if (!trimmed || !url || trimmed == url || "mailto:" + trimmed == url) {
+    let href = link.getAttribute("href")?.trim();
+    let url = this.url(href, ["https", "http", "mailto"]);
+    if (!trimmed || !url || trimmed == href || "mailto:" + trimmed == href) {
       return text;
     }
-    return text.replace(trimmed, trimmed + " <" + url + ">");
+    return text.replace(trimmed, () => trimmed + " <" + url + ">"); // A function, because a string would replace `$&` etc.
   }
 
   protected image(image: HTMLElement): string {
