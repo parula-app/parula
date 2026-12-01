@@ -3,13 +3,16 @@ import { DOMParser, Fragment, Slice, type Node } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import { convertTextToHTML } from "../../../logic/util/convertHTML";
 
-/** Tables. A pasted HTML or Markdown table becomes a table with a grid.
+/** `Table` of `@tiptap/extension-table`, plus what it doesn't do:
  *
- * The editor drops the styles of pasted HTML, see `sanitizeHTMLForEditor()`,
- * so a pasted table would have no lines. Pasted tables get `border="1"`,
- * which shows the grid also in the mail of the recipient. With `bordercolor`,
- * the lines of the cells are solid and in that color.
- * Other tables, e.g. the layout tables in a quoted mail, keep their `border`. */
+ * - A pasted Markdown table becomes a table. `Table` reads Markdown only with `@tiptap/markdown`.
+ *
+ * - A pasted table gets a grid. The editor drops the styles of pasted HTML,
+ *   see `sanitizeHTMLForEditor()`, and `Table` drops `border`, so it would have no lines.
+ *   `border="1"` shows the grid also in the mail of the recipient. With `bordercolor`,
+ *   the lines of the cells are solid and in that color.
+ *   Other tables, e.g. the layout tables in a quoted mail, keep their `border`,
+ *   so this can't be `Table.configure({ HTMLAttributes })`. */
 export const GridTable = Table.extend({
   addAttributes() {
     return {
