@@ -7,7 +7,8 @@ import { convertTextToHTML } from "../../../logic/util/convertHTML";
  *
  * The editor drops the styles of pasted HTML, see `sanitizeHTMLForEditor()`,
  * so a pasted table would have no lines. Pasted tables get `border="1"`,
- * which shows the grid also in the mail of the recipient.
+ * which shows the grid also in the mail of the recipient. With `bordercolor`,
+ * the lines of the cells are solid and in that color.
  * Other tables, e.g. the layout tables in a quoted mail, keep their `border`. */
 export const GridTable = Table.extend({
   addAttributes() {
@@ -15,7 +16,7 @@ export const GridTable = Table.extend({
       ...this.parent?.(),
       border: {
         default: null,
-        renderHTML: ({ border }) => border > 0 ? { border, cellpadding: 4, style: "border-collapse: collapse" } : {},
+        renderHTML: ({ border }) => border > 0 ? { border, bordercolor: "#cccccc", cellpadding: 4, style: "border-collapse: collapse" } : {},
       },
     };
   },
