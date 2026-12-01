@@ -74,6 +74,12 @@ test("Plaintext without format=flowed wraps the long lines without space at the 
   expect(text).toContain(".\n\nSecond"); // `<p>` ends with an empty line
 });
 
+test("A quote in a quote written as `> > `, as other mail apps do", () => {
+  expect(FormatFlowedWriter.unwrap("> > Hello \n> > all\n> Bye")).toBe("> > Hello all\n> Bye");
+  let text = convertHTMLToText(`<p>&gt; &gt; ${kLong}</p>`);
+  expect(text.split("\n").every(line => line.startsWith(">> "))).toBe(true);
+});
+
 test("The signature separator doesn't flow", () => {
   expect(FormatFlowedWriter.unwrap("Hi \n-- \nFred")).toBe("Hi \n-- \nFred");
 });

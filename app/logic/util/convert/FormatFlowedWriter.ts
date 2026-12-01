@@ -13,12 +13,8 @@ export class FormatFlowedWriter extends PlaintextEMailWriter {
   protected lineEnds(text: string): string {
     let lines: string[] = [];
     for (let line of text.split("\n")) {
-      let depth = 0;
-      while (line[depth] == ">") {
-        depth++;
-      }
+      let { depth, content } = FormatFlowedWriter.quote(line);
       let prefix = depth ? ">".repeat(depth) + " " : "";
-      let content = line.substring(depth);
       if (depth && content.startsWith(" ")) {
         content = content.substring(1);
       }
@@ -48,28 +44,40 @@ export class FormatFlowedWriter extends PlaintextEMailWriter {
   }
 
   /** Joins the lines that format=flowed (RFC 3676) wrapped, and removes the space-stuffing.
-   * Quotes stay as `> ` and `>> `. */
+   * Quoted lines keep their `>`. */
   static unwrap(text: string): string {
     let lines: string[] = [];
     let isFlowed = false;
     let previousDepth = 0;
     for (let line of text.split(/\r?\n/)) {
-      let depth = 0;
-      while (line[depth] == ">") {
-        depth++;
-      }
-      let content = line.substring(depth);
+      let { depth, content } = FormatFlowedWriter.quote(line);
       if (content.startsWith(" ")) {
         content = content.substring(1);
       }
       if (isFlowed && depth == previousDepth && content != "-- ") {
         lines[lines.length - 1] += content;
       } else {
-        lines.push(depth ? ">".repeat(depth) + (content ? " " : "") + content : content);
+        lines.push(depth ? line : content);
       }
       isFlowed = content.endsWith(" ") && content != "-- ";
       previousDepth = depth;
     }
     return lines.join("\n");
+  }
+
+  /** The quote level of the line, and the text after its `>`.
+   * RFC 3676 counts only the `>` at the start, so `> > text` would be the text `> text` in a quote.
+   * But other mail apps write `> > ` for a quote in a quote, and the user may paste that, so we count those as well. */
+  protected static quote(line: string): { depth: number, content: string } {
+    let depth = 0;
+    let i = 0;
+    while (line[i] == ">") {
+      depth++;
+      i++;
+      if (line[i] == " " && line[i + 1] == ">") {
+        i++;
+      }
+    }
+    return { depth, content: line.substring(i) };
   }
 }

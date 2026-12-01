@@ -59,17 +59,17 @@ export class CreateMIME {
   protected static getFlowedText(text: string): NMAttachment {
     text = fixNewlines(text);
     let bytes = new TextEncoder().encode(text);
-    // Base64 keeps the spaces at the end of the lines. The RFC prefers no encoding.
-    let isASCII = bytes.length == text.length;
-    return {
-      raw: [
-        "Content-Type: text/plain; charset=utf-8; format=flowed",
-        "Content-Transfer-Encoding: " + (isASCII ? "7bit" : "base64"),
-        "",
-        // MIME allows base64 lines of at most 76 characters (RFC 2045), so 1 to 76 characters per line, as in `SMIMESend`
-        isASCII ? text : uint8ArrayToBase64(bytes).match(/.{1,76}/g).join("\r\n"),
-      ].join("\r\n"),
-    };
+    // The RFC prefers no encoding. That's 7bit: only ASCII (bytes below 128), and lines of at most 998 bytes (RFC 5322).
+    // Otherwise base64, which keeps the spaces at the end of the lines.
+    let is7Bit = bytes.every(byte => byte < 0x80) && !/[^\r\n]{999}/.test(text);
+    let lines = [
+      "Content-Type: text/plain; charset=utf-8; format=flowed",
+      "Content-Transfer-Encoding: " + (is7Bit ? "7bit" : "base64"),
+      "",
+      // MIME allows base64 lines of at most 76 characters (RFC 2045), so 1 to 76 characters per line, as in `SMIMESend`
+      is7Bit ? text : uint8ArrayToBase64(bytes).match(/.{1,76}/g).join("\r\n"),
+    ];
+    return { raw: lines.join("\r\n") };
   }
 
   protected static getRecipients(recipients: ArrayColl<PersonUID>): NMAddress[] {
