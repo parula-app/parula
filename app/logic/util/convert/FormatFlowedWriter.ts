@@ -23,7 +23,7 @@ export class FormatFlowedWriter {
       let parts: string[] = [];
       let maxLength = 72 - prefix.length;
       // Very deep quotes stay one line, so that their long prefix doesn't repeat on many lines
-      while (maxLength >= 40 && prefix.length + content.length > 78) {
+      while (prefix.length + content.length > 78 && maxLength >= 40) {
         let space = content.lastIndexOf(" ", maxLength - 1);
         // A long word, e.g. a URL. Not after `--`, because the line `-- ` would start a signature.
         if (space <= 0 || content.substring(0, space) == "--") {

@@ -90,9 +90,12 @@ export class MarkdownWriter {
       filter: "blockquote",
       // `>>` for a quote in a quote, as format=flowed needs it.
       // At most 30 levels, because each level adds its `>` to every line of the quote.
-      replacement: content => "\n\n" + content.trim().split("\n")
-        .map(line => line.startsWith(">".repeat(30)) ? line : line.startsWith(">") ? ">" + line : line ? "> " + line : ">")
-        .join("\n") + "\n\n",
+      replacement: content => "\n\n" + content.trim().split("\n").map(line => {
+        if (line.startsWith(">")) {
+          return !line.startsWith(">".repeat(30)) ? ">" + line : line;
+        }
+        return line ? "> " + line : ">";
+      }).join("\n") + "\n\n",
     });
     this.turndown.addRule("signature", {
       filter: node => node.nodeName == "FOOTER" && node.classList.contains("signature"),
@@ -221,7 +224,7 @@ export class MarkdownWriter {
       return null;
     }
     // As the author wrote it, if the browser only adds the `/` after the domain
-    let href = parsed.href == url + "/" ? url : parsed.href;
+    let href = parsed.href != url + "/" ? parsed.href : url;
     return href.replace(/[ <>]/g, char => "%" + char.charCodeAt(0).toString(16).toUpperCase());
   }
 }
