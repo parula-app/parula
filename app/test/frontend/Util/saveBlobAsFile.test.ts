@@ -53,6 +53,12 @@ test("Desktop: The save dialog keeps an extension that we don't know", async () 
   expect(proposedFilters[0].extensions).toContain("dwg");
 });
 
+test("Desktop: The save dialog gets the file type of the MIME type for a name without extension", async () => {
+  chosenPath = null;
+  await saveBlobAsFile(new File(["attachment content"], "Invoice", { type: "application/pdf" }));
+  expect(proposedFilters[0].extensions).toContain("pdf");
+});
+
 test("Desktop: The save dialog gets no file type for a name without a usable extension", async () => {
   chosenPath = null;
   await saveBlobAsFile(new File(["attachment content"], "v1.2 notes"));

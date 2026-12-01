@@ -58,6 +58,11 @@ export async function saveBlobAsFile(blob: Blob, filename?: string) {
   if (!mimetype && !/^[a-z0-9]{1,15}$/.test(ext)) { // Unknown file type, and no extension that the dialog accepts, e.g. "v1.2 notes"
     ext = "";
   }
+  // The attachment's MIME type, e.g. for a name without extension. Only one from our list, because `showSaveFilePicker()` throws for parameters or an invalid one.
+  if (!mimetype && Object.values(fileExtensions).includes(blob.type)) {
+    mimetype = blob.type;
+    ext ||= Object.keys(fileExtensions).find(key => fileExtensions[key] == mimetype);
+  }
   // #if [!WEBMAIL && !MOBILE]
   // Not with `showSaveFilePicker()`: Electron checks its write permission without the `WebContents`, so `isPermissionAllowed()` can't tell our app from a mail `<webview>` with our origin
   let filePath = await appGlobal.remoteApp.askWhereToSaveFile(filename, ext ? [
