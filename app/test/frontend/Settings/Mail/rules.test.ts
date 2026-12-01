@@ -374,6 +374,63 @@ test("When the server rule is loaded again, the page shows the criteria and acti
   expect(checkboxState("Mark as read")).toBe(null);
 });
 
+/** In the Criteria box */
+function criterion(label: string): HTMLElement {
+  let found = [...target.querySelectorAll("vbox.search-criteria > hbox.checkbox")]
+    .filter(el => el.querySelector("label")?.textContent.trim().startsWith(label));
+  expect(found.length, `criterion ${label}`).toBe(1);
+  return found[0] as HTMLElement;
+}
+
+test("For a server rule, the criteria and actions that the server can't run are disabled, and say why", async () => {
+  account.hasServerRules = true;
+  newServerRule("Newsletters", {});
+  let refresh = vi.spyOn(account, "refreshServerFilterRules");
+  showRulesPage();
+  await refresh.mock.results[0].value;
+
+  for (let el of [criterion("Sent by me"), criterion("Unread"), checkbox("Add star"), checkbox("Mark as spam")]) {
+    expect(el.classList.contains("disabled")).toBe(true);
+    expect(el.title).toContain("mail server");
+  }
+  expect(criterion("Person").classList.contains("disabled")).toBe(false);
+  expect(checkbox("Delete").classList.contains("disabled")).toBe(false);
+
+  click(criterion("Attachment"));
+  let types = target.querySelector<HTMLElement>("vbox.search-criteria .listbox");
+  expect(types.title).toContain("mail server");
+  expect(types.querySelector("[inert]")).toBeTruthy();
+});
+
+test("For a rule that we run, all criteria and actions can be set", () => {
+  account.hasServerRules = true;
+  newRule("Newsletters");
+  showRulesPage();
+
+  for (let el of [criterion("Sent by me"), criterion("Unread"), checkbox("Add star"), checkbox("Mark as spam")]) {
+    expect(el.classList.contains("disabled")).toBe(false);
+  }
+});
+
+test("A server rule offers no 'not starred' and no 'mark as unread', because the server can't run them", async () => {
+  account.hasServerRules = true;
+  let rule = newServerRule("Newsletters", {});
+  let refresh = vi.spyOn(account, "refreshServerFilterRules");
+  showRulesPage();
+  await refresh.mock.results[0].value;
+
+  click(criterion("Starred"));
+  expect(rule.criteria.isStarred).toBe(true);
+  click(criterion("Starred"));
+  expect(rule.criteria.isStarred).toBe(null);
+
+  click(checkbox("Mark as read"));
+  expect(rule.markAsRead).toBe(true);
+  click(checkbox("Mark as read"));
+  expect(rule.markAsRead).toBe(null);
+  expect(rule.cannotRunOnServer).toBe(null);
+});
+
 test("While the server rules can't change, a new rule says why the mail server can't run it", () => {
   account.hasServerRules = true;
   // e.g. classic Outlook has rules that the server doesn't have

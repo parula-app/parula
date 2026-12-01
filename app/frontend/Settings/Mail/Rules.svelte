@@ -46,7 +46,7 @@
                   <select bind:value={rule.when} inert={!!readonly}>
                     <option value={FilterMoment.IncomingBeforeSpam}>{$t`New mail arrives`}</option>
                     <option value={FilterMoment.IncomingAfterSpam}>{$t`New mail arrives, after spam filtering`}</option>
-                    <option value={FilterMoment.Outgoing}>{$t`I send mail`}</option>
+                    <option value={FilterMoment.Outgoing} disabled={rule instanceof ServerFilterRule && !rule.canRun("when", FilterMoment.Outgoing)}>{$t`I send mail`}</option>
                   </select>
 
                   {#if account.canServerFilterRules}
@@ -86,7 +86,7 @@
             <HeaderGroupBox>
               <hbox slot="header">{$t`Criteria`}</hbox>
               <vbox class="content" inert={!!readonly}>
-                <SearchCriteria search={$criteria} showAccount={false} />
+                <SearchCriteria search={$criteria} server={$rule instanceof ServerFilterRule ? $rule : null} showAccount={false} />
               </vbox>
             </HeaderGroupBox>
 
@@ -115,6 +115,7 @@
   import { MailAccount } from "../../../logic/Mail/MailAccount";
   import { FilterRuleAction, LocalFilterRule } from "../../../logic/Mail/FilterRules/FilterRuleAction";
   import { FilterMoment } from "../../../logic/Mail/FilterRules/FilterMoments";
+  import { ServerFilterRule } from "../../../logic/Mail/FilterRules/ServerFilterRule";
   import SearchCriteria from "../../Mail/Search/SearchCriteria.svelte";
   import RuleActions from "../../Mail/Search/RuleActions.svelte";
   import RulesListItem from "./RulesListItem.svelte";

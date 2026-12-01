@@ -1,7 +1,8 @@
 import { FilterRuleAction } from "./FilterRuleAction";
 import { FilterMoment } from "./FilterMoments";
 import type { MailAccount } from "../MailAccount";
-import { AbstractFunction, booleanHasValue, NotSupported } from "../../util/util";
+import type { SearchEMail } from "../Store/SearchEMail";
+import { AbstractFunction, NotSupported } from "../../util/util";
 import { appName } from "../../build";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../../l10n/l10n";
@@ -144,19 +145,51 @@ export class ServerFilterRule extends FilterRuleAction {
     return changes;
   }
 
+  /** Whether the server can check this criterion, or do this action, with this value.
+   * @param part A property of `SearchEMail` or `FilterRuleAction`, e.g. `isStarred`, or `when`
+   * @param value e.g. `true` for "starred", `false` for "not starred" */
+  canRun(part: string, value: any): boolean {
+    if (value == null || value === "" || value.hasItems === false) { // not used
+      return true;
+    }
+    switch (part) {
+    case "when":
+      return value != FilterMoment.Outgoing;
+    case "isStarred":
+    case "hasAttachment":
+    case "markAsRead":
+      return value === true;
+    case "sentDateMin":
+    case "sentDateMax":
+      return this.canCheckDates;
+    case "tags":
+      return this.canCheckCategories;
+    case "markAsSpam":
+      return !value;
+    case "deleteImmediately":
+      return !value || this.canDeleteImmediately;
+    case "isOutgoing":
+    case "isRead":
+    case "isReplied":
+    case "messageID":
+    case "threadID":
+    case "folderID":
+    case "hasAttachmentMIMETypes":
+    case "markAsStarred":
+      return false;
+    }
+    return true;
+  }
+
   /** Why the server cannot run `rule` as the user defined it. null, if it can. */
   unsupported(rule: FilterRuleAction): string | null {
-    let criteria = rule.criteria;
-    if (rule.when == FilterMoment.Outgoing ||
-        booleanHasValue(criteria.isOutgoing) || booleanHasValue(criteria.isRead) || booleanHasValue(criteria.isReplied) ||
-        criteria.isStarred === false || criteria.hasAttachment === false ||
-        criteria.messageID || criteria.threadID || criteria.folderID || criteria.hasAttachmentMIMETypes.hasItems ||
-        !this.canCheckDates && (criteria.sentDateMin || criteria.sentDateMax) ||
-        !this.canCheckCategories && criteria.tags.hasItems) {
+    const kCriteria: (keyof SearchEMail)[] = ["isOutgoing", "isRead", "isReplied", "isStarred", "hasAttachment",
+      "messageID", "threadID", "folderID", "hasAttachmentMIMETypes", "sentDateMin", "sentDateMax", "tags"];
+    if (!this.canRun("when", rule.when) || kCriteria.some(part => !this.canRun(part, rule.criteria[part]))) {
       return gt`The mail server cannot check all criteria of the rule ${rule.name}`;
     }
-    if (rule.markAsRead === false || booleanHasValue(rule.markAsStarred) || rule.markAsSpam ||
-        !this.canDeleteImmediately && rule.deleteImmediately) {
+    const kActions: (keyof FilterRuleAction)[] = ["markAsRead", "markAsStarred", "markAsSpam", "deleteImmediately"];
+    if (kActions.some(part => !this.canRun(part, rule[part]))) {
       return gt`The mail server cannot do all actions of the rule ${rule.name}`;
     }
     return null;
