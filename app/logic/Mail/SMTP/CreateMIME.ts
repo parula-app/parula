@@ -62,6 +62,7 @@ export class CreateMIME {
     let bytes = new TextEncoder().encode(text);
     // The RFC prefers no encoding. That's 7bit: only ASCII (bytes below 128), and lines of at most 998 bytes (RFC 5322).
     // Otherwise base64, which keeps the spaces at the end of the lines.
+    // The regex finds a line of 999 characters without line end: With `m`, `^` is the start of every line.
     let is7Bit = bytes.every(byte => byte < 0x80) && !/^[^\r\n]{999}/m.test(text);
     let lines = [
       "Content-Type: text/plain; charset=utf-8; format=flowed",
