@@ -13,6 +13,7 @@
   import { BoldStar, ItalicSlash, StrikeDoubleTidle } from './StdConventions';
   import { ParagraphNewLine } from './ParagraphNewLine';
   import { TabIndent } from './TabIndent';
+  import { TableKit } from '@tiptap/extension-table';
   import { sanitizeHTMLForEditor } from '../../../logic/util/convertHTML';
   // import CodeBlockLowlightFeature from '@tiptap/extension-code-block-lowlight';
   // import { common as lowlightCommon, createLowlight } from 'lowlight'
@@ -69,6 +70,7 @@
         StrikeDoubleTidle,
         ParagraphNewLine,
         TabIndent,
+        TableKit, // after `TabIndent`, so that Tab goes to the next cell
         // CodeBlockLowlightFeature.configure({
         //  lowlight: createLowlight(lowlightCommon),
         // }),
@@ -152,6 +154,24 @@
   }
   .html-editor :global(img) {
     max-width: 100%;
+  }
+  .html-editor :global(.tableWrapper) {
+    overflow-x: auto;
+  }
+  /* Like in the recipient's mail: It has no doctype, so it's in quirks mode,
+     which ignores these margins in table cells */
+  .html-editor :global(:is(td, th) > :first-child) {
+    margin-top: 0;
+  }
+  .html-editor :global(:is(td, th) > :last-child) {
+    margin-bottom: 0;
+  }
+  .html-editor :global(.selectedCell) {
+    background-color: color-mix(in srgb, var(--selected-bg) 25%, transparent);
+  }
+  /* With selected cells, TipTap hides the text selection, but app.css still makes its text white */
+  .html-editor :global(.ProseMirror-hideselection *::selection) {
+    color: currentColor;
   }
 
   /** Undo the default margin of first/last <p> */

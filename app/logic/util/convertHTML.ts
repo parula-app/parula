@@ -57,8 +57,9 @@ export function convertTextToHTML(plaintext: string): string {
     });
     // A quote ends at the first line without ">". Don't add it to the previous paragraph.
     // As terminator, the blockquote rule calls this with `silent`. After `paragraph`,
-    // the normal parsing never reaches it.
-    markdownitInstance.block.ruler.push("quoteEnd", (state, startLine, endLine, silent) => silent, { alt: ["blockquote"] });
+    // the normal parsing never reaches it. The table rule calls the terminators of
+    // blockquote as well, but its rows don't start with ">" either.
+    markdownitInstance.block.ruler.push("quoteEnd", (state, startLine, endLine, silent) => silent && state.parentType == "blockquote", { alt: ["blockquote"] });
   }
   let body = plaintext;
   let signatureHTML = "";
