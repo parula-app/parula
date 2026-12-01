@@ -307,7 +307,7 @@
       } else { // User selected bottom -> top
         selectedItems.addAll(itemsArray.getIndexRange(lastItemIndex, firstItemIndex - lastItemIndex));
       }
-    } else if (event.ctrlKey) { // add to current selection
+    } else if (event.ctrlKey || event.metaKey) { // add to current selection. On Mac, Ctrl+click is a right click.
       if (selectedItems.contains(clickedItem)) {
         selectedItems.remove(clickedItem);
       } else {
