@@ -68,10 +68,11 @@ test("format=flowed: Only wrapped lines end with a space, also in the text of ot
   expect(FormatFlowedWriter.write("Hi \r\n-- \rFred \nMiller")).toBe("Hi\n-- \nFred\nMiller");
 });
 
-test("format=flowed: A quote in a quote written as `> > `, as other mail apps do", () => {
+test("format=flowed: `> > text` is the text `> text` in a quote, as RFC 3676 4.5 says", () => {
   let lines = FormatFlowedWriter.write(`> > ${kLong}`).split("\n");
   expect(lines.length).toBeGreaterThan(1);
-  expect(lines.every(line => line.startsWith(">> "))).toBe(true);
+  expect(lines.every(line => line.startsWith("> "))).toBe(true);
+  expect(lines.map(line => line.substring(2)).join("")).toBe("> " + kLong);
 });
 
 test("format=flowed: Very deep quotes stay one line", () => {

@@ -7,8 +7,13 @@ export class FormatFlowedWriter {
   static write(text: string): string {
     let lines: string[] = [];
     for (let line of text.split(/\r\n|\r|\n/)) {
-      let { depth, content } = FormatFlowedWriter.quote(line);
+      // As RFC 3676 4.5: Only the `>` at the start. `> > text` is the text `> text` in a quote.
+      let depth = 0;
+      while (line[depth] == ">") {
+        depth++;
+      }
       let prefix = depth ? ">".repeat(depth) + " " : "";
+      let content = line.substring(depth);
       if (depth && content.startsWith(" ")) {
         content = content.substring(1);
       }
@@ -36,21 +41,5 @@ export class FormatFlowedWriter {
       }
     }
     return lines.join("\n");
-  }
-
-  /** The quote level of the line, and the text after its `>`.
-   * RFC 3676 counts only the `>` at the start, so `> > text` would be the text `> text` in a quote.
-   * But other mail apps write `> > ` for a quote in a quote, and the user may paste that, so we count those as well. */
-  protected static quote(line: string): { depth: number, content: string } {
-    let depth = 0;
-    let i = 0;
-    while (line[i] == ">") {
-      depth++;
-      i++;
-      if (line[i] == " " && line[i + 1] == ">") {
-        i++;
-      }
-    }
-    return { depth, content: line.substring(i) };
   }
 }
