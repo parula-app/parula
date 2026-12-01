@@ -3,7 +3,8 @@
 <div bind:this={rootEl} class="html-editor" />
 
 <script lang="ts">
-  import { Editor } from '@tiptap/core';
+  import { Editor, createNodeFromContent } from '@tiptap/core';
+  import { Fragment, Slice } from '@tiptap/pm/model';
   import StarterKit from '@tiptap/starter-kit';
   import LinkFeature from '@tiptap/extension-link';
   import CodeWordFeature from '@tiptap/extension-code';
@@ -13,7 +14,8 @@
   import { BoldStar, ItalicSlash, StrikeDoubleTidle } from './StdConventions';
   import { ParagraphNewLine } from './ParagraphNewLine';
   import { TabIndent } from './TabIndent';
-  import { sanitizeHTMLForEditor } from '../../../logic/util/convertHTML';
+  import { TableKit } from '@tiptap/extension-table';
+  import { convertTextToHTML, sanitizeHTMLForEditor } from '../../../logic/util/convertHTML';
   // import CodeBlockLowlightFeature from '@tiptap/extension-code-block-lowlight';
   // import { common as lowlightCommon, createLowlight } from 'lowlight'
   import { onMount, onDestroy } from 'svelte';
@@ -69,6 +71,7 @@
         StrikeDoubleTidle,
         ParagraphNewLine,
         TabIndent,
+        TableKit, // after `TabIndent`, so that Tab goes to the next cell
         // CodeBlockLowlightFeature.configure({
         //  lowlight: createLowlight(lowlightCommon),
         // }),
@@ -87,6 +90,9 @@
       editorProps: {
         // Runs before the `transformPastedHTML()` of the extensions
         transformPastedHTML: html => sanitizeHTMLForEditor(html),
+        // A clipboard with only text, e.g. Markdown from a text editor. Not for "Paste as plain text".
+        clipboardTextParser: (text, $context, plain, view) => plain ? null : new Slice(createNodeFromContent(
+          sanitizeHTMLForEditor(convertTextToHTML(text)), view.state.schema, { parseOptions: { context: $context } }) as Fragment, 0, 0),
       },
     });
     lastHTML = html;
@@ -152,6 +158,24 @@
   }
   .html-editor :global(img) {
     max-width: 100%;
+  }
+  .html-editor :global(.tableWrapper) {
+    overflow-x: auto;
+  }
+  /* Like in the recipient's mail: It has no doctype, so it's in quirks mode,
+     which ignores these margins in table cells */
+  .html-editor :global(:is(td, th) > :first-child) {
+    margin-top: 0;
+  }
+  .html-editor :global(:is(td, th) > :last-child) {
+    margin-bottom: 0;
+  }
+  .html-editor :global(.selectedCell) {
+    background-color: color-mix(in srgb, var(--selected-bg) 25%, transparent);
+  }
+  /* With selected cells, TipTap hides the text selection, but app.css still makes its text white */
+  .html-editor :global(.ProseMirror-hideselection *::selection) {
+    color: currentColor;
   }
 
   /** Undo the default margin of first/last <p> */

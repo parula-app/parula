@@ -28,7 +28,7 @@
         <span class="logo">{@html logo}</span>
         <vbox>
           <span class="product-name">{appName}</span>
-          <span class="lo-secondary">{$t`Version ${appVersion}`}</span>
+          <span class="lo-secondary value">{$t`Version ${appVersion}`}</span>
         </vbox>
       </hbox>
       <BackstageTile label={$t`Update Options *=> Menu with the options for updates of the app`} icon={UpdateIcon}
@@ -53,7 +53,8 @@
 
 <script lang="ts">
   import { appGlobal } from "../../../logic/app";
-  import { appName, appVersion } from "../../../logic/build";
+  import { appName, appVersion, siteRoot } from "../../../logic/build";
+  import { openExternalURL } from "../../../logic/util/os-integration";
   import { getLocalStorage } from "../../../frontend/Util/LocalStorage";
   import ComboBox from "../../Shared/Form/ComboBox.svelte";
   import MenuItem from "../../Shared/Menu/MenuItem.svelte";
@@ -95,7 +96,10 @@
   }
 
   async function installUpdate() {
-    await appGlobal.remoteApp.installUpdate();
+    if (!await appGlobal.remoteApp.installUpdate()) {
+      await openExternalURL(siteRoot + "/download");
+      return;
+    }
     updateText = $t`Installing the update…`;
   }
 </script>

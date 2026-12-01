@@ -12,7 +12,7 @@ import { ImapFlow } from 'imapflow';
 import { Database, type Query } from "@radically-straightforward/sqlite"; // formerly @leafac/sqlite
 import Zip from "adm-zip";
 import ky from 'ky';
-import { shell, nativeTheme, Notification, Tray, nativeImage, app, BrowserWindow, webContents, Menu, MenuItemConstructorOptions, clipboard, NativeImage, session, desktopCapturer, type DesktopCapturerSource, autoUpdater, systemPreferences, powerMonitor } from "electron";
+import { shell, nativeTheme, Notification, Tray, nativeImage, app, BrowserWindow, webContents, Menu, MenuItemConstructorOptions, clipboard, NativeImage, session, desktopCapturer, type DesktopCapturerSource, autoUpdater, systemPreferences, powerMonitor, dialog, type FileFilter } from "electron";
 import electronUpdater, { type UpdateCheckResult } from 'electron-updater';
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
@@ -110,6 +110,7 @@ async function createSharedAppObject() {
     getCACertificates,
     readFile,
     writeFile,
+    askWhereToSaveFile,
     deleteFile,
     statFile,
     getIconForLocalFile,
@@ -141,6 +142,17 @@ async function writeFile(path: string, permissions: number, contents: Uint8Array
   let fileHandle = await fsPromises.open(path, "w", permissions);
   await fileHandle.write(contents);
   await fileHandle.close();
+}
+/** For `saveBlobAsFile()` in `app/frontend/Util/util.ts`
+ * @param filename Proposed to the user
+ * @param filters File types that the user can choose. The first one is selected.
+ * @returns The path that the user chose. null, if the user cancelled. */
+async function askWhereToSaveFile(filename: string, filters: FileFilter[]): Promise<string | null> {
+  let result = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow() ?? mainWindow, {
+    defaultPath: sanitize.filename(filename, "file"), // no directory from a mail
+    filters,
+  });
+  return result.canceled ? null : result.filePath;
 }
 async function deleteFile(path: string): Promise<void> {
   await fsPromises.unlink(path);
@@ -392,6 +404,7 @@ const checkForUpdateRunOnce = new RunOnce<boolean>();
 async function checkForUpdate(): Promise<boolean> {
   if (updateState.haveUpdate) return true;
   return await checkForUpdateRunOnce.runOnce(async () => {
+    autoUpdater.autoDownload = await canInstallUpdate();
     updateState.update = await ignoreMissingUpdateConfig(autoUpdater.checkForUpdates());
     return updateState.haveUpdate;
   });
@@ -400,9 +413,21 @@ async function checkForUpdate(): Promise<boolean> {
 export async function checkForUpdateAndNotify(): Promise<boolean> {
   if (updateState.haveUpdate) return true;
   return await checkForUpdateRunOnce.runOnce(async () => {
+    autoUpdater.autoDownload = await canInstallUpdate();
     updateState.update = await ignoreMissingUpdateConfig(autoUpdater.checkForUpdatesAndNotify());
     return updateState.haveUpdate;
   });
+}
+
+/** The setup.exe updates only installations that it made itself, not MSI ones #2014 */
+async function canInstallUpdate(): Promise<boolean> {
+  return process.platform != "win32" || await isNSISInstaller();
+}
+
+/** Whether the setup.exe installed this app: It puts its uninstaller next to the .exe */
+async function isNSISInstaller(): Promise<boolean> {
+  let files = await fsPromises.readdir(path.dirname(process.execPath));
+  return files.some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
 }
 
 /** Builds without a publish configuration ship no `app-update.yml`.
@@ -418,11 +443,16 @@ async function ignoreMissingUpdateConfig(check: Promise<UpdateCheckResult | null
   }
 }
 
-export async function installUpdate() {
+/** @returns false, if the user needs to install the update, e.g. the new MSI, see canInstallUpdate() */
+export async function installUpdate(): Promise<boolean> {
+  if (!autoUpdater.autoDownload) {
+    return false;
+  }
   if (!await updateState.updateDownloaded()) {
     throw new Error("No update downloaded");
   }
   autoUpdater.quitAndInstall(true, true);
+  return true;
 }
 
 function setTheme(theme: "system" | "light" | "dark") {
@@ -691,7 +721,7 @@ function maximizeMainWindow() {
  * @param onClosed Called when the window closed, also when the user closed it. It's in the frontend.
  * @returns Closes the window
  */
-function openBrowserWindow(url: string, sessionID: string, onNavigate: (url: string) => Promise<void>, onClosed: () => Promise<void>): () => void {
+async function openBrowserWindow(url: string, sessionID: string, onNavigate: (url: string) => Promise<void>, onClosed: () => Promise<void>): () => void {
   url = sanitize.url(url, undefined, ["https"]);
   sessionID = sanitize.alphanumdash(sessionID);
   let browserWindow = new BrowserWindow({
@@ -709,8 +739,12 @@ function openBrowserWindow(url: string, sessionID: string, onNavigate: (url: str
     onNavigate(url)
       .catch(console.error);
   });
-  browserWindow.loadURL(url)
-    .catch(console.error);
+  try {
+    await browserWindow.loadURL(url);
+  } catch (ex) {
+    browserWindow.close();
+    throw ex;
+  }
   return () => {
     if (!browserWindow.isDestroyed()) {
       browserWindow.close();

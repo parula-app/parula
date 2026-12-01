@@ -2,7 +2,7 @@
   "name": "mustang-frontend",
   "description": "Parula UI",
   "private": true,
-  "version": "0.9.43-dev",
+  "version": "0.9.44-dev",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -18,7 +18,7 @@
   "dependencies": {
     "@capacitor/app": "^7.0.2",
     "@capacitor/core": "^7.0.0",
-    "@capacitor/file-viewer": "^2.0.0",
+    "@capacitor/file-viewer": "^1.0.7",
     "@capacitor/filesystem": "^7.1.4",
     "@capacitor/splash-screen": "^7.0.3",
     "@faker-js/faker": "^10.2.0",
@@ -35,6 +35,7 @@
     "@tiptap/extension-code-block-lowlight": "^3.15.3",
     "@tiptap/extension-image": "^3.15.3",
     "@tiptap/extension-link": "^3.15.3",
+    "@tiptap/extension-table": "^3.15.3",
     "@tiptap/extension-text-style": "^3.15.3",
     "@tiptap/pm": "^3.15.3",
     "@tiptap/starter-kit": "^3.15.3",
