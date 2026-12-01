@@ -1,7 +1,7 @@
 {#if showSummary && isSeriesMaster}
   <span class="row-label">{$t`Recurrence *=> Repetition of the event`}</span>
   <vbox class="recurrence-summary">
-    <span>{summary}</span>
+    <span class="value">{summary}</span>
     {#if !readOnly}
       <button class="link-button" on:click={onEditRecurrence}>
         <RecurrenceIcon size={14} /> {$t`Edit Recurrence`}

@@ -9,7 +9,7 @@
   <vbox flex class="form-card lo-card">
     <hbox class="title-row">
       <h1>
-        <span class="title">{$event.title || $t`Untitled *=> Placeholder for an event without a title`}</span>
+        <span class="title value">{$event.title || $t`Untitled *=> Placeholder for an event without a title`}</span>
         <span class="kind">– {kindLabel}</span>
       </h1>
       <hbox class="calendar-name lo-secondary" title={$t`Calendar`}>

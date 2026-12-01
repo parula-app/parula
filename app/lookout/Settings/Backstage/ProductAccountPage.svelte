@@ -28,7 +28,7 @@
         <span class="logo">{@html logo}</span>
         <vbox>
           <span class="product-name">{appName}</span>
-          <span class="lo-secondary">{$t`Version ${appVersion}`}</span>
+          <span class="lo-secondary value">{$t`Version ${appVersion}`}</span>
         </vbox>
       </hbox>
       <BackstageTile label={$t`Update Options *=> Menu with the options for updates of the app`} icon={UpdateIcon}

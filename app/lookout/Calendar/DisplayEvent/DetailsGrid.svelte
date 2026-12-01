@@ -1,18 +1,18 @@
 <vbox class="details">
   <hbox class="row">
     <ClockIcon size="16" />
-    <span>{when}</span>
+    <span class="value">{when}</span>
   </hbox>
   {#if recurrence}
     <hbox class="row">
       <RecurrenceIcon size="16" />
-      <span>{recurrence}</span>
+      <span class="value">{recurrence}</span>
     </hbox>
   {/if}
   {#if $event.location}
     <hbox class="row">
       <LocationIcon size="16" />
-      <span class="wrap">{$event.location}</span>
+      <span class="wrap value">{$event.location}</span>
     </hbox>
   {/if}
   {#if $event.isOnline && $event.onlineMeetingURL}
@@ -25,7 +25,7 @@
     <hbox class="row person">
       <PersonCircle name={organizer.name || organizer.emailAddress} colorKey={organizer.emailAddress} size={24} />
       <vbox class="person-text">
-        <span class="person-name">{organizer.name || organizer.emailAddress}</span>
+        <span class="person-name value">{organizer.name || organizer.emailAddress}</span>
         <span class="secondary">{$t`Organizer *=> The person who invited to this meeting`}</span>
       </vbox>
     </hbox>
@@ -33,7 +33,7 @@
   {#if attendeeSummary}
     <hbox class="row">
       <AttendeesIcon size="16" />
-      <span>{attendeeSummary}</span>
+      <span class="value">{attendeeSummary}</span>
     </hbox>
   {/if}
 </vbox>

@@ -15,7 +15,7 @@
               <hbox class="name">{other.name}</hbox>
             </hbox>
           </Clickable>
-          <hbox class="email-address">{other.emailAddresses.first?.value ?? ""}</hbox>
+          <hbox class="email-address value">{other.emailAddresses.first?.value ?? ""}</hbox>
           <hbox class="addressbook-icon"
             style="color: {other.addressbook?.color ?? "black"}"
             title={other.addressbook?.name}>

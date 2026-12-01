@@ -4,7 +4,7 @@
       {#if isContinued(i)}{$t`and *=> as in: from Ben and with Hello in the subject`}{/if}
       {#each line.parts as part}
         {#if part.isValue && line.item}
-          <button type="button" class="value" class:placeholder={part.isPlaceholder}
+          <button type="button" class="link" class:placeholder={part.isPlaceholder}
             on:click={() => dispatch("edit", line.item)}>{part.text}</button>
         {:else if part.isValue}
           <span class="value">{part.text}</span>
@@ -60,6 +60,7 @@
   .line.continued {
     padding-inline-start: 8px;
   }
+  .link,
   .value {
     display: inline;
     padding: 0;
@@ -71,10 +72,10 @@
     text-decoration: underline;
     cursor: pointer;
   }
-  span.value {
+  .value {
     cursor: default;
   }
-  .value:hover {
+  .link:hover {
     color: var(--lo-accent-hover);
   }
   .example {
