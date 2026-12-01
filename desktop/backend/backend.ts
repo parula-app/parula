@@ -85,6 +85,7 @@ async function createSharedAppObject() {
     restartApp,
     checkForUpdate,
     installUpdate,
+    canInstallUpdate,
     setTheme,
     openMenu,
     getConfigDir,
