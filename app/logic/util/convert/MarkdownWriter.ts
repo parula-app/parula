@@ -172,11 +172,22 @@ export class MarkdownWriter {
     return space > 0 && next?.toLowerCase() != next?.toUpperCase();
   }
 
-  /** `{` would be the attributes of an image before it. markdown-it also has `~~strikethrough~~`,
-   * and reads `&lt;` as `<`. */
+  /** As turndown's `escape()`, in one go with ours, because a second `\` before turndown's would cancel it:
+   * `<` for HTML, `{` for the attributes of an image before it, `~` for `~~strikethrough~~` of markdown-it,
+   * and `&` of an entity, which markdown-it reads as the character. Only that `&`, so that `Tom & Jerry` stays as it is. */
   protected escape(text: string): string {
-    return TurndownService.prototype.escape(text)
-      .replaceAll("<", "\\<").replaceAll("{", "\\{").replaceAll("~~", "\\~\\~").replace(/&(?=#?\w+;)/g, "\\&");
+    return MarkdownWriter.quote(text, ["\\", "*", "`", "[", "]", "_", "<", "{", "~"])
+      .replace(/^[-+=#>]/, "\\$&") // A list, heading or quote at the start
+      .replace(/^(\d+)\. /, "$1\\. ")
+      .replace(/&(?=#?\w+;)/g, "\\&");
+  }
+
+  /** Puts a `\` before each of these strings. `\` itself must be the first. */
+  protected static quote(text: string, strings: string[]): string {
+    for (let string of strings) {
+      text = text.replaceAll(string, "\\" + string);
+    }
+    return text;
   }
 
   /** Puts the spaces outside of the markers, because Markdown ignores `** bold**` */
@@ -197,7 +208,7 @@ export class MarkdownWriter {
   /** Only http, https and mailto, so that there's no `javascript:` link */
   protected link(content: string, link: HTMLElement): string {
     let url = MarkdownWriter.url(link.getAttribute("href"), ["https", "http", "mailto"]);
-    return url ? "[" + content + "](" + url.replace(/[()\\]/g, "\\$&") + ")" : content;
+    return url ? "[" + content + "](" + MarkdownWriter.quote(url, ["\\", "(", ")"]) + ")" : content;
   }
 
   /** With the width that the user gave the image in our editor */
@@ -212,7 +223,7 @@ export class MarkdownWriter {
     let attribute = image.getAttribute("width") ?? "";
     let width = /^\d+$/.test(attribute) ? parseInt(attribute) : style.width.endsWith("px") ? parseInt(style.width) : 0;
     let alt = (image.getAttribute("alt") ?? "").replace(/\s+/g, " "); // One line
-    return "![" + this.escape(alt) + "](" + src.replace(/[()\\]/g, "\\$&") + ")" + (width > 0 ? `{width=${width}}` : "");
+    return "![" + this.escape(alt) + "](" + MarkdownWriter.quote(src, ["\\", "(", ")"]) + ")" + (width > 0 ? `{width=${width}}` : "");
   }
 
   /** The URL as the browser reads it, only with one of these schemes.
