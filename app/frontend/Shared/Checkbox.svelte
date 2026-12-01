@@ -1,5 +1,5 @@
 <hbox
-  title={[tooltip, typeof disabled == "string" ? disabled : null].filter(text => text).join("\n") || null}
+  title={(tooltip ?? "") + (typeof disabled == "string" ? "\n" + disabled : "")}
   on:click={onToggle}
   class:on={checked === true}
   class:off={checked === false}
