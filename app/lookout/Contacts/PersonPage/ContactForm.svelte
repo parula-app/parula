@@ -301,7 +301,7 @@
     if (!pageEl?.contains(target) && target != pageEl?.ownerDocument.body) {
       return;
     }
-    if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() == "s") {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() == "s") {
       event.preventDefault();
       catchErrors(save);
     } else if (event.altKey && !event.ctrlKey && !event.shiftKey && event.code == "KeyS" && getOSName() != "macintosh") {
