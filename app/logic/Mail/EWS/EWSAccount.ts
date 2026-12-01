@@ -2,9 +2,10 @@ import { ExchangeMailAccount } from "./ExchangeMailAccount";
 import { AuthMethod, type Account } from "../../Abstract/Account";
 import type { EMail } from "../EMail";
 import { SpecialFolder, MailShareCombinedPermissions, type Folder, type MailShareIndividualPermissions } from "../Folder";
-import { EWSFolder, getEWSItem } from "./EWSFolder";
+import { EWSFolder, getEWSItem, getEWSItems } from "./EWSFolder";
 import { EWSSearchEMail } from "./EWSSearchEMail";
 import { EWSFilterRule } from "./EWSFilterRule";
+import { OutlookFilterRules } from "./OutlookFilterRules";
 import type { FilterRuleAction } from "../FilterRules/FilterRuleAction";
 import { EWSAutoResponder } from "./EWSAutoResponder";
 import { EWSTags } from "./EWSTags";
@@ -1383,11 +1384,68 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
 
   protected async fetchServerFilterRules(): Promise<FilterRuleAction[]> {
     let response = await this.callEWS({ m$GetInboxRules: {} });
-    this.setOutlookRulesExist(sanitize.boolean(response.OutlookRuleBlobExists, false));
     let serverRules = ensureArray(response.InboxRules?.Rule).map(json => this.newServerFilterRule(json));
     await Promise.all(serverRules.map(serverRule => serverRule.resolveAddresses()));
-    return serverRules
-      .sort((a, b) => a.priority - b.priority);
+    serverRules.sort((a, b) => a.priority - b.priority);
+    await this.checkOutlookRulesCopy(serverRules, sanitize.boolean(response.OutlookRuleBlobExists, false));
+    return serverRules;
+  }
+
+  protected async fetchOutlookRulesStreams(): Promise<Uint8Array[]> {
+    let request = {
+      m$FindItem: {
+        Traversal: "Associated",
+        m$ItemShape: {
+          t$BaseShape: "IdOnly",
+        },
+        m$IndexedPageItemView: {
+          BasePoint: "Beginning",
+          Offset: 0,
+          MaxEntriesReturned: 10,
+        },
+        m$Restriction: {
+          t$IsEqualTo: {
+            t$FieldURI: {
+              FieldURI: "item:ItemClass",
+            },
+            t$FieldURIOrConstant: {
+              t$Constant: {
+                Value: OutlookFilterRules.kItemClass,
+              },
+            },
+          },
+        },
+        m$ParentFolderIds: {
+          t$DistinguishedFolderId: {
+            Id: "inbox",
+          },
+        },
+      },
+    };
+    let result = await this.callEWS(request);
+    let streams: Uint8Array[] = [];
+    for (let item of getEWSItems(result.RootFolder?.Items ?? {})) {
+      let response = await this.callEWS({
+        m$GetItem: {
+          m$ItemShape: {
+            t$BaseShape: "IdOnly",
+            t$AdditionalProperties: {
+              t$ExtendedFieldURI: {
+                PropertyTag: OutlookFilterRules.kPropertyTag,
+                PropertyType: "Binary",
+              },
+            },
+          },
+          m$ItemIds: {
+            t$ItemId: {
+              Id: sanitize.nonemptystring(item?.ItemId?.Id),
+            },
+          },
+        },
+      });
+      streams.push(base64ToUint8Array(sanitize.nonemptystring(getEWSItem(response.Items)?.ExtendedProperty?.Value)));
+    }
+    return streams;
   }
 
   protected async uploadServerFilterRules(rules: EWSFilterRule[], deletedIDs: string[]): Promise<void> {
@@ -1407,9 +1465,10 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     if (!createOperations.length && !setOperations.length && !deletedIDs.length) {
       return;
     }
+    await this.checkOutlookRulesCopyAgain();
     let request = {
       m$UpdateInboxRules: {
-        m$RemoveOutlookRuleBlob: false,
+        m$RemoveOutlookRuleBlob: this.mayDeleteOutlookRulesCopy,
         m$Operations: {
           t$CreateRuleOperation: createOperations,
           t$SetRuleOperation: setOperations,

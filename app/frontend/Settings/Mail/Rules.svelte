@@ -63,10 +63,12 @@
                     </hbox>
                   {/if}
                 </grid>
-                {#if cannotRunOnServer || unknownParts.length}
+                {#if cannotRunOnServer || notice || unknownParts.length}
                   <vbox class="server-notes">
                     {#if cannotRunOnServer}
                       <hbox>{cannotRunOnServer}</hbox>
+                    {:else if notice}
+                      <hbox>{notice}</hbox>
                     {/if}
                     {#if unknownParts.length}
                       <hbox>{$t`Parts of this rule that ${appName} cannot show or change`}</hbox>
@@ -143,6 +145,7 @@
   $: account, catchErrors(() => account.refreshServerFilterRules());
   $: readonly = $account && $rule ? rule.readonly : null;
   $: unknownParts = $rule?.unknownParts ?? [];
+  $: notice = $rule?.server ? $account.serverFilterRulesNotice : null;
   $: cannotRunHere = readonly ?? (unknownParts.length ? $t`${appName} cannot run all parts of this rule` : null);
   // The criteria and their lists notify their changes, not the rule
   $: criteria = rule?.criteria;

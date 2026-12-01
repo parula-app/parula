@@ -57,10 +57,12 @@
         disabled={cannotRunOnServer ?? false} />
     </hbox>
   {/if}
-  {#if cannotRunOnServer || unknownParts.length}
+  {#if cannotRunOnServer || notice || unknownParts.length}
     <vbox class="server-notes lo-secondary">
       {#if cannotRunOnServer}
         <span>{cannotRunOnServer}</span>
+      {:else if notice}
+        <span>{notice}</span>
       {/if}
       {#if unknownParts.length}
         <span>{$t`Parts of this rule that ${appName} cannot show or change`}</span>
@@ -192,6 +194,7 @@
   $: descriptionLines = selected && version >= 0 ? ruleDescriptionLines(selected) : [];
   $: readonly = selected && version >= 0 && $account ? selected.readonly : null;
   $: unknownParts = selected && version >= 0 ? selected.unknownParts : [];
+  $: notice = selected?.server && version >= 0 ? $account.serverFilterRulesNotice : null;
   $: cannotRunHere = readonly ?? (unknownParts.length ? $t`${appName} cannot run all parts of this rule` : null);
   $: cannotRunOnServer = readonly ?? (selected?.server || !$account.canServerFilterRules || version < 0 ? null : selected?.cannotRunOnServer);
 

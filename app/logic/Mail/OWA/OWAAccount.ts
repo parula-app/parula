@@ -21,6 +21,7 @@ import { newCalendarForProtocol} from "../../Calendar/AccountsList/Calendars";
 import type { OWACalendar } from "../../Calendar/OWA/OWACalendar";
 import { OWARequest } from "./Request/OWARequest";
 import { OWAOptionsRequest } from "./Request/OWAOptionsRequest";
+import { owaFindOutlookRulesCopyRequest, owaGetOutlookRulesStreamRequest } from "./Request/OWARulesRequests";
 import { OWACreateItemRequest } from "./Request/OWACreateItemRequest";
 import { OWAUpdateItemRequest } from "./Request/OWAUpdateItemRequest";
 import { OWASubscribeToHierarchyNotificationRequest } from "./Request/OWASubscribeToNotificationRequest";
@@ -40,6 +41,7 @@ import { Throttle } from "../../util/flow/Throttle";
 import { Semaphore } from "../../util/flow/Semaphore";
 import { RunOnce } from "../../util/flow/RunOnce";
 import { notifyChangedProperty } from "../../util/Observable";
+import { base64ToUint8Array } from "../../util/blob";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { assert, ensureArray, NotSupported, NotReached, UserError } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
@@ -927,24 +929,49 @@ export class OWAAccount extends ExchangeMailAccount {
 
   protected async fetchServerFilterRules(): Promise<FilterRuleAction[]> {
     let response = await this.callOWAOptions(new OWAOptionsRequest("GetInboxRule"));
-    return ensureArray(response.InboxRuleCollection?.InboxRules)
+    let rules = ensureArray(response.InboxRuleCollection?.InboxRules)
       .map(json => this.newServerFilterRule(json))
       .sort((a, b) => a.priority - b.priority);
+    await this.checkOutlookRulesCopy(rules, null);
+    return rules;
+  }
+
+  protected async fetchOutlookRulesStreams(): Promise<Uint8Array[]> {
+    let result = await this.callOWA(owaFindOutlookRulesCopyRequest());
+    let streams: Uint8Array[] = [];
+    for (let item of ensureArray(result?.RootFolder?.Items)) {
+      let response = await this.callOWA(owaGetOutlookRulesStreamRequest(sanitize.nonemptystring(item?.ItemId?.Id)));
+      let value = ensureArray(ensureArray(response?.Items)[0]?.ExtendedProperty)[0]?.Value;
+      streams.push(base64ToUint8Array(sanitize.nonemptystring(value)));
+    }
+    return streams;
   }
 
   protected async uploadServerFilterRules(rules: OWAFilterRule[], deletedIDs: string[]): Promise<void> {
-    const kKeepOutlookRules = { AlwaysDeleteOutlookRulesBlob: false, Force: false };
-    for (let id of deletedIDs) {
-      await this.callOWAOptions(new OWAOptionsRequest("RemoveInboxRule", { Identity: { RawIdentity: id }, ...kKeepOutlookRules }));
-    }
+    let requests = deletedIDs.map(id => new OWAOptionsRequest("RemoveInboxRule", { Identity: { RawIdentity: id } }));
+    let created = new Map<OWAOptionsRequest, OWAFilterRule>();
     for (let [i, rule] of rules.entries()) {
       let serverRule = this.newServerFilterRule(rule.json);
       let changed = serverRule.withChangesFrom(rule, i + 1) as OWAFilterRule;
       if (!rule.serverID) {
-        let response = await this.callOWAOptions(new OWAOptionsRequest("NewInboxRule", { InboxRule: changed.newParameters, ...kKeepOutlookRules }));
-        rule.serverID = this.newServerFilterRule(response.InboxRule).id;
+        let request = new OWAOptionsRequest("NewInboxRule", { InboxRule: changed.newParameters });
+        created.set(request, rule);
+        requests.push(request);
       } else if (changed.isChangedFrom(serverRule)) {
-        await this.callOWAOptions(new OWAOptionsRequest("SetInboxRule", { InboxRule: changed.setParameters(serverRule), ...kKeepOutlookRules }));
+        requests.push(new OWAOptionsRequest("SetInboxRule", { InboxRule: changed.setParameters(serverRule) }));
+      }
+    }
+    if (!requests.length) {
+      return;
+    }
+    await this.checkOutlookRulesCopyAgain();
+    for (let request of requests) {
+      // `AlwaysDeleteOutlookRulesBlob` would hide the warning also for later changes in Outlook on the web
+      Object.assign(request, { AlwaysDeleteOutlookRulesBlob: false, Force: this.mayDeleteOutlookRulesCopy });
+      let response = await this.callOWAOptions(request);
+      let rule = created.get(request);
+      if (rule) {
+        rule.serverID = this.newServerFilterRule(response.InboxRule).id;
       }
     }
   }
