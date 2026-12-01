@@ -47,8 +47,16 @@ test("Desktop: The save dialog keeps the extension when the user enters a name w
   expect(proposedFilters.some(filter => filter.extensions.includes("*"))).toBe(true);
 });
 
-test("Desktop: The save dialog gets no file type for an unknown extension", async () => {
+test("Desktop: The save dialog keeps an extension that we don't know", async () => {
+  chosenPath = null;
+  await saveBlobAsFile(new File(["attachment content"], "Drawing.dwg"));
+  expect(proposedFilters[0].extensions).toContain("dwg");
+});
+
+test("Desktop: The save dialog gets no file type for a name without a usable extension", async () => {
   chosenPath = null;
   await saveBlobAsFile(new File(["attachment content"], "v1.2 notes"));
+  expect(proposedFilters).toHaveLength(0);
+  await saveBlobAsFile(new File(["attachment content"], "README"));
   expect(proposedFilters).toHaveLength(0);
 });
