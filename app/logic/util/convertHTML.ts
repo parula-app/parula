@@ -3,18 +3,17 @@ import type { URLString } from "./util";
 import DOMPurify from "dompurify"; // https://github.com/cure53/DOMPurify
 import markdownit from "markdown-it";
 import { MarkdownWriter } from "./convert/MarkdownWriter";
-import { FormatFlowedWriter } from "./convert/FormatFlowedWriter";
+import { PlaintextEMailWriter } from "./convert/PlaintextEMailWriter";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../l10n/l10n";
 
-/** With the conventions of plaintext emails @see `FormatFlowedWriter` */
+/** With the conventions of plaintext emails, a line per paragraph @see `PlaintextEMailWriter` */
 export function convertHTMLToText(html: string): string {
-  return new FormatFlowedWriter().write(html);
+  return new PlaintextEMailWriter().write(html);
 }
 
 let markdownitInstance;
 export function convertTextToHTML(plaintext: string): string {
-  plaintext = FormatFlowedWriter.unwrap(plaintext);
   if (!markdownitInstance) {
     markdownitInstance = markdownit({
       linkify: true,

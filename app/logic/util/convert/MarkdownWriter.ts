@@ -9,7 +9,7 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
  * @see `convertMarkdownToHTML()` reads it back.
  *
  * Subclasses write other text formats with the same rules, by overriding the markers and functions,
- * e.g. `boldMarker` or `lineEnds()`.
+ * e.g. `boldMarker` or `wrap()`.
  */
 export class MarkdownWriter {
   protected readonly boldMarker: string = "**";
@@ -97,7 +97,7 @@ export class MarkdownWriter {
   }
 
   write(html: string): string {
-    return this.lineEnds(this.turndown.turndown(new DOMParser().parseFromString(html, "text/html").body));
+    return this.turndown.turndown(new DOMParser().parseFromString(html, "text/html").body);
   }
 
   /** Markdown makes the lines of a paragraph one paragraph again, so long lines are wrapped into lines of 72,
@@ -133,11 +133,6 @@ export class MarkdownWriter {
       lines.push(line);
     }
     return lines.join("\n");
-  }
-
-  /** How the lines end. Markdown keeps them as they are, after `wrap()`. */
-  protected lineEnds(text: string): string {
-    return text;
   }
 
   /** `{` would be the attributes of an image before it. markdown-it also has `~~strikethrough~~`. */

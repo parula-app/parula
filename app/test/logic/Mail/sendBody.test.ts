@@ -4,6 +4,7 @@ import { appGlobal } from "../../../logic/app";
 import { newTestEMail, setUpAccount } from "./TestMailAccount";
 import { CreateMIME } from "../../../logic/Mail/SMTP/CreateMIME";
 import { gLicense } from "../../../logic/util/License";
+import PostalMIME from "postal-mime";
 import { beforeAll, expect, test } from "vitest";
 
 /* Licensed, so that `send()` adds no Parula footer: that HTML hides the bug. */
@@ -36,4 +37,19 @@ test("The plaintext part is 7bit only for ASCII with lines of at most 998 bytes,
   expect(await encoding("Sounds good\n" + "x".repeat(998))).toBe("7bit");
   expect(await encoding("Grüße")).toBe("base64");
   expect(await encoding("x".repeat(999))).toBe("base64");
+});
+
+test("The plaintext part is format=flowed, and a mail app reads the original lines back, also of a mail from elsewhere", async () => {
+  let account = setUpAccount();
+  let long = "This sentence is long enough that a plaintext email has to wrap it, because format=flowed wants at most 78 characters per line.";
+  let readBack = async (text: string) => {
+    let mail = newTestEMail(account);
+    mail.text = text;
+    let raw = ((await CreateMIME.getNMMail(mail)).text as { raw: string }).raw;
+    expect(raw).toContain("format=flowed");
+    return (await PostalMIME.parse(raw)).text.trimEnd(); // It adds a line end
+  };
+  expect(await readBack(`${long}\n\nFrom here on\n indented`)).toBe(`${long}\n\nFrom here on\n indented`);
+  // E.g. a received mail without MIME source, copied to another account
+  expect(await readBack("Hello \r\nall \r\n\r\nBye")).toBe("Hello\nall\n\nBye");
 });

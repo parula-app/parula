@@ -4,6 +4,7 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 /**
  * Writes HTML as plaintext for emails: Markdown with the conventions of plaintext emails:
  * `*bold*`, `/italic/`, `_underline_`, `-- ` before the signature, and links as `text <URL>`. Without images.
+ * A line per paragraph, like the plaintext of the mails that we receive.
  * Without escaping, because people read it.
  */
 export class PlaintextEMailWriter extends MarkdownWriter {
@@ -14,6 +15,11 @@ export class PlaintextEMailWriter extends MarkdownWriter {
 
   protected escape(text: string): string {
     return text;
+  }
+
+  /** A line per paragraph. For emails, `FormatFlowedWriter` wraps them. */
+  protected wrap(content: string, block: HTMLElement): string {
+    return content;
   }
 
   /** A line per paragraph: Our editor writes each line of a signature, e.g. the name and the phone number,

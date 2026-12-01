@@ -5,6 +5,7 @@ import { getICal } from "../../Calendar/ICal/ICalGenerator";
 import { appGlobal } from "../../app";
 import { getUserPreference } from "../../util/util";
 import { fixNewlines } from "../../util/convertHTML";
+import { FormatFlowedWriter } from "../../util/convert/FormatFlowedWriter";
 import { uint8ArrayToBase64 } from "../../util/blob";
 import type { ArrayColl } from "svelte-collections";
 import type { default as Mail, Attachment as NMAttachment, Address as NMAddress } from "nodemailer/lib/mailer";
@@ -55,9 +56,9 @@ export class CreateMIME {
     };
   }
 
-  /** As format=flowed (RFC 3676), which `FormatFlowedWriter` wrote, and nodemailer can't declare */
+  /** As format=flowed (RFC 3676), which nodemailer can't declare */
   protected static getFlowedText(text: string): NMAttachment {
-    text = fixNewlines(text);
+    text = fixNewlines(FormatFlowedWriter.write(text));
     let bytes = new TextEncoder().encode(text);
     // The RFC prefers no encoding. That's 7bit: only ASCII (bytes below 128), and lines of at most 998 bytes (RFC 5322).
     // Otherwise base64, which keeps the spaces at the end of the lines.
