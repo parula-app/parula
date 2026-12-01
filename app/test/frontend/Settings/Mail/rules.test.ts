@@ -337,6 +337,26 @@ test("A server rule with parts that we can't show stays editable, but can't move
   expect(runByRadio("The mail server").disabled).toBe(false);
 });
 
+test("A server rule says at once when the server can't check a criterion, and can't be saved then", async () => {
+  account.hasServerRules = true;
+  let rule = newServerRule("Newsletters", {});
+  let refresh = vi.spyOn(account, "refreshServerFilterRules");
+  showRulesPage();
+  await refresh.mock.results[0].value;
+  let save = [...target.querySelectorAll("button")].find(button => button.textContent.includes("Save"));
+  expect(save.disabled).toBe(false);
+
+  rule.criteria.hasAttachmentMIMETypes.add("video/mp4");
+  flushSync();
+  expect(target.querySelector(".server-notes").textContent).toContain("Newsletters");
+  expect(save.disabled).toBe(true);
+
+  rule.criteria.hasAttachmentMIMETypes.clear();
+  flushSync();
+  expect(target.querySelector(".server-notes")).toBe(null);
+  expect(save.disabled).toBe(false);
+});
+
 test("While the server rules can't change, a new rule says why the mail server can't run it", () => {
   account.hasServerRules = true;
   // e.g. classic Outlook has rules that the server doesn't have
