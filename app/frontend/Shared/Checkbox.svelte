@@ -1,5 +1,5 @@
 <hbox
-  title={tooltip}
+  title={[tooltip, typeof disabled == "string" ? disabled : null].filter(text => text).join("\n") || null}
   on:click={onToggle}
   class:on={checked === true}
   class:off={checked === false}
@@ -17,19 +17,19 @@
       <input type="checkbox"
         checked
         {id}
-        {disabled}
+        disabled={!!disabled}
         />
     {:else if checked == false && allowIndetermined}
       <input type="checkbox"
         indeterminate
         {id}
-        {disabled}
+        disabled={!!disabled}
         class="indetermined"
         />
     {:else}
       <input type="checkbox"
         {id}
-        {disabled}
+        disabled={!!disabled}
         />
     {/if}
   {/if}
@@ -65,7 +65,8 @@
   export let tooltip: string | null = null;
   export let allowIndetermined = checked === undefined || checked === null;
   export let allowFalse = true;
-  export let disabled = false;
+  /** If a string, it is shown as tooltip, to tell the user why they can't change it */
+  export let disabled: boolean | string = false;
   export let classes = "";
   /** true: Show as toggle button, like on mobile
    * false: Show as checkbox */

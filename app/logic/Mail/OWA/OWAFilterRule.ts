@@ -11,6 +11,8 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 export class OWAFilterRule extends ServerFilterRule {
   /** Only Exchange Online has the parameter `AssignedCategories` */
   protected readonly canCheckCategories = this.account.provider() == Provider.Office365;
+  /** Exchange on premises shows the flag condition, but always sends it as "Null" and ignores changes */
+  protected readonly canCheckStarred = this.account.provider() == Provider.Office365;
   protected readonly canDeleteImmediately = false;
   /** The server sets them, or they describe the rule */
   static readonly kOutputOnly = ["__type", "Identity", "Enabled", "InError", "ErrorType", "SupportedByTask", "Description",

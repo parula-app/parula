@@ -299,6 +299,19 @@ test("OWA: Exchange Online can check a category, Exchange on premises cannot", a
   expect(account.changes[0].json.InboxRule.AssignedCategories).toEqual(["Finance"]);
 });
 
+test("OWA: Exchange Online can check whether a mail is starred, Exchange on premises cannot", async () => {
+  let account = newTestAccount();
+  await account.refreshServerFilterRules();
+  rule(account, "Invoices").criteria.isStarred = true;
+
+  await expect(account.saveServerFilterRules()).rejects.toThrow("Invoices");
+  expect(account.changes).toEqual([]);
+
+  account.authorizationHeader = "Bearer token"; // Exchange Online
+  await account.saveServerFilterRules();
+  expect(account.changes[0].json.InboxRule.FlaggedForAction).toBe("Any");
+});
+
 test("OWA: The parts that we can't show are listed as conditions, exceptions and actions, as for EWS and Graph", async () => {
   let account = newTestAccountWithOutlookRule();
   await account.refreshServerFilterRules();
