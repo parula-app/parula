@@ -19,6 +19,7 @@
   </Checkbox>
   <Checkbox bind:checked={search.isStarred} allowIndetermined={true}
     allowFalse={!cannotCheck("isStarred", false)}
+    disabled={cannotCheck("isStarred", true)}
     label={$t`Starred`}
     classes="star {search.isStarred ? "starred" : ""}">
     <StarIcon size="16px" slot="icon" />

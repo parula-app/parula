@@ -15,6 +15,7 @@ export class ServerFilterRule extends FilterRuleAction {
   json: any;
   protected readonly canCheckDates: boolean = true;
   protected readonly canCheckCategories: boolean = true;
+  protected readonly canCheckStarred: boolean = true;
   protected readonly canDeleteImmediately: boolean = true;
   /** The server allows to change the order of the rules that it doesn't allow to change otherwise */
   protected readonly canReorderReadOnly: boolean = false;
@@ -156,6 +157,7 @@ export class ServerFilterRule extends FilterRuleAction {
     case "when":
       return value != FilterMoment.Outgoing;
     case "isStarred":
+      return value === true && this.canCheckStarred;
     case "hasAttachment":
     case "markAsRead":
       return value === true;
