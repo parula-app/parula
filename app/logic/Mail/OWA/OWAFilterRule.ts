@@ -73,6 +73,8 @@ export class OWAFilterRule extends ServerFilterRule {
         return sanitize.boolean(value, false);
       case "FlaggedForAction":
         return value == "Any";
+      case "RequestedAction": // Exchange Online sends `FlaggedForAction` also with this name
+        return value == this.json.FlaggedForAction;
       case "WithinSizeRangeMinimum":
       case "WithinSizeRangeMaximum":
         return sanitize.integer(value, null) != null;
