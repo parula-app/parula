@@ -230,6 +230,18 @@ test("OWA: A rule for the word 0 is understood, not dropped", async () => {
   expect(rule(account, "Test Mail").criteria.bodyText).toBe("0");
 });
 
+test("OWA: Exchange Online sends the flag condition twice, as FlaggedForAction and RequestedAction, and it is one criterion", async () => {
+  let account = newTestAccountWithInboxRule({ ...structuredClone(kInboxRule), FlaggedForAction: "Any", RequestedAction: "Any" });
+  await account.refreshServerFilterRules();
+  expect(rule(account, "Test Mail").criteria.isStarred).toBe(true);
+  expect(rule(account, "Test Mail").unknownParts).toEqual([]);
+
+  account = newTestAccountWithInboxRule({ ...structuredClone(kInboxRule), FlaggedForAction: "FollowUp", RequestedAction: "FollowUp" });
+  await account.refreshServerFilterRules();
+  expect(rule(account, "Test Mail").criteria.isStarred).toBe(null);
+  expect(rule(account, "Test Mail").unknownParts.length).toBe(1);
+});
+
 test("OWA: A rule from Exchange Online with a part that we can't show still lists it, and can't move to us", async () => {
   let account = newTestAccountWithInboxRule({
     ...structuredClone(kInboxRule),
