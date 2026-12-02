@@ -61,18 +61,26 @@ export function convertTextToHTML(plaintext: string): string {
     // blockquote as well, but its rows don't start with ">" either.
     markdownitInstance.block.ruler.push("quoteEnd", (state, startLine, endLine, silent) => silent && state.parentType == "blockquote", { alt: ["blockquote"] });
   }
-  let body = plaintext;
-  let signatureHTML = "";
   let lines = plaintext.split(/\r?\n/);
   let separator = lines.lastIndexOf("-- ");
-  let signature = lines.slice(separator + 1);
-  // With a quote after it, we can't tell where the signature ends
-  if (separator >= 0 && !signature.some(line => line.startsWith(">"))) {
-    body = lines.slice(0, separator).join("\n");
-    signatureHTML = `<footer class="signature">${markdownitInstance.render(signature.join("\n"))}</footer>`;
+  if (separator < 0) {
+    return sanitizeHTML(markdownitInstance.render(plaintext));
   }
-  let html = markdownitInstance.render(body) + signatureHTML;
+  let end = lines.findIndex((line, i) => i > separator && isQuoteStart(line));
+  if (end < 0) {
+    end = lines.length;
+  }
+  let html = markdownitInstance.render(lines.slice(0, separator).join("\n")) +
+    `<footer class="signature">${markdownitInstance.render(lines.slice(separator + 1, end).join("\n"))}</footer>` +
+    markdownitInstance.render(lines.slice(end).join("\n"));
   return sanitizeHTML(html);
+}
+
+/** The signature ends here: `> quote`, or the separator of an Outlook quote,
+ * `-----Original Message-----` (also in other languages) or `________________________________` */
+function isQuoteStart(line: string): boolean {
+  let trimmed = line.trim();
+  return trimmed.startsWith(">") || trimmed.startsWith("-----") || trimmed.startsWith("___");
 }
 
 export function fixNewlines(text: string): string {
