@@ -53,6 +53,7 @@
   <MeetBackground />
   <MailInBackground />
   <CalendarInBackground />
+  <UpdateInBackground />
 {/if}
 
 <script lang="ts">
@@ -84,6 +85,7 @@
   import SplitterHorizontal from "../Shared/SplitterHorizontal.svelte";
   import MailInBackground from "../Mail/MailInBackground.svelte";
   import CalendarInBackground from "../Calendar/CalendarInBackground.svelte";
+  import UpdateInBackground from "../Settings/About/UpdateInBackground.svelte";
   import MeetBackground from "../Meet/MeetBackground.svelte";
   import WebAppsInBackground from "../WebApps/Runner/WebAppsInBackground.svelte";
   import { AppWindow } from "./AppWindow";
