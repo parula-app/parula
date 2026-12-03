@@ -19,7 +19,7 @@
   import { Person } from "../../logic/Abstract/Person";
   import type { PersonOrGroup } from "./Person/PersonOrGroup";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
-  import { selectedPerson } from "./Person/Selected";
+  import { discardNewPerson, newPerson, selectedPerson } from "./Person/Selected";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
   import { appGlobal } from "../../logic/app";
@@ -30,6 +30,7 @@
   import Scroll from "../Shared/Scroll.svelte";
   import Splitter from "../Shared/Splitter.svelte";
   import type { ArrayColl, Collection } from "svelte-collections";
+  import { onDestroy } from "svelte";
 
   let selectedAddressbook: Addressbook | null = null; /** null = show all */
 
@@ -43,6 +44,13 @@
     ? appGlobal.persons.filterObservable(p => p.addressbook.workspace == $selectedWorkspace)
     : appGlobal.persons)) as Collection<Person>;
   let selectedPersons: ArrayColl<PersonOrGroup>;
+
+  // The user goes to another app
+  onDestroy(() => {
+    if ($newPerson?.isEmpty) {
+      discardNewPerson();
+    }
+  });
 </script>
 
 <style>
