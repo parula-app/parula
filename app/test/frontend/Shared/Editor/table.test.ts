@@ -105,6 +105,15 @@ test("Pasted Markdown text gets its formatting", () => {
   expect(doc.querySelector("li strong")?.textContent).toBe("Anna");
 });
 
+test("Pasted Markdown text keeps its spaces and indentation", () => {
+  let editor = showEditor();
+  paste(editor, { "text/plain": "Total:    42\nNext line\n    indented\n\n| Name | Age |\n|---|---|\n| Anna   Smith | 42 |" });
+
+  expect(editor.getText()).toContain("Total:    42");
+  expect(editor.getText()).toContain("Next line\n    indented");
+  expect(getTable(editor).querySelectorAll("td")[0].textContent).toBe("Anna   Smith");
+});
+
 test("Paste as plain text keeps the Markdown as text", () => {
   let editor = showEditor();
   editor.view.pasteText(kMarkdownTable); // like Ctrl+Shift+V
