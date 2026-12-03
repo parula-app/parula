@@ -55,6 +55,7 @@
 
 <style>
   .left-pane {
+    min-width: 0; /* A long name must not widen the pane beyond the splitter and hide the buttons at the right */
     border-right: 1px dotted var(--border);
     box-shadow: 2px 0px 6px 0px rgba(0, 0, 0, 10%); /* Also on PersonDetails */
     background-color: var(--leftbar-bg);
