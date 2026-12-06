@@ -43,7 +43,8 @@
 
 <script lang="ts">
   import type { Person } from "../../logic/Abstract/Person";
-  import { discardNewPerson, newPerson, selectedPerson } from "./Person/Selected";
+  import { newPerson, selectedPerson } from "./Person/Selected";
+  import { discardNewPerson } from "./Person/NewPerson";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
   import { appGlobal } from "../../logic/app";
   import PersonLine from "./Person/PersonLine.svelte";

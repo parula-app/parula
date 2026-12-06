@@ -19,7 +19,8 @@
   import { Person } from "../../logic/Abstract/Person";
   import type { PersonOrGroup } from "./Person/PersonOrGroup";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
-  import { discardNewPerson, newPerson, selectedPerson } from "./Person/Selected";
+  import { newPerson, selectedPerson } from "./Person/Selected";
+  import { discardNewPerson } from "./Person/NewPerson";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
   import { appGlobal } from "../../logic/app";
