@@ -117,14 +117,15 @@ export class SMIMESend {
         .sort((a, b) => b.encryptionPreference - a.encryptionPreference)[0];
       let myPublicKey = myKey.decodedCertificate.tbsCertificate.publicKey;
       let isMyKey = await Promise.all(recipientKeys.map(key => key.matches(myPublicKey)));
+      // AES-GCM notices when somebody changed the ciphertext, AES-CBC does not (EFAIL).
+      // But not everybody reads AES-GCM yet, e.g. Thunderbird before 154 can't, so only if all recipients do.
+      let useGCM = recipientKeys.every((key, i) => isMyKey[i] || key.readsAESGCM);
       if (!isMyKey.some(Boolean)) {
         recipientKeys.push(myKey);
       }
-      // AES-GCM notices when somebody changed the ciphertext, AES-CBC does not.
-      // So we use this to encrypt drafts and verify that they were not tampered with (EFAIL).
-      // But only we are known to read AES-GCM. E.g. Thunderbird before 154 can't.
-      let useGCM = isMyKey.every(Boolean);
-      let symmetricKey = new Uint8Array(32);
+      // AES-128 if a recipient has ML-KEM-512, as for its key wrap, RFC 9936 section 2.1
+      let keyBits = recipientKeys.some(key => key.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm == "mlKem512") ? 128 : 256;
+      let symmetricKey = new Uint8Array(keyBits / 8);
       let vector = new Uint8Array(useGCM ? 12 : 16);
       crypto.getRandomValues(symmetricKey);
       crypto.getRandomValues(vector);
@@ -139,7 +140,7 @@ export class SMIMESend {
           authEncryptedContentInfo: {
             contentType: "data",
             contentEncryptionAlgorithm: {
-              algorithm: "aes256gcm",
+              algorithm: `aes${keyBits}gcm`,
               parameters: GCMParameters.encode({ nonce: vector, icvLen: 16n }),
             },
             // WebCrypto appends the authentication tag, whereas CMS sends it separately, in `mac`
@@ -155,7 +156,7 @@ export class SMIMESend {
           encryptedContentInfo: {
             contentType: "data",
             contentEncryptionAlgorithm: {
-              algorithm: "aes256cbc",
+              algorithm: `aes${keyBits}cbc`,
               parameters: OctetString.encode(vector),
             },
             encryptedContent,
