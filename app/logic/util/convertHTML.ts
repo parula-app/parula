@@ -75,18 +75,27 @@ export function convertTextToHTML(plaintext: string): string {
     // Without the "\n" after it, which would be a space at the start of the next line, for `preserveWhitespace`
     markdownitInstance.renderer.rules.softbreak = () => "<br>";
   }
-  let body = plaintext;
-  let signatureHTML = "";
   let lines = plaintext.split(/\r?\n/);
   let separator = lines.lastIndexOf("-- ");
-  let signature = lines.slice(separator + 1);
-  // With a quote after it, we can't tell where the signature ends
-  if (separator >= 0 && !signature.some(line => line.startsWith(">"))) {
-    body = lines.slice(0, separator).join("\n");
-    signatureHTML = `<footer class="signature">${markdownitInstance.render(signature.join("\n"))}</footer>`;
+  if (separator < 0) {
+    return sanitizeHTML(markdownitInstance.render(plaintext));
   }
-  let html = markdownitInstance.render(body) + signatureHTML;
+  let end = lines.findIndex((line, i) => i > separator && isQuoteStart(line, lines[i + 1]));
+  if (end < 0) {
+    end = lines.length;
+  }
+  let html = markdownitInstance.render(lines.slice(0, separator).join("\n")) +
+    `<footer class="signature">${markdownitInstance.render(lines.slice(separator + 1, end).join("\n"))}</footer>` +
+    markdownitInstance.render(lines.slice(end).join("\n"));
   return sanitizeHTML(html);
+}
+
+/** The signature ends at a quote: a `>` line, or the separator line of an Outlook quote, followed by its header,
+ * e.g. `From: Anna`. Outlook writes `-----Original Message-----` (also in other languages, e.g.
+ * `-----Ursprüngliche Nachricht-----`), Outlook 2010 and later and Outlook on the web 32 `_`. */
+function isQuoteStart(line: string, next = ""): boolean {
+  return line.startsWith(">") ||
+    /^(-----[^-]+-----|_{32})\s*$/.test(line) && /^[^\s:][^:]*:\s/.test(next);
 }
 
 export function fixNewlines(text: string): string {
