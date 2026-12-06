@@ -12,7 +12,7 @@ import { decryptAuthEnveloped } from "../../../../../logic/Mail/Encryption/SMIME
 import { kemPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEKEM";
 import { getPublicKeyForPersonUID } from "../../../../../logic/Mail/Encryption/KeyUtils";
 import { CannotReadMail } from "../../../../../logic/Mail/EMailProcessor";
-import { Any, AuthEnvelopedData, Certificate, ContentInfo, EnvelopedData, KEMRecipientInfo, KeyUsage, MLKEMPrivateKey, Null, OctetString, PrivateKeyInfo, SubjectAlternativeName, SubjectPublicKeyInfo } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
+import { Any, AuthEnvelopedData, Certificate, ContentInfo, EnvelopedData, KEMRecipientInfo, KeyUsage, MLPrivateKey, Null, OctetString, PrivateKeyInfo, SubjectAlternativeName, SubjectPublicKeyInfo } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import { base64ToUint8Array } from "../../../../../logic/util/blob";
 import { kAlice } from "./certificateChains";
@@ -295,7 +295,7 @@ function ourRecipientInfo(message: string): KEMRecipientInfo {
 }
 
 function mlkemPKCS8(privateKey: any): Uint8Array<ArrayBuffer> {
-  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm: "mlKem768", parameters: undefined }, privateKey: MLKEMPrivateKey.encode(privateKey) }) as Uint8Array<ArrayBuffer>;
+  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm: "mlKem768", parameters: undefined }, privateKey: MLPrivateKey.encode(privateKey) }) as Uint8Array<ArrayBuffer>;
 }
 
 async function mlkemKey(privateKey: any): Promise<SMIMEPrivateKey> {

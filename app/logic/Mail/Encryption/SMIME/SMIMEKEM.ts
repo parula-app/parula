@@ -1,4 +1,4 @@
-import { ECPrivateKey, MLKEMPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo } from "./SMIMEASN1";
+import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo } from "./SMIMEASN1";
 import { assert } from "../../../util/util";
 import { ml_kem512, ml_kem768, ml_kem1024 } from "@noble/post-quantum/ml-kem.js";
 import { x25519 } from "@noble/curves/ed25519.js";
@@ -115,7 +115,7 @@ export function kemPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
 
 /** The expanded ML-KEM private key from any of the forms of RFC 9935 section 6, checked as its section 8 requires */
 function mlkemSecretKey(mlkem: typeof ml_kem768, privateKey: Uint8Array): Uint8Array {
-  let { type, value } = MLKEMPrivateKey.decode(privateKey);
+  let { type, value } = MLPrivateKey.decode(privateKey);
   switch (type) {
   case "seed":
     return mlkem.keygen(value).secretKey;

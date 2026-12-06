@@ -337,8 +337,8 @@ export const ECPrivateKey = define<ECPrivateKey>("ECPrivateKey", function() {
   );
 });
 
-/** An ML-KEM private key, inside the `PrivateKeyInfo`, in one of 3 forms. RFC 9935 section 6 */
-export const MLKEMPrivateKey = define("MLKEMPrivateKey", function() {
+/** An ML-KEM or ML-DSA private key, inside the `PrivateKeyInfo`, in one of 3 forms. RFC 9935 section 6, RFC 9881 section 6 */
+export const MLPrivateKey = define("MLPrivateKey", function() {
   this.choice({
     seed: this.implicit(0).octstr(),
     expandedKey: this.octstr(),

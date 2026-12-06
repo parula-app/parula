@@ -4,9 +4,11 @@ import { getMySigningKey, getPublicKeyForPersonUID, isUsableKey } from "../KeyUt
 import { CreateMIME } from "../../SMTP/CreateMIME";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
-import { Oid, UTCTime, Attributes, DigestInfo, SignedData, Certificate, RSAPublicKey, Null, OctetString, EnvelopedData, AuthEnvelopedData, GCMParameters, SMIMECapabilities } from "./SMIMEASN1";
-import { decrypt, padFF, padRandom, encrypt } from "./SMIMERSAES";
+import { Oid, UTCTime, Attributes, DigestAlgorithm, SignedData, Certificate, RSAPublicKey, Null, OctetString, EnvelopedData, AuthEnvelopedData, GCMParameters, SMIMECapabilities } from "./SMIMEASN1";
+import { padRandom, encrypt } from "./SMIMERSAES";
+import { contentDigest } from "./SMIMEVerify";
 import { KEMAlgorithm } from "./SMIMEKEM";
+import { SignatureKeyAlgorithm } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { splitMIMEHeaders, kLineBreak, newBoundary } from "../MIME";
 import { UserError, assert } from "../../../util/util";
@@ -35,7 +37,8 @@ export class SMIMESend {
       // Only the body and the Content-* headers are signed, not the other headers.
       let { content, otherHeaders } = await SMIMESend.splitOffContent(mimeAsText);
       mimeAsText = content;
-      let messageDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(mimeAsText)));
+      let digestAlgorithm = privateKey.digestAlgorithm;
+      let messageDigest = await contentDigest(digestAlgorithm.algorithm, new TextEncoder().encode(mimeAsText));
       // DER SET OF requires the elements sorted by their encoding (X.690
       // section 11.6). With these fixed value sizes, that is the order below:
       // the encodings differ first in their length byte.
@@ -53,17 +56,7 @@ export class SMIMESend {
         attrType: "smimeCapabilities",
         attrValue: [SMIMECapabilities.encode(kOurCapabilities)],
       }];
-      let rawKey = await privateKey.decryptKey();
-      let encodedAttrs = Attributes.encode(signedAttributes);
-      let attributesDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", encodedAttrs));
-      let digestInfo = {
-        digestAlgorithm: {
-          algorithm: "sha256",
-          parameters: Null.encode(),
-        },
-        digest: attributesDigest,
-      };
-      let signature = decrypt(padFF(DigestInfo.encode(digestInfo), rawKey), rawKey);
+      let { signatureAlgorithm, signature } = await privateKey.sign(Attributes.encode(signedAttributes));
       let myCertificate = Certificate.decodePEM(privateKey.certificate, { label: "CERTIFICATE" });
       let signerInfo = {
         version: 1n,
@@ -74,25 +67,16 @@ export class SMIMESend {
             serialNumber: myCertificate.tbsCertificate.serialNumber,
           },
         },
-        digestAlgorithm: {
-          algorithm: "sha256",
-          parameters: Null.encode(),
-        },
+        digestAlgorithm,
         signedAttrs: signedAttributes,
-        signatureAlgorithm: {
-          algorithm: "rsaEncryption",
-          parameters: Null.encode(),
-        },
-        signature: signature,
+        signatureAlgorithm,
+        signature,
       };
       let signedData = {
         contentType: "signedData",
         content: {
           version: 1n,
-          digestAlgorithms: [{
-            algorithm: "sha256",
-            parameters: Null.encode(),
-          }],
+          digestAlgorithms: [digestAlgorithm],
           contentInfo: {
             contentType: "data",
           },
@@ -105,7 +89,7 @@ export class SMIMESend {
       }
       let boundary = newBoundary();
       mimeAsText = [
-        `Content-Type: multipart/signed; protocol="application/pkcs7-signature"; micalg=sha-256; boundary="${boundary}"`,
+        `Content-Type: multipart/signed; protocol="application/pkcs7-signature"; micalg=${DigestAlgorithm[digestAlgorithm.algorithm as string]?.toLowerCase() ?? digestAlgorithm.algorithm}; boundary="${boundary}"`,
         ...otherHeaders,
         '',
         `--${boundary}`,
@@ -265,7 +249,9 @@ export const kOurCapabilities = [
   { capabilityID: "aes256cbc" },
   { capabilityID: "aes192cbc" },
   { capabilityID: "aes128cbc" },
-  // Signature algorithms
+  // Signature algorithms: the post-quantum ones first, composite before pure ML-DSA, stronger before weaker.
+  // RFC 9881 section 3 and RFC 10073 section 5.3 define their capabilities.
+  ...Object.keys(SignatureKeyAlgorithm).reverse().map(capabilityID => ({ capabilityID })),
   { capabilityID: "sha512WithRSAEncryption" },
   { capabilityID: "sha384WithRSAEncryption" },
   { capabilityID: "sha256WithRSAEncryption" },

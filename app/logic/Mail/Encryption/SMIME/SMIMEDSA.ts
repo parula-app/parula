@@ -1,4 +1,4 @@
-import { Null, RSAPublicKey, SubjectPublicKeyInfo, type WebCryptoAlgorithm } from "./SMIMEASN1";
+import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, type WebCryptoAlgorithm } from "./SMIMEASN1";
 import { assert } from "../../../util/util";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
@@ -101,10 +101,71 @@ export async function dsaVerify(publicKey: SubjectPublicKeyInfo, signature: Uint
   }
 }
 
+/** Signs with our ML-DSA or composite ML-DSA key, with the empty context. RFC 10073 section 3.2 */
+export async function dsaSign(privateKeyInfo: PrivateKeyInfo, message: Uint8Array): Promise<Uint8Array> {
+  let { mldsa, trad, label, digests } = SignatureKeyAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
+  if (!trad) {
+    return mldsa.sign(message, mldsaSecretKey(mldsa, privateKeyInfo.privateKey));
+  }
+  let representative = messageRepresentative(label, digests[0], message);
+  let mldsaSignature = mldsa.sign(representative, mldsa.keygen(privateKeyInfo.privateKey.subarray(0, 32)).secretKey, { context: utf8ToBytes(label) });
+  let tradSK = privateKeyInfo.privateKey.subarray(32);
+  switch (trad.name) {
+  case "ECDSA":
+    return concatBytes(mldsaSignature, trad.curve.sign(representative, ecSecretKey(trad, tradSK), { format: "der" }));
+  case "EdDSA":
+    return concatBytes(mldsaSignature, trad.curve.sign(representative, tradSK));
+  default: { // RSA
+    let pkcs8 = PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: kRSAEncryption, privateKey: tradSK });
+    let rsaKey = await crypto.subtle.importKey("pkcs8", pkcs8 as BufferSource, { name: trad.name, hash: trad.hash }, false, ["sign"]);
+    return concatBytes(mldsaSignature, new Uint8Array(await crypto.subtle.sign({ name: trad.name, saltLength: trad.saltLength }, rsaKey, representative as BufferSource)));
+  }
+  }
+}
+
+/** The public key, as the certificate has it, of our private ML-DSA or composite ML-DSA key */
+export function dsaPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
+  let { mldsa, trad } = SignatureKeyAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
+  assert(!privateKeyInfo.privateKeyAlgorithm.parameters, "The ML-DSA private key is malformed");
+  if (!trad) {
+    return mldsa.getPublicKey(mldsaSecretKey(mldsa, privateKeyInfo.privateKey));
+  }
+  // RFC 10073 section 4.2: the 32 bytes of the ML-DSA seed, then the private key of the traditional algorithm
+  let tradSK = privateKeyInfo.privateKey.subarray(32);
+  let tradPK = trad.name == "ECDSA" ? trad.curve.getPublicKey(ecSecretKey(trad, tradSK), false)
+    : trad.name == "EdDSA" ? trad.curve.getPublicKey(tradSK)
+    : RSAPublicKey.encode(RSAPrivateKey.decode(tradSK));
+  return concatBytes(mldsa.keygen(privateKeyInfo.privateKey.subarray(0, 32)).publicKey, tradPK);
+}
+
 /** M' of RFC 10073 section 2.2, with the empty context */
 function messageRepresentative(label: string, preHash: string, message: Uint8Array): Uint8Array {
   let hash = preHash == "sha256" ? sha256(message) : preHash == "sha512" ? sha512(message) : shake256(message, { dkLen: 64 });
   return concatBytes(utf8ToBytes("CompositeAlgorithmSignatures2025"), utf8ToBytes(label), Uint8Array.of(0), hash);
+}
+
+/** The expanded ML-DSA private key from any of the forms of RFC 9881 section 6, whose seed and expanded key must match */
+function mldsaSecretKey(mldsa: typeof ml_dsa44, privateKey: Uint8Array): Uint8Array {
+  let { type, value } = MLPrivateKey.decode(privateKey);
+  switch (type) {
+  case "seed":
+    return mldsa.keygen(value).secretKey;
+  case "expandedKey":
+    assert(value.length == mldsa.lengths.secretKey, "The ML-DSA private key has the wrong length");
+    return value;
+  default: { // both
+    let secretKey = mldsa.keygen(value.seed).secretKey;
+    assert(!indexedDB.cmp(secretKey, value.expandedKey), "The seed and the expanded key of the ML-DSA private key differ");
+    return secretKey;
+  }
+  }
+}
+
+/** The ECDSA private key of a composite key: an `ECPrivateKey` with the curve. RFC 10073 section 4 */
+function ecSecretKey(trad: TradAlgorithm, tradSK: Uint8Array): Uint8Array {
+  let { version, privateKey, parameters } = ECPrivateKey.decode(tradSK);
+  assert(version == 1n && parameters && Oid.decode(parameters) == trad.oid, "The EC part of the composite private key is malformed");
+  return privateKey;
 }
 
 const kRSAEncryption = { algorithm: "rsaEncryption", parameters: Null.encode() };

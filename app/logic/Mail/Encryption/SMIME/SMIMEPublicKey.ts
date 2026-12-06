@@ -442,10 +442,11 @@ export class SMIMEPublicKey extends PublicKey {
       this.allowsAnyKeyUsage(algorithm == "ecPublicKey" ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
   }
 
-  /** Composite ML-KEM before pure ML-KEM before RSA, so that the message stays secret also against quantum computers */
+  /** Composite ML-KEM before pure ML-KEM before RSA, so that the message stays secret also against quantum computers.
+   * Keys that can't encrypt, e.g. our ML-DSA signing key, last. */
   get encryptionPreference(): number {
     let kem = sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, KEMAlgorithm, null);
-    return kem?.trad ? 2 : kem ? 1 : 0;
+    return kem?.trad ? 2 : kem ? 1 : this.usableForEncryption() ? 0 : -1;
   }
 
   protected extension(extnID: string): Uint8Array | undefined {

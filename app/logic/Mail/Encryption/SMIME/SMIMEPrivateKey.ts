@@ -1,9 +1,10 @@
 import type { PrivateKey } from "../PrivateKey";
 import { SMIMEPublicKey, splitPEM } from "./SMIMEPublicKey";
-import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, OctetString, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type KEMRecipientInfo } from "./SMIMEASN1";
+import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, OctetString, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo } from "./SMIMEASN1";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
 import { decrypt, padFF } from "./SMIMERSAES";
 import { KEMAlgorithm, kemDecapsulate, kemEncapsulate, kemPublicKey } from "./SMIMEKEM";
+import { SignatureKeyAlgorithm, dsaPublicKey, dsaSign, dsaVerify } from "./SMIMEDSA";
 import { sameName, isOfKey } from "./SMIMEVerify";
 import { CannotReadMail } from "../../EMailProcessor";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -104,6 +105,32 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     } catch (ex) {
       throw new CannotReadMail(null, gt`Could not decrypt this message`);
     }
+  }
+
+  /** The digest algorithm of our signatures: SHA-256 with RSA, else as the post-quantum algorithm says, without parameters (RFC 9882 section 3.3, RFC 10082 section 3.4) */
+  get digestAlgorithm(): AlgorithmIdentifier {
+    let algorithm = sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null);
+    return algorithm ? { algorithm: algorithm.digests[0], parameters: undefined } : { algorithm: "sha256", parameters: Null.encode() };
+  }
+
+  /** Signs the signed attributes of a `SignerInfo`, with RSA PKCS#1 v1.5 and `digestAlgorithm`, or with ML-DSA or composite ML-DSA */
+  async sign(content: Uint8Array): Promise<{ signatureAlgorithm: AlgorithmIdentifier, signature: Uint8Array }> {
+    let algorithm = this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm;
+    if (sanitize.translate(algorithm, SignatureKeyAlgorithm, null)) {
+      return {
+        signatureAlgorithm: { algorithm, parameters: undefined }, // RFC 9882 section 3.3, RFC 10082 section 3.4
+        signature: await dsaSign(PrivateKeyInfo.decode(await this.decryptKeyPKCS8()), content),
+      };
+    }
+    let rawKey = await this.decryptKey();
+    let digestInfo = {
+      digestAlgorithm: this.digestAlgorithm,
+      digest: sha256(content),
+    };
+    return {
+      signatureAlgorithm: { algorithm: "rsaEncryption", parameters: Null.encode() },
+      signature: decrypt(padFF(DigestInfo.encode(digestInfo), rawKey), rawKey),
+    };
   }
 
   /** With our certificate and its CAs, which the key needs to decrypt and sign after the user imports the file again */
@@ -221,6 +248,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     let privateKeyInfo = PrivateKeyInfo.decode(await key.decryptKeyPKCS8());
     let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
     let kem = sanitize.translate(algorithm, KEMAlgorithm, null);
+    let dsa = sanitize.translate(algorithm, SignatureKeyAlgorithm, null);
     if (algorithm == "rsaEncryption") {
       let rawKey = RSAPrivateKey.decode(privateKeyInfo.privateKey);
       assert(rawKey.n == rawKey.p * rawKey.q, "modulus should be product of primes");
@@ -240,6 +268,13 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
       assert(!indexedDB.cmp(await kemDecapsulate(privateKeyInfo, cipherText), sharedSecret), "The private key is inconsistent");
       key.id = key.publicKeyID(publicKey);
       key.cipher = kem.name;
+    } else if (dsa) {
+      let publicKey = { algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0 as const, data: dsaPublicKey(privateKeyInfo) } };
+      // Pairwise consistency check. Also finds an ML-DSA key whose expanded form was changed.
+      let message = new Uint8Array(32);
+      assert(await dsaVerify(publicKey, await dsaSign(privateKeyInfo, message), message), "The private key is inconsistent");
+      key.id = key.publicKeyID(publicKey);
+      key.cipher = dsa.name;
     } else {
       throw new Error("Unsupported private key algorithm " + algorithmName(algorithm));
     }

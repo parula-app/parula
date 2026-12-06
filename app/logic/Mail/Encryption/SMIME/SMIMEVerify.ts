@@ -1,7 +1,7 @@
 import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
 import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
-import { SignatureKeyAlgorithm } from "./SMIMEDSA";
+import { SignatureKeyAlgorithm, dsaPublicKey } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { shake256 } from "@noble/hashes/sha3.js";
 
@@ -112,7 +112,7 @@ export async function contentDigest(digestAlgorithm: string | number[], content:
   return hash ? new Uint8Array(await crypto.subtle.digest(hash, content as BufferSource)) : null;
 }
 
-/** Whether the public key of a certificate belongs to the private key: the same RSA modulus and exponent, or the same KEM key */
+/** Whether the public key of a certificate belongs to the private key: the same RSA modulus and exponent, or the same KEM or ML-DSA key */
 export function isOfKey(publicKey: SubjectPublicKeyInfo, privateKeyInfo: PrivateKeyInfo): boolean {
   let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
   if (publicKey.algorithmIdentifier.algorithm != algorithm) {
@@ -123,5 +123,8 @@ export function isOfKey(publicKey: SubjectPublicKeyInfo, privateKeyInfo: Private
     let rawKey = RSAPrivateKey.decode(privateKeyInfo.privateKey);
     return key.n == rawKey.n && key.e == rawKey.e;
   }
-  return !!sanitize.translate(algorithm, KEMAlgorithm, null) && !indexedDB.cmp(kemPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
+  if (sanitize.translate(algorithm, KEMAlgorithm, null)) {
+    return !indexedDB.cmp(kemPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
+  }
+  return !!sanitize.translate(algorithm, SignatureKeyAlgorithm, null) && !indexedDB.cmp(dsaPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
 }

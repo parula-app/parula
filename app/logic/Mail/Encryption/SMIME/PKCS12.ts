@@ -71,7 +71,7 @@ export class PKCS12 {
   }
 
   /** The certificate that matches the private key first, then its issuer, and so on up to the root,
-   * then the rest in file order (all of them, for a key that is neither RSA nor KEM). `addCertificate()` takes
+   * then the rest in file order (all of them, for a key that is neither RSA, KEM nor ML-DSA). `addCertificate()` takes
    * the first as the key's own and the rest as its chain, which `keyStatus()` checks in this order. */
   protected certificatesSortedByChain(): Certificate[] {
     let unsorted = this.certificates.map(der => Certificate.decode(der));
