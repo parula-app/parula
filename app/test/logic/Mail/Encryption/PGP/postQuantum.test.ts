@@ -203,6 +203,62 @@ describe("Encrypting to several recipients", () => {
   });
 });
 
+describe("Our new key", () => {
+  let newKey: PGPPrivateKey;
+  beforeAll(async () => {
+    newKey = await PGPPrivateKey.createNewPrivateKey({ realname: "User", emailAddress: "user@example.com" });
+    identity.encryptionPrivateKeys.add(newKey);
+  });
+
+  test("is a v4 key, with a classic and an ML-KEM-768+X25519 encryption subkey", async () => {
+    let publicKey = await newKey.openPGPPublicKey();
+    expect(publicKey.keyPacket.version).toBe(4);
+    expect(publicKey.subkeys.map(subkey => subkey.getAlgorithmInfo().algorithm)).toEqual(["ecdh", "mlkem768X25519"]);
+  });
+
+  test("gets messages encrypted to its ML-KEM-768+X25519 subkey", async () => {
+    let recipient = findOrCreatePersonUID("user@example.com", "New key");
+    recipient.encryptionPublicKey = newKey.publicKey();
+    let mime = await send(true, [recipient]);
+    let pqSubkey = (await newKey.openPGPPublicKey()).subkeys.find(subkey => subkey.getAlgorithmInfo().algorithm == "mlkem768X25519");
+    expect((await sessionKeyPackets(mime)).some(packet => packet.publicKeyID.equals(pqSubkey.getKeyID()))).toBe(true);
+    let { data } = await openPGP.decrypt({ message: await openPGP.readMessage({ armoredMessage: armoredMessage(mime) }), decryptionKeys: await newKey.openPGPPrivateKey() });
+    expect(data).toContain("Hello from the future");
+  });
+
+  test("gets messages from apps that don't know ML-KEM-768+X25519, encrypted to its classic subkey", async () => {
+    let publicKey = await newKey.openPGPPublicKey();
+    let classicSubkey = publicKey.subkeys.find(subkey => subkey.getAlgorithmInfo().algorithm == "ecdh");
+    let encrypted = await openPGP.encrypt({
+      message: await openPGP.createMessage({ text: "From: Bob <bob@example.com>\r\nSubject: Classic\r\n\r\nHello from the past\r\n" }),
+      encryptionKeys: publicKey,
+      encryptionKeyIDs: [classicSubkey.getKeyID()],
+    });
+    let email = await receive(pgpMIME([
+      "From: Bob <bob@example.com>",
+      "To: User <user@example.com>",
+      `Date: ${new Date().toUTCString()}`,
+    ], encrypted));
+    expect(email.wasEncrypted).toBe(true);
+    expect(email.text.trim()).toBe("Hello from the past");
+  });
+
+  test("goes to the recipient in the AutoCrypt header with both encryption subkeys", async () => {
+    let mail = folder.newEMail();
+    mail.from = me;
+    mail.mime = new TextEncoder().encode([
+      sendAutoCryptHeader(identity, newKey),
+      "From: User <user@example.com>",
+      "",
+      "Hello",
+      "",
+    ].join("\r\n"));
+    let headerKey = await readAutoCryptKeys(mail);
+    expect(headerKey.fingerprint).toBe(newKey.fingerprint);
+    expect((await headerKey.openPGPPublicKey()).subkeys.map(subkey => subkey.getAlgorithmInfo().algorithm)).toEqual(["ecdh", "mlkem768X25519"]);
+  });
+});
+
 const kMIME = `From: User <user@example.com>
 To: User <user@example.com>
 Subject: Post-quantum
