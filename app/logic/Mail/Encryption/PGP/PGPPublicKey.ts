@@ -23,6 +23,11 @@ export class PGPPublicKey extends PublicKey {
     return this._openPGPPublicKey;
   }
 
+  /** Whether it has an ML-KEM-768+X25519 encryption subkey (RFC 9980) */
+  async hasPostQuantumSubkey(): Promise<boolean> {
+    return (await this.openPGPPublicKey()).subkeys.some(subkey => subkey.getAlgorithmInfo().algorithm == "mlkem768X25519");
+  }
+
   publicKeyAsFile(): File {
     return this.keyAsFile(this.publicKeyArmored, "application/pgp-keys", "PublicKey", "asc");
   }
