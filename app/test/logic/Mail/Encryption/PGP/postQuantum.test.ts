@@ -7,7 +7,7 @@ import { PGPSend } from "../../../../../logic/Mail/Encryption/PGP/PGPSend";
 import { PGPPrivateKey } from "../../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
 import { PGPPublicKey } from "../../../../../logic/Mail/Encryption/PGP/PGPPublicKey";
 import { readAutoCryptKeys, sendAutoCryptHeader } from "../../../../../logic/Mail/Encryption/PGP/AutoCrypt";
-import { importPublicKey } from "../../../../../logic/Mail/Encryption/KeyUtils";
+import { importPrivateKey, importPublicKey } from "../../../../../logic/Mail/Encryption/KeyUtils";
 import type { EMail } from "../../../../../logic/Mail/EMail";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import * as openPGP from "openpgp";
@@ -44,15 +44,15 @@ async function newV6Key(emailAddress: string): Promise<PGPPrivateKey> {
   return await PGPPrivateKey.importPrivateKey(privateKey);
 }
 
-/** Signs the message to these recipients, and encrypts it, if requested.
+/** Signs the message to these recipients with this key, and encrypts it, if requested.
  * @returns the MIME source that goes to the server */
-async function send(encrypt: boolean, recipients = [me]): Promise<string> {
+async function send(encrypt: boolean, recipients = [me], signingKey = key): Promise<string> {
   let mail = folder.newEMail();
   mail.identity = identity;
   mail.from = me;
   mail.to.addAll(recipients);
   mail.subject = "Post-quantum";
-  mail.signPrivateKey = key;
+  mail.signPrivateKey = signingKey;
   mail.shouldEncrypt = encrypt;
   return (await PGPSend.encryptAndSign(mail)).sendRawMIME;
 }
@@ -256,6 +256,60 @@ describe("Our new key", () => {
     let headerKey = await readAutoCryptKeys(mail);
     expect(headerKey.fingerprint).toBe(newKey.fingerprint);
     expect((await headerKey.openPGPPublicKey()).subkeys.map(subkey => subkey.getAlgorithmInfo().algorithm)).toEqual(["ecdh", "mlkem768X25519"]);
+  });
+});
+
+describe("Our new key with post-quantum signatures", () => {
+  let newKey: PGPPrivateKey;
+  beforeAll(async () => {
+    newKey = await PGPPrivateKey.createNewPrivateKey({ realname: "User", emailAddress: "user@example.com", postQuantumSignatures: true });
+    identity.encryptionPrivateKeys.add(newKey);
+  });
+
+  test("is a v6 key with ML-DSA-65+Ed25519 and an ML-KEM-768+X25519 encryption subkey, for 20 years", async () => {
+    let publicKey = await newKey.openPGPPublicKey();
+    expect(publicKey.keyPacket.version).toBe(6);
+    expect(publicKey.keyPacket.algorithm).toBe(openPGP.enums.publicKey.mldsa65Ed25519);
+    expect(publicKey.subkeys.map(subkey => subkey.keyPacket.algorithm)).toEqual([openPGP.enums.publicKey.mlkem768X25519]);
+    expect(newKey.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(newKey.userIDs.contents).toEqual(["user@example.com"]);
+    expect(newKey.expires.getTime() - newKey.created.getTime()).toBe(20 * 365 * 24 * 3600 * 1000);
+  });
+
+  test("protects its secret key with its passphrase, also in the backup file, which imports again", async () => {
+    let armored = await newKey.privateKeyAsFile().text();
+    expect((await openPGP.readPrivateKey({ armoredKey: armored })).isDecrypted()).toBe(false);
+    let imported = await importPrivateKey(armored, newKey.passphrase) as PGPPrivateKey;
+    expect(imported.fingerprint).toBe(newKey.fingerprint);
+    expect((await imported.openPGPPrivateKey()).isDecrypted()).toBe(true);
+  });
+
+  test("signs with ML-DSA-65+Ed25519, with the hash in micalg, and the recipient verifies it", async () => {
+    let mime = await send(false, [me], newKey);
+    let signature = await openPGP.readSignature({ armoredSignature: mime.match(/-----BEGIN PGP SIGNATURE-----[\s\S]*?-----END PGP SIGNATURE-----/)[0] });
+    let packet = signature.packets[0];
+    expect(packet.publicKeyAlgorithm).toBe(openPGP.enums.publicKey.mldsa65Ed25519);
+    expect(mime).toContain(`micalg=pgp-${openPGP.enums.read(openPGP.enums.hash, packet.hashAlgorithm)};`);
+    let email = await receive(mime);
+    expect(email.signedPublicKeyFingerprint).toBe(newKey.fingerprint);
+  });
+
+  test("encrypts to ourselves with ML-KEM-768+X25519, and we decrypt it", async () => {
+    let mime = await send(true, [me], newKey);
+    let pqSubkey = (await newKey.openPGPPublicKey()).subkeys[0];
+    expect((await sessionKeyPackets(mime)).some(packet => packet.publicKeyID.equals(pqSubkey.getKeyID()))).toBe(true);
+    let { data } = await openPGP.decrypt({ message: await openPGP.readMessage({ armoredMessage: armoredMessage(mime) }), decryptionKeys: await newKey.openPGPPrivateKey() });
+    expect(data).toContain("Hello from the future");
+    let email = await receive(mime);
+    expect(email.wasEncrypted).toBe(true);
+    expect(email.signedPublicKeyFingerprint).toBe(newKey.fingerprint);
+  });
+
+  test("goes to the recipient in the AutoCrypt header", async () => {
+    let email = await receive(await send(false, [me], newKey));
+    let headerKey = await readAutoCryptKeys(email);
+    expect(headerKey.fingerprint).toBe(newKey.fingerprint);
+    expect((await headerKey.openPGPPublicKey()).subkeys.map(subkey => subkey.keyPacket.algorithm)).toEqual([openPGP.enums.publicKey.mlkem768X25519]);
   });
 });
 
