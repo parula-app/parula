@@ -60,6 +60,20 @@ export function convertTextToHTML(plaintext: string): string {
     // the normal parsing never reaches it. The table rule calls the terminators of
     // blockquote as well, but its rows don't start with ">" either.
     markdownitInstance.block.ruler.push("quoteEnd", (state, startLine, endLine, silent) => silent && state.parentType == "blockquote", { alt: ["blockquote"] });
+    // Like markdown-it's `newline` rule, but keeps the spaces at the start of the next line, e.g. its indentation
+    markdownitInstance.inline.ruler.at("newline", (state, silent) => {
+      if (state.src.charCodeAt(state.pos) != 0x0A) {
+        return false;
+      }
+      if (!silent) {
+        state.pending = state.pending.trimEnd();
+        state.push("softbreak", "br", 0);
+      }
+      state.pos++;
+      return true;
+    });
+    // Without the "\n" after it, which would be a space at the start of the next line, for `preserveWhitespace`
+    markdownitInstance.renderer.rules.softbreak = () => "<br>";
   }
   let body = plaintext;
   let signatureHTML = "";
