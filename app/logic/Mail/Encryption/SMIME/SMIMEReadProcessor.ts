@@ -3,7 +3,7 @@ import { EMail } from "../../EMail";
 import { findAllIdentities } from "../../MailIdentity";
 import { EncryptionSystem } from "../enums";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
-import { ContentInfo, EnvelopedData, AuthEnvelopedData, OctetString, SignedData, algorithmName } from "./SMIMEASN1";
+import { ContentInfo, EnvelopedData, AuthEnvelopedData, KEMRecipientInfo, OctetString, SignedData, algorithmName } from "./SMIMEASN1";
 import { decryptAuthEnveloped } from "./SMIMEDecrypt";
 import { BlockType, unpadPKCS, decrypt } from "./SMIMERSAES";
 import { verifySignedData } from "./SMIMEVerify";
@@ -95,13 +95,23 @@ export class SMIMEReadProcessor extends EMailProcessor {
       for (let privateKey of identity.encryptionPrivateKeys) {
         if (privateKey instanceof SMIMEPrivateKey) {
           for (let recipientInfo of recipientInfos) {
-            if (recipientInfo.type != "ktri" ||
-                recipientInfo.value.keyEncryptionAlgorithm.algorithm != "rsaEncryption" ||
-                !privateKey.isRecipient(recipientInfo.value.rid)) {
-              continue;
+            switch (recipientInfo.type) {
+            case "ktri":
+              if (recipientInfo.value.keyEncryptionAlgorithm.algorithm == "rsaEncryption" &&
+                  privateKey.isRecipient(recipientInfo.value.rid)) {
+                let rawKey = await privateKey.decryptKey();
+                return unpadPKCS(decrypt(recipientInfo.value.encryptedKey, rawKey), BlockType.Encrypted);
+              }
+              break;
+            case "ori":
+              if (recipientInfo.value.oriType == "oriKEM") {
+                let kemri = KEMRecipientInfo.decode(recipientInfo.value.oriValue);
+                if (privateKey.isRecipient(kemri.rid)) {
+                  return await privateKey.decryptKEM(kemri);
+                }
+              }
+              break;
             }
-            let rawKey = await privateKey.decryptKey();
-            return unpadPKCS(decrypt(recipientInfo.value.encryptedKey, rawKey), BlockType.Encrypted);
           }
         }
       }

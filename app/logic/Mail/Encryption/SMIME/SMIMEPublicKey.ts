@@ -1,7 +1,8 @@
 import { PublicKey } from "../PublicKey";
 import { EncryptionSystem, TrustLevel, trustOrder } from "../enums";
-import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, algorithmName, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
+import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, HKDFAlgorithm, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, CMSORIforKEMOtherInfo, algorithmName, type KEMRecipientInfo, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
 import { BlockType, unpadPKCS, decrypt, encrypt, padFF, Uint8ArrayFromHex } from "./SMIMERSAES";
+import { KEMAlgorithm } from "./SMIMEKEM";
 import { sameName } from "./SMIMEVerify";
 import { appGlobal } from "../../../app";
 import { uint8ArrayToHex, base64ToUint8Array } from "../../../util/blob";
@@ -65,7 +66,10 @@ export class SMIMEPublicKey extends PublicKey {
         this.keyLengthInBits = sanitize.bigint(RSAPublicKey.decode(publicKey.subjectPublicKey.data).n).toString(16).length * 4;
         break;
       default:
-        throw new NotImplemented(gt`Certificates with ${algorithmName(algorithm)} keys are not supported`);
+        this.cipher = sanitize.translate(algorithm, KEMAlgorithm, null)?.name;
+        if (!this.cipher) {
+          throw new NotImplemented(gt`Certificates with ${algorithmName(algorithm)} keys are not supported`);
+        }
       }
       this.id = this.publicKeyID(publicKey);
     }
@@ -174,6 +178,13 @@ export class SMIMEPublicKey extends PublicKey {
     } catch (ex) {
       return null; // Explicit or missing curve parameters, which RFC 5480 forbids
     }
+  }
+
+  /** Derives the key that encrypts the content key from the shared secret of the KEM, with HKDF. RFC 9629 section 5, RFC 9936 section 2.2.1 */
+  protected async kemKeyEncryptionKey(sharedSecret: Uint8Array, kemri: KEMRecipientInfo): Promise<Uint8Array> {
+    let key = await crypto.subtle.importKey("raw", sharedSecret as BufferSource, "HKDF", false, ["deriveBits"]);
+    let info = CMSORIforKEMOtherInfo.encode({ wrap: kemri.wrap, kekLength: kemri.kekLength, ukm: kemri.ukm });
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: HKDFAlgorithm[kemri.kdf.algorithm as string], salt: new Uint8Array(), info: info as BufferSource }, key, Number(kemri.kekLength) * 8));
   }
 
   isValidAt(date: Date): boolean {

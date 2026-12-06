@@ -1,0 +1,205 @@
+import "../../../../../logic/app";
+import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
+import { PKCS12 } from "../../../../../logic/Mail/Encryption/SMIME/PKCS12";
+import { decryptAuthEnveloped } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDecrypt";
+import { CannotReadMail } from "../../../../../logic/Mail/EMailProcessor";
+import { Any, AuthEnvelopedData, Certificate, ContentInfo, EnvelopedData, KEMRecipientInfo, KeyUsage, MLKEMPrivateKey, Null, OctetString, PrivateKeyInfo, SubjectAlternativeName, SubjectPublicKeyInfo } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
+import { base64ToUint8Array } from "../../../../../logic/util/blob";
+import { kAlice } from "./certificateChains";
+import { kRFC9936Key, kRFC9936Message, kCompositeDraftKey, kCompositeDraftMessage, kHackathonMessages } from "./postQuantumKEMMessages";
+import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
+import { p256 } from "@noble/curves/nist.js";
+import { describe, expect, test, beforeAll } from "vitest";
+
+// The browser has these, but Node does not.
+globalThis.window ??= globalThis as any;
+globalThis.indexedDB ??= {
+  cmp(a: Uint8Array, b: Uint8Array): number {
+    let length = Math.min(a.length, b.length);
+    for (let i = 0; i < length; i++) {
+      if (a[i] != b[i]) {
+        return a[i] < b[i] ? -1 : 1;
+      }
+    }
+    return Math.sign(a.length - b.length);
+  },
+} as any;
+
+describe("We decrypt the content key of messages from other implementations", () => {
+  test("RFC 9936: ML-KEM-512", async () => {
+    expect(await decryptWith(kRFC9936Key, kRFC9936Message)).toBe("Hello, world!");
+  });
+
+  test("draft-ietf-lamps-cms-composite-kem-04: MLKEM768-ECDH-P256-SHA3-256", async () => {
+    expect(await decryptWith(kCompositeDraftKey, kCompositeDraftMessage)).toContain("Hello");
+  });
+
+  test.each(kHackathonMessages)("IETF Hackathon: $algorithm", async ({ key, message, plaintext }) => {
+    expect(await decryptWith(key, message)).toBe(plaintext);
+  });
+});
+
+describe("Our ML-KEM private key", () => {
+  let seed = crypto.getRandomValues(new Uint8Array(64));
+  let { publicKey, secretKey } = ml_kem768.keygen(seed);
+
+  test("works in all 3 forms of RFC 9935 section 6", async () => {
+    let keys = [
+      await mlkemKey({ type: "seed", value: seed }),
+      await mlkemKey({ type: "expandedKey", value: secretKey }),
+      await mlkemKey({ type: "both", value: { seed, expandedKey: secretKey } }),
+    ];
+    let certificate = certificateFor(mlkemPublicKeyInfo(publicKey), "bob@example.com");
+    for (let key of keys) {
+      expect(key.id).toBe(keys[0].id);
+      expect(await key.matches(certificate.tbsCertificate.publicKey)).toBe(true);
+    }
+  });
+
+  test("is refused if its seed and expanded key differ", async () => {
+    let expandedKey = Uint8Array.from(secretKey);
+    expandedKey[expandedKey.length - 1] ^= 1; // the implicit rejection value z, RFC 9935 appendix C.4.1, example 4
+    await expect(mlkemKey({ type: "both", value: { seed, expandedKey } })).rejects.toThrow();
+  });
+
+  test("is refused if its expanded key was changed", async () => {
+    let wrongHash = Uint8Array.from(secretKey);
+    wrongHash[secretKey.length - 40] ^= 1; // H(ek), example 3
+    await expect(mlkemKey({ type: "expandedKey", value: wrongHash })).rejects.toThrow();
+    let wrongSecret = Uint8Array.from(secretKey);
+    wrongSecret[0] ^= 1; // s, example 2
+    await expect(mlkemKey({ type: "expandedKey", value: wrongSecret })).rejects.toThrow();
+  });
+
+  test("is refused if the seed has the wrong length", async () => {
+    await expect(mlkemKey({ type: "seed", value: seed.subarray(0, 32) })).rejects.toThrow();
+  });
+
+  test("finds its certificate in a .p12 file, also when the CA comes first", async () => {
+    let p12 = new PKCS12("");
+    p12.keys = [mlkemPKCS8({ type: "seed", value: seed })];
+    p12.certificates = [
+      Any.decodePEM(kAlice, { label: "CERTIFICATE" }),
+      Certificate.encode(certificateFor(mlkemPublicKeyInfo(publicKey), "bob@example.com")),
+    ];
+    let key = await SMIMEPrivateKey.importPrivateKey(await p12.toPEM());
+    expect(key.userIDs.contents).toEqual(["bob@example.com"]);
+  });
+});
+
+describe("A received KEMRecipientInfo is refused", () => {
+  let key: SMIMEPrivateKey;
+  let kemri: KEMRecipientInfo;
+  let vector = kHackathonMessages.find(vector => vector.algorithm == "MLKEM768-ECDH-P256-SHA3-256");
+
+  beforeAll(async () => {
+    key = await SMIMEPrivateKey.importPrivateKey(pem(vector.key));
+    kemri = ourRecipientInfo(vector.message);
+  });
+
+  test("with a key derivation that we don't support, and it says which", async () => {
+    await expect(key.decryptKEM({ ...kemri, kdf: { algorithm: "sha256", parameters: undefined } })).rejects.toThrow("sha256");
+  });
+
+  test("whose kekLength does not fit the key wrap, RFC 9629 section 3", async () => {
+    await expect(key.decryptKEM({ ...kemri, kekLength: 16n })).rejects.toThrow(CannotReadMail);
+  });
+
+  test("with parameters for the key derivation, RFC 8619", async () => {
+    await expect(key.decryptKEM({ ...kemri, kdf: { ...kemri.kdf, parameters: Null.encode() } })).rejects.toThrow(CannotReadMail);
+  });
+
+  test("for another KEM than our key", async () => {
+    await expect(key.decryptKEM({ ...kemri, kem: { algorithm: "mlKem768", parameters: undefined } })).rejects.toThrow(CannotReadMail);
+  });
+
+  test("with a version other than 0", async () => {
+    await expect(key.decryptKEM({ ...kemri, version: 1n })).rejects.toThrow(CannotReadMail);
+  });
+
+  test("with a truncated ciphertext", async () => {
+    await expect(key.decryptKEM({ ...kemri, kemct: kemri.kemct.subarray(0, -1) })).rejects.toThrow(CannotReadMail);
+  });
+
+  test("with the ECDH key of the composite ciphertext compressed, composite draft section 4", async () => {
+    let ecKey = kemri.kemct.subarray(1088);
+    let compressed = p256.Point.fromBytes(ecKey).toBytes(true);
+    let kemct = new Uint8Array(1088 + compressed.length);
+    kemct.set(kemri.kemct.subarray(0, 1088));
+    kemct.set(compressed, 1088);
+    await expect(key.decryptKEM({ ...kemri, kemct })).rejects.toThrow(CannotReadMail);
+    expect(await key.decryptKEM(kemri)).toHaveLength(32); // The original works
+  });
+
+  test("with a changed ML-KEM ciphertext, which ML-KEM rejects implicitly", async () => {
+    let kemct = Uint8Array.from(kemri.kemct);
+    kemct[0] ^= 1;
+    await expect(key.decryptKEM({ ...kemri, kemct })).rejects.toThrow(CannotReadMail);
+  });
+});
+
+/** Decrypts the content of the message with our key, as `SMIMEReadProcessor` does after it found our `KEMRecipientInfo` */
+async function decryptWith(pkcs8: string, message: string): Promise<string> {
+  let key = await SMIMEPrivateKey.importPrivateKey(pem(pkcs8));
+  let symmetricKey = await key.decryptKEM(ourRecipientInfo(message));
+  let der = base64ToUint8Array(message.replace(/\s/g, ""));
+  if (ContentInfo.decode(der, { berToDER: true }).contentType == "authEnvelopedData") {
+    return new TextDecoder().decode(await decryptAuthEnveloped(AuthEnvelopedData.decode(der, { berToDER: true }).content, symmetricKey));
+  }
+  let { encryptedContentInfo } = EnvelopedData.decode(der, { berToDER: true }).content;
+  let cbcKey = await crypto.subtle.importKey("raw", symmetricKey as BufferSource, "AES-CBC", false, ["decrypt"]);
+  let iv = OctetString.decode(encryptedContentInfo.contentEncryptionAlgorithm.parameters);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-CBC", iv }, cbcKey, encryptedContentInfo.encryptedContent));
+}
+
+function ourRecipientInfo(message: string): KEMRecipientInfo {
+  let der = base64ToUint8Array(message.replace(/\s/g, ""));
+  let type = ContentInfo.decode(der, { berToDER: true }).contentType;
+  let { recipientInfos } = (type == "authEnvelopedData" ? AuthEnvelopedData : EnvelopedData).decode(der, { berToDER: true }).content;
+  return KEMRecipientInfo.decode(recipientInfos.find(recipientInfo => recipientInfo.type == "ori").value.oriValue);
+}
+
+function mlkemPKCS8(privateKey: any): Uint8Array<ArrayBuffer> {
+  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm: "mlKem768", parameters: undefined }, privateKey: MLKEMPrivateKey.encode(privateKey) }) as Uint8Array<ArrayBuffer>;
+}
+
+async function mlkemKey(privateKey: any): Promise<SMIMEPrivateKey> {
+  return await SMIMEPrivateKey.importPrivateKey(Any.encodePEM(mlkemPKCS8(privateKey), { label: "PRIVATE KEY" }));
+}
+
+function mlkemPublicKeyInfo(publicKey: Uint8Array): SubjectPublicKeyInfo {
+  return { algorithmIdentifier: { algorithm: "mlKem768", parameters: undefined }, subjectPublicKey: { unused: 0, data: publicKey } };
+}
+
+/** A certificate for an encryption key, as a CA issues it. Its signature is a dummy, because encrypting does not check it. */
+function certificateFor(publicKey: SubjectPublicKeyInfo, emailAddress: string, keyUsage = 0x20): Certificate {
+  let signature = { algorithm: "sha256WithRSAEncryption", parameters: Null.encode() };
+  return {
+    tbsCertificate: {
+      version: 2n,
+      serialNumber: BigInt("0x" + crypto.randomUUID().replace(/-/g, "")),
+      signature,
+      issuer: [{ type: "CN", value: { type: "utf8str", value: "Test CA" } }],
+      validity: {
+        notBefore: { type: "utctime", value: Date.now() - 24 * 3600 * 1000 },
+        notAfter: { type: "utctime", value: Date.now() + 365 * 24 * 3600 * 1000 },
+      },
+      subject: [{ type: "CN", value: { type: "utf8str", value: emailAddress } }],
+      publicKey,
+      extensions: [{
+        extnID: "subjectAlternativeName",
+        extnValue: SubjectAlternativeName.encode([{ type: "rfc822Name", value: emailAddress }]),
+      }, {
+        extnID: "keyUsage",
+        critical: true,
+        extnValue: KeyUsage.encode({ unused: 5, data: Uint8Array.of(keyUsage) }), // keyEncipherment, RFC 9935 section 5
+      }],
+    },
+    signatureAlgorithm: signature,
+    signatureValue: { unused: 0, data: new Uint8Array(256) },
+  };
+}
+
+function pem(pkcs8: string): string {
+  return "-----BEGIN PRIVATE KEY-----" + pkcs8 + "-----END PRIVATE KEY-----";
+}
