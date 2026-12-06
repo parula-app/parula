@@ -239,6 +239,7 @@
   }
 
   let onlyMLKEM = false;
+
   let showCreateSMIME = false;
   /** For a post-quantum encryption key, e.g. "mlKem768" */
   let kem: string = null;
