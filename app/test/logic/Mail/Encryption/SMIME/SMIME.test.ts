@@ -366,11 +366,14 @@ describe("Signed attributes", () => {
     // strongest that we both have. The ciphers first, because that is the
     // decision that we most need to steer, and the authenticating ones before
     // the rest. No SHA-1, and no `parameters` on any of them.
+    // The post-quantum KEMs before RSA, composite ML-KEM before pure ML-KEM.
     expect(capabilities.map(capability => capability.capabilityID)).toEqual([
       "aes256gcm", "aes192gcm", "aes128gcm",
       "aes256cbc", "aes192cbc", "aes128cbc",
       "sha512WithRSAEncryption", "sha384WithRSAEncryption", "sha256WithRSAEncryption",
       "sha512", "sha384", "sha256",
+      ...Array(12).fill(expect.stringMatching(/^MLKEM(768|1024)-.*-SHA3-256$/)),
+      "mlKem1024", "mlKem768", "mlKem512",
       "rsaEncryption",
     ]);
     expect(capabilities.every(capability => capability.parameters === undefined)).toBe(true);

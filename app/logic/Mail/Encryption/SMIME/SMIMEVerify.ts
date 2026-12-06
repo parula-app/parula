@@ -1,5 +1,6 @@
-import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, type TBSCertificate } from "./SMIMEASN1";
+import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
+import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 
 /**
@@ -97,4 +98,18 @@ export function sameName(a: TBSCertificate["issuer"], b: TBSCertificate["issuer"
   // Attribute types that our OID map lacks, e.g. domainComponent, decode to number arrays
   return a.length == b.length &&
     a.every((attr, i) => String(attr.type) == String(b[i].type) && attr.value.value == b[i].value.value);
+}
+
+/** Whether the public key of a certificate belongs to the private key: the same RSA modulus and exponent, or the same KEM key */
+export function isOfKey(publicKey: SubjectPublicKeyInfo, privateKeyInfo: PrivateKeyInfo): boolean {
+  let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
+  if (publicKey.algorithmIdentifier.algorithm != algorithm) {
+    return false;
+  }
+  if (algorithm == "rsaEncryption") {
+    let key = RSAPublicKey.decode(publicKey.subjectPublicKey.data);
+    let rawKey = RSAPrivateKey.decode(privateKeyInfo.privateKey);
+    return key.n == rawKey.n && key.e == rawKey.e;
+  }
+  return !!sanitize.translate(algorithm, KEMAlgorithm, null) && !indexedDB.cmp(kemPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
 }

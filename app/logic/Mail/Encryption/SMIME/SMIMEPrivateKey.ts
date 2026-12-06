@@ -1,14 +1,18 @@
 import type { PrivateKey } from "../PrivateKey";
 import { SMIMEPublicKey, splitPEM } from "./SMIMEPublicKey";
-import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, OctetString, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, algorithmName } from "./SMIMEASN1";
+import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, OctetString, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type KEMRecipientInfo } from "./SMIMEASN1";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
 import { decrypt, padFF } from "./SMIMERSAES";
-import { sameName } from "./SMIMEVerify";
+import { KEMAlgorithm, kemDecapsulate, kemEncapsulate, kemPublicKey } from "./SMIMEKEM";
+import { sameName, isOfKey } from "./SMIMEVerify";
+import { CannotReadMail } from "../../EMailProcessor";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { notifyChangedProperty } from "../../../util/Observable";
 import { assert } from "../../../util/util";
 import { uint8ArrayToHex } from "../../../util/blob";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { aeskw } from "@noble/ciphers/aes.js";
+import { gt } from "../../../../l10n/l10n";
 
 export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   /**
@@ -37,15 +41,10 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   }
 
   async matches(publicKey: SubjectPublicKeyInfo): Promise<boolean> {
-    if (publicKey.algorithmIdentifier.algorithm != "rsaEncryption") {
-      return false;
-    }
-    let key = RSAPublicKey.decode(publicKey.subjectPublicKey.data);
-    let rawKey = await this.decryptKey();
-    return key.n == rawKey.n && key.e == rawKey.e;
+    return isOfKey(publicKey, PrivateKeyInfo.decode(await this.decryptKeyPKCS8()));
   }
 
-  /** @param rid as decoded from a `KeyTransRecipientInfo` of the message */
+  /** @param rid as decoded from a `KeyTransRecipientInfo` or `KEMRecipientInfo` of the message */
   isRecipient(rid: any): boolean {
     if (!this.certificate) {
       return false;
@@ -66,21 +65,45 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
 
   /** Decrypts our private key with our passphrase */
   async decryptKey(): Promise<RSAPrivateKey> {
-    let pkcs8: Uint8Array;
+    let privateKeyInfo = PrivateKeyInfo.decode(await this.decryptKeyPKCS8());
+    if (privateKeyInfo.privateKeyAlgorithm.algorithm != "rsaEncryption") {
+      throw new Error("Unsupported private key algorithm " + algorithmName(privateKeyInfo.privateKeyAlgorithm.algorithm));
+    }
+    return RSAPrivateKey.decode(privateKeyInfo.privateKey);
+  }
+
+  /** Decrypts our private key with our passphrase, in the PKCS#8 form that `crypto.subtle.importKey()` reads */
+  protected async decryptKeyPKCS8(): Promise<Uint8Array<ArrayBuffer>> {
     if (this.passphrase) {
       let encryptedKey = EncryptedPrivateKeyInfo.decodePEM(this.privateKeyArmored, { label: "ENCRYPTED PRIVATE KEY" });
       if (encryptedKey.encryptionAlgorithm.algorithm != "pkcs5PBES2") {
         throw new Error("Unsupported private key encryption algorithm " + algorithmName(encryptedKey.encryptionAlgorithm.algorithm));
       }
-      pkcs8 = await decryptPBES2(encryptedKey.encryptedData, encryptedKey.encryptionAlgorithm.parameters, this.passphrase);
+      return await decryptPBES2(encryptedKey.encryptedData, encryptedKey.encryptionAlgorithm.parameters, this.passphrase);
     } else {
-      pkcs8 = Any.decodePEM(this.privateKeyArmored, { label: "PRIVATE KEY" });
+      return Any.decodePEM(this.privateKeyArmored, { label: "PRIVATE KEY" });
     }
-    let privateKeyInfo = PrivateKeyInfo.decode(pkcs8);
-    if (privateKeyInfo.privateKeyAlgorithm.algorithm != "rsaEncryption") {
-      throw new Error("Unsupported private key algorithm " + algorithmName(privateKeyInfo.privateKeyAlgorithm.algorithm));
+  }
+
+  /** Decrypts the content key that the sender encrypted to our ML-KEM or composite ML-KEM key. RFC 9629 section 2 */
+  async decryptKEM(kemri: KEMRecipientInfo): Promise<Uint8Array> {
+    let { version, kem, kemct, kdf, kekLength, wrap, encryptedKey } = kemri;
+    let kekBits = sanitize.translate(wrap.algorithm, KeyWrapAlgorithm, null);
+    if (!sanitize.translate(kdf.algorithm, HKDFAlgorithm, null) || !kekBits) {
+      throw new CannotReadMail(null, gt`The key of this message is encrypted with ${algorithmName(kdf.algorithm)} and ${algorithmName(wrap.algorithm)}, which is not supported`);
     }
-    return RSAPrivateKey.decode(privateKeyInfo.privateKey);
+    let privateKeyInfo = PrivateKeyInfo.decode(await this.decryptKeyPKCS8());
+    // RFC 9629 sections 3 and 5, and the parameters must be absent: RFC 9936 section 2.1, RFC 3565 section 2.3.2, composite draft section 5.3
+    if (version != 0n || kem.algorithm != privateKeyInfo.privateKeyAlgorithm.algorithm || kekLength * 8n != BigInt(kekBits) ||
+        kem.parameters || kdf.parameters || wrap.parameters) {
+      throw new CannotReadMail(null, gt`Could not decrypt this message`);
+    }
+    try {
+      let sharedSecret = await kemDecapsulate(privateKeyInfo, kemct);
+      return aeskw(await this.kemKeyEncryptionKey(sharedSecret, kemri)).decrypt(encryptedKey);
+    } catch (ex) {
+      throw new CannotReadMail(null, gt`Could not decrypt this message`);
+    }
   }
 
   /** With our certificate and its CAs, which the key needs to decrypt and sign after the user imports the file again */
@@ -195,18 +218,32 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     let key = new SMIMEPrivateKey();
     key.privateKeyArmored = splitPEM(privateKey).shift();
     key.passphrase = passphrase;
-    let rawKey = await key.decryptKey();
-    assert(rawKey.n == rawKey.p * rawKey.q, "modulus should be product of primes");
-    assert(rawKey.d * rawKey.e % (rawKey.p - 1n) == 1n, "prime exponents product should equal 1 modulo 1 less than prime 1");
-    assert(rawKey.d * rawKey.e % (rawKey.q - 1n) == 1n, "prime exponents product should equal 1 modulo 1 less than prime 2");
-    assert(rawKey.dP == rawKey.d % (rawKey.p - 1n), "prime 1 exponent does not match private exponent");
-    assert(rawKey.dQ == rawKey.d % (rawKey.q - 1n), "prime 2 exponent does not match private exponent");
-    assert(rawKey.qInv * rawKey.q % rawKey.p == 1n, "inverse does not match primes");
-    let id = sanitize.bigint(rawKey.n).toString(16);
-    key.id = key.keyID(rawKey);
+    let privateKeyInfo = PrivateKeyInfo.decode(await key.decryptKeyPKCS8());
+    let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
+    let kem = sanitize.translate(algorithm, KEMAlgorithm, null);
+    if (algorithm == "rsaEncryption") {
+      let rawKey = RSAPrivateKey.decode(privateKeyInfo.privateKey);
+      assert(rawKey.n == rawKey.p * rawKey.q, "modulus should be product of primes");
+      assert(rawKey.d * rawKey.e % (rawKey.p - 1n) == 1n, "prime exponents product should equal 1 modulo 1 less than prime 1");
+      assert(rawKey.d * rawKey.e % (rawKey.q - 1n) == 1n, "prime exponents product should equal 1 modulo 1 less than prime 2");
+      assert(rawKey.dP == rawKey.d % (rawKey.p - 1n), "prime 1 exponent does not match private exponent");
+      assert(rawKey.dQ == rawKey.d % (rawKey.q - 1n), "prime 2 exponent does not match private exponent");
+      assert(rawKey.qInv * rawKey.q % rawKey.p == 1n, "inverse does not match primes");
+      let id = sanitize.bigint(rawKey.n).toString(16);
+      key.id = key.keyID(rawKey);
+      key.cipher = "RSA";
+      key.keyLengthInBits = id.length * 4;
+    } else if (kem) {
+      let publicKey = { algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0 as const, data: kemPublicKey(privateKeyInfo) } };
+      // Pairwise consistency check. Also finds an ML-KEM key whose expanded form was changed, RFC 9935 section 8.
+      let { cipherText, sharedSecret } = await kemEncapsulate(publicKey);
+      assert(!indexedDB.cmp(await kemDecapsulate(privateKeyInfo, cipherText), sharedSecret), "The private key is inconsistent");
+      key.id = key.publicKeyID(publicKey);
+      key.cipher = kem.name;
+    } else {
+      throw new Error("Unsupported private key algorithm " + algorithmName(algorithm));
+    }
     key.name = key.defaultName;
-    key.cipher = "RSA";
-    key.keyLengthInBits = id.length * 4;
     key.justCreated = true;
     key.created = new Date();
     key.fingerprint = "--";
