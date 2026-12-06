@@ -148,8 +148,8 @@ describe("A message that we send", () => {
     return email.text?.replace(/\r\n/g, "\n").trim();
   }
 
-  /** Somebody who wrote us a mail that he signed as we sign, so that it announces AES-GCM
-   * @returns his key, and his certificate as we keep it from that mail */
+  /** Somebody who wrote us a mail that they signed as we sign, so that it announces AES-GCM
+   * @returns their key, and their certificate as we keep it from that mail */
   async function correspondent(emailAddress: string): Promise<{ privateKey: SMIMEPrivateKey, certificate: SMIMEPublicKey }> {
     let privateKey = await newRSAKey(emailAddress);
     let mail = folder.newEMail();
@@ -240,13 +240,13 @@ describe("A message that we send", () => {
     expect(await receive(mime)).toBe(kText);
   });
 
-  test("to a recipient with an ML-KEM key who did not announce AES-GCM uses AES-CBC, which BouncyCastle before 1.86 needs", async () => {
+  test("to a recipient with an ML-KEM key uses AES-GCM, also when they did not announce it", async () => {
     let carol = await correspondent("carol@example.com");
     let daveKey = kHackathonMessages.find(vector => vector.algorithm == "ML-KEM-768").key;
     let daveCertificate = certificatePEMForKey(daveKey, "dave@example.com");
     await useOurKey(kHackathonMessages[0].key);
     let mime = await send(carol.certificate, await SMIMEPublicKey.importPublicKey(daveCertificate));
-    expect(ContentInfo.decode(cmsOf(mime)).contentType).toBe("envelopedData");
+    expect(AuthEnvelopedData.decode(cmsOf(mime)).content.authEncryptedContentInfo.contentEncryptionAlgorithm.algorithm).toBe("aes256gcm");
     await useOurKey(daveKey, daveCertificate);
     expect(await receive(mime)).toBe(kText);
   });
@@ -256,12 +256,16 @@ describe("A message that we send", () => {
     let daveKey = kHackathonMessages.find(vector => vector.algorithm == "ML-KEM-512").key;
     let daveCertificate = certificatePEMForKey(daveKey, "dave@example.com");
     await useOurKey(kHackathonMessages[0].key);
-    let mime = await send(carol.certificate, await SMIMEPublicKey.importPublicKey(daveCertificate));
-    expect(EnvelopedData.decode(cmsOf(mime)).content.encryptedContentInfo.contentEncryptionAlgorithm.algorithm).toBe("aes128cbc");
+    let dave = await SMIMEPublicKey.importPublicKey(daveCertificate);
+    let mime = await send(carol.certificate, dave);
+    expect(AuthEnvelopedData.decode(cmsOf(mime)).content.authEncryptedContentInfo.contentEncryptionAlgorithm.algorithm).toBe("aes128gcm");
+    let mimeCBC = await send(alice, dave); // Alice did not announce AES-GCM
+    expect(EnvelopedData.decode(cmsOf(mimeCBC)).content.encryptedContentInfo.contentEncryptionAlgorithm.algorithm).toBe("aes128cbc");
     identity.encryptionPrivateKeys.replaceAll([carol.privateKey]);
     expect(await receive(mime)).toBe(kText);
     await useOurKey(daveKey, daveCertificate);
     expect(await receive(mime)).toBe(kText);
+    expect(await receive(mimeCBC)).toBe(kText);
   });
 
   test("signed with our RSA key is encrypted for us with our post-quantum key", async () => {

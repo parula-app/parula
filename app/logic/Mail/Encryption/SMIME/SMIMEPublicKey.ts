@@ -461,12 +461,12 @@ export class SMIMEPublicKey extends PublicKey {
       this.allowsAnyKeyUsage(algorithm == "ecPublicKey" ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
   }
 
-  /** Whether the owner reads mail that is encrypted with AES-GCM: He announced it, or he has a composite ML-KEM key,
-   * and the implementations that read those read AES-GCM, too. RFC 8551 section 2.7.1.1
-   * Not so for ML-KEM alone: BouncyCastle 1.79 to 1.85 reads it only in EnvelopedData. */
+  /** Whether the owner reads mail that is encrypted with AES-GCM: The owner announced it, or has an ML-KEM
+   * or composite ML-KEM key, and the implementations that read those read AES-GCM, too. RFC 8551 section 2.7.1.1
+   * (Except BouncyCastle 1.79 to 1.85, which reads ML-KEM only in EnvelopedData.) */
   get readsAESGCM(): boolean {
     return this.contentCiphers.some(cipher => cipher.endsWith("gcm")) ||
-      !!sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, KEMAlgorithm, null)?.trad;
+      !!sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, KEMAlgorithm, null);
   }
 
   /** Composite ML-KEM before pure ML-KEM before RSA, so that the message stays secret also against quantum computers.
