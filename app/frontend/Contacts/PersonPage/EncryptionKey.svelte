@@ -93,8 +93,9 @@
             <hbox class="name-label">{personName}</hbox>
           </hbox>
           <vbox class="value">
-            <hbox>{key.fingerprintDisplay.substring(0, 24)}</hbox>
-            <hbox>{key.fingerprintDisplay.substring(25)}</hbox>
+            {#each key.fingerprintDisplayLines as line}
+              <hbox>{line}</hbox>
+            {/each}
           </vbox>
         </hbox>
         {#if myPrivateKey}
@@ -106,8 +107,9 @@
               </hbox>-->
             </hbox>
             <vbox class="value">
-              <hbox>{myPrivateKey.fingerprintDisplay.substring(0, 24)}</hbox>
-              <hbox>{myPrivateKey.fingerprintDisplay.substring(25)}</hbox>
+              {#each myPrivateKey.fingerprintDisplayLines as line}
+                <hbox>{line}</hbox>
+              {/each}
             </vbox>
           </hbox>
         {/if}

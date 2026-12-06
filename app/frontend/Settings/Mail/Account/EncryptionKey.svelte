@@ -63,8 +63,9 @@
       <hbox class="verification-code" class:obsolete={$key.obsolete}>
         <hbox class="label">{$t`Verification code`}</hbox>
         <vbox class="value">
-          <hbox>{$key.fingerprintDisplay.substring(0, 24)}</hbox>
-          <hbox>{$key.fingerprintDisplay.substring(25)}</hbox>
+          {#each $key.fingerprintDisplayLines as line}
+            <hbox>{line}</hbox>
+          {/each}
         </vbox>
       </hbox>
       <hbox>
