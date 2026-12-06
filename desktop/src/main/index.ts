@@ -9,7 +9,7 @@ import icon from '../../build/icon.png?asset'
 import { installSignalServiceCATrust } from './signalServiceCA'
 import { appName, dataAppName } from '../../../app/logic/build'
 
-// Electron's Node uses BoringSSL, which doesn't offer the hybrid post-quantum key exchange by default. Chromium does.
+// Electron's Node uses BoringSSL, which doesn't offer the hybrid post-quantum key exchange by default. Chromium doess, do the same here.
 tls.DEFAULT_ECDH_CURVE = 'X25519MLKEM768:X25519:P-256:P-384';
 
 const windowFrame: BrowserWindowConstructorOptions = {
