@@ -12,16 +12,19 @@
       <vbox class="types">
         <Radio label={$t`OpenPGP key, created on this computer`} bind:group={type} value="openpgp" disabled={!!key} />
         <Radio label={$t`S/MIME certificate from a certificate authority`} bind:group={type} value="smime" disabled={!!key} />
-        <Radio label={$t`Post-quantum S/MIME certificate for encryption, from a certificate authority`} bind:group={type} value="smime-kem" disabled={!!key} />
       </vbox>
     </GroupBox>
-    {#if type != "openpgp"}
+    {#if type == "smime"}
       <MultiStep number={1} {current}
         title={$t`Secret key`}
         explanation={$t`The secret key of your Digital ID stays on this computer. With it, you sign your messages, and you read encrypted messages.`}>
         {#if !key}
-          {#if type == "smime-kem"}
-            <Checkbox label={$t`Only ML-KEM, which public certificate authorities require for now`} bind:checked={onlyMLKEM} />
+          <Checkbox label={$t`Post-quantum encryption key`} bind:checked={postQuantumEncryption} />
+          {#if postQuantumEncryption}
+            <vbox class="types kem">
+              <Radio label={$t`ML-KEM and ECDH combined: secret as long as one of the two is unbroken (recommended)`} bind:group={useDualMLKEM} value={true} />
+              <Radio label={$t`Only ML-KEM: what public certificate authorities issue for now`} bind:group={useDualMLKEM} value={false} />
+            </vbox>
           {/if}
           <hbox>
             <DialogButton label={$t`Create Secret Key`} onClick={onCreateKey} errorCallback={showError} />
@@ -31,10 +34,10 @@
       <MultiStep number={2} {current}
         title={$t`Certificate request`}
         explanation={$t`A certificate confirms that this e-mail address is yours. Certificate authorities issue certificates, e.g. your organization. Save this request, and send it to a certificate authority. The request contains your name, your e-mail address and the public part of your key, but not your secret key.`}>
-        {#if type == "smime"}
-          <CertificateRequestFields {request} />
-        {:else}
+        {#if postQuantumEncryption}
           <span class="hint">{$t`Your S/MIME certificate for signing signs the request, and the request has its name and e-mail address.`}</span>
+        {:else}
+          <CertificateRequestFields {request} />
         {/if}
         <hbox>
           <DialogButton label={$t`Save Request…`} onClick={onSaveRequest} errorCallback={showError} />
@@ -86,9 +89,10 @@
   export let key: SMIMEPrivateKey = null;
   const dispatch = createEventDispatcher<{ change: MailIdentity, close: void }>();
 
-  let type: "openpgp" | "smime" | "smime-kem" = key ? (key.isKEM ? "smime-kem" : "smime") : "openpgp";
+  let type: "openpgp" | "smime" = key ? "smime" : "openpgp";
   let postQuantumSignatures = false;
-  let onlyMLKEM = false;
+  let postQuantumEncryption = key?.isKEM;
+  let useDualMLKEM = true;
   let request = CertificateRequest.forIdentity(identity);
   /** A key from before probably waits for its certificate */
   let requestSaved = !!key;
@@ -119,7 +123,9 @@
 
   async function onCreateKey() {
     error = null;
-    key = await createSMIMEKey(identity, type == "smime-kem" ? (onlyMLKEM ? "mlKem768" : "MLKEM768-ECDH-P256-SHA3-256") : undefined);
+    // The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-256: on the short list of the composite draft (section 10.3) and in CA/B Forum ballot SMC019; X25519 isn't.
+    let kem = useDualMLKEM ? "MLKEM768-ECDH-P256-SHA3-256" : "mlKem768";
+    key = await createSMIMEKey(identity, postQuantumEncryption ? kem : undefined);
     dispatch("change", identity);
   }
 
@@ -151,6 +157,9 @@
   }
   .types {
     gap: 8px;
+  }
+  .kem {
+    padding-inline-start: 24px;
   }
   .hint {
     color: var(--lo-fg-secondary);
