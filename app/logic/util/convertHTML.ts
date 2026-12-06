@@ -66,7 +66,7 @@ export function convertTextToHTML(plaintext: string): string {
   if (separator < 0) {
     return sanitizeHTML(markdownitInstance.render(plaintext));
   }
-  let end = lines.findIndex((line, i) => i > separator && isQuoteStart(line));
+  let end = lines.findIndex((line, i) => i > separator && isQuoteStart(line, lines[i + 1]));
   if (end < 0) {
     end = lines.length;
   }
@@ -76,11 +76,12 @@ export function convertTextToHTML(plaintext: string): string {
   return sanitizeHTML(html);
 }
 
-/** The signature ends here: `> quote`, or the separator of an Outlook quote,
- * `-----Original Message-----` (also in other languages) or `________________________________` */
-function isQuoteStart(line: string): boolean {
-  let trimmed = line.trim();
-  return trimmed.startsWith(">") || trimmed.startsWith("-----") || trimmed.startsWith("___");
+/** The signature ends at a quote: a `>` line, or the separator line of an Outlook quote, followed by its header,
+ * e.g. `From: Anna`. Outlook writes `-----Original Message-----` (also in other languages, e.g.
+ * `-----Ursprüngliche Nachricht-----`), Outlook 2010 and later and Outlook on the web 32 `_`. */
+function isQuoteStart(line: string, next = ""): boolean {
+  return line.startsWith(">") ||
+    /^(-----[^-]+-----|_{32})\s*$/.test(line) && /^[^\s:][^:]*:\s/.test(next);
 }
 
 export function fixNewlines(text: string): string {
