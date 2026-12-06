@@ -1,7 +1,9 @@
 import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
 import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
+import { SignatureKeyAlgorithm } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
+import { shake256 } from "@noble/hashes/sha3.js";
 
 /**
  * Verifies the signature of a CMS SignedData over the given content.
@@ -33,16 +35,16 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
   let publicKey = cert.tbsCertificate.publicKey;
   // `verify()` refuses other keys, too, but `addCertificate()` below throws for them first,
   // and the mail would show that error instead of being unsigned
-  if (publicKey.algorithmIdentifier.algorithm != "rsaEncryption" && publicKey.algorithmIdentifier.algorithm != "ecPublicKey") {
-    console.log("certificate does not contain an RSA or EC public key");
+  if (publicKey.algorithmIdentifier.algorithm != "rsaEncryption" && publicKey.algorithmIdentifier.algorithm != "ecPublicKey" &&
+      !sanitize.translate(publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null)) {
+    console.log("certificate does not contain an RSA, EC or ML-DSA public key");
     return null;
   }
-  let digestAlgorithm = sanitize.translate(signerInfo.digestAlgorithm.algorithm, DigestAlgorithm, null);
-  if (!digestAlgorithm) {
+  let messageDigest = await contentDigest(signerInfo.digestAlgorithm.algorithm, content);
+  if (!messageDigest) {
     console.log("message was digested with an algorithm that we do not know");
     return null;
   }
-  let messageDigest = new Uint8Array(await crypto.subtle.digest(digestAlgorithm, content as BufferSource));
   // Without signed attributes, the signature covers the content digest directly.
   let signedContent = content;
   if (signerInfo.signedAttrs) {
@@ -98,6 +100,16 @@ export function sameName(a: TBSCertificate["issuer"], b: TBSCertificate["issuer"
   // Attribute types that our OID map lacks, e.g. domainComponent, decode to number arrays
   return a.length == b.length &&
     a.every((attr, i) => String(attr.type) == String(b[i].type) && attr.value.value == b[i].value.value);
+}
+
+/** The digest of the content, as CMS has it in the messageDigest attribute: also SHAKE256 with 512 bits, RFC 8702 section 3.1
+ * @returns null for a digest algorithm that we do not know */
+export async function contentDigest(digestAlgorithm: string | number[], content: Uint8Array): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (digestAlgorithm == "shake256") {
+    return new Uint8Array(shake256(content, { dkLen: 64 }));
+  }
+  let hash = sanitize.translate(digestAlgorithm, DigestAlgorithm, null);
+  return hash ? new Uint8Array(await crypto.subtle.digest(hash, content as BufferSource)) : null;
 }
 
 /** Whether the public key of a certificate belongs to the private key: the same RSA modulus and exponent, or the same KEM key */

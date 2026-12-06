@@ -3,6 +3,7 @@ import { EncryptionSystem, TrustLevel, trustOrder } from "../enums";
 import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, KeyWrapAlgorithm, HKDFAlgorithm, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, KEMRecipientInfo, CMSORIforKEMOtherInfo, algorithmName, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
 import { BlockType, unpadPKCS, decrypt, encrypt, padFF, Uint8ArrayFromHex } from "./SMIMERSAES";
 import { KEMAlgorithm, kemEncapsulate } from "./SMIMEKEM";
+import { SignatureKeyAlgorithm, dsaVerify } from "./SMIMEDSA";
 import { sameName } from "./SMIMEVerify";
 import { appGlobal } from "../../../app";
 import { uint8ArrayToHex, base64ToUint8Array } from "../../../util/blob";
@@ -67,7 +68,7 @@ export class SMIMEPublicKey extends PublicKey {
         this.keyLengthInBits = sanitize.bigint(RSAPublicKey.decode(publicKey.subjectPublicKey.data).n).toString(16).length * 4;
         break;
       default:
-        this.cipher = sanitize.translate(algorithm, KEMAlgorithm, null)?.name;
+        this.cipher = (sanitize.translate(algorithm, KEMAlgorithm, null) ?? sanitize.translate(algorithm, SignatureKeyAlgorithm, null))?.name;
         if (!this.cipher) {
           throw new NotImplemented(gt`Certificates with ${algorithmName(algorithm)} keys are not supported`);
         }
@@ -287,8 +288,20 @@ export class SMIMEPublicKey extends PublicKey {
     case "ecPublicKey":
       return await this.verifyECDSA(signature, content, signatureAlgorithm, digestAlgorithm);
     default:
+      return await this.verifyMLDSA(signature, content, signatureAlgorithm, digestAlgorithm);
+    }
+  }
+
+  /** ML-DSA and composite ML-DSA. Their signature algorithm is the key algorithm. In CMS, also the digest algorithm must fit,
+   * both without parameters: RFC 9881 section 2, RFC 9882 section 3.3, RFC 10082 section 3.4 */
+  protected async verifyMLDSA(signature: Uint8Array, content: Uint8Array, signatureAlgorithm: AlgorithmIdentifier, digestAlgorithm?: AlgorithmIdentifier): Promise<boolean> {
+    let publicKey = this.decodedCertificate.tbsCertificate.publicKey;
+    let algorithm = sanitize.translate(publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null);
+    if (!algorithm || signatureAlgorithm.algorithm != publicKey.algorithmIdentifier.algorithm || signatureAlgorithm.parameters ||
+        digestAlgorithm && (!algorithm.digests.includes(digestAlgorithm.algorithm as string) || digestAlgorithm.parameters)) {
       return false;
     }
+    return await dsaVerify(publicKey, signature, content);
   }
 
   /** RSASSA-PKCS1-v1_5, RFC 8017 section 8.2.2 */
@@ -423,8 +436,10 @@ export class SMIMEPublicKey extends PublicKey {
     if (!this.certificate) {
       return false;
     }
-    let isEC = this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm == "ecPublicKey";
-    return this.allowsAnyKeyUsage(isEC ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
+    let algorithm = this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm;
+    // ML-DSA can only sign, also without keyUsage in the certificate
+    return !sanitize.translate(algorithm, SignatureKeyAlgorithm, null) &&
+      this.allowsAnyKeyUsage(algorithm == "ecPublicKey" ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
   }
 
   /** Composite ML-KEM before pure ML-KEM before RSA, so that the message stays secret also against quantum computers */
