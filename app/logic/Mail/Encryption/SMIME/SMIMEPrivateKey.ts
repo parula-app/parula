@@ -1,9 +1,10 @@
 import type { PrivateKey } from "../PrivateKey";
+import type { MailIdentity } from "../../MailIdentity";
 import { SMIMEPublicKey, splitPEM } from "./SMIMEPublicKey";
-import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, OctetString, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo } from "./SMIMEASN1";
+import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, OctetString, Extensions, SubjectAlternativeName, KeyUsage, KeyUsageBit, ExtKeyUsage, PrivateKeyPossessionStatement, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo } from "./SMIMEASN1";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
 import { decrypt, padFF } from "./SMIMERSAES";
-import { KEMAlgorithm, kemDecapsulate, kemEncapsulate, kemPublicKey } from "./SMIMEKEM";
+import { KEMAlgorithm, kemDecapsulate, kemEncapsulate, kemGenerateKey, kemPublicKey } from "./SMIMEKEM";
 import { SignatureKeyAlgorithm, dsaPublicKey, dsaSign, dsaVerify } from "./SMIMEDSA";
 import { sameName, isOfKey } from "./SMIMEVerify";
 import { CannotReadMail } from "../../EMailProcessor";
@@ -210,6 +211,75 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     return this.keyAsFile(CertificationRequest.encodePEM(request, { label: "CERTIFICATE REQUEST" }), "application/pkcs10", "CertificateRequest", "csr");
   }
 
+  /**
+   * The certificate request for our ML-KEM or composite ML-KEM key, which can't sign it.
+   * Our signing key signs it instead and states that we have the KEM key, and the request has the subject and email addresses of its certificate (RFC 9883 section 4).
+   * @param signingKey from `requestSigningKey()`
+   */
+  async generateKEMCSRFile(signingKey: SMIMEPrivateKey): Promise<File> {
+    let privateKeyInfo = PrivateKeyInfo.decode(await this.decryptKeyPKCS8());
+    let signingCertificate = signingKey.decodedCertificate;
+    let { subject, issuer, serialNumber, extensions } = signingCertificate.tbsCertificate;
+    let info = {
+      version: 0n,
+      subject,
+      subjectPublicKeyInfo: {
+        algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm,
+        subjectPublicKey: {
+          unused: 0,
+          data: kemPublicKey(privateKeyInfo),
+        },
+      },
+      // DER sorts the SET OF by the encodings (X.690 section 11.6), which differ first in their length.
+      // The statement has the certificate, so it is longer and comes last.
+      attributes: [{
+        attrType: "extensionRequest",
+        attrValue: [Extensions.encode([
+          ...extensions?.filter(ext => ext.extnID == "subjectAlternativeName") ?? [], {
+            extnID: "keyUsage",
+            critical: true,
+            // only keyEncipherment, RFC 9935 section 4, composite draft section 5.2
+            extnValue: KeyUsage.encode({ unused: 5, data: Uint8Array.of(0b00100000) }),
+          }, {
+            extnID: "extKeyUsage",
+            extnValue: ExtKeyUsage.encode(["emailProtection"]),
+          }])],
+      }, {
+        attrType: "statementOfPossession",
+        attrValue: [PrivateKeyPossessionStatement.encode({
+          signer: { issuer, serialNumber },
+          cert: signingCertificate,
+        })],
+      }],
+    };
+    let { signatureAlgorithm, signature } = await signingKey.sign(CertificationRequestInfo.encode(info));
+    let request = {
+      certificationRequestInfo: info,
+      // X.509 names the digest of RSA PKCS#1 v1.5 in the algorithm, CMS separately. The others are the same in both.
+      signatureAlgorithm: signatureAlgorithm.algorithm == "rsaEncryption" ? { algorithm: "sha256WithRSAEncryption", parameters: Null.encode() } : signatureAlgorithm,
+      signature: { unused: 0, data: signature },
+    };
+    return this.keyAsFile(CertificationRequest.encodePEM(request, { label: "CERTIFICATE REQUEST" }), "application/pkcs10", "CertificateRequest", "csr");
+  }
+
+  /**
+   * Our key that signs the certificate request of our KEM key: RSA, ML-DSA or composite ML-DSA, with a certificate for signing. RFC 9883 section 2
+   * @throws if the identity has none
+   */
+  static requestSigningKey(identity: MailIdentity): SMIMEPrivateKey {
+    let signingKeys = identity.encryptionPrivateKeys.filterOnce(key => key instanceof SMIMEPrivateKey && !!key.certificate && !key.obsolete &&
+      key.allowsAnyKeyUsage(KeyUsageBit.digitalSignature, KeyUsageBit.nonRepudiation) &&
+      (key.cipher == "RSA" || !!sanitize.translate(key.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null)));
+    assert(signingKeys.hasItems, gt`To request a certificate for a post-quantum encryption key, you first need an S/MIME key with a certificate for signing. It signs the request.`);
+    // ML-DSA, which is at least as strong as the KEM key, RFC 9883 section 6
+    return (signingKeys.find(key => key.cipher != "RSA") ?? signingKeys.first) as SMIMEPrivateKey;
+  }
+
+  /** ML-KEM or composite ML-KEM, which can only decrypt, not sign */
+  get isKEM(): boolean {
+    return Object.values(KEMAlgorithm).some(kem => kem.name == this.cipher);
+  }
+
   /** As `publicKeyID()` of its certificate, which has the key in DER (RFC 5280 section 4.1), for a key that has no certificate yet */
   protected keyID(rsa: RSAPublicKey): string {
     return uint8ArrayToHex(sha256(RSAPublicKey.encode(rsa)));
@@ -217,9 +287,15 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
 
   /** Generates a new private key from scratch.
    * @param emailAddress of the identity that the key is for
+   * @param kem e.g. "mlKem768", for an ML-KEM or composite ML-KEM key, which only decrypts. Without, an RSA key, which signs and decrypts.
    * Factory function. */
-  static async createNewPrivateKey(emailAddress: string): Promise<SMIMEPrivateKey> {
+  static async createNewPrivateKey(emailAddress: string, kem?: string): Promise<SMIMEPrivateKey> {
     let passphrase = crypto.randomUUID();
+    if (kem) {
+      let key = await SMIMEPrivateKey.importPrivateKey(await encryptPrivateKey(kemGenerateKey(kem), passphrase), passphrase);
+      key.userIDs.add(emailAddress);
+      return key;
+    }
     let { privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 4096, publicExponent: Uint8Array.of(1, 0, 1), hash: "SHA-256" }, true, ["sign"]);
     let privateKeyPKCS8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", privateKey));
     let rsaKey = RSAPrivateKey.decode(PrivateKeyInfo.decode(privateKeyPKCS8).privateKey);
