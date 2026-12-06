@@ -64,6 +64,9 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
   static async createNewPrivateKey(options: {
     realname: string,
     emailAddress: string,
+    /** A v6 key with ML-DSA-65+Ed25519 and an ML-KEM-768+X25519 subkey.
+     * Many apps can't read v6 keys yet. */
+    postQuantumSignatures?: boolean,
   }): Promise<PGPPrivateKey> {
     const openPGP = await import("openpgp");
     let passphrase = crypto.randomUUID();
@@ -78,11 +81,23 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
       passphrase: passphrase, // protects the private key
       keyExpirationTime: durationInSeconds,
       format: "armored",
-      type: "ecc",
-      curve: "curve25519Legacy",
-      // A v4 key, because many apps can't read v6 keys yet. They encrypt to the classic subkey,
-      // and apps that know ML-KEM-768+X25519 to the post-quantum subkey. RFC 9980 section 3.5
-      subkeys: [{}, { type: "pqc" }],
+      ...(options.postQuantumSignatures ? {
+        type: "pqc",
+        config: {
+          v6Keys: true, // ML-DSA-65+Ed25519 only in v6 keys. RFC 9980 section 3.5
+          // Protects the secret key with AEAD, and asks senders for v2 SEIPD (AEAD). RFC 9580 section 13.7
+          aeadProtect: true,
+          // AES-256 with OCB first, RFC 9980 section 7.1. OCB is the AEAD mode that every app must have,
+          // RFC 9580 section 9.6, so they can also read the secret key in our backup file.
+          preferredAEADAlgorithm: openPGP.enums.aead.ocb,
+        },
+      } : {
+        type: "ecc",
+        curve: "curve25519Legacy",
+        // A v4 key, because many apps can't read v6 keys yet. They encrypt to the classic subkey,
+        // and apps that know ML-KEM-768+X25519 to the post-quantum subkey. RFC 9980 section 3.5
+        subkeys: [{}, { type: "pqc" }],
+      }),
     });
     let key = await PGPPrivateKey.importPrivateKey(privateKey, passphrase);
     key.publicKeyArmored = publicKey;
