@@ -4,6 +4,7 @@ import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
 import { SignatureKeyAlgorithm, dsaPublicKey } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { shake256 } from "@noble/hashes/sha3.js";
+import { k1DayMS } from "../../../util/date";
 
 /**
  * Verifies the signature of a CMS SignedData over the given content.
@@ -109,9 +110,8 @@ function readContentCiphers(signer: SMIMEPublicKey, signedAttrs: any[]) {
   if (capabilities.length != 1 || capabilities[0].attrValue.length != 1 || signingTime.length != 1 || signingTime[0].attrValue.length != 1) {
     return;
   }
-  const kMaxClockSkew = 24 * 60 * 60 * 1000;
   let signed = sanitize.date(Time.decode(signingTime[0].attrValue[0]).value);
-  if (signed.getTime() > Date.now() + kMaxClockSkew) {
+  if (signed.getTime() > Date.now() + k1DayMS) { // allows for clock skew
     return;
   }
   signer.contentCiphers = SMIMECapabilities.decode(capabilities[0].attrValue[0])
