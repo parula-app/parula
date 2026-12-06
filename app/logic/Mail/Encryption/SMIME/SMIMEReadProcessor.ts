@@ -175,12 +175,12 @@ export class SMIMEReadProcessor extends EMailProcessor {
     }
     let known = email.from.encryptionPublicKey;
     if (known instanceof SMIMEPublicKey) {
-      known.takeContentCiphers(signer);
+      known.updateContentCiphers(signer);
     }
     let person = email.from.findPerson();
     let changed = false;
     for (let key of person?.encryptionPublicKeys ?? []) {
-      if (key instanceof SMIMEPublicKey && key.takeContentCiphers(signer)) {
+      if (key instanceof SMIMEPublicKey && key.updateContentCiphers(signer)) {
         changed = true;
       }
     }

@@ -226,10 +226,12 @@ export class SMIMEPublicKey extends PublicKey {
     return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: HKDFAlgorithm[kemri.kdf.algorithm as string], salt: new Uint8Array(), info: info as BufferSource }, key, Number(kemri.kekLength) * 8));
   }
 
-  /** Takes the ciphers that the owner announced in a signed mail that is newer than the one that we know. RFC 8551 section 2.7.1
-   * @param signer who signed that mail, with a verified signature
-   * @returns whether they were newer */
-  takeContentCiphers(signer: SMIMEPublicKey): boolean {
+  /** Copies `contentCiphers` and `contentCiphersSigned` from `signer` to this stored key,
+   * if `signer` has the same public key and the mail that announced them is newer
+   * than the one that this key has them from. RFC 8551 section 2.7.1
+   * @param signer from a mail with a verified signature
+   * @returns whether it copied them */
+  updateContentCiphers(signer: SMIMEPublicKey): boolean {
     if (signer.id != this.id || !signer.contentCiphersSigned || signer.contentCiphersSigned.getTime() <= (this.contentCiphersSigned?.getTime() ?? 0)) {
       return false;
     }
