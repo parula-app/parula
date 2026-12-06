@@ -276,12 +276,29 @@ describe("Our new key with post-quantum signatures", () => {
     expect(newKey.expires.getTime() - newKey.created.getTime()).toBe(20 * 365 * 24 * 3600 * 1000);
   });
 
-  test("protects its secret key with its passphrase, also in the backup file, which imports again", async () => {
+  test("asks senders for v2 SEIPD and for AES-256 with OCB, as RFC 9580 and RFC 9980 say", async () => {
+    let selfSignature = await (await newKey.openPGPPublicKey() as any).getPrimarySelfSignature();
+    expect(selfSignature.features[0] & 0x08).toBe(0x08); // v2 SEIPD, RFC 9580 section 5.2.3.32
+    expect(selfSignature.preferredSymmetricAlgorithms).toContain(openPGP.enums.symmetric.aes256);
+    expect(selfSignature.preferredCipherSuites).toContainEqual([openPGP.enums.symmetric.aes256, openPGP.enums.aead.ocb]);
+  });
+
+  test("protects its secret key with its passphrase and AEAD, also in the backup file, which imports again", async () => {
     let armored = await newKey.privateKeyAsFile().text();
-    expect((await openPGP.readPrivateKey({ armoredKey: armored })).isDecrypted()).toBe(false);
+    let secretKey = await openPGP.readPrivateKey({ armoredKey: armored });
+    expect(secretKey.isDecrypted()).toBe(false);
+    for (let { keyPacket } of secretKey.getKeys() as any[]) {
+      expect(keyPacket.s2kUsage).toBe(253); // AEAD, RFC 9580 section 3.7.2.1
+      expect(keyPacket.aead).toBe(openPGP.enums.aead.ocb);
+    }
     let imported = await importPrivateKey(armored, newKey.passphrase) as PGPPrivateKey;
     expect(imported.fingerprint).toBe(newKey.fingerprint);
-    expect((await imported.openPGPPrivateKey()).isDecrypted()).toBe(true);
+    let encrypted = await openPGP.encrypt({ message: await openPGP.createMessage({ text: "From the backup" }), encryptionKeys: await newKey.openPGPPublicKey() });
+    let { data } = await openPGP.decrypt({ message: await openPGP.readMessage({ armoredMessage: encrypted }), decryptionKeys: await imported.openPGPPrivateKey() });
+    expect(data).toBe("From the backup");
+    let signed = await openPGP.sign({ message: await openPGP.createMessage({ text: "From the backup" }), signingKeys: await imported.openPGPPrivateKey() });
+    let { signatures } = await openPGP.verify({ message: await openPGP.readMessage({ armoredMessage: signed }), verificationKeys: await newKey.openPGPPublicKey() });
+    expect(await signatures[0].verified).toBe(true);
   });
 
   test("signs with ML-DSA-65+Ed25519, with the hash in micalg, and the recipient verifies it", async () => {
@@ -303,6 +320,17 @@ describe("Our new key with post-quantum signatures", () => {
     let email = await receive(mime);
     expect(email.wasEncrypted).toBe(true);
     expect(email.signedPublicKeyFingerprint).toBe(newKey.fingerprint);
+  });
+
+  test("gets messages with v2 SEIPD, when the keys of all recipients ask for it, and decrypts them", async () => {
+    let recipient = findOrCreatePersonUID("user@example.com", "Post-quantum key");
+    recipient.encryptionPublicKey = newKey.publicKey();
+    let mime = await send(true, [recipient], newKey);
+    let message = await openPGP.readMessage({ armoredMessage: armoredMessage(mime) });
+    expect(message.packets.filterByTag(openPGP.enums.packet.symEncryptedIntegrityProtectedData).map((packet: any) => packet.version)).toEqual([2]);
+    let email = await receive(mime);
+    expect(email.wasEncrypted).toBe(true);
+    expect(email.text.trim()).toBe("Hello from the future");
   });
 
   test("goes to the recipient in the AutoCrypt header", async () => {
