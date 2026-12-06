@@ -85,6 +85,24 @@ const oids = {
   "1.2.840.113549.3.7": "desEDE3CBC",
   "1.3.6.1.5.5.7.1.1": "authorityInfoAccess",
   "1.3.6.1.5.5.7.3.4": "emailProtection",
+  "1.3.6.1.5.5.7.6.37": "MLDSA44-RSA2048-PSS-SHA256",
+  "1.3.6.1.5.5.7.6.38": "MLDSA44-RSA2048-PKCS15-SHA256",
+  "1.3.6.1.5.5.7.6.39": "MLDSA44-Ed25519-SHA512",
+  "1.3.6.1.5.5.7.6.40": "MLDSA44-ECDSA-P256-SHA256",
+  "1.3.6.1.5.5.7.6.41": "MLDSA65-RSA3072-PSS-SHA512",
+  "1.3.6.1.5.5.7.6.42": "MLDSA65-RSA3072-PKCS15-SHA512",
+  "1.3.6.1.5.5.7.6.43": "MLDSA65-RSA4096-PSS-SHA512",
+  "1.3.6.1.5.5.7.6.44": "MLDSA65-RSA4096-PKCS15-SHA512",
+  "1.3.6.1.5.5.7.6.45": "MLDSA65-ECDSA-P256-SHA512",
+  "1.3.6.1.5.5.7.6.46": "MLDSA65-ECDSA-P384-SHA512",
+  "1.3.6.1.5.5.7.6.47": "MLDSA65-ECDSA-brainpoolP256r1-SHA512",
+  "1.3.6.1.5.5.7.6.48": "MLDSA65-Ed25519-SHA512",
+  "1.3.6.1.5.5.7.6.49": "MLDSA87-ECDSA-P384-SHA512",
+  "1.3.6.1.5.5.7.6.50": "MLDSA87-ECDSA-brainpoolP384r1-SHA512",
+  "1.3.6.1.5.5.7.6.51": "MLDSA87-Ed448-SHAKE256",
+  "1.3.6.1.5.5.7.6.52": "MLDSA87-RSA3072-PSS-SHA512",
+  "1.3.6.1.5.5.7.6.53": "MLDSA87-RSA4096-PSS-SHA512",
+  "1.3.6.1.5.5.7.6.54": "MLDSA87-ECDSA-P521-SHA512",
   "1.3.6.1.5.5.7.6.55": "MLKEM768-RSA2048-SHA3-256",
   "1.3.6.1.5.5.7.6.56": "MLKEM768-RSA3072-SHA3-256",
   "1.3.6.1.5.5.7.6.57": "MLKEM768-RSA4096-SHA3-256",
@@ -131,6 +149,10 @@ const oids = {
   "2.16.840.1.101.3.4.2.1": "sha256",
   "2.16.840.1.101.3.4.2.2": "sha384",
   "2.16.840.1.101.3.4.2.3": "sha512",
+  "2.16.840.1.101.3.4.2.12": "shake256",
+  "2.16.840.1.101.3.4.3.17": "mlDsa44",
+  "2.16.840.1.101.3.4.3.18": "mlDsa65",
+  "2.16.840.1.101.3.4.3.19": "mlDsa87",
   "2.16.840.1.101.3.4.4.1": "mlKem512",
   "2.16.840.1.101.3.4.4.2": "mlKem768",
   "2.16.840.1.101.3.4.4.3": "mlKem1024",
@@ -315,8 +337,8 @@ export const ECPrivateKey = define<ECPrivateKey>("ECPrivateKey", function() {
   );
 });
 
-/** An ML-KEM private key, inside the `PrivateKeyInfo`, in one of 3 forms. RFC 9935 section 6 */
-export const MLKEMPrivateKey = define("MLKEMPrivateKey", function() {
+/** An ML-KEM or ML-DSA private key, inside the `PrivateKeyInfo`, in one of 3 forms. RFC 9935 section 6, RFC 9881 section 6 */
+export const MLPrivateKey = define("MLPrivateKey", function() {
   this.choice({
     seed: this.implicit(0).octstr(),
     expandedKey: this.octstr(),
