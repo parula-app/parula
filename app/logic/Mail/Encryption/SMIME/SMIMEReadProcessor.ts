@@ -7,7 +7,7 @@ import { SMIMEPublicKey } from "./SMIMEPublicKey";
 import { ContentInfo, EnvelopedData, AuthEnvelopedData, KEMRecipientInfo, OctetString, SignedData, algorithmName } from "./SMIMEASN1";
 import { decryptAuthEnveloped } from "./SMIMEDecrypt";
 import { BlockType, unpadPKCS, decrypt } from "./SMIMERSAES";
-import { verifySignedData } from "./SMIMEVerify";
+import { verifySignedData, preferredEncryptionKey } from "./SMIMEVerify";
 import { parseMIMEDirectSubpartsBytes, parseHeaderParameters } from "../MIME";
 import { assert } from "../../../util/util";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -138,7 +138,8 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let parsed = await this.unwrapMIME(email, content); // changes all of `email`, not just return value
     let signedFrom = parsed.from?.address;
     let signer = await verifySignedData(signedData, content, email.received);
-    email.rememberSigner(signedFrom?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null);
+    email.rememberSigner(signedFrom?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
+      signer && await preferredEncryptionKey(signedData, email.received));
     await this.rememberContentCiphers(email);
   }
 
@@ -162,7 +163,8 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signedData = SignedData.decodeFromBase64(signatureBase64, { berToDER: true });
     let signer = await verifySignedData(signedData, clearText, email.received);
     let innerFrom = (await EMail.getHeadersFromMIME(clearText)).from;
-    email.rememberSigner(!innerFrom || innerFrom.address?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null);
+    email.rememberSigner(!innerFrom || innerFrom.address?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
+      signer && await preferredEncryptionKey(signedData, email.received));
     await this.rememberContentCiphers(email);
   }
 
