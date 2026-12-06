@@ -5,7 +5,7 @@ import { OAuth2Embed } from "./OAuth2Embed";
 import { OAuth2Tab } from "./OAuth2Tab";
 import { OAuth2Window } from "./OAuth2Window";
 import { OAuth2Redirect } from "./OAuth2Redirect";
-import type { OAuth2 } from "../OAuth2";
+import type { WebBasedAuth } from "../WebBasedAuth";
 import { NotReached } from "../../util/util";
 
 export enum OAuth2UIMethod {
@@ -26,7 +26,7 @@ export const mapBackOAuth2UIMethod = {
   "redirect": OAuth2UIMethod.Redirect,
 };
 
-export function newOAuth2UI(method: OAuth2UIMethod, oAuth2: OAuth2): OAuth2UI {
+export function newOAuth2UI(method: OAuth2UIMethod, oAuth2: WebBasedAuth): OAuth2UI {
   if (method == OAuth2UIMethod.Localhost) {
     return new OAuth2Localhost(oAuth2);
   } else if (method == OAuth2UIMethod.SystemBrowser) {

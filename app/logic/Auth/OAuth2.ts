@@ -1,11 +1,12 @@
 import { WebBasedAuth } from "./WebBasedAuth";
-import { newOAuth2UI, OAuth2UIMethod, mapBackOAuth2UIMethod } from "./UI/OAuth2UIMethod";
+import { newOAuth2UI, mapBackOAuth2UIMethod } from "./UI/OAuth2UIMethod";
 import { OAuth2Error, OAuth2LoginNeeded, OAuth2ServerError } from "./OAuth2Error";
+import { OWAAuth } from "./OWAAuth";
 import { getProvider } from "./OAuth2Util";
 import { Provider } from "./OAuth2URLs";
-import type { OAuth2UI } from "./UI/OAuth2UI";
 import { basicAuth } from "./httpAuth";
 import type { Account } from "../Abstract/Account";
+import type { OWAAccount } from "../Mail/OWA/OWAAccount";
 import { getPassword, setPassword, deletePassword } from "./passwordLocalStorage";
 import { production } from "../build";
 import { notifyChangedProperty } from "../util/Observable";
@@ -48,8 +49,6 @@ export class OAuth2 extends WebBasedAuth {
   @notifyChangedProperty
   idToken: string;
   verificationToken: string; /** `state` URL param of authURL/doneURL */
-  uiMethod: OAuth2UIMethod = OAuth2UIMethod.Tab;
-  protected ui: OAuth2UI | null = null;
   protected loginRunOnce = new RunOnce<string>();
   protected accessTokenRunOnce = new RunOnce();
 
@@ -366,8 +365,8 @@ export class OAuth2 extends WebBasedAuth {
     this.expiresAt = null;
   }
 
-  static fromConfigJSON(json: any, account: Account): OAuth2 {
-    let o = new OAuth2(
+  static fromConfigJSON(json: any, account: Account): WebBasedAuth {
+    let o = account.protocol == "owa" ? new OWAAuth(account as OWAAccount) : new OAuth2(
       account,
       sanitize.url(json.tokenURL),
       sanitize.url(json.authURL),
