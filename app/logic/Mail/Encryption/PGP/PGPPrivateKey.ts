@@ -80,6 +80,9 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
       format: "armored",
       type: "ecc",
       curve: "curve25519Legacy",
+      // A v4 key, because many apps can't read v6 keys yet. They encrypt to the classic subkey,
+      // and apps that know ML-KEM-768+X25519 to the post-quantum subkey. RFC 9980 section 3.5
+      subkeys: [{}, { type: "pqc" }],
     });
     let key = await PGPPrivateKey.importPrivateKey(privateKey, passphrase);
     key.publicKeyArmored = publicKey;
