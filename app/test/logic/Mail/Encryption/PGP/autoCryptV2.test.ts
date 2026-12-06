@@ -137,6 +137,21 @@ describe("Autocrypt v2 certificate of the recipient", () => {
   });
 });
 
+describe("Receiving an Autocrypt v2 certificate", () => {
+  test("removes the rotating subkeys that expired, and keeps the valid ones", async () => {
+    let publicKey = await receive(kNewSubkeyCert, "2026-07-12T00:00:00Z");
+    expect(publicKey.fingerprint).toBe(kFingerprint);
+    expect(await subkeyIDs(publicKey)).toEqual([kFallback, kSecondRotating]);
+    expect(await encryptedTo(publicKey, "2026-07-12T00:00:00Z")).toContain(kSecondRotating);
+  });
+
+  test("keeps the fallback subkey, after all rotating subkeys expired", async () => {
+    let publicKey = await receive(kNewSubkeyCert, "2026-07-17T00:00:00Z");
+    expect(await subkeyIDs(publicKey)).toEqual([kFallback]);
+    expect(await encryptedTo(publicKey, "2026-07-17T00:00:00Z")).toContain(kFallback);
+  });
+});
+
 describe("v6 key that is not an Autocrypt v2 certificate", () => {
   let armored: string;
   let ids: string[];
@@ -162,6 +177,11 @@ describe("v6 key that is not an Autocrypt v2 certificate", () => {
     let subkeys = await encryptedTo(publicKey, "2026-07-07T00:00:00Z");
     expect(subkeys).toContain(ids[2]);
     expect(subkeys).not.toContain(ids[1]);
+  });
+
+  test("keeps its expired subkeys", async () => {
+    let publicKey = await receive(armored, "2026-07-12T00:00:00Z", "v6@example.com");
+    expect(await subkeyIDs(publicKey)).toEqual(ids);
   });
 });
 

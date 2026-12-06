@@ -67,3 +67,19 @@ export async function autoCryptV2EncryptionKeyID(key: OpenPGP.PublicKey): Promis
   }
   return undefined;
 }
+
+/**
+ * Removes the rotating subkeys that expired from an Autocrypt v2 certificate:
+ * Nobody may encrypt to them anymore, and the certificate gets a new rotating
+ * subkey every few days, so it would only grow. Leaves all other keys as they are.
+ * <https://www.ietf.org/archive/id/draft-autocrypt-openpgp-v2-cert-03.html#section-4.2.1>
+ *
+ * @returns whether it removed a subkey
+ */
+export async function removeExpiredRotatingSubkeys(key: OpenPGP.PublicKey): Promise<boolean> {
+  let expired = (await rotatingSubkeys(key))
+    .filter(rotating => rotating.expires <= Date.now())
+    .map(rotating => rotating.subkey);
+  key.subkeys = key.subkeys.filter(subkey => !expired.includes(subkey));
+  return expired.length > 0;
+}
