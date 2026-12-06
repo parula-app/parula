@@ -243,6 +243,11 @@ export const UTCTime = define<number>("UTCTime", function() {
   this.utctime();
 });
 
+/** UTCTime through 2049, GeneralizedTime after, e.g. the signing time, RFC 5652 section 11.3 */
+export const Time = define<{ type: "utctime" | "gentime", value: number }>("Time", function() {
+  this.choice({ utctime: this.utctime(), gentime: this.gentime() });
+});
+
 /** An algorithm */
 export interface AlgorithmIdentifier {
   algorithm: string | number[];
