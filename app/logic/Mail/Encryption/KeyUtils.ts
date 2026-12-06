@@ -82,8 +82,9 @@ export function getPublicKeyForPerson<T extends PublicKey>(person: Person, keyTy
   if (!person || person.encryptionPublicKeys.isEmpty) {
     return null;
   }
-  let keys = person.encryptionPublicKeys.filterOnce(key => isUsableKey(key, keyType) && mayUseKeyOf(person, key));
-  return (keys.find(key => key.encryptByDefault) ?? keys.first) as T;
+  let keys = person.encryptionPublicKeys.filterOnce(key => isUsableKey(key, keyType) && mayUseKeyOf(person, key)).contents
+    .sort((a, b) => b.encryptionPreference - a.encryptionPreference);
+  return (keys.find(key => key.encryptByDefault) ?? keys[0]) as T;
 }
 
 /** For composer, which recipient key to use for encrypting the outgoing email.

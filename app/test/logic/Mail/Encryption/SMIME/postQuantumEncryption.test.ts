@@ -1,9 +1,19 @@
 import "../../../../../logic/app";
+import { setupTestFolder, newTestEMail } from "../../SQL/setup";
+import { appGlobal } from "../../../../../logic/app";
+import { MailIdentity } from "../../../../../logic/Mail/MailIdentity";
+import { findOrCreatePersonUID } from "../../../../../logic/Abstract/PersonUID";
+import { Person } from "../../../../../logic/Abstract/Person";
+import { SMIMESend } from "../../../../../logic/Mail/Encryption/SMIME/SMIMESend";
 import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
+import { SMIMEPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { PKCS12 } from "../../../../../logic/Mail/Encryption/SMIME/PKCS12";
 import { decryptAuthEnveloped } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDecrypt";
+import { kemPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEKEM";
+import { getPublicKeyForPersonUID } from "../../../../../logic/Mail/Encryption/KeyUtils";
 import { CannotReadMail } from "../../../../../logic/Mail/EMailProcessor";
 import { Any, AuthEnvelopedData, Certificate, ContentInfo, EnvelopedData, KEMRecipientInfo, KeyUsage, MLKEMPrivateKey, Null, OctetString, PrivateKeyInfo, SubjectAlternativeName, SubjectPublicKeyInfo } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
+import type { Folder } from "../../../../../logic/Mail/Folder";
 import { base64ToUint8Array } from "../../../../../logic/util/blob";
 import { kAlice } from "./certificateChains";
 import { kRFC9936Key, kRFC9936Message, kCompositeDraftKey, kCompositeDraftMessage, kHackathonMessages } from "./postQuantumKEMMessages";
@@ -31,7 +41,7 @@ describe("We decrypt the content key of messages from other implementations", ()
   });
 
   test("draft-ietf-lamps-cms-composite-kem-04: MLKEM768-ECDH-P256-SHA3-256", async () => {
-    expect(await decryptWith(kCompositeDraftKey, kCompositeDraftMessage)).toContain("Hello");
+    expect(await decryptWith(kCompositeDraftKey, kCompositeDraftMessage)).toBe("Hello, world!");
   });
 
   test.each(kHackathonMessages)("IETF Hackathon: $algorithm", async ({ key, message, plaintext }) => {
@@ -84,6 +94,131 @@ describe("Our ML-KEM private key", () => {
     ];
     let key = await SMIMEPrivateKey.importPrivateKey(await p12.toPEM());
     expect(key.userIDs.contents).toEqual(["bob@example.com"]);
+  });
+});
+
+describe("A message that we send", () => {
+  let folder: Folder;
+  let identity: MailIdentity;
+  let alice: SMIMEPublicKey;
+
+  beforeAll(async () => {
+    ({ folder } = await setupTestFolder({
+      getMIMENodemailer: async (mail: any) => new TextEncoder().encode(mail.raw ?? kPlainTextMIME.replace(/\n/g, "\r\n")),
+      getCACertificates: async () => [],
+    }));
+    identity = new MailIdentity(folder.account);
+    identity.emailAddress = "bob@example.com";
+    identity.realname = "Bob";
+    folder.account.identities.add(identity);
+    appGlobal.emailAccounts.add(folder.account);
+    alice = await SMIMEPublicKey.importPublicKey(kAlice);
+  });
+
+  /** Our key, from the private key of the vector, and a certificate for it */
+  async function useOurKey(pkcs8: string, certificate = certificatePEMForKey(pkcs8, "bob@example.com")): Promise<SMIMEPrivateKey> {
+    let key = await SMIMEPrivateKey.importPrivateKey(pem(pkcs8) + "\n" + certificate);
+    identity.encryptionPrivateKeys.replaceAll([key]);
+    return key;
+  }
+
+  async function send(...recipients: SMIMEPublicKey[]): Promise<string> {
+    return await sendSigned(null, ...recipients);
+  }
+
+  async function sendSigned(signPrivateKey: SMIMEPrivateKey | null, ...recipients: SMIMEPublicKey[]): Promise<string> {
+    let mail = folder.newEMail();
+    mail.identity = identity;
+    mail.signPrivateKey = signPrivateKey;
+    mail.from = findOrCreatePersonUID("bob@example.com", "Bob");
+    for (let key of recipients) {
+      let recipient = findOrCreatePersonUID(key.userIDs.first, "Recipient");
+      recipient.encryptionPublicKey = key;
+      mail.to.add(recipient);
+    }
+    mail.shouldEncrypt = true;
+    return (await SMIMESend.encryptAndSign(mail)).sendRawMIME;
+  }
+
+  async function receive(mime: string): Promise<string> {
+    let email = newTestEMail(folder, crypto.randomUUID() + "@example.com");
+    email.mime = new TextEncoder().encode(mime);
+    await email.parseMIME();
+    return email.text?.replace(/\r\n/g, "\n").trim();
+  }
+
+  test.each(kHackathonMessages)("with our $algorithm key, to an RSA certificate, we read again", async ({ key }) => {
+    await useOurKey(key);
+    let mime = await send(alice);
+    let envelopedData = EnvelopedData.decode(cmsOf(mime));
+    expect(envelopedData.content.recipientInfos.map(recipientInfo => recipientInfo.type)).toEqual(["ktri", "ori"]);
+    expect(envelopedData.content.version).toBe(3n); // RFC 5652 section 6.1
+    expect(await receive(mime)).toBe(kText);
+  });
+
+  test("only to ourselves uses AES-GCM, with AuthEnvelopedData version 0", async () => {
+    await useOurKey(kHackathonMessages[3].key);
+    let mime = await send();
+    let authEnvelopedData = AuthEnvelopedData.decode(cmsOf(mime));
+    expect(authEnvelopedData.contentType).toBe("authEnvelopedData");
+    expect(authEnvelopedData.content.version).toBe(0n);
+    expect(await receive(mime)).toBe(kText);
+  });
+
+  test("to recipients with RSA, ML-KEM and composite ML-KEM keys can be read by each of them", async () => {
+    let ourKey = kHackathonMessages[0].key; // MLKEM768-RSA2048
+    let carolKey = kHackathonMessages.find(vector => vector.algorithm == "MLKEM1024-X448-SHA3-256").key;
+    let daveKey = kHackathonMessages.find(vector => vector.algorithm == "ML-KEM-768").key;
+    let carolCertificate = certificatePEMForKey(carolKey, "carol@example.com");
+    let daveCertificate = certificatePEMForKey(daveKey, "dave@example.com");
+    await useOurKey(ourKey);
+    let mime = await send(alice, await SMIMEPublicKey.importPublicKey(carolCertificate), await SMIMEPublicKey.importPublicKey(daveCertificate));
+    expect(EnvelopedData.decode(cmsOf(mime)).content.recipientInfos.map(recipientInfo => recipientInfo.type)).toEqual(["ktri", "ori", "ori", "ori"]);
+    expect(await receive(mime)).toBe(kText);
+    await useOurKey(carolKey, carolCertificate);
+    expect(await receive(mime)).toBe(kText);
+    await useOurKey(daveKey, daveCertificate);
+    expect(await receive(mime)).toBe(kText);
+  });
+
+  test("signed with our RSA key is encrypted for us with our post-quantum key", async () => {
+    let { privateKey, publicKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: Uint8Array.of(1, 0, 1), hash: "SHA-256" }, true, ["sign", "verify"]);
+    let certificate = certificateFor(SubjectPublicKeyInfo.decode(new Uint8Array(await crypto.subtle.exportKey("spki", publicKey))), "bob@example.com", 0xa0); // digitalSignature and keyEncipherment
+    let rsaKey = await SMIMEPrivateKey.importPrivateKey(Any.encodePEM(new Uint8Array(await crypto.subtle.exportKey("pkcs8", privateKey)), { label: "PRIVATE KEY" }) + "\n" + pemOf(certificate));
+    let kemKey = await useOurKey(kHackathonMessages[3].key);
+    identity.encryptionPrivateKeys.replaceAll([rsaKey, kemKey]);
+    let mime = await sendSigned(rsaKey, alice);
+    expect(EnvelopedData.decode(cmsOf(mime)).content.recipientInfos.map(recipientInfo => recipientInfo.type)).toEqual(["ktri", "ori"]);
+    identity.encryptionPrivateKeys.replaceAll([kemKey]);
+    expect(await receive(mime)).toBe(kText);
+  });
+
+  test("that was changed is not decrypted", async () => {
+    await useOurKey(kHackathonMessages[4].key);
+    let mime = await send();
+    let [headers, base64] = mime.split("\r\n\r\n");
+    let cms = AuthEnvelopedData.decode(base64ToUint8Array(base64.replace(/\s/g, "")));
+    let kemri = KEMRecipientInfo.decode(cms.content.recipientInfos[0].value.oriValue);
+    kemri.kemct[100] ^= 1;
+    cms.content.recipientInfos[0].value.oriValue = KEMRecipientInfo.encode(kemri);
+    let errors: Error[] = [];
+    folder.account.errorCallback = (ex) => errors.push(ex);
+    expect(await receive(headers + "\r\n\r\n" + Buffer.from(AuthEnvelopedData.encode(cms)).toString("base64") + "\r\n") ?? "").not.toContain("Köln");
+    expect(errors.map(ex => ex.message)).toEqual(["Could not decrypt this message"]);
+  });
+});
+
+describe("A recipient", () => {
+  test("with several certificates gets the composite ML-KEM one, then ML-KEM, then RSA", async () => {
+    let composite = await SMIMEPublicKey.importPublicKey(certificatePEMForKey(kHackathonMessages[1].key, "carol@example.com"));
+    let mlkem = await SMIMEPublicKey.importPublicKey(certificatePEMForKey(kHackathonMessages[13].key, "carol@example.com"));
+    let rsa = await SMIMEPublicKey.importPublicKey(pemOf(certificateFor(Certificate.decodePEM(kAlice, { label: "CERTIFICATE" }).tbsCertificate.publicKey, "carol@example.com")));
+    let carol = findOrCreatePersonUID("carol@example.com", "Carol");
+    carol.person = new Person();
+    carol.person.encryptionPublicKeys.addAll([rsa, mlkem, composite]);
+    expect(getPublicKeyForPersonUID(carol, SMIMEPublicKey)).toBe(composite);
+    carol.person.encryptionPublicKeys.remove(composite);
+    expect(getPublicKeyForPersonUID(carol, SMIMEPublicKey)).toBe(mlkem);
   });
 });
 
@@ -171,6 +306,11 @@ function mlkemPublicKeyInfo(publicKey: Uint8Array): SubjectPublicKeyInfo {
   return { algorithmIdentifier: { algorithm: "mlKem768", parameters: undefined }, subjectPublicKey: { unused: 0, data: publicKey } };
 }
 
+function certificatePEMForKey(pkcs8: string, emailAddress: string): string {
+  let privateKeyInfo = PrivateKeyInfo.decode(base64ToUint8Array(pkcs8.replace(/\s/g, "")));
+  return pemOf(certificateFor({ algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0, data: kemPublicKey(privateKeyInfo) } }, emailAddress));
+}
+
 /** A certificate for an encryption key, as a CA issues it. Its signature is a dummy, because encrypting does not check it. */
 function certificateFor(publicKey: SubjectPublicKeyInfo, emailAddress: string, keyUsage = 0x20): Certificate {
   let signature = { algorithm: "sha256WithRSAEncryption", parameters: Null.encode() };
@@ -200,6 +340,30 @@ function certificateFor(publicKey: SubjectPublicKeyInfo, emailAddress: string, k
   };
 }
 
+function pemOf(certificate: Certificate): string {
+  return Certificate.encodePEM(certificate, { label: "CERTIFICATE" });
+}
+
 function pem(pkcs8: string): string {
   return "-----BEGIN PRIVATE KEY-----" + pkcs8 + "-----END PRIVATE KEY-----";
 }
+
+/** The CMS blob of a message from `SMIMESend` */
+function cmsOf(sendRawMIME: string): Uint8Array {
+  return new Uint8Array(Buffer.from(sendRawMIME.split("\r\n\r\n")[1], "base64"));
+}
+
+const kText = "Grüße aus Köln!";
+
+/** As nodemailer writes `kText` */
+const kPlainTextMIME = `From: Bob <bob@example.com>
+To: Alice <alice@example.com>
+Subject: Plain text
+Message-ID: <plain-text@example.com>
+Content-Transfer-Encoding: quoted-printable
+Date: Tue, 14 Jul 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Gr=C3=BC=C3=9Fe aus K=C3=B6ln!
+`;

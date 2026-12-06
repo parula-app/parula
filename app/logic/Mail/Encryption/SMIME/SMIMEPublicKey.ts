@@ -1,8 +1,8 @@
 import { PublicKey } from "../PublicKey";
 import { EncryptionSystem, TrustLevel, trustOrder } from "../enums";
-import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, HKDFAlgorithm, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, CMSORIforKEMOtherInfo, algorithmName, type KEMRecipientInfo, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
+import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, KeyWrapAlgorithm, HKDFAlgorithm, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, KEMRecipientInfo, CMSORIforKEMOtherInfo, algorithmName, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
 import { BlockType, unpadPKCS, decrypt, encrypt, padFF, Uint8ArrayFromHex } from "./SMIMERSAES";
-import { KEMAlgorithm } from "./SMIMEKEM";
+import { KEMAlgorithm, kemEncapsulate } from "./SMIMEKEM";
 import { sameName } from "./SMIMEVerify";
 import { appGlobal } from "../../../app";
 import { uint8ArrayToHex, base64ToUint8Array } from "../../../util/blob";
@@ -10,6 +10,7 @@ import { assert, NotImplemented, UserError } from "../../../util/util";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { ArrayColl } from "svelte-collections";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { aeskw } from "@noble/ciphers/aes.js";
 import { gt } from "../../../../l10n/l10n";
 
 export class SMIMEPublicKey extends PublicKey {
@@ -178,6 +179,38 @@ export class SMIMEPublicKey extends PublicKey {
     } catch (ex) {
       return null; // Explicit or missing curve parameters, which RFC 5480 forbids
     }
+  }
+
+  /** Encrypts the content key to the ML-KEM or composite ML-KEM key of this certificate. RFC 9629 section 2, RFC 9936 section 2.1 */
+  async kemRecipientInfo(symmetricKey: Uint8Array): Promise<any> {
+    let cert = this.decodedCertificate;
+    let { cipherText, sharedSecret } = await kemEncapsulate(cert.tbsCertificate.publicKey);
+    // RFC 9936 section 2.1: every ML-KEM-512 recipient has AES-128 key wrap, the others AES-256
+    let wrap = cert.tbsCertificate.publicKey.algorithmIdentifier.algorithm == "mlKem512" ? "aes128wrap" : "aes256wrap";
+    let kemri: KEMRecipientInfo = {
+      version: 0n,
+      rid: {
+        type: "issuerAndSerialNumber",
+        value: {
+          issuer: cert.tbsCertificate.issuer,
+          serialNumber: cert.tbsCertificate.serialNumber,
+        },
+      },
+      kem: { algorithm: cert.tbsCertificate.publicKey.algorithmIdentifier.algorithm, parameters: undefined },
+      kemct: cipherText,
+      kdf: { algorithm: "hkdfWithSHA256", parameters: undefined },
+      kekLength: BigInt(KeyWrapAlgorithm[wrap] / 8),
+      wrap: { algorithm: wrap, parameters: undefined },
+      encryptedKey: null,
+    };
+    kemri.encryptedKey = aeskw(await this.kemKeyEncryptionKey(sharedSecret, kemri)).encrypt(symmetricKey);
+    return {
+      type: "ori",
+      value: {
+        oriType: "oriKEM",
+        oriValue: KEMRecipientInfo.encode(kemri),
+      },
+    };
   }
 
   /** Derives the key that encrypts the content key from the shared secret of the KEM, with HKDF. RFC 9629 section 5, RFC 9936 section 2.2.1 */
@@ -392,6 +425,12 @@ export class SMIMEPublicKey extends PublicKey {
     }
     let isEC = this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm == "ecPublicKey";
     return this.allowsAnyKeyUsage(isEC ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
+  }
+
+  /** Composite ML-KEM before pure ML-KEM before RSA, so that the message stays secret also against quantum computers */
+  get encryptionPreference(): number {
+    let kem = sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, KEMAlgorithm, null);
+    return kem?.trad ? 2 : kem ? 1 : 0;
   }
 
   protected extension(extnID: string): Uint8Array | undefined {

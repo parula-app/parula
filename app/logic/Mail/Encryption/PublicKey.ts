@@ -108,6 +108,11 @@ export class PublicKey extends Observable {
     return true;
   }
 
+  /** Which of the keys of a person we encrypt to: the highest. E.g. post-quantum keys before the others. */
+  get encryptionPreference(): number {
+    return 0;
+  }
+
   get sortOrder(): number {
     return -(
       sanitize.translate(this.system, { [EncryptionSystem.PGP]: 2, [EncryptionSystem.SMIME]: 1 }, 0) +
