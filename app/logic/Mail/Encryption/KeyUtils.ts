@@ -113,24 +113,25 @@ export function isUsableKey<T extends PublicKey>(key: PublicKey | null, keyType?
   return !!key && !key.obsolete && key.usableForEncryption() && (!keyType || key instanceof keyType);
 }
 
-/** For composer, which own key to use for signing the outgoing email */
-export function getMyPrivateKey<T extends PublicKey & PrivateKey>(identity: MailIdentity, keyType?: new () => T): T | null {
+/** For composer, which own key to use for signing the outgoing email
+ * @param forSigning Only a key that can sign, not e.g. an ML-KEM key */
+export function getMyPrivateKey<T extends PublicKey & PrivateKey>(identity: MailIdentity, keyType?: new () => T, forSigning = false): T | null {
   if (!identity || identity.encryptionPrivateKeys.isEmpty) {
     return null;
   }
-  let keys = identity.encryptionPrivateKeys.filterOnce(key => !key.obsolete && (!keyType || key instanceof keyType));
+  let keys = identity.encryptionPrivateKeys.filterOnce(key => !key.obsolete && (!keyType || key instanceof keyType) && (!forSigning || key.usableForSigning()));
   return (keys.find(key => key.encryptByDefault && key.useToSign) ??
     keys.find(key => key.useToSign) ??
     keys.first) as T | null;
 }
 
 /** For sending, which own key signs the outgoing email: the one that the
- * composer chose, `mail.signPrivateKey`, if it is of this type */
+ * composer chose, `mail.signPrivateKey`, if it is of this type.
+ * If that key can't sign, e.g. an ML-KEM key, another key of the identity,
+ * as with separate certificates for signing and encryption (RFC 8551 section 2.5.3). */
 export function getMySigningKey<T extends PublicKey & PrivateKey>(mail: EMail, keyType: new () => T): T | null {
-  if (mail.signPrivateKey instanceof keyType) {
-    return mail.signPrivateKey;
-  }
-  return getMyPrivateKey(mail.identity, keyType);
+  let key = mail.signPrivateKey instanceof keyType ? mail.signPrivateKey : getMyPrivateKey(mail.identity, keyType);
+  return key?.usableForSigning() ? key : getMyPrivateKey(mail.identity, keyType, true) ?? key;
 }
 
 /** Our own key with this fingerprint, of any identity,

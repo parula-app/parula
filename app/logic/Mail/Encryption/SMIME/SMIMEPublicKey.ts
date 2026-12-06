@@ -461,6 +461,16 @@ export class SMIMEPublicKey extends PublicKey {
       this.allowsAnyKeyUsage(algorithm == "ecPublicKey" ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
   }
 
+  /** The certificate allows signing (RFC 8550 section 4.4.2) */
+  usableForSigning(): boolean {
+    if (!this.certificate) {
+      return false;
+    }
+    // ML-KEM can only encrypt, also without keyUsage in the certificate
+    return !sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, KEMAlgorithm, null) &&
+      this.allowsAnyKeyUsage(KeyUsageBit.digitalSignature, KeyUsageBit.nonRepudiation) && this.allowsEMailProtection();
+  }
+
   /** Whether the owner reads mail that is encrypted with AES-GCM: The owner announced it, or has an ML-KEM
    * or composite ML-KEM key, and the implementations that read those read AES-GCM, too. RFC 8551 section 2.7.1.1
    * (Except BouncyCastle 1.79 to 1.85, which reads ML-KEM only in EnvelopedData.) */
