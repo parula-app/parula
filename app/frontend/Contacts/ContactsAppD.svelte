@@ -20,7 +20,7 @@
   import type { PersonOrGroup } from "./Person/PersonOrGroup";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
   import { newPerson, selectedPerson } from "./Person/Selected";
-  import { discardNewPerson } from "./Person/NewPerson";
+  import { discardNewPerson } from "./open";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
   import { appGlobal } from "../../logic/app";
