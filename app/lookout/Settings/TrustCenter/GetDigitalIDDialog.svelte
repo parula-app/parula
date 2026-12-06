@@ -19,6 +19,11 @@
           <span class="hint">{$t`The key is created on this computer, and the certificate request is saved as a .csr file. Send it to a certificate authority, e.g. your organization. When you get the certificate, add it in the Trust Center with Add Certificate…, or import the .p12 or .pfx file with Import/Export.`}</span>
         </vbox>
       </GroupBox>
+    {:else}
+      <Checkbox label={$t`Post-quantum signatures`} bind:checked={postQuantumSignatures} />
+      {#if postQuantumSignatures}
+        <span class="hint">{$t`Thunderbird and many other apps can't read this key yet`}</span>
+      {/if}
     {/if}
   </vbox>
 </Dialog>
@@ -33,6 +38,7 @@
   import GroupBox from "../../Shared/Form/GroupBox.svelte";
   import ComboBox from "../../Shared/Form/ComboBox.svelte";
   import Radio from "../../Shared/Form/Radio.svelte";
+  import Checkbox from "../../Shared/Form/Checkbox.svelte";
   import { createEventDispatcher } from "svelte";
   import { t } from "../../../l10n/l10n";
 
@@ -41,6 +47,7 @@
   const dispatch = createEventDispatcher<{ change: MailIdentity }>();
 
   let type: "openpgp" | "smime" = "openpgp";
+  let postQuantumSignatures = false;
   let request = CertificateRequest.forIdentity(identity);
   $: identityOptions = identities.map(listed => ({ value: listed, label: identityLabel(listed) }));
 
@@ -58,7 +65,7 @@
       await request.save(key);
       return;
     }
-    await createOpenPGPKey(identity);
+    await createOpenPGPKey(identity, postQuantumSignatures);
     dispatch("change", identity);
   }
 </script>

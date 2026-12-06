@@ -58,6 +58,10 @@
       </hbox>
     </hbox>
     <hbox class="create buttons">
+      <Checkbox
+        bind:checked={postQuantumSignatures}
+        label={$t`Post-quantum signatures`}
+        />
       <Button
         label={$t`Create new PGP key`}
         icon={PlusIcon}
@@ -69,6 +73,9 @@
         onClick={onCreateNewSMIME}
         />
     </hbox>
+    {#if postQuantumSignatures}
+      <hbox class="create">{$t`Thunderbird and many other apps can't read this key yet`}</hbox>
+    {/if}
   {/if}
 </vbox>
 
@@ -93,6 +100,7 @@
   import MenuItem from "../../../Shared/Menu/MenuItem.svelte";
   import RoundButton from "../../../Shared/RoundButton.svelte";
   import Button from "../../../Shared/Button.svelte";
+  import Checkbox from "../../../Shared/Checkbox.svelte";
   import PlusIcon from "lucide-svelte/icons/plus";
   import FileIcon from "lucide-svelte/icons/file-lock";
   import AppIcon from "lucide-svelte/icons/app-window";
@@ -153,11 +161,13 @@
     isOpen = false;
   }
 
+  let postQuantumSignatures = false;
   async function onCreateNewPGP() {
     assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
     let key = await PGPPrivateKey.createNewPrivateKey({
       realname: identity.realname,
       emailAddress: identity.emailAddress,
+      postQuantumSignatures,
     });
     identity.encryptionPrivateKeys.add(key);
     isOpen = false;

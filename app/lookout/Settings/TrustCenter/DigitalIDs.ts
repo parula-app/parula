@@ -94,12 +94,13 @@ export async function removeDigitalID(identity: MailIdentity, key: DigitalID) {
   // </copied>
 }
 
-export async function createOpenPGPKey(identity: MailIdentity): Promise<DigitalID> {
+export async function createOpenPGPKey(identity: MailIdentity, postQuantumSignatures?: boolean): Promise<DigitalID> {
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionImport.svelte" onCreateNewPGP()>
   assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
   let key = await PGPPrivateKey.createNewPrivateKey({
     realname: identity.realname,
     emailAddress: identity.emailAddress,
+    postQuantumSignatures,
   });
   identity.encryptionPrivateKeys.add(key);
   await identity.account.save();
