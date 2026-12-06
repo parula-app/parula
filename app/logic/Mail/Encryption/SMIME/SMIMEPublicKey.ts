@@ -22,6 +22,11 @@ export class SMIMEPublicKey extends PublicKey {
   declare publicKeyArmored: string;
 
   chain = new ArrayColl<SMIMEPublicKey>();
+  /** The ciphers for the content that the owner of this key announced in his newest signed mail,
+   * best first, of those in `kContentCiphers`. RFC 8551 section 2.7.1 */
+  contentCiphers: string[] = [];
+  /** When the owner signed that mail */
+  contentCiphersSigned: Date | null = null;
   protected _decodedCertificate: Certificate | null = null; // cache only
 
   constructor() {
@@ -219,6 +224,18 @@ export class SMIMEPublicKey extends PublicKey {
     let key = await crypto.subtle.importKey("raw", sharedSecret as BufferSource, "HKDF", false, ["deriveBits"]);
     let info = CMSORIforKEMOtherInfo.encode({ wrap: kemri.wrap, kekLength: kemri.kekLength, ukm: kemri.ukm });
     return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: HKDFAlgorithm[kemri.kdf.algorithm as string], salt: new Uint8Array(), info: info as BufferSource }, key, Number(kemri.kekLength) * 8));
+  }
+
+  /** Takes the ciphers that the owner announced in a signed mail that is newer than the one that we know. RFC 8551 section 2.7.1
+   * @param signer who signed that mail, with a verified signature
+   * @returns whether they were newer */
+  takeContentCiphers(signer: SMIMEPublicKey): boolean {
+    if (signer.id != this.id || !signer.contentCiphersSigned || signer.contentCiphersSigned.getTime() <= (this.contentCiphersSigned?.getTime() ?? 0)) {
+      return false;
+    }
+    this.contentCiphers = signer.contentCiphers;
+    this.contentCiphersSigned = signer.contentCiphersSigned;
+    return true;
   }
 
   isValidAt(date: Date): boolean {
@@ -471,6 +488,8 @@ export class SMIMEPublicKey extends PublicKey {
   toJSON() {
     let json = super.toJSON();
     json.chain = this.chain.contents.map(key => key.toJSON());
+    json.contentCiphers = this.contentCiphers;
+    json.contentCiphersSigned = this.contentCiphersSigned?.toISOString();
     return json;
   }
 
@@ -480,6 +499,8 @@ export class SMIMEPublicKey extends PublicKey {
       let cert = Certificate.decodePEM(this.publicKeyArmored, { label: "CERTIFICATE" });
       this.id = this.publicKeyID(cert.tbsCertificate.publicKey);
     }
+    this.contentCiphers = sanitize.array(json.contentCiphers, []).filter(cipher => kContentCiphers.includes(cipher));
+    this.contentCiphersSigned = sanitize.date(json.contentCiphersSigned, null);
     for (let certificate of sanitize.array(json.chain, [])) {
       let key = new SMIMEPublicKey();
       key.fromJSON(certificate);
@@ -569,6 +590,9 @@ async function getCACertificatesLazy(type: string): Promise<Certificate[]> {
   }
   return certificates;
 }
+
+/** The ciphers for the content of a mail that we read and write, RFC 8551 section 2.7 */
+export const kContentCiphers = ["aes128gcm", "aes192gcm", "aes256gcm", "aes128cbc", "aes192cbc", "aes256cbc"];
 
 export enum KeyStatus {
   NoCertificate,

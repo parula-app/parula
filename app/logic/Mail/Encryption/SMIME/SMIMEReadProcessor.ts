@@ -3,6 +3,7 @@ import { EMail } from "../../EMail";
 import { findAllIdentities } from "../../MailIdentity";
 import { EncryptionSystem } from "../enums";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
+import { SMIMEPublicKey } from "./SMIMEPublicKey";
 import { ContentInfo, EnvelopedData, AuthEnvelopedData, KEMRecipientInfo, OctetString, SignedData, algorithmName } from "./SMIMEASN1";
 import { decryptAuthEnveloped } from "./SMIMEDecrypt";
 import { BlockType, unpadPKCS, decrypt } from "./SMIMERSAES";
@@ -138,6 +139,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signedFrom = parsed.from?.address;
     let signer = await verifySignedData(signedData, content, email.received);
     email.rememberSigner(signedFrom?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null);
+    await this.rememberContentCiphers(email);
   }
 
   /** Verifies a cleartext message with a detached signature
@@ -161,6 +163,30 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signer = await verifySignedData(signedData, clearText, email.received);
     let innerFrom = (await EMail.getHeadersFromMIME(clearText)).from;
     email.rememberSigner(!innerFrom || innerFrom.address?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null);
+    await this.rememberContentCiphers(email);
+  }
+
+  /** Gives the ciphers that the sender announced in this mail also to the copies of his key
+   * that we already have, if this mail is newer. RFC 8551 section 2.7.1 */
+  protected async rememberContentCiphers(email: EMail) {
+    let signer = email.signedPublicKey;
+    if (!(signer instanceof SMIMEPublicKey)) {
+      return;
+    }
+    let known = email.from.encryptionPublicKey;
+    if (known instanceof SMIMEPublicKey) {
+      known.takeContentCiphers(signer);
+    }
+    let person = email.from.findPerson();
+    let changed = false;
+    for (let key of person?.encryptionPublicKeys ?? []) {
+      if (key instanceof SMIMEPublicKey && key.takeContentCiphers(signer)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      await person.saveLocally();
+    }
   }
 
   /** Replaces the message with the MIME entity extracted from the CMS

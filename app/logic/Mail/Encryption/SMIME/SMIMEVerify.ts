@@ -1,5 +1,5 @@
-import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
-import { SMIMEPublicKey } from "./SMIMEPublicKey";
+import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMECapabilities, Time, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
+import { SMIMEPublicKey, kContentCiphers } from "./SMIMEPublicKey";
 import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
 import { SignatureKeyAlgorithm, dsaPublicKey } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -92,7 +92,32 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
   } catch (ex) {
     console.error(ex);
   }
+  try {
+    readContentCiphers(signer, signerInfo.signedAttrs ?? []);
+  } catch (ex) {
+    console.error(ex); // An attribute that we can't decode. The signature is valid nonetheless.
+  }
   return signer;
+}
+
+/** Keeps the ciphers that the signer announced, as RFC 8551 section 2.7.1 says: only from a
+ * signature that verified, and with a signing time that is not in the future. Section 2.5.2 and
+ * RFC 5652 section 11.3: a single attribute each, with a single value. */
+function readContentCiphers(signer: SMIMEPublicKey, signedAttrs: any[]) {
+  let capabilities = signedAttrs.filter(attr => attr.attrType == "smimeCapabilities");
+  let signingTime = signedAttrs.filter(attr => attr.attrType == "signingTime");
+  if (capabilities.length != 1 || capabilities[0].attrValue.length != 1 || signingTime.length != 1 || signingTime[0].attrValue.length != 1) {
+    return;
+  }
+  const kMaxClockSkew = 24 * 60 * 60 * 1000;
+  let signed = sanitize.date(Time.decode(signingTime[0].attrValue[0]).value);
+  if (signed.getTime() > Date.now() + kMaxClockSkew) {
+    return;
+  }
+  signer.contentCiphers = SMIMECapabilities.decode(capabilities[0].attrValue[0])
+    .filter(capability => !capability.parameters && kContentCiphers.includes(capability.capabilityID))
+    .map(capability => capability.capabilityID);
+  signer.contentCiphersSigned = signed;
 }
 
 /** Compares two X.501 names, e.g. certificate issuer and subject */
