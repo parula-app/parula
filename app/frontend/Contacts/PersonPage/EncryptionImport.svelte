@@ -60,7 +60,7 @@
     }
     let fileContent = await readPublicKeyFile(file);
     let key = await importPublicKey(fileContent);
-    person.addEncryptionPublicKey(key);
+    await person.addEncryptionPublicKey(key);
     isOpen = false;
     await person.save();
   }
