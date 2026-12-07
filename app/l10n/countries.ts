@@ -38,16 +38,16 @@ export function countryNames(locale = getUILocale()): { code: string, name: stri
     .sort((a, b) => collator.compare(a.name, b.name));
 }
 
-/** The country of the email address' top-level domain, e.g. "DE" for anna@example.de,
+/** The ISO code of `country`, e.g. "DE" for "de" and "GB" for "uk",
  * otherwise the country of `locale`, e.g. "DE" for "de" */
-export function defaultCountry(emailAddress: string, locale = getUILocale()): string {
-  let tld = emailAddress?.split(".").pop().toUpperCase();
-  if (kCountryCodes.includes(tld)) {
-    return tld;
+export function countryCode(country: string, locale = getUILocale()): string {
+  country = country?.toUpperCase();
+  if (kCountryCodes.includes(country)) {
+    return country;
   }
-  if (tld == "UK") {
+  if (country == "UK") {
     return "GB";
   }
-  let region = new Intl.Locale(locale).maximize().region; // "001" (world) for Esperanto
+  let region = new Intl.Locale(locale).maximize().region; // "419" for es-419 (Latin America)
   return kCountryCodes.includes(region) ? region : "";
 }

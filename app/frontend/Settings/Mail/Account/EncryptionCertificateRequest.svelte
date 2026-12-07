@@ -35,7 +35,7 @@
   {#if CSRParams.C != undefined}
     <hbox>
       <hbox class="label">{$t`Country`}</hbox>
-      <CountryDropDown bind:country={CSRParams.C} emailAddress={CSRParams.E} />
+      <CountryDropDown bind:country={CSRParams.C} defaultCountry={CSRParams.E.split(".").pop()} />
     </hbox>
   {/if}
   <hbox class="buttons">

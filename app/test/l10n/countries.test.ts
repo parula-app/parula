@@ -1,17 +1,17 @@
-import { countryNames, defaultCountry } from "../../l10n/countries";
+import { countryNames, countryCode } from "../../l10n/countries";
 import { expect, test } from "vitest";
 
-test("Default country: from the top-level domain of the email address", () => {
-  expect(defaultCountry("anna@example.de", "en-US")).toBe("DE");
-  expect(defaultCountry("anna@example.co.uk", "de-DE")).toBe("GB");
+test("Country code: from a top-level domain", () => {
+  expect(countryCode("de", "en-US")).toBe("DE");
+  expect(countryCode("uk", "de-DE")).toBe("GB");
 });
 
-test("Default country: from the app language, if the domain has no country", () => {
-  expect(defaultCountry("anna@example.com", "fr-CA")).toBe("CA");
-  expect(defaultCountry("anna@example.com", "de")).toBe("DE");
-  expect(defaultCountry("", "de-AT")).toBe("AT");
-  expect(defaultCountry(null, "ja")).toBe("JP");
-  expect(defaultCountry("anna@example.com", "eo")).toBe("");
+test("Country code: from the app language, if not a country", () => {
+  expect(countryCode("com", "fr-CA")).toBe("CA");
+  expect(countryCode("com", "de")).toBe("DE");
+  expect(countryCode("", "de-AT")).toBe("AT");
+  expect(countryCode(null, "ja")).toBe("JP");
+  expect(countryCode("com", "es-419")).toBe("");
 });
 
 test("Country names: in the language, sorted by name", () => {

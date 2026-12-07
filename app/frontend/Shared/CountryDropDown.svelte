@@ -6,18 +6,18 @@
 </select>
 
 <script lang="ts">
-  import { countryNames, defaultCountry } from "../../l10n/countries";
+  import { countryNames, countryCode } from "../../l10n/countries";
 
   /** 2-letter ISO code, or "" for none. in/out */
   export let country: string;
-  /** The default country is the one of its top-level domain, otherwise of the app language */
-  export let emailAddress: string;
+  /** For an empty `country`, e.g. "de" from the domain of an email address */
+  export let defaultCountry: string = null;
   export let classes = "";
 
   const countries = countryNames();
 
-  $: setDefault(emailAddress);
-  function setDefault(emailAddress: string) {
-    country ||= defaultCountry(emailAddress);
+  $: setDefault(defaultCountry);
+  function setDefault(defaultCountry: string) {
+    country ||= countryCode(defaultCountry);
   }
 </script>

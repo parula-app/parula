@@ -12,7 +12,7 @@
   <span>{$t`State/Province *=> State or province of the person or company`}</span>
   <TextField bind:value={request.state} label={$t`State/Province *=> State or province of the person or company`} />
   <span>{$t`Country/Region *=> Country or region of the person or company`}</span>
-  <CountryDropDown bind:country={request.country} emailAddress={request.emailAddress} classes="lo-text-field" />
+  <CountryDropDown bind:country={request.country} defaultCountry={request.emailAddress.split(".").pop()} classes="lo-text-field" />
 </FormGrid>
 
 <script lang="ts">
