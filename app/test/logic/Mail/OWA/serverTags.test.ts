@@ -2,6 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
 import { OWAAccount } from "../../../../logic/Mail/OWA/OWAAccount";
+import { OWAError } from "../../../../logic/Mail/OWA/OWAError";
 import type { OWAEMail } from "../../../../logic/Mail/OWA/OWAEMail";
 import { SpecialFolder } from "../../../../logic/Mail/Folder";
 import type { ExchangeMailAccount } from "../../../../logic/Mail/EWS/ExchangeMailAccount";
@@ -21,6 +22,9 @@ class TestOWAAccount extends OWAAccount {
   sharedMasterList: any[] = [
     { __type: "CategoryType:#Exchange", Name: "Shared project", Color: 9, Id: "b1" },
   ];
+  /** The category list of the shared mailbox, see MS-OXOCFG 2.2.5.2. null = it has none yet. */
+  sharedCategoryListXML: string | null = `<?xml version="1.0"?>
+<categories xmlns="CategoryList.xsd"><category name="Shared project" color="9" guid="{11111111-2222-3333-4444-555555555555}"/></categories>`;
   readonly calls: { action: string, body: any, mailbox: string }[] = [];
   readonly reportedErrors: Error[] = [];
 
@@ -32,6 +36,20 @@ class TestOWAAccount extends OWAAccount {
     }
     if (action == "GetMasterCategoryList") {
       return { MasterList: this.sharedMasterList, WasSuccessful: true, ErrorCode: 0 };
+    }
+    if (["GetUserConfiguration", "UpdateUserConfiguration", "CreateUserConfiguration"].includes(action)) {
+      let body = JSON.parse(options.body).Body;
+      let name = body.UserConfigurationName ?? body.UserConfiguration.UserConfigurationName;
+      expect(name.Name).toBe("CategoryList");
+      expect(name.BaseFolderId).toMatchObject({ Id: "calendar", Mailbox: { EmailAddress: "shared@example.com" } });
+      if (action != "GetUserConfiguration") {
+        this.sharedCategoryListXML = atob(body.UserConfiguration.XmlData);
+        return { ResponseClass: "Success" };
+      }
+      if (!this.sharedCategoryListXML) {
+        throw new OWAError({ json: { Body: { ResponseMessages: { Items: [{ ResponseClass: "Error", ResponseCode: "ErrorItemNotFound", MessageText: "The specified object was not found in the store." }] } } } });
+      }
+      return { UserConfiguration: { XmlData: btoa(this.sharedCategoryListXML) } };
     }
     if (action == "UpdateMasterCategoryList") {
       // The server ignores categories that it already has
@@ -158,9 +176,8 @@ test("The master categories of a shared mailbox appear as tags, with their color
   ]);
 });
 
-test("Office 365: Tagging a message in a shared mailbox adds the category to the shared mailbox", async () => {
+test("Tagging a message in a shared mailbox adds the category to the category list of the shared mailbox", async () => {
   let account = newTestAccount();
-  account.authorizationHeader = "Bearer token";
   let sharedMailbox = newTestAccount();
   sharedMailbox.initFromMainAccount(account);
   sharedMailbox.username = "shared@example.com";
@@ -171,9 +188,25 @@ test("Office 365: Tagging a message in a shared mailbox adds the category to the
   await email.addTag(newTag("Project", "#4AB63F"));
   await tagsSavedOnServer(sharedMailbox);
 
-  expect(account.calls.map(call => [call.action, call.mailbox])).toEqual([
-    ["UpdateItem", "shared@example.com"],
-    ["UpdateMasterCategoryList", "shared@example.com"],
-  ]);
-  expect(sharedMailbox.calls).toEqual([]);
+  expect(account.calls.map(call => call.action)).toEqual(["UpdateItem", "GetUserConfiguration", "UpdateUserConfiguration"]);
+  expect(account.sharedCategoryListXML).toContain(`name="Shared project"`);
+  expect(account.sharedCategoryListXML).toContain(`name="Project"`);
+  expect(account.masterList.map(category => category.Name)).not.toContain("Project");
+  expect(sharedMailbox.reportedErrors).toEqual([]);
+});
+
+test("Tagging a message in a shared mailbox without category list creates the list", async () => {
+  let account = newTestAccount();
+  account.sharedCategoryListXML = null;
+  let sharedMailbox = newTestAccount();
+  sharedMailbox.initFromMainAccount(account);
+  sharedMailbox.username = "shared@example.com";
+  let email = sharedMailbox.inbox.messages.first as OWAEMail;
+
+  await email.addTag(newTag("Project", "#4AB63F"));
+  await tagsSavedOnServer(sharedMailbox);
+
+  expect(account.calls.map(call => call.action)).toEqual(["UpdateItem", "GetUserConfiguration", "CreateUserConfiguration"]);
+  expect(account.sharedCategoryListXML).toContain(`name="Project"`);
+  expect(sharedMailbox.reportedErrors).toEqual([]);
 });
