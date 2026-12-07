@@ -33,6 +33,10 @@ export function owaResolveNamesRequest(searchTerm: string): OWARequest {
     __type: "ResolveNamesRequest:#Exchange",
     UnresolvedEntry: searchTerm,
     ReturnFullContactData: true,
+    // Only the directory has S/MIME certificates. Without this, Exchange also searches the user's
+    // Contacts folder, and if that finds the person too, Exchange answers with the warning
+    // "Multiple results were found", which `callOWA()` throws.
+    SearchScope: "ActiveDirectory",
     // The S/MIME certificates are not in the default property set
     ContactDataShape: "AllProperties",
   });
