@@ -102,11 +102,13 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
  * signing certificate: the one in the message that the `SMIMEEncryptionKeyPreference`
  * signed attribute names. RFC 8551 sections 2.5.3 and 2.5.3.1
  * Only for a `signedData` that `verifySignedData()` verified.
+ * @param signer as `verifySignedData()` returned it
  * @param date when the message arrived, at which the certificate must be valid
- * @returns null, if the message names none, or it can't encrypt,
+ * @returns null, if the message names none, or it can't encrypt, or it is not for
+ *   the same email addresses or not from the same CA as the signing certificate,
  *   or it does not chain to a CA that we trust
  */
-export async function preferredEncryptionKey(signedData: any, date = new Date()): Promise<SMIMEPublicKey | null> {
+export async function preferredEncryptionKey(signedData: any, signer: SMIMEPublicKey, date = new Date()): Promise<SMIMEPublicKey | null> {
   try {
     let certificates = sanitize.array(signedData.content.certificates, []);
     let preferences = sanitize.array(signedData.content.signerInfos, [])[0]?.signedAttrs?.filter(attr => attr.attrType == "encrypKeyPref") ?? [];
@@ -120,7 +122,7 @@ export async function preferredEncryptionKey(signedData: any, date = new Date())
       return null;
     }
     let key = await keyWithChain(cert, certificates);
-    return key.usableForEncryption() && await key.keyStatus(date) == KeyStatus.Valid ? key : null;
+    return key.usableForEncryption() && key.pairsWith(signer) && await key.keyStatus(date) == KeyStatus.Valid ? key : null;
   } catch (ex) {
     console.error(ex);
     return null;

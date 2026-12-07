@@ -471,6 +471,21 @@ export class SMIMEPublicKey extends PublicKey {
       this.allowsAnyKeyUsage(KeyUsageBit.digitalSignature, KeyUsageBit.nonRepudiation) && this.allowsEMailProtection();
   }
 
+  /** Whether the other certificate is for the same email addresses and from the same CA,
+   * so that one may be the signing and the other the encryption certificate of the same person. RFC 8551 section 2.5.3 */
+  pairsWith(other: SMIMEPublicKey): boolean {
+    return this.userIDs.every(address => other.isForEMailAddress(address)) && other.userIDs.every(address => this.isForEMailAddress(address)) &&
+      sameName(this.decodedCertificate.tbsCertificate.issuer, other.decodedCertificate.tbsCertificate.issuer);
+  }
+
+  /** Of `keys`, the certificate that recipients shall encrypt to, when this certificate signs:
+   * the best one for encryption, of those that `pairsWith()` this one. RFC 8551 section 2.5.3
+   * @returns this, if none is better */
+  encryptionKey<T extends PublicKey>(keys: T[]): T | this {
+    return [this, ...keys.filter(key => key instanceof SMIMEPublicKey && key.usableForEncryption() && key.pairsWith(this))]
+      .sort((a, b) => b.encryptionPreference - a.encryptionPreference)[0];
+  }
+
   /** Whether the owner reads mail that is encrypted with AES-GCM: The owner announced it, or has an ML-KEM
    * or composite ML-KEM key, and the implementations that read those read AES-GCM, too. RFC 8551 section 2.7.1.1
    * (Except BouncyCastle 1.79 to 1.85, which reads ML-KEM only in EnvelopedData.) */

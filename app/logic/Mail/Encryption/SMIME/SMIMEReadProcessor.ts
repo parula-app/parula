@@ -139,7 +139,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signedFrom = parsed.from?.address;
     let signer = await verifySignedData(signedData, content, email.received);
     email.rememberSigner(signedFrom?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
-      signer && await preferredEncryptionKey(signedData, email.received));
+      signer && await preferredEncryptionKey(signedData, signer, email.received));
     await this.rememberContentCiphers(email);
   }
 
@@ -164,7 +164,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signer = await verifySignedData(signedData, clearText, email.received);
     let innerFrom = (await EMail.getHeadersFromMIME(clearText)).from;
     email.rememberSigner(!innerFrom || innerFrom.address?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
-      signer && await preferredEncryptionKey(signedData, email.received));
+      signer && await preferredEncryptionKey(signedData, signer, email.received));
     await this.rememberContentCiphers(email);
   }
 

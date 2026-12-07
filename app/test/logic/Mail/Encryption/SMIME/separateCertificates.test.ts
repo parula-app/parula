@@ -14,7 +14,7 @@ import type { Folder } from "../../../../../logic/Mail/Folder";
 import { base64ToUint8Array } from "../../../../../logic/util/blob";
 import { kCarol } from "./certificateChains";
 import { kHackathonMessages } from "./postQuantumKEMMessages";
-import { describe, expect, test, beforeAll, beforeEach } from "vitest";
+import { describe, expect, test, vi, beforeAll, beforeEach } from "vitest";
 
 // The browser has these, but Node does not.
 globalThis.window ??= globalThis as any;
@@ -35,17 +35,20 @@ const kKeyEncipherment = 0x20;
 
 let folder: Folder;
 let ca: TestCA;
+/** Also trusted */
+let secondCA: TestCA;
 let bob: MailIdentity;
 let bobRSA: SMIMEPrivateKey;
 let bobMLKEM: SMIMEPrivateKey;
 
 beforeAll(async () => {
   ca = await newCA("Test CA");
+  secondCA = await newCA("Second CA");
   // `SMIMEPublicKey` caches the CA certificates per process,
   // so this is the same for all tests in this file.
   ({ folder } = await setupTestFolder({
     getMIMENodemailer: async (mail: any) => new TextEncoder().encode(mail.raw ?? kPlainTextMIME.replace(/\n/g, "\r\n")),
-    getCACertificates: async (type: string) => type == "system" ? [ca.certificate] : [],
+    getCACertificates: async (type: string) => type == "system" ? [ca.certificate, secondCA.certificate] : [],
   }));
   bob = new MailIdentity(folder.account);
   bob.emailAddress = "bob@example.com";
@@ -114,6 +117,19 @@ describe("A message that we sign, with separate certificates for signing and enc
     expect(signedData.content.signerInfos[0].signedAttrs.map(attr => attr.attrType)).not.toContain("encrypKeyPref");
   });
 
+  test("does not name our ML-KEM certificate, if it's from another CA", async () => {
+    bob.encryptionPrivateKeys.replaceAll([bobRSA, await mlkemKey(secondCA, "bob@example.com", "ML-KEM-768")]);
+    let signedData = signedDataOf(await send(bob, bobRSA));
+    expect(signedData.content.signerInfos[0].signedAttrs.map(attr => attr.attrType)).not.toContain("encrypKeyPref");
+    expect(signedData.content.certificates).toHaveLength(2);
+  });
+
+  test("does not name our ML-KEM certificate, if it's also for another email address", async () => {
+    bob.encryptionPrivateKeys.replaceAll([bobRSA, await mlkemKey(ca, "bob@example.com bob@other.example", "ML-KEM-768")]);
+    let signedData = signedDataOf(await send(bob, bobRSA));
+    expect(signedData.content.signerInfos[0].signedAttrs.map(attr => attr.attrType)).not.toContain("encrypKeyPref");
+  });
+
   test("is refused, if we have no key that can sign", async () => {
     bob.encryptionPrivateKeys.replaceAll([bobMLKEM]);
     await expect(send(bob, bobMLKEM)).rejects.toThrow();
@@ -156,16 +172,30 @@ describe("A signed message from a correspondent with separate certificates for s
     expect(email.from.encryptionPublicKey).toBeFalsy();
   });
 
-  test("does not give us her encryption certificate, if it's from a CA that we don't trust", async () => {
-    alice.encryptionPrivateKeys.replaceAll([aliceRSA, await mlkemKey(await newCA("Other CA"), "alice@example.com", "ML-KEM-1024")]);
-    let email = await receive(await send(alice, aliceRSA), "alice@example.com", "Alice");
+  test("does not give us her encryption certificate, if it's from a CA that we don't trust, with the name of one that we trust", async () => {
+    alice.encryptionPrivateKeys.replaceAll([aliceRSA, await mlkemKey(await newCA("Test CA"), "alice@example.com", "ML-KEM-1024")]);
+    let email = await receive(await sendAnnouncing(alice, aliceRSA), "alice@example.com", "Alice");
     expect(email.signedPublicKeyFingerprint).toBe(aliceRSA.fingerprint);
     expect(email.from.encryptionPublicKey.fingerprint).toBe(aliceRSA.fingerprint);
   });
 
   test("does not give us her encryption certificate, if it's for another email address", async () => {
     alice.encryptionPrivateKeys.replaceAll([aliceRSA, await mlkemKey(ca, "mallory@example.com", "ML-KEM-1024")]);
-    let email = await receive(await send(alice, aliceRSA), "alice@example.com", "Alice");
+    let email = await receive(await sendAnnouncing(alice, aliceRSA), "alice@example.com", "Alice");
+    expect(email.signedPublicKeyFingerprint).toBe(aliceRSA.fingerprint);
+    expect(email.from.encryptionPublicKey.fingerprint).toBe(aliceRSA.fingerprint);
+  });
+
+  test("does not give us her encryption certificate, if it's also for another email address", async () => {
+    alice.encryptionPrivateKeys.replaceAll([aliceRSA, await mlkemKey(ca, "alice@example.com mallory@example.com", "ML-KEM-1024")]);
+    let email = await receive(await sendAnnouncing(alice, aliceRSA), "alice@example.com", "Alice");
+    expect(email.signedPublicKeyFingerprint).toBe(aliceRSA.fingerprint);
+    expect(email.from.encryptionPublicKey.fingerprint).toBe(aliceRSA.fingerprint);
+  });
+
+  test("does not give us her encryption certificate, if it's from another CA, also one that we trust", async () => {
+    alice.encryptionPrivateKeys.replaceAll([aliceRSA, await mlkemKey(secondCA, "alice@example.com", "ML-KEM-1024")]);
+    let email = await receive(await sendAnnouncing(alice, aliceRSA), "alice@example.com", "Alice");
     expect(email.signedPublicKeyFingerprint).toBe(aliceRSA.fingerprint);
     expect(email.from.encryptionPublicKey.fingerprint).toBe(aliceRSA.fingerprint);
   });
@@ -180,6 +210,18 @@ async function send(identity: MailIdentity, signPrivateKey: SMIMEPrivateKey, ...
   mail.to.addAll(recipients);
   mail.shouldEncrypt = recipients.length > 0;
   return (await SMIMESend.encryptAndSign(mail)).sendRawMIME;
+}
+
+/** Sends as a mail client that names our encryption certificate also when it does not `pairsWith()` the signing certificate */
+async function sendAnnouncing(identity: MailIdentity, signPrivateKey: SMIMEPrivateKey): Promise<string> {
+  let pairsWith = vi.spyOn(SMIMEPublicKey.prototype, "pairsWith").mockReturnValue(true);
+  try {
+    let mime = await send(identity, signPrivateKey);
+    expect(signedDataOf(mime).content.signerInfos[0].signedAttrs.map(attr => attr.attrType)).toContain("encrypKeyPref");
+    return mime;
+  } finally {
+    pairsWith.mockRestore();
+  }
 }
 
 async function receive(mime: string, fromAddress: string, fromName: string) {
@@ -238,10 +280,11 @@ async function issue(ca: TestCA, subject: TBSCertificate["subject"], publicKey: 
   return Certificate.encodePEM({ tbsCertificate, signatureAlgorithm: signature, signatureValue: { unused: 0, data } }, { label: "CERTIFICATE" });
 }
 
+/** @param emailAddress several separated by spaces */
 async function leafCertificate(ca: TestCA, emailAddress: string, publicKey: SubjectPublicKeyInfo, keyUsage: number): Promise<string> {
   return await issue(ca, [{ type: "CN", value: { type: "utf8str", value: emailAddress } }], publicKey, [{
     extnID: "subjectAlternativeName",
-    extnValue: SubjectAlternativeName.encode([{ type: "rfc822Name", value: emailAddress }]),
+    extnValue: SubjectAlternativeName.encode(emailAddress.split(" ").map(value => ({ type: "rfc822Name", value }))),
   }, {
     extnID: "keyUsage",
     critical: true,

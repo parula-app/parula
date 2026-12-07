@@ -29,9 +29,6 @@ export class SMIMESend {
     let privateKey = getMySigningKey(mail, SMIMEPrivateKey);
     assert(privateKey, gt`Please first set up S/MIME encryption for yourself, in Settings | Mail | Identity | Encryption`);
     assert(privateKey.certificate, gt`Your S/MIME key does not have a certificate yet. Please add it, in Settings | Mail | Identity | Encryption`);
-    // Our own copy needs our best key, or it would be the weak spot of a post-quantum message. The signing key, if none is better.
-    let myKey = [privateKey, ...mail.identity.encryptionPrivateKeys.contents.filter(key => isUsableKey(key, SMIMEPrivateKey))]
-      .sort((a, b) => b.encryptionPreference - a.encryptionPreference)[0];
     let result = SendEncrypted.cloneEMail(mail);
     let mime = await CreateMIME.getMIME(mail);
     let mimeAsText = new TextDecoder().decode(mime);
@@ -57,15 +54,16 @@ export class SMIMESend {
         attrType: "smimeCapabilities",
         attrValue: [SMIMECapabilities.encode(kOurCapabilities)],
       }];
-      if (myKey != privateKey) {
+      let encryptionKey = privateKey.encryptionKey(mail.identity.encryptionPrivateKeys.contents.filter(key => isUsableKey(key, SMIMEPrivateKey)));
+      if (encryptionKey != privateKey) {
         // Recipients shall encrypt to our encryption certificate, not to the signing one. RFC 8551 section 2.5.3
         signedAttributes.push({
           attrType: "encrypKeyPref",
           attrValue: [SMIMEEncryptionKeyPreference.encode({
             type: "issuerAndSerialNumber",
             value: {
-              issuer: myKey.decodedCertificate.tbsCertificate.issuer,
-              serialNumber: myKey.decodedCertificate.tbsCertificate.serialNumber,
+              issuer: encryptionKey.decodedCertificate.tbsCertificate.issuer,
+              serialNumber: encryptionKey.decodedCertificate.tbsCertificate.serialNumber,
             },
           })],
         });
@@ -101,9 +99,9 @@ export class SMIMESend {
         },
       };
       let certificates = privateKey.chain.contents;
-      if (myKey != privateKey) {
+      if (encryptionKey != privateKey) {
         // Recipients need our encryption certificate, and its CAs, to encrypt to us. RFC 8551 section 2.5.3
-        certificates = [...certificates, myKey, ...myKey.chain.contents.filter(ca => !certificates.some(listed => listed.fingerprint == ca.fingerprint))];
+        certificates = [...certificates, encryptionKey, ...encryptionKey.chain.contents.filter(ca => !certificates.some(listed => listed.fingerprint == ca.fingerprint))];
       }
       for (let cert of certificates) {
         signedData.content.certificates.push(Certificate.decodePEM(cert.certificate, { label: "CERTIFICATE" }));
@@ -133,6 +131,9 @@ export class SMIMESend {
       let recipientKeys = recipients.contents.map(puid =>
         getPublicKeyForPersonUID(puid, SMIMEPublicKey));
       assert(recipientKeys.every(key => key), gt`Cannot encrypt to all recipients using S/MIME`);
+      // Our own copy needs our best key, or it would be the weak spot of a post-quantum message. The signing key, if none is better.
+      let myKey = [privateKey, ...mail.identity.encryptionPrivateKeys.contents.filter(key => isUsableKey(key, SMIMEPrivateKey))]
+        .sort((a, b) => b.encryptionPreference - a.encryptionPreference)[0];
       let myPublicKey = myKey.decodedCertificate.tbsCertificate.publicKey;
       let isMyKey = await Promise.all(recipientKeys.map(key => key.matches(myPublicKey)));
       // AES-GCM notices when somebody changed the ciphertext, AES-CBC does not (EFAIL).
