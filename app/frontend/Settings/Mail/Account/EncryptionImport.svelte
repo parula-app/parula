@@ -14,7 +14,7 @@
     </hbox>
     <MultiStep number={1} current={importStep}
       title={$t`Key file`}
-      explanation={$t`The file with your secret key, from your certificate authority, your company, or your backup.`}>
+      explanation={$t`The file with your secret key, from your backup, your company, or your certificate authority.`}>
       <hbox class="file">
         <Button
           label={$t`Select file…`}
