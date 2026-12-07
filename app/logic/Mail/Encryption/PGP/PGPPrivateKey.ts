@@ -127,6 +127,13 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
     return key;
   }
 
+  /** Whether the user needs to enter the passphrase of this key, before `importPrivateKey()` can read it */
+  static async needsPassphrase(armoredPrivateKey: string): Promise<boolean> {
+    const openPGP = await import("openpgp");
+    let key = await openPGP.readPrivateKey({ armoredKey: armoredPrivateKey });
+    return !key.isDecrypted();
+  }
+
   toPrivateJSON() {
     let json = this.toJSON();
     json.privateKeyArmored = this.privateKeyArmored;

@@ -6,7 +6,7 @@ import { PersonUID } from "../../../../logic/Abstract/PersonUID";
 import { ContactEntry } from "../../../../logic/Abstract/Person";
 import { setUpAccount, type TestMailAccount } from "../TestMailAccount";
 import { SpecialFolder } from "../../../../logic/Mail/Folder";
-import { getEncryptionSystem, getPublicKeyByFingerprint, getPublicKeyForPerson, getPublicKeyForPersonUID } from "../../../../logic/Mail/Encryption/KeyUtils";
+import { getEncryptionSystem, getPublicKeyByFingerprint, getPublicKeyForPerson, getPublicKeyForPersonUID, needsPassphrase } from "../../../../logic/Mail/Encryption/KeyUtils";
 import { EncryptionSystem, TrustLevel } from "../../../../logic/Mail/Encryption/enums";
 import { SMIMEPublicKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
@@ -218,6 +218,19 @@ describe("Certificate to which we encrypt", () => {
     } finally {
       appGlobal.searchOnlyAddressbooks.remove(directory);
     }
+  });
+});
+
+describe("Importing my secret key from a file", () => {
+  test("asks for the passphrase of a PGP key only if it has one", async () => {
+    const openPGP = await import("openpgp");
+    let file = async (passphrase?: string) => new File([(await openPGP.generateKey({
+      userIDs: [{ email: "user@example.com" }],
+      passphrase,
+      format: "armored",
+    })).privateKey], "secret.asc");
+    expect(await needsPassphrase(await file("secret"))).toBe(true);
+    expect(await needsPassphrase(await file())).toBe(false);
   });
 });
 
