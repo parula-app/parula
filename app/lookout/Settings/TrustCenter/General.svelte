@@ -75,7 +75,7 @@
 
 {#if isImportOpen && identity}
   <Dialog title={$t`Import Digital ID`} okLabel={$t`Import`} onOK={() => importContent.save()} okDisabled={importDisabled}
-    width="600px" on:close={() => { isImportOpen = false; }}>
+    errorCallback={ex => importContent.showError(ex)} width="600px" on:close={() => { isImportOpen = false; }}>
     <ImportDigitalID {identity} {identities} bind:okDisabled={importDisabled} bind:this={importContent}
       on:change={event => onKeysChanged(event.detail)} />
   </Dialog>

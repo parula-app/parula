@@ -36,4 +36,11 @@
   .icon {
     margin-inline-end: 12px;
   }
+  :global(.lookout-window) .error {
+    background-color: var(--lo-infobar-error-bg);
+    color: var(--lo-danger);
+    border-color: var(--lo-infobar-error-border);
+    border-radius: var(--lo-radius);
+    margin: 0px;
+  }
 </style>

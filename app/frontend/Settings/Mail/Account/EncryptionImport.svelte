@@ -1,33 +1,46 @@
 <vbox class="key-import">
-  {#if showPassword}
-    <hbox flex>
-      <hbox class="password">
-        <vbox>
-          <hbox class="label">
-            {$t`Passphrase for secret key file`}
-          </hbox>
-          <input type="password" bind:value={passphrase} />
-        </vbox>
-        <hbox class="buttons">
-          <Button
-            label={$t`Import`}
-            onClick={onFilePassword}
-            classes="password-ok"
-            />
-        </hbox>
-      </hbox>
+  {#if showImport}
+    <hbox class="header">
+      <hbox class="title">{$t`Import secret key`}</hbox>
       <hbox flex />
-      <hbox class="buttons">
-        <RoundButton
-          label={$t`Close`}
-          icon={CloseIcon}
-          onClick={() => isOpen = false}
-          border={false}
-          classes="plain close"
-          padding="4px"
+      <RoundButton
+        label={$t`Close`}
+        icon={CloseIcon}
+        onClick={onClose}
+        border={false}
+        classes="plain close"
+        padding="4px"
+        />
+    </hbox>
+    <MultiStep number={1} current={importStep}
+      title={$t`Key file`}
+      explanation={$t`The file with your secret key, from your backup, your company, or your certificate authority.`}>
+      <hbox class="file">
+        <Button
+          label={$t`Select file…`}
+          icon={FileIcon}
+          onClick={onSelectFile}
+          errorCallback={showError}
+          />
+        {#if file}
+          <hbox class="filename">{file.name}</hbox>
+        {/if}
+      </hbox>
+    </MultiStep>
+    <MultiStep number={2} current={importStep}
+      title={$t`Password`}>
+      <hbox class="password">
+        <input type="password" bind:value={passphrase} bind:this={passwordInput}
+          on:keydown={event => onKeyEnter(event, () => catchErrors(onImportWithPassword, showError))} />
+        <Button
+          label={$t`Import`}
+          onClick={onImportWithPassword}
+          errorCallback={showError}
+          classes="password-ok"
           />
       </hbox>
-    </hbox>
+    </MultiStep>
+    <ErrorMessageInline ex={error} />
   {:else}
     <hbox class="import">
       <hbox class="label">{$t`Import from`}</hbox>
@@ -44,13 +57,13 @@
         <Button
           label={$t`File`}
           icon={FileIcon}
-          onClick={() => showPassword = true}
+          onClick={onImportFromFile}
           />
         <hbox class="spacer" />
         <RoundButton
           label={$t`Close`}
           icon={CloseIcon}
-          onClick={() => isOpen = false}
+          onClick={onClose}
           border={false}
           classes="plain close"
           padding="4px"
@@ -94,8 +107,10 @@
   import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import { TrustLevel } from "../../../../logic/Mail/Encryption/enums";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
-  import { importPrivateKey, readPrivateKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
+  import { importPrivateKey, needsPassphrase, readPrivateKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
+  import MultiStep from "./MultiStep.svelte";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
+  import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
   import Menu from "../../../Shared/Menu/Menu.svelte";
   import MenuItem from "../../../Shared/Menu/MenuItem.svelte";
   import RoundButton from "../../../Shared/RoundButton.svelte";
@@ -105,7 +120,10 @@
   import FileIcon from "lucide-svelte/icons/file-lock";
   import AppIcon from "lucide-svelte/icons/app-window";
   import CloseIcon from "lucide-svelte/icons/x";
+  import { onKeyEnter } from "../../../Util/util";
+  import { catchErrors } from "../../../Util/error";
   import { assert } from "../../../../logic/util/util";
+  import { tick } from "svelte";
   import { gt, t } from "../../../../l10n/l10n";
 
   export let identity: MailIdentity;
@@ -113,20 +131,51 @@
   export let isOpen: boolean;
   export let showObsolete: boolean;
 
-  let showPassword = false;
+  function onClose() {
+    showImport = false;
+    isOpen = false;
+  }
+
+  let showImport = false;
+  /** 1: The user picks the file, 2: The user enters its password */
+  let importStep = 1;
+  let file: File | null = null;
   let passphrase = "";
-  async function onFilePassword() {
-    await onImportFile(passphrase);
-    showPassword = false;
+  let passwordInput: HTMLInputElement;
+  let error: Error | null = null;
+  function showError(ex: Error) {
+    error = ex;
+  }
+
+  async function onImportFromFile() {
+    showImport = true;
+    await onSelectFile();
   }
 
   let fileSelector: FileSelector;
   const acceptFileTypes = [ "application/pgp-secret-keys", ".asc", "application/pkcs8", "application/x-pem-file", ".key", "application/x-pkcs12", ".p12", ".pfx", "text/plain" ];
-  async function onImportFile(passphrase: string) {
-    let file = await fileSelector.selectFile();
+  async function onSelectFile() {
+    error = null;
+    importStep = 1;
+    file = await fileSelector.selectFile();
     if (!file) {
       return;
     }
+    if (!await needsPassphrase(file)) {
+      await importFile("");
+      return;
+    }
+    importStep = 2;
+    await tick();
+    passwordInput.focus();
+  }
+
+  async function onImportWithPassword() {
+    error = null;
+    await importFile(passphrase);
+  }
+
+  async function importFile(passphrase: string) {
     let fileContent = await readPrivateKeyFile(file, passphrase);
     let key = await importPrivateKey(fileContent, passphrase);
     let existing = identity.encryptionPrivateKeys.find(existing => existing.id == key.id);
@@ -139,7 +188,7 @@
     if (key.obsolete) {
       showObsolete = true;
     }
-    isOpen = false;
+    onClose();
     await identity.account.save();
   }
 
@@ -216,13 +265,24 @@
   .label {
     margin-inline-end: 12px;
   }
-  .password {
-    align-items: baseline;
+  .header {
+    align-items: center;
+    margin-block-end: 4px;
   }
-  .password .buttons {
-    align-self: end;
-    min-width: max-content;
-    margin-inline-start: 24px;
+  .title {
+    font-weight: bold;
+  }
+  .file,
+  .password {
+    align-items: center;
+    gap: 12px;
+  }
+  .password input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .filename {
+    overflow-wrap: anywhere;
   }
   .buttons {
     gap: 8px;
