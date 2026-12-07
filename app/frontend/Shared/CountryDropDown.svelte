@@ -11,7 +11,7 @@
   /** 2-letter ISO code, or "" for none. in/out */
   export let country: string;
   /** For an empty `country`, e.g. "de" from the domain of an email address */
-  export let defaultCountry: string = null;
+  export let defaultCountry = "";
   export let classes = "";
 
   const countries = countryNames();

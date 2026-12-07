@@ -39,15 +39,15 @@ export function countryNames(locale = getUILocale()): { code: string, name: stri
 }
 
 /** The ISO code of `country`, e.g. "DE" for "de" and "GB" for "uk",
+ * e.g. the TLD of the email address,
  * otherwise the country of `locale`, e.g. "DE" for "de" */
 export function countryCode(country: string, locale = getUILocale()): string {
-  country = country?.toUpperCase();
-  if (kCountryCodes.includes(country)) {
+  country = country.toUpperCase();
+  if (country.length == 2 && kCountryCodes.includes(country)) {
     return country;
   }
   if (country == "UK") {
     return "GB";
   }
-  let region = new Intl.Locale(locale).maximize().region; // "419" for es-419 (Latin America)
-  return kCountryCodes.includes(region) ? region : "";
+  return new Intl.Locale(locale).maximize().region; // e.g. "US" for "en-US"
 }
