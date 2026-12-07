@@ -28,7 +28,7 @@
   import type { MailIdentity } from "../../../logic/Mail/MailIdentity";
   import { identityLabel, importDigitalID } from "./DigitalIDs";
   import { needsPassphrase } from "../../../logic/Mail/Encryption/KeyUtils";
-  import MultiStep from "../../../frontend/Settings/Mail/Account/MultiStep.svelte";
+  import MultiStep from "../../../frontend/Shared/MultiStep.svelte";
   import DialogButton from "../../Shared/Dialog/DialogButton.svelte";
   import FormGrid from "../../Shared/Form/FormGrid.svelte";
   import TextField from "../../Shared/Form/TextField.svelte";

@@ -41,7 +41,7 @@
   import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { readPublicKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
-  import MultiStep from "./MultiStep.svelte";
+  import MultiStep from "../../../Shared/MultiStep.svelte";
   import EncryptionCertificateRequest from "./EncryptionCertificateRequest.svelte";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
   import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
