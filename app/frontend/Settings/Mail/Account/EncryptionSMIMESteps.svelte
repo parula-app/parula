@@ -18,84 +18,7 @@
   <MultiStep number={2} {current}
     title={$t`Certificate request`}
     explanation={$t`A certificate confirms that this email address is yours. Certificate authorities (CA) issue certificates. Save this request, and upload it on the website of a CA. The request contains your name, your email address and the public part of your key, but not your secret key.`}>
-    <form bind:this={CSRForm}>
-      <hbox>
-        <hbox class="label">{$t`EMail address`}</hbox>
-        <input type="email" bind:value={CSRParams.E} spellcheck={false} required />
-      </hbox>
-      <hbox>
-        <hbox class="label">{$t`Common name`}</hbox>
-        <input type="text" bind:value={CSRParams.CN} spellcheck={false} required />
-      </hbox>
-      {#if CSRParams.OU != undefined}
-        <hbox>
-          <hbox class="label">{$t`Organizational Unit`}</hbox>
-          <input type="text" bind:value={CSRParams.OU} spellcheck={false} />
-        </hbox>
-      {/if}
-      {#if CSRParams.O != undefined}
-        <hbox>
-          <hbox class="label">{$t`Organization`}</hbox>
-          <input type="text" bind:value={CSRParams.O} spellcheck={false} />
-        </hbox>
-      {/if}
-      {#if CSRParams.L != undefined}
-        <hbox>
-          <hbox class="label">{$t`City / Locality`}</hbox>
-          <input type="text" bind:value={CSRParams.L} spellcheck={false} />
-        </hbox>
-      {/if}
-      {#if CSRParams.ST != undefined}
-        <hbox>
-          <hbox class="label">{$t`State / Region`}</hbox>
-          <input type="text" bind:value={CSRParams.ST} spellcheck={false} />
-        </hbox>
-      {/if}
-      {#if CSRParams.C != undefined}
-        <hbox>
-          <hbox class="label">{$t`Country code`}</hbox>
-          <input type="text" bind:value={CSRParams.C} spellcheck={false} size=2 minlength=2 maxlength=2 pattern="[A-Za-z]+" />
-        </hbox>
-      {/if}
-      <hbox class="buttons">
-        <Button
-          label={$t`Save certificate request to file...`}
-          icon={FileIcon}
-          onClick={onExportCSR}
-          errorCallback={showError}
-          />
-        <ButtonMenu buttonIcon={PlusIcon} label={$t`Toggle fields`}>
-          <MenuItem
-            label={$t`EMail address`}
-            disabled={true}
-            classes="font-normal" />
-          <MenuItem
-            label={$t`Common name`}
-            disabled={true}
-            classes="font-normal" />
-          <MenuItem
-            label={$t`Organizational unit`}
-            onClick={() => toggleCSRParam("OU")}
-            classes="font-normal" />
-          <MenuItem
-            label={$t`Organization`}
-            onClick={() => toggleCSRParam("O")}
-            classes="font-normal" />
-          <MenuItem
-            label={$t`City / Locality`}
-            onClick={() => toggleCSRParam("L")}
-            classes="font-normal" />
-          <MenuItem
-            label={$t`State / Region`}
-            onClick={() => toggleCSRParam("ST")}
-            classes="font-normal" />
-          <MenuItem
-            label={$t`Country`}
-            onClick={() => toggleCSRParam("C")}
-            classes="font-normal" />
-        </ButtonMenu>
-      </hbox>
-    </form>
+    <EncryptionCertificateRequest {key} {identity} onSaved={() => { requestSaved = true; error = null; }} errorCallback={showError} />
   </MultiStep>
   <MultiStep number={3} {current}
     title={$t`Certificate`}
@@ -118,12 +41,10 @@
   import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { readPublicKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
-  import { saveBlobAsFile } from "../../../Util/util";
   import MultiStep from "./MultiStep.svelte";
+  import EncryptionCertificateRequest from "./EncryptionCertificateRequest.svelte";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
   import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
-  import ButtonMenu from "../../../Shared/Menu/ButtonMenu.svelte";
-  import MenuItem from "../../../Shared/Menu/MenuItem.svelte";
   import Button from "../../../Shared/Button.svelte";
   import PlusIcon from "lucide-svelte/icons/plus";
   import FileIcon from "lucide-svelte/icons/file-lock";
@@ -153,24 +74,6 @@
     await identity.account.save();
   }
 
-  let CSRParams: Record<string, string | undefined> = {
-    E: identity.emailAddress,
-    CN: identity.realname,
-    C: new Intl.Locale(navigator.language).region,
-  };
-  let CSRForm: HTMLFormElement;
-  function toggleCSRParam(field: string) {
-    CSRParams[field] = CSRParams[field] == undefined ? "" : undefined;
-  }
-  async function onExportCSR() {
-    error = null;
-    CSRParams.C = CSRParams.C?.toUpperCase();
-    if (CSRForm.reportValidity()) {
-      await saveBlobAsFile(await key.generateCSRFile(CSRParams));
-      requestSaved = true;
-    }
-  }
-
   let fileSelector: FileSelector;
   const acceptFileTypes = [ "application/x-x509-email-cert", "application/x-x509-ca-cert", "application/pkix-cert", ".crt", "application/x-pem-file", ".pem", ".p7b", ".p7c" ];
   async function onAddCertificate() {
@@ -187,16 +90,6 @@
 </script>
 
 <style>
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  form .label {
-    min-width: 8em;
-    margin-inline-end: 8px;
-    opacity: 65%;
-  }
   .buttons {
     gap: 8px;
     flex-wrap: wrap;
