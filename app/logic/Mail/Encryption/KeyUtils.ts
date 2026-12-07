@@ -134,6 +134,13 @@ export function getMySigningKey<T extends PublicKey & PrivateKey>(mail: EMail, k
   return key?.usableForSigning() ? key : getMyPrivateKey(mail.identity, keyType, true) ?? key;
 }
 
+/** Our keys as the user sees them, as Digital IDs: an S/MIME key that signs, together with its
+ * separate key for encryption, if it has one (`SMIMEPublicKey.encryptionKey()`), and each other key alone */
+export function digitalIDs<T extends PublicKey & PrivateKey>(keys: T[]): T[][] {
+  let ids = keys.map(key => key instanceof SMIMEPublicKey && key.usableForSigning() && key.encryptionKey(keys) != key ? [key, key.encryptionKey(keys)] : [key]);
+  return ids.filter(id => id.length == 2 || !ids.some(other => other[1] == id[0]));
+}
+
 /** Our own key with this fingerprint, of any identity,
  * e.g. to restore `EMail.signPrivateKey` of a draft */
 export function getMyKeyByFingerprint(fingerprint: string | null): (PublicKey & PrivateKey) | null {

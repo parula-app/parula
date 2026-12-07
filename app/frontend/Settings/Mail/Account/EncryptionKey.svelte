@@ -60,107 +60,112 @@
           </vbox>
         </hbox>
       {/if}
-      <hbox class="verification-code" class:obsolete={$key.obsolete}>
-        <hbox class="label">{$t`Verification code`}</hbox>
-        <vbox class="value">
-          {#each $key.fingerprintDisplayLines as line}
-            <hbox>{line}</hbox>
-          {/each}
-        </vbox>
-      </hbox>
-      <hbox>
-        <hbox class="label">{$t`Created`}</hbox>
-        <hbox class="value">{getDateString($key.created)}</hbox>
-        <hbox class="label-2-column">{$t`Expires *=> No longer valid after this date`}</hbox>
-        <hbox class="value" title={$key.expires ? getDateTimeString(key.expires) : null}>{$key.expires ? getDateString(key.expires) : "-"}</hbox>
-      </hbox>
-      <hbox>
-        <hbox class="label">{$t`ID`}</hbox>
-        <hbox class="value">{key.id}</hbox>
-      </hbox>
-      {#if $key.cipher}
-        <hbox>
-          <hbox class="label">{$t`Cipher`}</hbox>
-          <hbox class="value">{$key.cipher}</hbox>
-          {#if key.keyLengthInBits}
-            <hbox class="label-2-column">{$t`Length`}</hbox>
-            <hbox class="value">{key.keyLengthInBits} {$t`bits`}</hbox>
-          {/if}
-        </hbox>
-      {/if}
-      {#await postQuantumAsync then hasPostQuantum}
-        {#if hasPostQuantum === false && !$key.obsolete}
-          <hbox>
-            <hbox class="label" />
-            <vbox>
-              <hbox>
-                <Button
-                  label={$t`Add post-quantum encryption`}
-                  onClick={onAddPostQuantum}
-                  />
-              </hbox>
-              <div class="note">{$t`Apps that know ML-KEM will then use it to encrypt mails to you. Apps without ML-KEM that use the same secret key can't read those mails.`}</div>
-            </vbox>
-          </hbox>
-        {/if}
-      {/await}
       <hbox>
         <hbox class="label">{$t`Name`}</hbox>
         <input type="text" bind:value={key.name} spellcheck={false} />
       </hbox>
-      <hbox class="valid-for">
-        <hbox class="label">{$t`User IDs`}</hbox>
-        <vbox>
-          {#each key.userIDs.each as userID}
-            <hbox class="userid value">{userID}</hbox>
-          {/each}
-        </vbox>
-      </hbox>
-      {#if chain}
-        <vbox>
-          {#await keyStatusAsync then keyStatus}
-            {#if keyStatus == KeyStatus.NoCertificate}
-              <EncryptionSMIMESteps key={key as SMIMEPrivateKey} {identity}
-                onDone={() => { keyStatusAsync = (key as SMIMEPrivateKey).keyStatus(); }} />
-            {:else if keyStatus == KeyStatus.ChainInvalid}
-              <hbox>{$t`The certificate chain could not be verified.`}</hbox>
-            {:else if keyStatus == KeyStatus.ChainIncomplete}
+      {#each parts as part}
+        {#if encryptionKey}
+          <hbox class="part">{part == key ? $t`Signing certificate` : $t`Encryption certificate`}</hbox>
+        {/if}
+        <hbox class="verification-code" class:obsolete={$key.obsolete}>
+          <hbox class="label">{$t`Verification code`}</hbox>
+          <vbox class="value">
+            {#each part.fingerprintDisplayLines as line}
+              <hbox>{line}</hbox>
+            {/each}
+          </vbox>
+        </hbox>
+        <hbox>
+          <hbox class="label">{$t`Created`}</hbox>
+          <hbox class="value">{getDateString(part.created)}</hbox>
+          <hbox class="label-2-column">{$t`Expires *=> No longer valid after this date`}</hbox>
+          <hbox class="value" title={part.expires ? getDateTimeString(part.expires) : null}>{part.expires ? getDateString(part.expires) : "-"}</hbox>
+        </hbox>
+        <hbox>
+          <hbox class="label">{$t`ID`}</hbox>
+          <hbox class="value">{part.id}</hbox>
+        </hbox>
+        {#if part.cipher}
+          <hbox>
+            <hbox class="label">{$t`Cipher`}</hbox>
+            <hbox class="value">{part.cipher}</hbox>
+            {#if part.keyLengthInBits}
+              <hbox class="label-2-column">{$t`Length`}</hbox>
+              <hbox class="value">{part.keyLengthInBits} {$t`bits`}</hbox>
+            {/if}
+          </hbox>
+        {/if}
+        {#await postQuantumAsync then hasPostQuantum}
+          {#if hasPostQuantum === false && !$key.obsolete}
+            <hbox>
+              <hbox class="label" />
+              <vbox>
+                <hbox>
+                  <Button
+                    label={$t`Add post-quantum encryption`}
+                    onClick={onAddPostQuantum}
+                    />
+                </hbox>
+                <div class="note">{$t`Apps that know ML-KEM will then use it to encrypt mails to you. Apps without ML-KEM that use the same secret key can't read those mails.`}</div>
+              </vbox>
+            </hbox>
+          {/if}
+        {/await}
+        <hbox class="valid-for">
+          <hbox class="label">{$t`User IDs`}</hbox>
+          <vbox>
+            {#each part.userIDs.each as userID}
+              <hbox class="userid value">{userID}</hbox>
+            {/each}
+          </vbox>
+        </hbox>
+        {#if part instanceof SMIMEPublicKey}
+          <vbox>
+            {#await part.keyStatus() then keyStatus}
+              {#if keyStatus == KeyStatus.NoCertificate}
+                <EncryptionSMIMESteps key={part as SMIMEPrivateKey} {identity}
+                  onDone={() => { parts = parts; }} />
+              {:else if keyStatus == KeyStatus.ChainInvalid}
+                <hbox>{$t`The certificate chain could not be verified.`}</hbox>
+              {:else if keyStatus == KeyStatus.ChainIncomplete}
+                <hbox>
+                  <Button
+                    label={$t`Please add the intermediate certificate(s).`}
+                    onClick={() => onAddCertificateSMIME(part as SMIMEPrivateKey)}
+                    />
+                </hbox>
+              {:else if keyStatus == KeyStatus.SelfSignedRoot}
+                <hbox>{$t`WARNING This private key uses a self-signed root certificate.`}</hbox>
+              {:else if keyStatus == KeyStatus.Valid}
+                <hbox>{$t`This private key has a valid certificate.`}</hbox>
+              {:else if keyStatus == KeyStatus.Expired}
+                <hbox>{$t`The certificate has expired or is not yet valid`}</hbox>
+              {:else}
+                <hbox>{$t`Unexpected private key status`}</hbox>
+              {/if}
+            {:catch error}
+              <ErrorMessageInline ex={error} />
+            {/await}
+            <hbox class="label">{$t`Certificate chain *=> Any additional certificates that might be required to authenticate this key`}</hbox>
+            {#each part.chain.each as certificate}
               <hbox>
-                <Button
-                  label={$t`Please add the intermediate certificate(s).`}
-                  onClick={onAddCertificateSMIME}
+                <hbox class="label">{$t`Common Name`}</hbox>
+                <hbox class="value" flex>{certificate.commonName}</hbox>
+                <RoundButton
+                  label={$t`Delete`}
+                  icon={DeleteIcon}
+                  onClick={() => onRemoveFromChain(part as SMIMEPrivateKey, certificate)}
                   />
               </hbox>
-            {:else if keyStatus == KeyStatus.SelfSignedRoot}
-              <hbox>{$t`WARNING This private key uses a self-signed root certificate.`}</hbox>
-            {:else if keyStatus == KeyStatus.Valid}
-              <hbox>{$t`This private key has a valid certificate.`}</hbox>
-            {:else if keyStatus == KeyStatus.Expired}
-              <hbox>{$t`The certificate has expired or is not yet valid`}</hbox>
-            {:else}
-              <hbox>{$t`Unexpected private key status`}</hbox>
-            {/if}
-          {:catch error}
-            <ErrorMessageInline ex={error} />
-          {/await}
-          <hbox class="label">{$t`Certificate chain *=> Any additional certificates that might be required to authenticate this key`}</hbox>
-          {#each $chain.each as certificate}
-            <hbox>
-              <hbox class="label">{$t`Common Name`}</hbox>
-              <hbox class="value" flex>{certificate.commonName}</hbox>
-              <RoundButton
-                label={$t`Delete`}
-                icon={DeleteIcon}
-                onClick={() => onRemoveFromChain(certificate)}
-                />
-            </hbox>
-            <hbox class="fingerprint" class:obsolete={certificate.obsolete}>
-              <hbox class="label">{$t`Fingerprint`}</hbox>
-              <hbox class="value">{certificate.fingerprintDisplay}</hbox>
-            </hbox>
-          {/each}
-        </vbox>
-      {/if}
+              <hbox class="fingerprint" class:obsolete={certificate.obsolete}>
+                <hbox class="label">{$t`Fingerprint`}</hbox>
+                <hbox class="value">{certificate.fingerprintDisplay}</hbox>
+              </hbox>
+            {/each}
+          </vbox>
+        {/if}
+      {/each}
       <hbox>
         <hbox class="buttons">
           {#if !key.obsolete}
@@ -178,7 +183,7 @@
           <Button
             label={key.obsolete ? $t`Restore` : $t`Obsolete`}
             icon={ObsoleteIcon}
-            onClick={() => key.obsolete = !key.obsolete}
+            onClick={onObsolete}
             />
           {#if key.obsolete || key.justCreated}
             <RoundButton
@@ -192,7 +197,12 @@
       {#if showSecretPassphrase}
         <vbox class="passphrase">
           <hbox>{$t`You will need the following password when using that secret key file:`}</hbox>
-          <hbox class="value">{key.passphrase}</hbox>
+          {#each parts.filter(part => part.passphrase) as part}
+            {#if encryptionKey}
+              <hbox>{part == key ? $t`Signing certificate` : $t`Encryption certificate`}</hbox>
+            {/if}
+            <hbox class="value">{part.passphrase}</hbox>
+          {/each}
           <hbox>{$t`Would you like to save this password as file as well?`}</hbox>
           <hbox class="buttons">
             <Button label={$t`Yes`} onClick={onExportPrivatePassphrase} />
@@ -237,36 +247,51 @@
   import { t } from "../../../../l10n/l10n";
 
   export let key: PublicKey & PrivateKey;
+  /** The separate key for encryption of this Digital ID, as `digitalIDs()` pairs them */
+  export let encryptionKey: (PublicKey & PrivateKey) | null = null;
   export let identity: MailIdentity;
 
-  $: chain = key instanceof SMIMEPublicKey ? key.chain : null;
-  $: keyStatusAsync = key instanceof SMIMEPublicKey ? key.keyStatus() : null;
+  $: parts = encryptionKey ? [key, encryptionKey] : [key];
   $: postQuantumAsync = key instanceof PGPPrivateKey ? key.hasPostQuantumSubkey() : null;
 
   let isExpanded = key.justCreated;
 
   let showSecretPassphrase = false;
   async function onExportPrivate() {
-    await saveBlobAsFile(key.privateKeyAsFile());
-    if (key.passphrase) {
+    for (let part of parts) {
+      await saveBlobAsFile(part.privateKeyAsFile());
+    }
+    if (parts.some(part => part.passphrase)) {
       showSecretPassphrase = true;
     } else {
       await onExportPrivateDone();
     }
   }
   async function onExportPrivatePassphrase() {
-    let passwordFilename = key.keyFilename("SecretPassword", "txt");
-    let passwordFile = new File([key.passphrase + "\n"], passwordFilename, { type: "text/plain" });
-    await saveBlobAsFile(passwordFile);
+    for (let part of parts.filter(part => part.passphrase)) {
+      let passwordFilename = part.keyFilename("SecretPassword", "txt");
+      let passwordFile = new File([part.passphrase + "\n"], passwordFilename, { type: "text/plain" });
+      await saveBlobAsFile(passwordFile);
+    }
     await onExportPrivateDone();
   }
   async function onExportPrivateDone() {
     showSecretPassphrase = false;
-    key.didBackup = true;
+    for (let part of parts) {
+      part.didBackup = true;
+    }
     await identity.account.save();
   }
   async function onExportPublic() {
-    await saveBlobAsFile(key.publicKeyAsFile());
+    for (let part of parts) {
+      await saveBlobAsFile(part.publicKeyAsFile());
+    }
+  }
+  function onObsolete() {
+    let obsolete = !key.obsolete;
+    for (let part of parts) {
+      part.obsolete = obsolete;
+    }
   }
   async function onAddPostQuantum() {
     await (key as PGPPrivateKey).addPostQuantumSubkey();
@@ -279,24 +304,24 @@
         return;
       }
     }
-    identity.encryptionPrivateKeys.remove(key);
+    identity.encryptionPrivateKeys.removeAll(parts);
     await identity.account.save();
   }
   let fileSelector: FileSelector;
   const acceptFileTypes = [ "application/x-x509-email-cert", "application/x-x509-ca-cert", "application/pkix-cert", ".crt", "application/x-pem-file", ".pem", ".p7b", ".p7c" ];
-  async function onAddCertificateSMIME() {
+  async function onAddCertificateSMIME(part: SMIMEPrivateKey) {
     let file = await fileSelector.selectFile();
     if (!file) {
       return;
     }
     let fileContent = await readPublicKeyFile(file);
-    await (key as SMIMEPrivateKey).addCertificateFile(fileContent);
-    keyStatusAsync = (key as SMIMEPrivateKey).keyStatus();
+    await part.addCertificateFile(fileContent);
+    parts = parts;
     await identity.account.save();
   }
-  async function onRemoveFromChain(certificate: SMIMEPublicKey) {
-    (key as SMIMEPrivateKey).chain.remove(certificate);
-    keyStatusAsync = (key as SMIMEPrivateKey).keyStatus();
+  async function onRemoveFromChain(part: SMIMEPrivateKey, certificate: SMIMEPublicKey) {
+    part.chain.remove(certificate);
+    parts = parts;
     await identity.account.save();
   }
 </script>
@@ -389,6 +414,10 @@
   }
   .usage-detail {
     padding-block-start: 6px;
+  }
+  .part {
+    margin-block-start: 24px;
+    font-weight: bold;
   }
   .buttons {
     gap: 8px;

@@ -8,7 +8,7 @@ import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIM
 import { SMIMEPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { kemPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEKEM";
 import { dsaPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDSA";
-import { getPublicKeyForPersonUID } from "../../../../../logic/Mail/Encryption/KeyUtils";
+import { getPublicKeyForPersonUID, digitalIDs } from "../../../../../logic/Mail/Encryption/KeyUtils";
 import { Any, Attribute, BasicConstraints, Certificate, EnvelopedData, KEMRecipientInfo, KeyUsage, MLPrivateKey, Null, PrivateKeyInfo, SignedData, SMIMEEncryptionKeyPreference, SubjectAlternativeName, SubjectPublicKeyInfo, TBSCertificate } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import { base64ToUint8Array } from "../../../../../logic/util/blob";
@@ -198,6 +198,18 @@ describe("A signed message from a correspondent with separate certificates for s
     let email = await receive(await sendAnnouncing(alice, aliceRSA), "alice@example.com", "Alice");
     expect(email.signedPublicKeyFingerprint).toBe(aliceRSA.fingerprint);
     expect(email.from.encryptionPublicKey.fingerprint).toBe(aliceRSA.fingerprint);
+  });
+});
+
+describe("Our Digital IDs", () => {
+  test("have the signing and the encryption certificate of the same email addresses and CA together", () => {
+    expect(digitalIDs([bobMLKEM, bobRSA])).toEqual([[bobRSA, bobMLKEM]]);
+  });
+
+  test("have an encryption certificate from another CA, and a key that waits for its certificate, alone", async () => {
+    let otherMLKEM = await mlkemKey(secondCA, "bob@example.com", "ML-KEM-768");
+    let requested = new SMIMEPrivateKey();
+    expect(digitalIDs([bobRSA, otherMLKEM, requested])).toEqual([[bobRSA], [otherMLKEM], [requested]]);
   });
 });
 

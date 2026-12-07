@@ -16,26 +16,32 @@
             <span class="value">{key.userIDs.contents.join(", ") || "-"}</span>
             <span>{$t`Issued by *=> Certificate authority that certified the Digital ID`}</span>
             <span class="value">{key.caName || $t`Not certified by a certification authority`}</span>
-            <span>{$t`Valid to *=> Date until which the Digital ID is valid`}</span>
-            <span class="value">{key.expires ? getDateString(key.expires) : $t`No end date`}</span>
-            <span>{$t`Verification code`}</span>
-            <span class="value code">{key.fingerprintDisplay}</span>
-            {#if key instanceof SMIMEPrivateKey}
-              <span>{$t`Certificate`}</span>
-              <vbox class="status">
-                {#await statusAsync then status}
-                  <span class="value">{keyStatusText(status)}</span>
-                  {#if needsCertificate(status)}
-                    <hbox class="buttons">
-                      <DialogButton label={$t`Request Certificate…`} onClick={() => { isRequestOpen = true; }} />
-                      <DialogButton label={$t`Add Certificate…`} onClick={onAddCertificate} />
-                    </hbox>
-                  {/if}
-                {:catch ex}
-                  <span class="value error">{ex?.message ?? ex}</span>
-                {/await}
-              </vbox>
-            {/if}
+            {#each parts as part}
+              {#if parts.length > 1}
+                <span class="part">{part == key ? $t`Signing certificate` : $t`Encryption certificate`}</span>
+                <span class="value">{part.cipher}</span>
+              {/if}
+              <span>{$t`Valid to *=> Date until which the Digital ID is valid`}</span>
+              <span class="value">{part.expires ? getDateString(part.expires) : $t`No end date`}</span>
+              <span>{$t`Verification code`}</span>
+              <span class="value code">{part.fingerprintDisplay}</span>
+              {#if part instanceof SMIMEPrivateKey}
+                <span>{$t`Certificate`}</span>
+                <vbox class="status">
+                  {#await part.keyStatus() then status}
+                    <span class="value">{keyStatusText(status)}</span>
+                    {#if needsCertificate(status)}
+                      <hbox class="buttons">
+                        <DialogButton label={$t`Request Certificate…`} onClick={() => { requestKey = part; }} />
+                        <DialogButton label={$t`Add Certificate…`} onClick={() => onAddCertificate(part)} />
+                      </hbox>
+                    {/if}
+                  {:catch ex}
+                    <span class="value error">{ex?.message ?? ex}</span>
+                  {/await}
+                </vbox>
+              {/if}
+            {/each}
           {/if}
         </grid>
         <Checkbox label={$t`Encrypt contents and attachments for outgoing messages`}
@@ -91,9 +97,9 @@
   <GetDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
     on:close={() => { isGetOpen = false; }} />
 {/if}
-{#if isRequestOpen && key instanceof SMIMEPrivateKey}
-  <GetDigitalIDDialog {identity} {identities} {key} on:change={event => onKeysChanged(event.detail)}
-    on:close={() => { isRequestOpen = false; }} />
+{#if requestKey}
+  <GetDigitalIDDialog {identity} {identities} key={requestKey} on:change={event => onKeysChanged(event.detail)}
+    on:close={() => { requestKey = null; }} />
 {/if}
 <FileSelector bind:this={fileSelector} {acceptFileTypes} />
 
@@ -102,7 +108,7 @@
   import { usableDigitalIDs, keysAwaitingCertificate, digitalIDLabel, identityLabel, setDefaultDigitalID, addCertificateFile, keyStatusText, needsCertificate, type DigitalID } from "./DigitalIDs";
   import { selectedIdentity } from "./selected";
   import { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
-  import { getMyPrivateKey } from "../../../logic/Mail/Encryption/KeyUtils";
+  import { getMyPrivateKey, digitalIDs } from "../../../logic/Mail/Encryption/KeyUtils";
   import { getLocalStorage } from "../../../frontend/Util/LocalStorage";
   import { getDateString } from "../../../logic/util/date";
   import { catchErrors } from "../../../frontend/Util/error";
@@ -144,13 +150,13 @@
   let exportContent: ExportDigitalID;
   let exportDisabled: string | false = false;
   let isGetOpen = false;
-  let isRequestOpen = false;
+  let requestKey: SMIMEPrivateKey | null = null;
 
   $: identityOptions = identities.map(listed => ({ value: listed, label: identityLabel(listed) }));
   $: privateKeys = identity?.encryptionPrivateKeys;
   $: $privateKeys, identity, reload();
   $: usableKeys = identity && $privateKeys ? usableDigitalIDs(identity) : [];
-  $: keyOptions = identity && $privateKeys ? [ ...usableKeys, ...keysAwaitingCertificate(identity).filter(listed => !usableKeys.includes(listed)) ]
+  $: keyOptions = identity && $privateKeys ? [ ...digitalIDs(usableKeys).map(id => id[0]), ...keysAwaitingCertificate(identity).filter(listed => !usableKeys.includes(listed)) ]
     .map(listed => ({
       value: listed as DigitalID,
       label: usableKeys.includes(listed) ? digitalIDLabel(listed) : $t`${digitalIDLabel(listed)} - waiting for the certificate`,
@@ -159,15 +165,16 @@
   $: noKeyReason = !identity ? null
     : key ? $t`Your Digital ID for ${identity.emailAddress} is waiting for its certificate. Request or add it above.`
     : $t`You don't have a Digital ID for ${identity.emailAddress} yet. Import one or get a new one below.`;
-  $: statusAsync = key instanceof SMIMEPrivateKey ? key.keyStatus() : Promise.resolve(null);
+  $: parts = digitalIDs(usableKeys).find(id => id[0] == key) ?? [key];
 
   function reload() {
     if (key && identity?.encryptionPrivateKeys.contains(key)) {
       return;
     }
-    key = identity ? (getMyPrivateKey(identity) as DigitalID) ?? keysAwaitingCertificate(identity)[0] ?? null : null;
-    encrypt = !!key?.encryptByDefault;
-    sign = !!key?.useToSign || encrypt;
+    let myKey = identity ? (getMyPrivateKey(identity) as DigitalID) ?? keysAwaitingCertificate(identity)[0] ?? null : null;
+    key = identity ? digitalIDs(usableDigitalIDs(identity)).find(id => id.includes(myKey))?.[0] ?? myKey : null;
+    encrypt = !!myKey?.encryptByDefault;
+    sign = !!myKey?.useToSign || encrypt;
   }
 
   function onIdentityChosen(chosen: MailIdentity) {
@@ -207,13 +214,12 @@
     reload();
   }
 
-  async function onAddCertificate() {
+  async function onAddCertificate(part: SMIMEPrivateKey) {
     let file = await fileSelector.selectFile();
-    if (!file || !(key instanceof SMIMEPrivateKey)) {
+    if (!file) {
       return;
     }
-    await addCertificateFile(identity, key, file);
-    statusAsync = key.keyStatus();
+    await addCertificateFile(identity, part, file);
     key = key;
   }
 </script>
@@ -236,6 +242,9 @@
   }
   .status {
     gap: 8px;
+  }
+  .part {
+    font-weight: bold;
   }
   .buttons {
     gap: 8px;

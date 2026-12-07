@@ -87,9 +87,10 @@ export async function exportDigitalID(identity: MailIdentity, key: DigitalID, wi
   // </copied>
 }
 
-export async function removeDigitalID(identity: MailIdentity, key: DigitalID) {
+/** @param parts the keys of the Digital ID, as `digitalIDs()` has them */
+export async function removeDigitalID(identity: MailIdentity, parts: DigitalID[]) {
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionKey.svelte" onDelete()>
-  identity.encryptionPrivateKeys.remove(key);
+  identity.encryptionPrivateKeys.removeAll(parts);
   await identity.account.save();
   // </copied>
 }
