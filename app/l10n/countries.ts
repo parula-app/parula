@@ -49,5 +49,6 @@ export function countryCode(country: string, locale = getUILocale()): string {
   if (country == "UK") {
     return "GB";
   }
-  return new Intl.Locale(locale).maximize().region; // e.g. "US" for "en-US"
+  let region = new Intl.Locale(locale).maximize().region; // e.g. "US" for "en-US"
+  return kCountryCodes.includes(region) ? region : ""; // not "419" for es-419
 }

@@ -12,6 +12,7 @@ test("Country code: from the app language, if not a country", () => {
   expect(countryCode("", "de-AT")).toBe("AT");
   expect(countryCode(null, "ja")).toBe("JP");
   expect(countryCode("com", "en-US")).toBe("US");
+  expect(countryCode("com", "es-419")).toBe("");
 });
 
 test("Country names: in the language, sorted by name", () => {
