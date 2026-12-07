@@ -147,7 +147,14 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     return publicKey;
   }
 
-  async generateCSRFile(subject: Record<string, string>): Promise<File> {
+  /**
+   * @param subject Our name and email address. Not for a KEM key: its request has those of the signing certificate.
+   * @param identity Only for a KEM key, which can't sign its request: our signing key of this identity signs it. RFC 9883
+   */
+  async generateCSRFile(subject: Record<string, string>, identity?: MailIdentity): Promise<File> {
+    if (this.isKEM) {
+      return await this.generateKEMCSRFile(SMIMEPrivateKey.requestSigningKey(identity));
+    }
     let key = await this.decryptKey();
     let subjectSequence = [];
     for (let attr in attributeTypes) {
@@ -216,7 +223,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
    * Our signing key signs it instead and states that we have the KEM key, and the request has the subject and email addresses of its certificate (RFC 9883 section 4).
    * @param signingKey from `requestSigningKey()`
    */
-  async generateKEMCSRFile(signingKey: SMIMEPrivateKey): Promise<File> {
+  protected async generateKEMCSRFile(signingKey: SMIMEPrivateKey): Promise<File> {
     let privateKeyInfo = PrivateKeyInfo.decode(await this.decryptKeyPKCS8());
     let signingCertificate = signingKey.decodedCertificate;
     let { subject, issuer, serialNumber, extensions } = signingCertificate.tbsCertificate;

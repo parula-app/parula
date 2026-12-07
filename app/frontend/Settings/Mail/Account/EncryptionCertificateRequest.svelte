@@ -85,7 +85,7 @@
 </form>
 
 <script lang="ts">
-  import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
+  import type { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import type { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { saveBlobAsFile } from "../../../Util/util";
   import ButtonMenu from "../../../Shared/Menu/ButtonMenu.svelte";
@@ -114,7 +114,7 @@
   }
   async function onExportCSR() {
     if (CSRForm.reportValidity()) {
-      await saveBlobAsFile(key.isKEM ? await key.generateKEMCSRFile(SMIMEPrivateKey.requestSigningKey(identity)) : await key.generateCSRFile(CSRParams));
+      await saveBlobAsFile(await key.generateCSRFile(CSRParams, identity));
       onSaved();
     }
   }

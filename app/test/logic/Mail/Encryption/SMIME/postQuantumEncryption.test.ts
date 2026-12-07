@@ -280,9 +280,9 @@ describe("A message that we send", () => {
   });
 
   test.each(kNewKEMKeys)("to our new %s key, with a certificate for its request, we read again", async (kem) => {
-    let signingKey = await newRSAKey("bob@example.com");
     let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kem);
-    let request = CertificationRequest.decodePEM(await (await key.generateKEMCSRFile(signingKey)).text(), { label: "CERTIFICATE REQUEST" });
+    identity.encryptionPrivateKeys.replaceAll([await newRSAKey("bob@example.com"), key]);
+    let request = CertificationRequest.decodePEM(await (await key.generateCSRFile(null, identity)).text(), { label: "CERTIFICATE REQUEST" });
     await key.addCertificate(certificateFor(request.certificationRequestInfo.subjectPublicKeyInfo, "bob@example.com"));
     // As the identity stores it
     let storedKey = new SMIMEPrivateKey();
@@ -317,7 +317,7 @@ describe("The certificate request for our new post-quantum key", () => {
     mldsaKey = await mldsaKeyWithCertificate("bob@example.com");
   });
 
-  test.each(kNewKEMKeys)("for %s has its key and the subject of our signing certificate, and asks only for keyEncipherment", async (kem) => {
+  test.each(kNewKEMKeys)("for %s has its key and the subject of our signing certificate, not of the form, and asks only for keyEncipherment", async (kem) => {
     let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kem);
     expect(key.isKEM).toBe(true);
     let { certificationRequestInfo: info } = await requestFor(key, rsaKey);
@@ -331,6 +331,15 @@ describe("The certificate request for our new post-quantum key", () => {
     expect(SubjectAlternativeName.decode(extension("subjectAlternativeName"))).toContainEqual({ type: "rfc822Name", value: "bob@example.com" });
     expect(KeyUsage.decode(extension("keyUsage")).data).toEqual(Uint8Array.of(0b00100000)); // only keyEncipherment, RFC 9935 section 4
     expect(ExtKeyUsage.decode(extension("extKeyUsage"))).toContain("emailProtection");
+  });
+
+  test("for our RSA key has its key and the name of the form, without the statement, and it signed it", async () => {
+    let request = await requestFor(rsaKey, mldsaKey);
+    let info = request.certificationRequestInfo;
+    expect(await rsaKey.matches(info.subjectPublicKeyInfo)).toBe(true);
+    expect(info.subject).toContainEqual({ type: "CN", value: { type: "utf8str", value: "Robert" } });
+    expect(info.attributes.map(attr => attr.attrType)).toEqual(["extensionRequest"]);
+    expect(await rsaKey.verify(request.signature.data, CertificationRequestInfo.encode(info), request.signatureAlgorithm)).toBe(true);
   });
 
   test.each(["RSA", "ML-DSA-65"])("signed by our %s key has the statement of possession with its certificate, and the signature verifies", async (signer) => {
@@ -371,8 +380,11 @@ describe("The certificate request for our new post-quantum key", () => {
     expect(Certificate.encode(statement.cert)).toEqual(Any.decodePEM(kRFC9883SignatureCertificate, { label: "CERTIFICATE" }));
   });
 
+  /** As the user saves it, with the name and email address of the form */
   async function requestFor(key: SMIMEPrivateKey, signingKey: SMIMEPrivateKey) {
-    let file = await key.generateKEMCSRFile(signingKey);
+    let identity = new MailIdentity(null);
+    identity.encryptionPrivateKeys.addAll([signingKey, key]);
+    let file = await key.generateCSRFile({ CN: "Robert", E: "robert@example.com" }, identity);
     return CertificationRequest.decodePEM(await file.text(), { label: "CERTIFICATE REQUEST" });
   }
 });

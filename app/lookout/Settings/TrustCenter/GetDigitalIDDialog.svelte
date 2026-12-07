@@ -63,7 +63,7 @@
 
 <script lang="ts">
   import type { MailIdentity } from "../../../logic/Mail/MailIdentity";
-  import { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
+  import type { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import { identityLabel, createOpenPGPKey, createSMIMEKey, addCertificateFile } from "./DigitalIDs";
   import { CertificateRequest } from "./CertificateRequest";
   import CertificateRequestFields from "./CertificateRequestFields.svelte";
@@ -77,7 +77,6 @@
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
   import FileSelector from "../../../frontend/Mail/Composer/Attachments/FileSelector.svelte";
   import ErrorMessageInline from "../../../frontend/Shared/ErrorMessageInline.svelte";
-  import { saveBlobAsFile } from "../../../frontend/Util/util";
   import { createEventDispatcher, tick } from "svelte";
   import { t } from "../../../l10n/l10n";
 
@@ -126,11 +125,7 @@
 
   async function onSaveRequest() {
     error = null;
-    if (type == "smime-kem") {
-      await saveBlobAsFile(await key.generateKEMCSRFile(SMIMEPrivateKey.requestSigningKey(identity)));
-    } else {
-      await request.save(key);
-    }
+    await request.save(key);
     requestSaved = true;
   }
 
