@@ -42,8 +42,8 @@ export function countryNames(locale = getUILocale()): { code: string, name: stri
  * e.g. the TLD of the email address,
  * otherwise the country of `locale`, e.g. "DE" for "de" */
 export function countryCode(country: string, locale = getUILocale()): string {
-  country = country.toUpperCase();
-  if (country.length == 2 && kCountryCodes.includes(country)) {
+  country = country?.toUpperCase();
+  if (country?.length == 2 && kCountryCodes.includes(country)) {
     return country;
   }
   if (country == "UK") {
