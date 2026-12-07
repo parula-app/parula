@@ -496,7 +496,6 @@ export class OWAAccount extends ExchangeMailAccount {
     if (this.isThrottleError(result)) {
       return await this.callOWAShared(url, options);
     }
-    // A warning comes with a `MessageText`, too, e.g. "Multiple results were found." of `ResolveNames`, but also with the result
     if ((result.MessageText && result.ResponseClass != "Warning") || result.WasSuccessful === false) {
       this.throttle.waitForSecond(1);
       throw new OWAError(response);
