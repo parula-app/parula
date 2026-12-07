@@ -57,7 +57,7 @@ export class CertificateRequest {
 
   async save(key: SMIMEPrivateKey) {
     this.validate();
-    // <copied from="../../../frontend/Settings/Mail/Account/EncryptionKey.svelte" onExportCSR()>
+    // <copied from="../../../frontend/Settings/Mail/Account/EncryptionSMIMESteps.svelte" onExportCSR()>
     await saveBlobAsFile(await key.generateCSRFile(this.subject));
     // </copied>
   }

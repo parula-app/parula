@@ -92,7 +92,8 @@
     on:close={() => { isGetOpen = false; }} />
 {/if}
 {#if isRequestOpen && key instanceof SMIMEPrivateKey}
-  <CertificateRequestDialog {identity} {key} on:close={() => { isRequestOpen = false; }} />
+  <GetDigitalIDDialog {identity} {identities} {key} on:change={event => onKeysChanged(event.detail)}
+    on:close={() => { isRequestOpen = false; }} />
 {/if}
 <FileSelector bind:this={fileSelector} {acceptFileTypes} />
 
@@ -113,7 +114,6 @@
   import ExportDigitalID from "./ExportDigitalID.svelte";
   import Dialog from "../../Shared/Dialog/Dialog.svelte";
   import GetDigitalIDDialog from "./GetDigitalIDDialog.svelte";
-  import CertificateRequestDialog from "./CertificateRequestDialog.svelte";
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
   import ComboBox from "../../Shared/Form/ComboBox.svelte";
   import DialogButton from "../../Shared/Dialog/DialogButton.svelte";
