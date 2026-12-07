@@ -8,9 +8,9 @@ import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIM
 import { PKCS12 } from "../../../../../logic/Mail/Encryption/SMIME/PKCS12";
 import { SMIMEPublicKey, KeyStatus, verifySignature } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { verifySignedData } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEVerify";
-import { SignatureKeyAlgorithm, dsaPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDSA";
+import { SignatureKeyAlgorithm, dsaGenerateKey, dsaPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDSA";
 import { kemPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEKEM";
-import { Any, AuthEnvelopedData, Certificate, ECPrivateKey, KeyUsage, MLPrivateKey, Null, Oid, OctetString, PrivateKeyInfo, SignedData, SubjectAlternativeName, SubjectPublicKeyInfo, type BitString } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
+import { Any, AuthEnvelopedData, Certificate, CertificationRequest, ECPrivateKey, KeyUsage, MLPrivateKey, Null, Oid, OctetString, PrivateKeyInfo, SignedData, SubjectAlternativeName, SubjectPublicKeyInfo, type BitString } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import type { EMail } from "../../../../../logic/Mail/EMail";
 import { ArrayColl } from "svelte-collections";
@@ -110,6 +110,18 @@ describe("Our ML-DSA key", () => {
     await expect(mldsaKey({ type: "expandedKey", value: expandedKey })).rejects.toThrow();
   });
 
+  test("that we create is the seed of RFC 9881 section 6, and as composite with the ECDSA key without its public key, RFC 10073 section 4", () => {
+    let mldsa = PrivateKeyInfo.decode(dsaGenerateKey("mlDsa65"));
+    expect(mldsa.privateKeyAlgorithm).toEqual({ algorithm: "mlDsa65", parameters: undefined });
+    expect(MLPrivateKey.decode(mldsa.privateKey).type).toBe("seed");
+    let composite = PrivateKeyInfo.decode(dsaGenerateKey("MLDSA65-ECDSA-P256-SHA512"));
+    expect(composite.privateKeyAlgorithm).toEqual({ algorithm: "MLDSA65-ECDSA-P256-SHA512", parameters: undefined });
+    let ecKey = ECPrivateKey.decode(composite.privateKey.subarray(32));
+    expect(ecKey.version).toBe(1n);
+    expect(Oid.decode(ecKey.parameters)).toBe("secp256r1");
+    expect(ecKey.publicKey).toBeUndefined();
+  });
+
   test("finds its certificate in a .p12 file, also when the CA comes first", async () => {
     let p12 = new PKCS12("");
     p12.keys = [PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm: "mlDsa65", parameters: undefined }, privateKey: MLPrivateKey.encode({ type: "seed", value: seed }) }) as Uint8Array<ArrayBuffer>];
@@ -182,6 +194,27 @@ describe("A message that we sign", () => {
     let dsaKey = await ourKey("mlDsa65");
     let kemKey = await ourKey("mlKem768", kHackathonMessages.find(vector => vector.algorithm == "ML-KEM-768").key);
     identity.encryptionPrivateKeys.replaceAll([dsaKey, kemKey]);
+    let { sent, received } = await sendToOurselves();
+    expect(AuthEnvelopedData.decode(cmsOf(sent)).content.recipientInfos.map(recipientInfo => recipientInfo.type)).toEqual(["ori"]);
+    expect(received.text.trim()).toBe("Grüße aus Köln!");
+    expect(received.signedPublicKeyFingerprint).toBe(dsaKey.fingerprint);
+  });
+
+  test.each([["MLDSA65-ECDSA-P256-SHA512", "MLKEM768-ECDH-P256-SHA3-256"], ["mlDsa65", "mlKem768"]])("with our new %s and %s keys, after we added the certificates for their requests, is valid and encrypted to us", async (dsa, kem) => {
+    let dsaKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", dsa);
+    let kemKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kem);
+    identity.encryptionPrivateKeys.replaceAll([dsaKey, kemKey]);
+    // The ML-KEM request needs the certificate of the ML-DSA key, which signs it. RFC 9883
+    for (let [key, keyUsage] of [[dsaKey, undefined], [kemKey, kKeyEncipherment]] as const) {
+      let request = CertificationRequest.decodePEM(await (await key.generateCSRFile({ CN: "Bob", E: "bob@example.com" }, identity)).text(), { label: "CERTIFICATE REQUEST" });
+      await key.addCertificate(certificateFor(request.certificationRequestInfo.subjectPublicKeyInfo, "bob@example.com", keyUsage));
+    }
+    // As the identity stores them
+    identity.encryptionPrivateKeys.replaceAll([dsaKey, kemKey].map(key => {
+      let storedKey = new SMIMEPrivateKey();
+      storedKey.fromPrivateJSON(key.toPrivateJSON());
+      return storedKey;
+    }));
     let { sent, received } = await sendToOurselves();
     expect(AuthEnvelopedData.decode(cmsOf(sent)).content.recipientInfos.map(recipientInfo => recipientInfo.type)).toEqual(["ori"]);
     expect(received.text.trim()).toBe("Grüße aus Köln!");
