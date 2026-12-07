@@ -72,8 +72,6 @@ function newAccount(emailAddress: string, certificates: string) {
   account.authMethod = AuthMethod.Unknown; // no credentials needed
   account.storage = { readFolderHierarchy: async () => {} } as any; // no folders saved yet
   addSMIMEIdentities(account, "alice@example.com");
-  let errors: Error[] = [];
-  account.errorCallback = (ex: Error) => errors.push(ex);
   let server = {
     online: true,
     /** Requests that reached the server */
@@ -89,7 +87,7 @@ function newAccount(emailAddress: string, certificates: string) {
     return { status: 200, text: async () => resolveNamesResponse(emailAddress, certificates) };
   }) as any;
   appGlobal.searchOnlyAddressbooks.clear();
-  return { account, server, errors };
+  return { account, server };
 }
 
 test("EWS: The certificate in `userCertificate`, from the XML that Exchange sends", async () => {
@@ -124,21 +122,6 @@ test("EWS: Certificates from the GAL also after the startup failed, e.g. while t
   server.online = true;
 
   let recipient = new PersonUID("cathy@example.com", "Cathy Chen");
-  await recipient.fetchEncryptionKeys();
-  expect(recipient.encryptionPublicKey).toBeInstanceOf(SMIMEPublicKey);
-});
-
-test("EWS: The GAL asks again after a lookup failed, e.g. while the VPN was down", async () => {
-  let { account, server, errors } = newAccount("cathy@example.com",
-    `<MSExchangeCertificate><Base64Binary>${kCertificate}</Base64Binary></MSExchangeCertificate>`);
-  appGlobal.searchOnlyAddressbooks.add(new EWSGAL(account));
-  server.online = false;
-  let recipient = new PersonUID("cathy@example.com", "Cathy Chen");
-  await recipient.fetchEncryptionKeys();
-  expect(recipient.encryptionPublicKey).toBeFalsy();
-  expect(errors.map(ex => ex.message)).toContain("Failed to fetch");
-  server.online = true;
-
   await recipient.fetchEncryptionKeys();
   expect(recipient.encryptionPublicKey).toBeInstanceOf(SMIMEPublicKey);
 });

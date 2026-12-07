@@ -157,8 +157,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
   async syncOnStartup() {
     await this.startupRunOnce.runOnce(async () => {
       try {
-        // Before the first server call: If it fails, e.g. while the VPN is not yet up,
-        // nothing runs the startup again, because the login made no server call.
+        // One-time setup. Server errors should not stop these.
         if (!this.isDependentAccount && !appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
           appGlobal.searchOnlyAddressbooks.add(new EWSGAL(this));
         }
