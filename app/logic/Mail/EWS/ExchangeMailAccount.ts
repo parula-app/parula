@@ -22,12 +22,12 @@ export class ExchangeMailAccount extends MailAccount {
   protected mayDeleteOutlookRulesCopy = false;
 
   get calendarsAvailable(): Collection<Calendar> {
-    let mailboxCalendars = this.calendarsOfMailbox(this.username);
+    let mailboxCalendars = this.calendarsOfMailbox(this);
     if (mailboxCalendars.hasItems) {
       return mailboxCalendars;
     }
     if (this.isDependentAccount) {
-      let delegateCalendars = this.calendarsOfMailbox(this.mainAccount.username);
+      let delegateCalendars = this.calendarsOfMailbox(this.mainAccount as MailAccount);
       if (delegateCalendars.hasItems) {
         return delegateCalendars;
       }
@@ -35,12 +35,12 @@ export class ExchangeMailAccount extends MailAccount {
     return appGlobal.calendars.filterObservable(cal => cal.canAcceptAnyInvitation);
   }
 
-  /** A mailbox shared with us and its calendars are siblings, not our dependent accounts. */
-  protected calendarsOfMailbox(username: string): ArrayColl<Calendar> {
+  /** A mailbox shared with us and its calendars are siblings, not our dependent accounts, see `Calendar.mailAccount`. */
+  protected calendarsOfMailbox(account: MailAccount): ArrayColl<Calendar> {
     return (this.mainAccount ?? this).dependentAccounts().filterObservable(acc =>
       acc instanceof ExchangeCalendar &&
       acc.useForInvitations &&
-      acc.username == username) as ArrayColl<Calendar>;
+      acc.mailAccount == account) as ArrayColl<Calendar>;
   }
 
   async availableSharedAccounts(): Promise<ArrayColl<PersonUID>> {

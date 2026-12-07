@@ -49,9 +49,11 @@ test("Our own calendar belongs to our main account", () => {
   expect(identityForCalendar(calendar).emailAddress).toBe("user@example.com");
 });
 
-test("A shared calendar of a mailbox that we don't have as mail account belongs to our main account", () => {
+test("A colleague's calendar, whose mailbox we don't have as mail account, has no mail account, and we invite as ourselves", () => {
   let account = newAccount("user@example.com");
   let calendar = newCalendar(account, "colleague@example.com");
 
-  expect(calendar.mailAccount).toBe(account);
+  expect(calendar.mailAccount).toBeNull();
+  expect(calendar.identitiesAvailable).toBe(account.identities);
+  expect(identityForCalendar(calendar).emailAddress).toBe("user@example.com");
 });

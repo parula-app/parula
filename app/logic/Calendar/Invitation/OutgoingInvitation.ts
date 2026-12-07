@@ -6,6 +6,7 @@ import type { EMail } from "../../Mail/EMail";
 import type { SMLData } from "../../Mail/SML/SMLData";
 import type { TSMLMeetingTimePoll } from "../../Mail/SML/TSML";
 import type { Calendar } from "../Calendar";
+import { MailAccount } from "../../Mail/MailAccount";
 import { appGlobal } from "../../app";
 import { NotReached, assert } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
@@ -157,8 +158,9 @@ export class OutgoingInvitation {
 }
 
 export function identityForCalendar(calendar: Calendar): MailIdentity {
-  if (calendar?.mailAccount) {
-    return calendar.mailAccount.identities.first;
+  let account = calendar?.mailAccount ?? calendar?.mainAccount;
+  if (account instanceof MailAccount) {
+    return account.identities.first;
   }
   let identity = findIdentityForEMailAddress(calendar?.username);
   identity ??= appGlobal.emailAccounts.first?.identities.first;
