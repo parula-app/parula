@@ -265,8 +265,9 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
       key.allowsAnyKeyUsage(KeyUsageBit.digitalSignature, KeyUsageBit.nonRepudiation) &&
       (key.cipher == "RSA" || !!sanitize.translate(key.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null)));
     assert(signingKeys.hasItems, gt`To request a certificate for a post-quantum encryption key, you first need an S/MIME key with a certificate for signing. It signs the request.`);
-    // ML-DSA, which is at least as strong as the KEM key, RFC 9883 section 6
-    return (signingKeys.find(key => key.cipher != "RSA") ?? signingKeys.first) as SMIMEPrivateKey;
+    // ML-DSA, which is at least as strong as the KEM key, RFC 9883 section 6.
+    // Of those, the newest, e.g. the one that the guide just created together with the KEM key.
+    return signingKeys.contents.sort((a, b) => Number(a.cipher == "RSA") - Number(b.cipher == "RSA") || b.created.getTime() - a.created.getTime())[0] as SMIMEPrivateKey;
   }
 
   /** ML-KEM or composite ML-KEM, which can only decrypt, not sign */
