@@ -99,7 +99,7 @@
   </EncryptionStep>
   <EncryptionStep number={3} {current}
     title={$t`Certificate`}
-    explanation={$t`The CA checks that the email address is yours, and then gives you the certificate file. Add it here.`}>
+    explanation={$t`The CA checks that the email address is yours, and then gives you the certificate file.`}>
     <hbox class="buttons">
       <Button
         label={$t`Add certificate…`}

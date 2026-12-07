@@ -1,6 +1,6 @@
 <Dialog title={$t`Get a Digital ID`} okLabel={type == "openpgp" ? $t`Create *=> Create the Digital ID` : null}
   cancelLabel={type == "smime" ? $t`Close` : null}
-  onOK={onOK} width="560px" on:close>
+  onOK={onOK} errorCallback={showError} width="560px" on:close>
   <vbox class="get-digital-id">
     <span>{$t`A Digital ID lets you add a digital signature to your messages, and lets others send you encrypted messages`}</span>
     <FormGrid columns="150px minmax(0, 1fr)">
@@ -20,7 +20,7 @@
         explanation={$t`The secret key of your Digital ID stays on this computer. With it, you sign your messages, and you read encrypted messages.`}>
         {#if !key}
           <hbox>
-            <DialogButton label={$t`Create Secret Key`} onClick={onCreateKey} />
+            <DialogButton label={$t`Create Secret Key`} onClick={onCreateKey} errorCallback={showError} />
           </hbox>
         {/if}
       </EncryptionStep>
@@ -29,14 +29,14 @@
         explanation={$t`A certificate confirms that this e-mail address is yours. Certificate authorities issue certificates, e.g. your organization. Save this request, and send it to a certificate authority. The request contains your name, your e-mail address and the public part of your key, but not your secret key.`}>
         <CertificateRequestFields {request} />
         <hbox>
-          <DialogButton label={$t`Save Request…`} onClick={onSaveRequest} />
+          <DialogButton label={$t`Save Request…`} onClick={onSaveRequest} errorCallback={showError} />
         </hbox>
       </EncryptionStep>
       <EncryptionStep number={3} {current}
         title={$t`Certificate`}
-        explanation={$t`The certificate authority checks that the e-mail address is yours, and then gives you the certificate file. Add it here.`}>
+        explanation={$t`The certificate authority checks that the e-mail address is yours, and then gives you the certificate file.`}>
         <hbox>
-          <DialogButton label={$t`Add Certificate…`} onClick={onAddCertificate} />
+          <DialogButton label={$t`Add Certificate…`} onClick={onAddCertificate} errorCallback={showError} />
         </hbox>
       </EncryptionStep>
     {:else}
@@ -45,6 +45,9 @@
         <span class="hint">{$t`Thunderbird and many other apps can't read this key yet`}</span>
       {/if}
     {/if}
+    <vbox bind:this={errorBox}>
+      <ErrorMessageInline ex={error} />
+    </vbox>
   </vbox>
 </Dialog>
 
@@ -65,7 +68,8 @@
   import Radio from "../../Shared/Form/Radio.svelte";
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
   import FileSelector from "../../../frontend/Mail/Composer/Attachments/FileSelector.svelte";
-  import { createEventDispatcher } from "svelte";
+  import ErrorMessageInline from "../../../frontend/Shared/ErrorMessageInline.svelte";
+  import { createEventDispatcher, tick } from "svelte";
   import { t } from "../../../l10n/l10n";
 
   export let identity: MailIdentity;
@@ -82,6 +86,16 @@
   $: identityOptions = identities.map(listed => ({ value: listed, label: identityLabel(listed) }));
   $: current = !key ? 1 : requestSaved ? 3 : 2;
 
+  let error: Error | null = null;
+  let errorBox: HTMLElement;
+  /** Here in the dialog, because the notification bar of the window is behind the dialog.
+   * Scrolled into view, because the S/MIME steps are often higher than the dialog. */
+  async function showError(ex: Error) {
+    error = ex;
+    await tick();
+    errorBox.scrollIntoView({ block: "nearest" });
+  }
+
   function onIdentityChanged(chosen: MailIdentity) {
     let name = request.name;
     request = CertificateRequest.forIdentity(chosen);
@@ -89,16 +103,19 @@
   }
 
   async function onOK() {
+    error = null;
     await createOpenPGPKey(identity, postQuantumSignatures);
     dispatch("change", identity);
   }
 
   async function onCreateKey() {
+    error = null;
     key = await createSMIMEKey(identity);
     dispatch("change", identity);
   }
 
   async function onSaveRequest() {
+    error = null;
     await request.save(key);
     requestSaved = true;
   }
@@ -108,6 +125,7 @@
   const acceptFileTypes = [ "application/x-x509-email-cert", "application/x-x509-ca-cert", "application/pkix-cert", ".crt", "application/x-pem-file", ".pem", ".p7b", ".p7c" ];
   // </copied>
   async function onAddCertificate() {
+    error = null;
     let file = await fileSelector.selectFile();
     if (!file) {
       return;
