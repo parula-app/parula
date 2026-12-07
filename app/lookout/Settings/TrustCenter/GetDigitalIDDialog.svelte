@@ -59,7 +59,7 @@
   import { identityLabel, createOpenPGPKey, createSMIMEKey, addCertificateFile } from "./DigitalIDs";
   import { CertificateRequest } from "./CertificateRequest";
   import CertificateRequestFields from "./CertificateRequestFields.svelte";
-  import MultiStep from "../../../frontend/Settings/Mail/Account/MultiStep.svelte";
+  import MultiStep from "../../../frontend/Shared/MultiStep.svelte";
   import Dialog from "../../Shared/Dialog/Dialog.svelte";
   import DialogButton from "../../Shared/Dialog/DialogButton.svelte";
   import FormGrid from "../../Shared/Form/FormGrid.svelte";
