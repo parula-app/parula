@@ -177,6 +177,13 @@ describe("PKCS#12 import", () => {
     let plainPEM = await readPrivateKeyFile(p12File(kEmptyPassphraseFixture), "");
     expect(await needsPassphrase(new File([plainPEM], "mykey.pem"))).toBe(false);
   });
+
+  test("The import tells right after picking a file that it has no secret key", async () => {
+    await expect(needsPassphrase(new File(["Shopping list: milk, bread"], "notes.txt"))).rejects.toThrow(/key/);
+    let certificate = (await readPrivateKeyFile(new File([base64ToBytes(kAESFixture.replace(/\s/g, ""))], "mykey.p12"), kPassphrase))
+      .split("-----END ENCRYPTED PRIVATE KEY-----")[1];
+    await expect(needsPassphrase(new File([certificate], "mycert.pem"))).rejects.toThrow(/key/);
+  });
 });
 
 /** PBES2 with AES-256-CBC and PBKDF2, MAC with SHA-256 */

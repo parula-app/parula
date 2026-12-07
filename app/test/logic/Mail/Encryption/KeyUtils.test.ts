@@ -232,6 +232,12 @@ describe("Importing my secret key from a file", () => {
     expect(await needsPassphrase(await file("secret"))).toBe(true);
     expect(await needsPassphrase(await file())).toBe(false);
   });
+
+  test("tells right away that a public PGP key is not the secret key", async () => {
+    const openPGP = await import("openpgp");
+    let { publicKey } = await openPGP.generateKey({ userIDs: [{ email: "user@example.com" }], format: "armored" });
+    await expect(needsPassphrase(new File([publicKey], "public.asc"))).rejects.toThrow(/public key/);
+  });
 });
 
 /* openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 7300 \

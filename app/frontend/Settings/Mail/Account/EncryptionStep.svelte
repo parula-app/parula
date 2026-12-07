@@ -1,21 +1,23 @@
 <!-- One numbered step of a guide, e.g. for importing a key.
   The steps after the current one are greyed out, but visible, and the user cannot use them yet. -->
-<hbox class="step" class:later={number > current} inert={number > current}>
-  <hbox class="number" class:done={number < current}>
-    {#if number < current}
-      <DoneIcon size="16px" />
-    {:else}
-      {number}
-    {/if}
-  </hbox>
-  <vbox class="content" flex>
+<vbox class="step" class:later={number > current} inert={number > current}>
+  <hbox class="header">
+    <hbox class="number" class:done={number < current}>
+      {#if number < current}
+        <DoneIcon size="16px" />
+      {:else}
+        {number}
+      {/if}
+    </hbox>
     <hbox class="title">{title}</hbox>
+  </hbox>
+  <vbox class="content">
     {#if explanation}
       <hbox class="explanation">{explanation}</hbox>
     {/if}
     <slot />
   </vbox>
-</hbox>
+</vbox>
 
 <script lang="ts">
   import DoneIcon from "lucide-svelte/icons/check";
@@ -29,8 +31,7 @@
 
 <style>
   .step {
-    align-items: start;
-    gap: 12px;
+    gap: 4px;
     margin-block: 8px;
   }
   .step.later {
@@ -40,6 +41,7 @@
     justify-content: center;
     align-items: center;
     flex-shrink: 0;
+    box-sizing: border-box;
     width: 24px;
     height: 24px;
     border-radius: 50%;
@@ -51,13 +53,16 @@
     border-color: green;
     color: white;
   }
+  .header {
+    align-items: center;
+    gap: 12px;
+  }
   .content {
     gap: 4px;
+    margin-inline-start: 36px; /* number and gap */
   }
   .title {
     font-weight: bold;
-    min-height: 24px;
-    align-items: center;
   }
   .explanation {
     opacity: 70%;
