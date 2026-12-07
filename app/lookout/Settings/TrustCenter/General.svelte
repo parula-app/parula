@@ -55,7 +55,9 @@
     <OptionsRow icon={CertificateIcon}>
       <span>{$t`Digital IDs or Certificates are documents that allow you to prove your identity in electronic transactions`}</span>
       <hbox class="buttons">
-        <DialogButton label={$t`Import/Export… *=> Import a Digital ID from a file or export it to a file`} onClick={() => { isImportExportOpen = true; }}
+        <DialogButton label={$t`Import… *=> Import a Digital ID from a file`} onClick={() => { isImportOpen = true; }}
+          disabled={!identity && $t`Add an email account first`} />
+        <DialogButton label={$t`Export… *=> Export a Digital ID to a file`} onClick={() => { isExportOpen = true; }}
           disabled={!identity && $t`Add an email account first`} />
         <DialogButton label={$t`Get a Digital ID…`} onClick={() => { isGetOpen = true; }}
           disabled={!identity && $t`Add an email account first`} />
@@ -71,9 +73,13 @@
   </OptionsSection>
 </OptionsPage>
 
-{#if isImportExportOpen && identity}
-  <DigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
-    on:close={() => { isImportExportOpen = false; }} />
+{#if isImportOpen && identity}
+  <ImportDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
+    on:close={() => { isImportOpen = false; }} />
+{/if}
+{#if isExportOpen && identity}
+  <ExportDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
+    on:close={() => { isExportOpen = false; }} />
 {/if}
 {#if isGetOpen && identity}
   <GetDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
@@ -97,7 +103,8 @@
   import OptionsPage from "../Shared/OptionsPage.svelte";
   import OptionsSection from "../Shared/OptionsSection.svelte";
   import OptionsRow from "../Shared/OptionsRow.svelte";
-  import DigitalIDDialog from "./DigitalIDDialog.svelte";
+  import ImportDigitalIDDialog from "./ImportDigitalIDDialog.svelte";
+  import ExportDigitalIDDialog from "./ExportDigitalIDDialog.svelte";
   import GetDigitalIDDialog from "./GetDigitalIDDialog.svelte";
   import CertificateRequestDialog from "./CertificateRequestDialog.svelte";
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
@@ -123,7 +130,8 @@
   let encrypt = false;
   let sign = false;
   let fileSelector: FileSelector;
-  let isImportExportOpen = false;
+  let isImportOpen = false;
+  let isExportOpen = false;
   let isGetOpen = false;
   let isRequestOpen = false;
 
