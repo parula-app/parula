@@ -201,6 +201,8 @@ export class OWAAccount extends ExchangeMailAccount {
       try {
         // `listFolders()` will subscribe to new user-added calendars
         await super.syncOnStartup();
+        this.tags.load()
+          .catch(logErrorToServer);
 
         if (this.isDependentAccount) {
           return;
@@ -219,8 +221,6 @@ export class OWAAccount extends ExchangeMailAccount {
         if (!appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
           appGlobal.searchOnlyAddressbooks.add(new OWAGAL(this));
         }
-        this.tags.load()
-          .catch(logErrorToServer);
 
         await this.callOWA(new OWASubscribeToHierarchyNotificationRequest());
         this.listenForNotifications();
