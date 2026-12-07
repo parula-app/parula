@@ -1,7 +1,7 @@
 <!-- Guides the user to an S/MIME key with a certificate:
   Create the secret key, request the certificate from a CA, and add the certificate -->
 <vbox class="smime-steps">
-  <EncryptionStep number={1} {current}
+  <MultiStep number={1} {current}
     title={$t`Secret key`}
     explanation={$t`Your secret key stays on this device. With it, you sign your emails, and you read encrypted emails.`}>
     {#if !key}
@@ -14,8 +14,8 @@
           />
       </hbox>
     {/if}
-  </EncryptionStep>
-  <EncryptionStep number={2} {current}
+  </MultiStep>
+  <MultiStep number={2} {current}
     title={$t`Certificate request`}
     explanation={$t`A certificate confirms that this email address is yours. Certificate authorities (CA) issue certificates. Save this request, and upload it on the website of a CA. The request contains your name, your email address and the public part of your key, but not your secret key.`}>
     <form bind:this={CSRForm}>
@@ -96,8 +96,8 @@
         </ButtonMenu>
       </hbox>
     </form>
-  </EncryptionStep>
-  <EncryptionStep number={3} {current}
+  </MultiStep>
+  <MultiStep number={3} {current}
     title={$t`Certificate`}
     explanation={$t`The CA checks that the email address is yours, and then gives you the certificate file.`}>
     <hbox class="buttons">
@@ -108,7 +108,7 @@
         errorCallback={showError}
         />
     </hbox>
-  </EncryptionStep>
+  </MultiStep>
   <ErrorMessageInline ex={error} />
 </vbox>
 
@@ -119,7 +119,7 @@
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { readPublicKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
   import { saveBlobAsFile } from "../../../Util/util";
-  import EncryptionStep from "./EncryptionStep.svelte";
+  import MultiStep from "./MultiStep.svelte";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
   import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
   import ButtonMenu from "../../../Shared/Menu/ButtonMenu.svelte";

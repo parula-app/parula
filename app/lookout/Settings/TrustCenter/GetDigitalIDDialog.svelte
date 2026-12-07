@@ -15,7 +15,7 @@
       </vbox>
     </GroupBox>
     {#if type == "smime"}
-      <EncryptionStep number={1} {current}
+      <MultiStep number={1} {current}
         title={$t`Secret key`}
         explanation={$t`The secret key of your Digital ID stays on this computer. With it, you sign your messages, and you read encrypted messages.`}>
         {#if !key}
@@ -23,22 +23,22 @@
             <DialogButton label={$t`Create Secret Key`} onClick={onCreateKey} errorCallback={showError} />
           </hbox>
         {/if}
-      </EncryptionStep>
-      <EncryptionStep number={2} {current}
+      </MultiStep>
+      <MultiStep number={2} {current}
         title={$t`Certificate request`}
         explanation={$t`A certificate confirms that this e-mail address is yours. Certificate authorities issue certificates, e.g. your organization. Save this request, and send it to a certificate authority. The request contains your name, your e-mail address and the public part of your key, but not your secret key.`}>
         <CertificateRequestFields {request} />
         <hbox>
           <DialogButton label={$t`Save Request…`} onClick={onSaveRequest} errorCallback={showError} />
         </hbox>
-      </EncryptionStep>
-      <EncryptionStep number={3} {current}
+      </MultiStep>
+      <MultiStep number={3} {current}
         title={$t`Certificate`}
         explanation={$t`The certificate authority checks that the e-mail address is yours, and then gives you the certificate file.`}>
         <hbox>
           <DialogButton label={$t`Add Certificate…`} onClick={onAddCertificate} errorCallback={showError} />
         </hbox>
-      </EncryptionStep>
+      </MultiStep>
     {:else}
       <Checkbox label={$t`Post-quantum signatures`} bind:checked={postQuantumSignatures} />
       {#if postQuantumSignatures}
@@ -59,7 +59,7 @@
   import { identityLabel, createOpenPGPKey, createSMIMEKey, addCertificateFile } from "./DigitalIDs";
   import { CertificateRequest } from "./CertificateRequest";
   import CertificateRequestFields from "./CertificateRequestFields.svelte";
-  import EncryptionStep from "../../../frontend/Settings/Mail/Account/EncryptionStep.svelte";
+  import MultiStep from "../../../frontend/Settings/Mail/Account/MultiStep.svelte";
   import Dialog from "../../Shared/Dialog/Dialog.svelte";
   import DialogButton from "../../Shared/Dialog/DialogButton.svelte";
   import FormGrid from "../../Shared/Form/FormGrid.svelte";
