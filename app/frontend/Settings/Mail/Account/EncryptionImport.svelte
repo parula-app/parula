@@ -44,7 +44,7 @@
     </MultiStep>
     <ErrorMessageInline ex={error} />
   {:else if showCreateSMIME}
-    <EncryptionSMIMESteps {identity} onDone={onClose} />
+    <EncryptionSMIMESteps {identity} {kem} onDone={onClose} />
   {:else}
     <hbox class="import">
       <hbox class="label">{$t`Import from`}</hbox>
@@ -87,12 +87,23 @@
       <Button
         label={$t`Create new S/MIME key`}
         icon={PlusIcon}
-        onClick={onCreateNewSMIME}
+        onClick={() => onCreateNewSMIME()}
         />
     </hbox>
     {#if postQuantumSignatures}
       <hbox class="create">{$t`Thunderbird and many other apps can't read this key yet`}</hbox>
     {/if}
+    <hbox class="create buttons">
+      <Checkbox
+        bind:checked={onlyMLKEM}
+        label={$t`Only ML-KEM, which public certificate authorities require for now`}
+        />
+      <Button
+        label={$t`Create new post-quantum S/MIME encryption key`}
+        icon={PlusIcon}
+        onClick={() => onCreateNewSMIME(onlyMLKEM ? "mlKem768" : "MLKEM768-ECDH-P256-SHA3-256")}
+        />
+    </hbox>
   {/if}
 </vbox>
 
@@ -227,8 +238,12 @@
     await identity.account.save();
   }
 
+  let onlyMLKEM = false;
   let showCreateSMIME = false;
-  function onCreateNewSMIME() {
+  /** For a post-quantum encryption key, e.g. "mlKem768" */
+  let kem: string = null;
+  function onCreateNewSMIME(newKEM: string = null) {
+    kem = newKEM;
     showCreateSMIME = true;
     isOpen = true; // Stay open, when step 1 adds the new key
   }

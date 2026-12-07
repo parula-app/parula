@@ -12,13 +12,17 @@
       <vbox class="types">
         <Radio label={$t`OpenPGP key, created on this computer`} bind:group={type} value="openpgp" disabled={!!key} />
         <Radio label={$t`S/MIME certificate from a certificate authority`} bind:group={type} value="smime" disabled={!!key} />
+        <Radio label={$t`Post-quantum S/MIME certificate for encryption, from a certificate authority`} bind:group={type} value="smime-kem" disabled={!!key} />
       </vbox>
     </GroupBox>
-    {#if type == "smime"}
+    {#if type != "openpgp"}
       <MultiStep number={1} {current}
         title={$t`Secret key`}
         explanation={$t`The secret key of your Digital ID stays on this computer. With it, you sign your messages, and you read encrypted messages.`}>
         {#if !key}
+          {#if type == "smime-kem"}
+            <Checkbox label={$t`Only ML-KEM, which public certificate authorities require for now`} bind:checked={onlyMLKEM} />
+          {/if}
           <hbox>
             <DialogButton label={$t`Create Secret Key`} onClick={onCreateKey} errorCallback={showError} />
           </hbox>
@@ -27,7 +31,11 @@
       <MultiStep number={2} {current}
         title={$t`Certificate request`}
         explanation={$t`A certificate confirms that this e-mail address is yours. Certificate authorities issue certificates, e.g. your organization. Save this request, and send it to a certificate authority. The request contains your name, your e-mail address and the public part of your key, but not your secret key.`}>
-        <CertificateRequestFields {request} />
+        {#if type == "smime"}
+          <CertificateRequestFields {request} />
+        {:else}
+          <span class="hint">{$t`Your S/MIME certificate for signing signs the request, and the request has its name and e-mail address.`}</span>
+        {/if}
         <hbox>
           <DialogButton label={$t`Save Request…`} onClick={onSaveRequest} errorCallback={showError} />
         </hbox>
@@ -55,7 +63,7 @@
 
 <script lang="ts">
   import type { MailIdentity } from "../../../logic/Mail/MailIdentity";
-  import type { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
+  import { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import { identityLabel, createOpenPGPKey, createSMIMEKey, addCertificateFile } from "./DigitalIDs";
   import { CertificateRequest } from "./CertificateRequest";
   import CertificateRequestFields from "./CertificateRequestFields.svelte";
@@ -69,6 +77,7 @@
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
   import FileSelector from "../../../frontend/Mail/Composer/Attachments/FileSelector.svelte";
   import ErrorMessageInline from "../../../frontend/Shared/ErrorMessageInline.svelte";
+  import { saveBlobAsFile } from "../../../frontend/Util/util";
   import { createEventDispatcher, tick } from "svelte";
   import { t } from "../../../l10n/l10n";
 
@@ -78,8 +87,9 @@
   export let key: SMIMEPrivateKey = null;
   const dispatch = createEventDispatcher<{ change: MailIdentity, close: void }>();
 
-  let type: "openpgp" | "smime" = key ? "smime" : "openpgp";
+  let type: "openpgp" | "smime" | "smime-kem" = key ? (key.isKEM ? "smime-kem" : "smime") : "openpgp";
   let postQuantumSignatures = false;
+  let onlyMLKEM = false;
   let request = CertificateRequest.forIdentity(identity);
   /** A key from before probably waits for its certificate */
   let requestSaved = !!key;
@@ -110,13 +120,17 @@
 
   async function onCreateKey() {
     error = null;
-    key = await createSMIMEKey(identity);
+    key = await createSMIMEKey(identity, type == "smime-kem" ? (onlyMLKEM ? "mlKem768" : "MLKEM768-ECDH-P256-SHA3-256") : undefined);
     dispatch("change", identity);
   }
 
   async function onSaveRequest() {
     error = null;
-    await request.save(key);
+    if (type == "smime-kem") {
+      await saveBlobAsFile(await key.generateKEMCSRFile(SMIMEPrivateKey.requestSigningKey(identity)));
+    } else {
+      await request.save(key);
+    }
     requestSaved = true;
   }
 

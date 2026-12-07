@@ -54,6 +54,8 @@
   export let identity: MailIdentity;
   /** null, until the user created it in step 1 */
   export let key: SMIMEPrivateKey = null;
+  /** For a post-quantum encryption key, e.g. "mlKem768". Its request is signed by our signing key. RFC 9883 */
+  export let kem: string = null;
   /** After the user added the certificate */
   export let onDone: () => void;
 
@@ -69,7 +71,7 @@
   async function onCreateKey() {
     error = null;
     assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
-    key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress);
+    key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, kem);
     identity.encryptionPrivateKeys.add(key);
     await identity.account.save();
   }

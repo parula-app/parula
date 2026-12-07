@@ -1,42 +1,46 @@
 <!-- The certificate request (CSR) for an S/MIME key, which the user sends to a CA -->
 <form bind:this={CSRForm}>
-  <hbox>
-    <hbox class="label">{$t`EMail address`}</hbox>
-    <input type="email" bind:value={CSRParams.E} spellcheck={false} required />
-  </hbox>
-  <hbox>
-    <hbox class="label">{$t`Common name`}</hbox>
-    <input type="text" bind:value={CSRParams.CN} spellcheck={false} required />
-  </hbox>
-  {#if CSRParams.OU != undefined}
+  {#if key?.isKEM}
+    <hbox>{$t`Your S/MIME certificate for signing signs the request, and the request has its name and email address.`}</hbox>
+  {:else}
     <hbox>
-      <hbox class="label">{$t`Organizational Unit`}</hbox>
-      <input type="text" bind:value={CSRParams.OU} spellcheck={false} />
+      <hbox class="label">{$t`EMail address`}</hbox>
+      <input type="email" bind:value={CSRParams.E} spellcheck={false} required />
     </hbox>
-  {/if}
-  {#if CSRParams.O != undefined}
     <hbox>
-      <hbox class="label">{$t`Organization`}</hbox>
-      <input type="text" bind:value={CSRParams.O} spellcheck={false} />
+      <hbox class="label">{$t`Common name`}</hbox>
+      <input type="text" bind:value={CSRParams.CN} spellcheck={false} required />
     </hbox>
-  {/if}
-  {#if CSRParams.L != undefined}
-    <hbox>
-      <hbox class="label">{$t`City / Locality`}</hbox>
-      <input type="text" bind:value={CSRParams.L} spellcheck={false} />
-    </hbox>
-  {/if}
-  {#if CSRParams.ST != undefined}
-    <hbox>
-      <hbox class="label">{$t`State / Region`}</hbox>
-      <input type="text" bind:value={CSRParams.ST} spellcheck={false} />
-    </hbox>
-  {/if}
-  {#if CSRParams.C != undefined}
-    <hbox>
-      <hbox class="label">{$t`Country`}</hbox>
-      <CountryDropDown bind:country={CSRParams.C} defaultCountry={CSRParams.E.split(".").pop()} />
-    </hbox>
+    {#if CSRParams.OU != undefined}
+      <hbox>
+        <hbox class="label">{$t`Organizational Unit`}</hbox>
+        <input type="text" bind:value={CSRParams.OU} spellcheck={false} />
+      </hbox>
+    {/if}
+    {#if CSRParams.O != undefined}
+      <hbox>
+        <hbox class="label">{$t`Organization`}</hbox>
+        <input type="text" bind:value={CSRParams.O} spellcheck={false} />
+      </hbox>
+    {/if}
+    {#if CSRParams.L != undefined}
+      <hbox>
+        <hbox class="label">{$t`City / Locality`}</hbox>
+        <input type="text" bind:value={CSRParams.L} spellcheck={false} />
+      </hbox>
+    {/if}
+    {#if CSRParams.ST != undefined}
+      <hbox>
+        <hbox class="label">{$t`State / Region`}</hbox>
+        <input type="text" bind:value={CSRParams.ST} spellcheck={false} />
+      </hbox>
+    {/if}
+    {#if CSRParams.C != undefined}
+      <hbox>
+        <hbox class="label">{$t`Country`}</hbox>
+        <CountryDropDown bind:country={CSRParams.C} defaultCountry={CSRParams.E.split(".").pop()} />
+      </hbox>
+    {/if}
   {/if}
   <hbox class="buttons">
     <Button
@@ -45,41 +49,43 @@
       onClick={onExportCSR}
       {errorCallback}
       />
-    <ButtonMenu buttonIcon={PlusIcon} label={$t`Toggle fields`}>
-      <MenuItem
-        label={$t`EMail address`}
-        disabled={true}
-        classes="font-normal" />
-      <MenuItem
-        label={$t`Common name`}
-        disabled={true}
-        classes="font-normal" />
-      <MenuItem
-        label={$t`Organizational unit`}
-        onClick={() => toggleCSRParam("OU")}
-        classes="font-normal" />
-      <MenuItem
-        label={$t`Organization`}
-        onClick={() => toggleCSRParam("O")}
-        classes="font-normal" />
-      <MenuItem
-        label={$t`City / Locality`}
-        onClick={() => toggleCSRParam("L")}
-        classes="font-normal" />
-      <MenuItem
-        label={$t`State / Region`}
-        onClick={() => toggleCSRParam("ST")}
-        classes="font-normal" />
-      <MenuItem
-        label={$t`Country`}
-        onClick={() => toggleCSRParam("C")}
-        classes="font-normal" />
-    </ButtonMenu>
+    {#if !key?.isKEM}
+      <ButtonMenu buttonIcon={PlusIcon} label={$t`Toggle fields`}>
+        <MenuItem
+          label={$t`EMail address`}
+          disabled={true}
+          classes="font-normal" />
+        <MenuItem
+          label={$t`Common name`}
+          disabled={true}
+          classes="font-normal" />
+        <MenuItem
+          label={$t`Organizational unit`}
+          onClick={() => toggleCSRParam("OU")}
+          classes="font-normal" />
+        <MenuItem
+          label={$t`Organization`}
+          onClick={() => toggleCSRParam("O")}
+          classes="font-normal" />
+        <MenuItem
+          label={$t`City / Locality`}
+          onClick={() => toggleCSRParam("L")}
+          classes="font-normal" />
+        <MenuItem
+          label={$t`State / Region`}
+          onClick={() => toggleCSRParam("ST")}
+          classes="font-normal" />
+        <MenuItem
+          label={$t`Country`}
+          onClick={() => toggleCSRParam("C")}
+          classes="font-normal" />
+      </ButtonMenu>
+    {/if}
   </hbox>
 </form>
 
 <script lang="ts">
-  import type { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
+  import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import type { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { saveBlobAsFile } from "../../../Util/util";
   import ButtonMenu from "../../../Shared/Menu/ButtonMenu.svelte";
@@ -108,7 +114,7 @@
   }
   async function onExportCSR() {
     if (CSRForm.reportValidity()) {
-      await saveBlobAsFile(await key.generateCSRFile(CSRParams));
+      await saveBlobAsFile(key.isKEM ? await key.generateKEMCSRFile(SMIMEPrivateKey.requestSigningKey(identity)) : await key.generateCSRFile(CSRParams));
       onSaved();
     }
   }
