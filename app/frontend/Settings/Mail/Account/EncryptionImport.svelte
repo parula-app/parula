@@ -44,7 +44,7 @@
     </MultiStep>
     <ErrorMessageInline ex={error} />
   {:else if showCreateSMIME}
-    <EncryptionSMIMESteps {identity} {kem} onDone={onClose} />
+    <EncryptionSMIMESteps {identity} postQuantum={postQuantumSignatures} onDone={onClose} />
   {:else}
     <hbox class="import">
       <hbox class="label">{$t`Import from`}</hbox>
@@ -87,30 +87,12 @@
       <Button
         label={$t`Create new S/MIME key`}
         icon={PlusIcon}
-        onClick={() => onCreateNewSMIME()}
+        onClick={onCreateNewSMIME}
         />
     </hbox>
     {#if postQuantumSignatures}
       <hbox class="create">{$t`Thunderbird and many other apps can't read this key yet`}</hbox>
     {/if}
-    <hbox class="create buttons">
-      <vbox>
-        <label>
-          <input type="radio" value={true} bind:group={useDualMLKEM} />
-          {$t`ML-KEM and ECDH combined: secret as long as one of the two is unbroken (recommended)`}
-        </label>
-        <label>
-          <input type="radio" value={false} bind:group={useDualMLKEM} />
-          {$t`Only ML-KEM: what public certificate authorities issue for now`}
-        </label>
-      </vbox>
-      <!-- The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-256: on the short list of the composite draft (section 10.3) and in CA/B Forum ballot SMC019; X25519 isn't. -->
-      <Button
-        label={$t`Create new post-quantum S/MIME encryption key`}
-        icon={PlusIcon}
-        onClick={() => onCreateNewSMIME(useDualMLKEM ? "MLKEM768-ECDH-P256-SHA3-256" : "mlKem768")}
-        />
-    </hbox>
   {/if}
 </vbox>
 
@@ -245,13 +227,8 @@
     await identity.account.save();
   }
 
-  let useDualMLKEM = true;
-
   let showCreateSMIME = false;
-  /** For a post-quantum encryption key, e.g. "mlKem768" */
-  let kem: string = null;
-  function onCreateNewSMIME(newKEM: string = null) {
-    kem = newKEM;
+  function onCreateNewSMIME() {
     showCreateSMIME = true;
     isOpen = true; // Stay open, when step 1 adds the new key
   }

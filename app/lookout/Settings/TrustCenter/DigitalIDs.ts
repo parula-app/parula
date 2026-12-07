@@ -108,10 +108,10 @@ export async function createOpenPGPKey(identity: MailIdentity, postQuantumSignat
   return key;
 }
 
-export async function createSMIMEKey(identity: MailIdentity, kem?: string): Promise<SMIMEPrivateKey> {
+export async function createSMIMEKey(identity: MailIdentity, algorithm?: string): Promise<SMIMEPrivateKey> {
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionSMIMESteps.svelte" onCreateKey()>
   assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
-  let key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, kem);
+  let key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, algorithm);
   identity.encryptionPrivateKeys.add(key);
   await identity.account.save();
   // </copied>
