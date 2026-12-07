@@ -74,12 +74,18 @@
 </OptionsPage>
 
 {#if isImportOpen && identity}
-  <ImportDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
-    on:close={() => { isImportOpen = false; }} />
+  <Dialog title={$t`Import Digital ID`} okLabel={$t`Import`} onOK={() => importContent.save()} okDisabled={importDisabled}
+    errorCallback={ex => importContent.showError(ex)} width="600px" on:close={() => { isImportOpen = false; }}>
+    <ImportDigitalID {identity} {identities} bind:okDisabled={importDisabled} bind:this={importContent}
+      on:change={event => onKeysChanged(event.detail)} />
+  </Dialog>
 {/if}
 {#if isExportOpen && identity}
-  <ExportDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
-    on:close={() => { isExportOpen = false; }} />
+  <Dialog title={$t`Export Digital ID`} okLabel={$t`Export…`} onOK={() => exportContent.save()} okDisabled={exportDisabled}
+    width="600px" on:close={() => { isExportOpen = false; }}>
+    <ExportDigitalID {identity} {identities} bind:okDisabled={exportDisabled} bind:this={exportContent}
+      on:change={event => onKeysChanged(event.detail)} />
+  </Dialog>
 {/if}
 {#if isGetOpen && identity}
   <GetDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
@@ -104,8 +110,9 @@
   import OptionsPage from "../Shared/OptionsPage.svelte";
   import OptionsSection from "../Shared/OptionsSection.svelte";
   import OptionsRow from "../Shared/OptionsRow.svelte";
-  import ImportDigitalIDDialog from "./ImportDigitalIDDialog.svelte";
-  import ExportDigitalIDDialog from "./ExportDigitalIDDialog.svelte";
+  import ImportDigitalID from "./ImportDigitalID.svelte";
+  import ExportDigitalID from "./ExportDigitalID.svelte";
+  import Dialog from "../../Shared/Dialog/Dialog.svelte";
   import GetDigitalIDDialog from "./GetDigitalIDDialog.svelte";
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
   import ComboBox from "../../Shared/Form/ComboBox.svelte";
@@ -131,7 +138,11 @@
   let sign = false;
   let fileSelector: FileSelector;
   let isImportOpen = false;
+  let importContent: ImportDigitalID;
+  let importDisabled: string | false = false;
   let isExportOpen = false;
+  let exportContent: ExportDigitalID;
+  let exportDisabled: string | false = false;
   let isGetOpen = false;
   let isRequestOpen = false;
 
