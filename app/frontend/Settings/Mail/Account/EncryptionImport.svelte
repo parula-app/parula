@@ -106,10 +106,8 @@
 </Menu>
 
 <script lang="ts">
-  import { PublicKey } from "../../../../logic/Mail/Encryption/PublicKey";
   import { PGPPrivateKey } from "../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
   import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
-  import { TrustLevel } from "../../../../logic/Mail/Encryption/enums";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { importPrivateKey, needsPassphrase, readPrivateKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
   import MultiStep from "./MultiStep.svelte";
@@ -233,17 +231,6 @@
   function onCreateNewSMIME() {
     showCreateSMIME = true;
     isOpen = true; // Stay open, when step 1 adds the new key
-  }
-
-  function makeKey(): PublicKey {
-    let key = Math.random() > 0.5 ? new PGPPrivateKey() : new SMIMEPrivateKey();
-    if (Math.random() < 0.2) {
-      key.trustLevel = TrustLevel.Personal;
-    }
-    key.userIDs.add(identity.emailAddress);
-    identity.encryptionPrivateKeys.add(key);
-    key.justCreated = true;
-    return key;
   }
   </script>
 
