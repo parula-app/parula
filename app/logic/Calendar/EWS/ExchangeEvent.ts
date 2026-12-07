@@ -44,10 +44,9 @@ export class ExchangeEvent extends Event {
    * @see ExchangeEMail.addTagOnServer() */
   async prepareSaveToServer(): Promise<void> {
     await super.prepareSaveToServer();
-    let account = this.calendar.mainAccount as ExchangeMailAccount;
-    let mailboxTags = account.tagsOfMailbox(this.calendar);
+    let account = this.calendar.mailAccount as ExchangeMailAccount;
     for (let tag of this.tags) {
-      mailboxTags.add(tag)
+      account.tags.add(tag)
         .catch(account.errorCallback);
     }
   }

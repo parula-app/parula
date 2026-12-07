@@ -88,7 +88,7 @@
 
   // <copied to="CalendarMenu.svelte, CalendarRibbon.svelte">
   function canShare(calendar: Calendar | null): boolean {
-    let account = calendar?.mainAccount;
+    let account = calendar?.mailAccount;
     return !!calendar?.sharePermissionLevels.length &&
       account instanceof MailAccount && !account.isDependentAccount && account.canShareWithPersons();
   }

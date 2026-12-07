@@ -1,6 +1,5 @@
 import { MailAccount, DeleteStrategy } from "../MailAccount";
 import { TLSSocketType } from "../../Abstract/TCPAccount";
-import type { Account } from "../../Abstract/Account";
 import { Calendar } from "../../Calendar/Calendar";
 import { ExchangeCalendar } from "../../Calendar/EWS/ExchangeCalendar";
 import { PersonUID } from "../../Abstract/PersonUID";
@@ -138,15 +137,6 @@ export class ExchangeMailAccount extends MailAccount {
   /** The tags that the server knows, with their colors */
   get tags(): ExchangeTags {
     return this._tags ??= this.newTags();
-  }
-
-  /** The tags of the mailbox that `account` belongs to: our own, or that of a shared mailbox, if we have it as account.
-   * E.g. a calendar of a shared mailbox and that mailbox are both our dependent accounts, with the same `username`. */
-  tagsOfMailbox(account: Account): ExchangeTags {
-    let sharedMailbox = this.dependentAccounts().find(acc =>
-      acc instanceof ExchangeMailAccount &&
-      acc.username == account.username) as ExchangeMailAccount;
-    return (sharedMailbox ?? this).tags;
   }
 
   newTags(): ExchangeTags {

@@ -127,6 +127,15 @@ export class Calendar extends Account {
     return [];
   }
 
+  /** The mail account of the mailbox that this calendar belongs to: of a shared mailbox, if we have it as account, else our main account.
+   * The calendar of a shared mailbox is a dependent account of our main account, like the mail account of that mailbox, with the same `username`. */
+  get mailAccount(): MailAccount | null {
+    let mainAccount = this.mainAccount;
+    return mainAccount instanceof MailAccount
+      ? mainAccount.dependentAccounts().find(acc => acc instanceof MailAccount && acc.username == this.username) as MailAccount ?? mainAccount
+      : null;
+  }
+
   /** When organizing an event, send invitations to participants using this email address and account */
   get inviteAs(): MailIdentity | null {
     let identities = appGlobal.emailAccounts.contents.map(acc => acc.identities.contents).flat();
@@ -142,8 +151,8 @@ export class Calendar extends Account {
       .catch(this.errorCallback);
   }
   get identitiesAvailable(): Collection<MailIdentity> {
-    if (this.mainAccount instanceof MailAccount) {
-      return this.mainAccount.identities;
+    if (this.mailAccount) {
+      return this.mailAccount.identities;
     }
     return appGlobal.emailAccounts.filter(acc => acc.canSendOutgoingInvitations).flatMap(acc => acc.identities);
   }
