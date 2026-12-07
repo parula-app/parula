@@ -12,14 +12,14 @@
   <span>{$t`State/Province *=> State or province of the person or company`}</span>
   <TextField bind:value={request.state} label={$t`State/Province *=> State or province of the person or company`} />
   <span>{$t`Country/Region *=> Country or region of the person or company`}</span>
-  <TextField bind:value={request.country} label={$t`Country/Region *=> Country or region of the person or company`} width="64px"
-    tooltip={$t`The code of the country or region with 2 letters, e.g. DE or US`} />
+  <CountryDropDown bind:country={request.country} emailAddress={request.emailAddress} classes="lo-text-field" />
 </FormGrid>
 
 <script lang="ts">
   import type { CertificateRequest } from "./CertificateRequest";
   import FormGrid from "../../Shared/Form/FormGrid.svelte";
   import TextField from "../../Shared/Form/TextField.svelte";
+  import CountryDropDown from "../../../frontend/Shared/CountryDropDown.svelte";
   import { t } from "../../../l10n/l10n";
 
   export let request: CertificateRequest;

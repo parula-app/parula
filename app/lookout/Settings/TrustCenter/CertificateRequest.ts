@@ -13,15 +13,10 @@ export class CertificateRequest {
   state = "";
   country = "";
 
-  static forIdentity(identity: MailIdentity, locale = navigator.language): CertificateRequest {
+  static forIdentity(identity: MailIdentity): CertificateRequest {
     let request = new CertificateRequest();
     request.name = identity?.realname ?? "";
     request.emailAddress = identity?.emailAddress ?? "";
-    try {
-      request.country = new Intl.Locale(locale).region ?? "";
-    } catch (ex) {
-      request.country = "";
-    }
     return request;
   }
 
@@ -33,7 +28,7 @@ export class CertificateRequest {
       OU: this.department.trim(),
       L: this.city.trim(),
       ST: this.state.trim(),
-      C: this.country.trim().toUpperCase(),
+      C: this.country,
     };
     for (let field in subject) {
       if (!subject[field]) {
@@ -49,9 +44,6 @@ export class CertificateRequest {
     }
     if (!this.emailAddress.trim()) {
       throw new UserError(gt`The certificate needs an e-mail address`);
-    }
-    if (this.country.trim() && !/^[A-Za-z]{2}$/.test(this.country.trim())) {
-      throw new UserError(gt`Please enter the country or region as a code with 2 letters, e.g. DE or US`);
     }
   }
 

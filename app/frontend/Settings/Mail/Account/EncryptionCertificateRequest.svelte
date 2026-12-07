@@ -34,8 +34,8 @@
   {/if}
   {#if CSRParams.C != undefined}
     <hbox>
-      <hbox class="label">{$t`Country code`}</hbox>
-      <input type="text" bind:value={CSRParams.C} spellcheck={false} size=2 minlength=2 maxlength=2 pattern="[A-Za-z]+" />
+      <hbox class="label">{$t`Country`}</hbox>
+      <CountryDropDown bind:country={CSRParams.C} emailAddress={CSRParams.E} />
     </hbox>
   {/if}
   <hbox class="buttons">
@@ -85,6 +85,7 @@
   import ButtonMenu from "../../../Shared/Menu/ButtonMenu.svelte";
   import MenuItem from "../../../Shared/Menu/MenuItem.svelte";
   import Button from "../../../Shared/Button.svelte";
+  import CountryDropDown from "../../../Shared/CountryDropDown.svelte";
   import PlusIcon from "lucide-svelte/icons/plus";
   import FileIcon from "lucide-svelte/icons/file-lock";
   import { showError } from "../../../Util/error";
@@ -99,14 +100,13 @@
   let CSRParams: Record<string, string | undefined> = {
     E: identity.emailAddress,
     CN: identity.realname,
-    C: new Intl.Locale(navigator.language).region,
+    C: "",
   };
   let CSRForm: HTMLFormElement;
   function toggleCSRParam(field: string) {
     CSRParams[field] = CSRParams[field] == undefined ? "" : undefined;
   }
   async function onExportCSR() {
-    CSRParams.C = CSRParams.C?.toUpperCase();
     if (CSRForm.reportValidity()) {
       await saveBlobAsFile(await key.generateCSRFile(CSRParams));
       onSaved();
