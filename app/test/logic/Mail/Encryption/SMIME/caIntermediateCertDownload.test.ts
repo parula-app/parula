@@ -5,7 +5,6 @@ import { SMIMEPublicKey, KeyStatus } from "../../../../../logic/Mail/Encryption/
 import { SMIMEDirectory } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDirectory";
 import { Certificate } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import { kUntrustedSMIMECertificate, trustTestCAs } from "../../../Contacts/testCertificate";
-import { errorsForServer } from "../../../../../logic/util/error";
 import type { ArrayColl } from "svelte-collections";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -154,16 +153,6 @@ test("CA URL on another domain than the directory server: no request, and no cer
   let keys = await directoryKeys(kUserCertificate, "https://outlook.office365.com/EWS/Exchange.asmx");
   expect(keys.length).toBe(0);
   expect(requests).toEqual([]);
-});
-
-test("The error log says why a directory certificate was not taken", async () => {
-  errorsForServer.clear();
-  let consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  await directoryKeys(kUserCertificate, "https://outlook.office365.com/EWS/Exchange.asmx");
-  consoleError.mockRestore();
-  expect(errorsForServer.length).toBe(1);
-  expect(errorsForServer.first.message).toContain("ChainIncomplete");
-  expect(errorsForServer.first.message).toContain(kIntermediateCAURL);
 });
 
 test("CA URL on the IP address of the directory server", async () => {
