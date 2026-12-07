@@ -3,7 +3,7 @@ import { Certificate, SignedData } from "./SMIMEASN1";
 import { CAIntermediateCertDownload } from "./CAIntermediateCertDownload";
 import { getBaseDomainFromURL } from "../../../util/netUtil";
 import { LoopGuard } from "../../../util/flow/LoopGuard";
-import { minorError } from "../../../util/error";
+import { logErrorToServer, minorError } from "../../../util/error";
 import { assert, type URLString } from "../../../util/util";
 import { ArrayColl } from "svelte-collections";
 
@@ -88,10 +88,12 @@ export class SMIMEDirectory {
   }
 
   /** The server could hand out a certificate of its own, or a valid one of another mailbox,
-   * e.g. one that the admin reads, so we take only those for this email address that a trusted CA issued */
+   * e.g. one that the admin reads, so we take only those for this email address that a trusted CA issued.
+   * The error log says why we did not take one, because the user sees only that the recipient has none. */
   protected async importTrustedKey(pem: string, emailAddress: string): Promise<SMIMEPublicKey | null> {
     let key = await SMIMEPublicKey.importPublicKey(pem);
     if (!key.isForEMailAddress(emailAddress)) {
+      logErrorToServer(new Error("Certificate from the directory not taken: It is for another email address"));
       return null;
     }
     let status = await key.keyStatus();
@@ -101,7 +103,16 @@ export class SMIMEDirectory {
     while (status == KeyStatus.ChainIncomplete && loop.nextRound() && await this.addMissingIssuer(key)) {
       status = await key.keyStatus();
     }
-    return status == KeyStatus.Valid ? key : null;
+    if (status != KeyStatus.Valid) {
+      try {
+        let chainEnd = Certificate.decodePEM((key.chain.last ?? key).certificate, { label: "CERTIFICATE" });
+        logErrorToServer(new Error(`Certificate from the directory not taken: ${KeyStatus[status]}, issuer URL ${SMIMEDirectory.intermediateCertDownload.issuerURL(chainEnd)}`));
+      } catch (ex) {
+        logErrorToServer(ex);
+      }
+      return null;
+    }
+    return key;
   }
 
   /**
