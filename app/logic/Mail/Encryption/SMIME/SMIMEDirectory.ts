@@ -104,8 +104,12 @@ export class SMIMEDirectory {
       status = await key.keyStatus();
     }
     if (status != KeyStatus.Valid) {
-      let chainEnd = Certificate.decodePEM((key.chain.last ?? key).certificate, { label: "CERTIFICATE" });
-      logErrorToServer(new Error(`Certificate from the directory not taken: ${KeyStatus[status]}, issuer URL ${SMIMEDirectory.intermediateCertDownload.issuerURL(chainEnd)}`));
+      try {
+        let chainEnd = Certificate.decodePEM((key.chain.last ?? key).certificate, { label: "CERTIFICATE" });
+        logErrorToServer(new Error(`Certificate from the directory not taken: ${KeyStatus[status]}, issuer URL ${SMIMEDirectory.intermediateCertDownload.issuerURL(chainEnd)}`));
+      } catch (ex) {
+        logErrorToServer(ex);
+      }
       return null;
     }
     return key;
