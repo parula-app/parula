@@ -69,8 +69,12 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
     }
     const openPGP = await import("openpgp");
     // A v4 key gets a v4 subkey. RFC 9980 section 3.5
-    let key = await (await this.openPGPPrivateKey(openPGP)).addSubkey({ type: "pqc" });
-    this.privateKeyArmored = (this.passphrase ? await openPGP.encryptKey({ privateKey: key, passphrase: this.passphrase }) : key).armor();
+    let openpgpKey = await this.openPGPPrivateKey(openPGP);
+    let key = await openpgpKey.addSubkey({ type: "pqc" });
+    let privateKey = this.passphrase
+      ? await openPGP.encryptKey({ privateKey: key, passphrase: this.passphrase })
+      : key;
+    this.privateKeyArmored = privateKey.armor();
     this._openPGPPrivateKey = key;
     this._openPGPPublicKey = key.toPublic();
     this.publicKeyArmored = this._openPGPPublicKey.armor();
