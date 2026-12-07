@@ -55,7 +55,9 @@
     <OptionsRow icon={CertificateIcon}>
       <span>{$t`Digital IDs or Certificates are documents that allow you to prove your identity in electronic transactions`}</span>
       <hbox class="buttons">
-        <DialogButton label={$t`Import/Export… *=> Import a Digital ID from a file or export it to a file`} onClick={() => { isImportExportOpen = true; }}
+        <DialogButton label={$t`Import… *=> Import a Digital ID from a file`} onClick={() => { isImportOpen = true; }}
+          disabled={!identity && $t`Add an email account first`} />
+        <DialogButton label={$t`Export… *=> Export a Digital ID to a file`} onClick={() => { isExportOpen = true; }}
           disabled={!identity && $t`Add an email account first`} />
         <DialogButton label={$t`Get a Digital ID…`} onClick={() => { isGetOpen = true; }}
           disabled={!identity && $t`Add an email account first`} />
@@ -71,9 +73,19 @@
   </OptionsSection>
 </OptionsPage>
 
-{#if isImportExportOpen && identity}
-  <DigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
-    on:close={() => { isImportExportOpen = false; }} />
+{#if isImportOpen && identity}
+  <Dialog title={$t`Import Digital ID`} okLabel={$t`Import`} onOK={() => importContent.save()} okDisabled={importDisabled}
+    width="600px" on:close={() => { isImportOpen = false; }}>
+    <ImportDigitalID {identity} {identities} bind:okDisabled={importDisabled} bind:this={importContent}
+      on:change={event => onKeysChanged(event.detail)} />
+  </Dialog>
+{/if}
+{#if isExportOpen && identity}
+  <Dialog title={$t`Export Digital ID`} okLabel={$t`Export…`} onOK={() => exportContent.save()} okDisabled={exportDisabled}
+    width="600px" on:close={() => { isExportOpen = false; }}>
+    <ExportDigitalID {identity} {identities} bind:okDisabled={exportDisabled} bind:this={exportContent}
+      on:change={event => onKeysChanged(event.detail)} />
+  </Dialog>
 {/if}
 {#if isGetOpen && identity}
   <GetDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
@@ -97,7 +109,9 @@
   import OptionsPage from "../Shared/OptionsPage.svelte";
   import OptionsSection from "../Shared/OptionsSection.svelte";
   import OptionsRow from "../Shared/OptionsRow.svelte";
-  import DigitalIDDialog from "./DigitalIDDialog.svelte";
+  import ImportDigitalID from "./ImportDigitalID.svelte";
+  import ExportDigitalID from "./ExportDigitalID.svelte";
+  import Dialog from "../../Shared/Dialog/Dialog.svelte";
   import GetDigitalIDDialog from "./GetDigitalIDDialog.svelte";
   import CertificateRequestDialog from "./CertificateRequestDialog.svelte";
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
@@ -123,7 +137,12 @@
   let encrypt = false;
   let sign = false;
   let fileSelector: FileSelector;
-  let isImportExportOpen = false;
+  let isImportOpen = false;
+  let importContent: ImportDigitalID;
+  let importDisabled: string | false = false;
+  let isExportOpen = false;
+  let exportContent: ExportDigitalID;
+  let exportDisabled: string | false = false;
   let isGetOpen = false;
   let isRequestOpen = false;
 
