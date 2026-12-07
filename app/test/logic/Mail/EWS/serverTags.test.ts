@@ -31,6 +31,8 @@ class TestEWSAccount extends EWSAccount {
     if (request.m$GetUserConfiguration) {
       expect(request.m$GetUserConfiguration.m$UserConfigurationName.Name).toBe("CategoryList");
       expect(request.m$GetUserConfiguration.m$UserConfigurationName.t$DistinguishedFolderId.Id).toBe("calendar");
+      expect(request.m$GetUserConfiguration.m$UserConfigurationName.t$DistinguishedFolderId.t$Mailbox?.t$EmailAddress)
+        .toBe(this.isDependentAccount ? "shared@example.com" : undefined);
       if (this.categoryListXML == null) {
         throw notFound(request);
       }
@@ -84,6 +86,7 @@ function newTestAccount(mainAccount?: TestEWSAccount): TestEWSAccount {
   let account = new TestEWSAccount();
   if (mainAccount) {
     account.initFromMainAccount(mainAccount);
+    account.username = "shared@example.com";
   }
   account.name = "Test";
   account.emailAddress = "user@example.com";
@@ -339,12 +342,12 @@ test("A tag with a comma is not added as category, because Exchange does not all
 test("Tagging a message in a shared mailbox adds the category to the list of our own account", async () => {
   let account = newTestAccount();
   let sharedMailbox = newTestAccount(account);
-  // Shared mailboxes use the category list of the main account
   sharedMailbox.categoryListXML = null;
   await account.tags.load();
   await sharedMailbox.tags.load();
   let email = sharedMailbox.inbox.messages.first as EWSEMail;
   account.serverCalls.length = 0;
+  sharedMailbox.serverCalls.length = 0;
 
   await email.addTag(newTag("Customer", "#4AB63F"));
   await tagsSavedOnServer(sharedMailbox);
@@ -354,4 +357,30 @@ test("Tagging a message in a shared mailbox adds the category to the list of our
   expect(account.serverCalls).toEqual(["GetUserConfiguration", "UpdateUserConfiguration"]);
   expect(tagsOnServer(account).map(tag => tag.name)).toContain("Customer");
   expect(account.reportedErrors).toEqual([]);
+});
+
+test("The categories of a shared mailbox appear as tags, with their colors", async () => {
+  let account = newTestAccount();
+  account.categoryListXML = null;
+  let sharedMailbox = newTestAccount(account);
+  await account.tags.load();
+
+  await sharedMailbox.tags.load();
+
+  expect(sharedMailbox.serverCalls).toEqual(["GetUserConfiguration"]);
+  expect(availableTags.contents.map(tag => [tag.name, tag.color])).toContainEqual(["Projekt Größe", "#3267B8"]);
+});
+
+test("The colors of our own categories win over those of a shared mailbox", async () => {
+  let account = newTestAccount();
+  let sharedMailbox = newTestAccount(account);
+  sharedMailbox.categoryListXML = kCategoryListXML
+    .replace(`name="Red Category" color="0"`, `name="Red Category" color="4"`)
+    .replace(`</categories>`, `<category name="Shared only" color="9" keyboardShortcut="0" lastTimeUsed="2026-01-01T00:00:00.000" lastSessionUsed="0" guid="{11111111-2222-3333-4444-555555555555}"/></categories>`);
+  await account.tags.load();
+
+  await sharedMailbox.tags.load();
+
+  expect(getTagByName("Red Category").color).toBe("#D6252E");
+  expect(getTagByName("Shared only").color).toBe("#A34E78");
 });

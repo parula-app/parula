@@ -5,7 +5,7 @@ import type { Tag } from "../../Abstract/Tag";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../../l10n/l10n";
 
-/** `MasterCategoryList` from `GetOwaUserConfiguration`, which is where OWA itself gets it */
+/** `MasterCategoryList` from `GetOwaUserConfiguration`, which is where OWA itself gets it, and for shared mailboxes from `GetMasterCategoryList` */
 export class OWATags extends ExchangeTags {
   declare readonly account: OWAAccount;
 
@@ -14,8 +14,10 @@ export class OWATags extends ExchangeTags {
   }
 
   protected async loadFromServer() {
-    let configuration = await this.account.callOWA(new OWAGetOwaUserConfigurationRequest());
-    return sanitize.array(configuration.MasterCategoryList?.MasterList, []).map(category => ({
+    let masterList = !this.account.isDependentAccount
+      ? (await this.account.callOWA(new OWAGetOwaUserConfigurationRequest())).MasterCategoryList?.MasterList
+      : (await this.account.callOWA(new OWAGetMasterCategoryListRequest(this.account.username))).MasterList;
+    return sanitize.array(masterList, []).map(category => ({
       name: category?.Name,
       color: category?.Color,
     }));
@@ -39,6 +41,21 @@ export class OWATags extends ExchangeTags {
 class OWAGetOwaUserConfigurationRequest {
   get action() {
     return "GetOwaUserConfiguration";
+  }
+}
+
+class OWAGetMasterCategoryListRequest {
+  readonly request: any;
+
+  constructor(emailAddress: string) {
+    this.request = {
+      __type: "GetMasterCategoryListRequest:#Exchange",
+      EmailAddress: emailAddress,
+    };
+  }
+
+  get action() {
+    return "GetMasterCategoryList";
   }
 }
 

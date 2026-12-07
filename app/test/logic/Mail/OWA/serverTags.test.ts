@@ -17,6 +17,10 @@ class TestOWAAccount extends OWAAccount {
     { __type: "CategoryType:#Exchange", Name: "Customer", Color: 7, Id: "a2" },
     { __type: "CategoryType:#Exchange", Name: "Uncolored", Color: -1, Id: "a3" },
   ];
+  /** As `GetMasterCategoryList` returns it for a shared mailbox */
+  sharedMasterList: any[] = [
+    { __type: "CategoryType:#Exchange", Name: "Shared project", Color: 9, Id: "b1" },
+  ];
   readonly calls: { action: string, body: any }[] = [];
   readonly reportedErrors: Error[] = [];
 
@@ -25,6 +29,9 @@ class TestOWAAccount extends OWAAccount {
     this.calls.push({ action, body: JSON.parse(options.body) });
     if (action == "GetOwaUserConfiguration") {
       return { MasterCategoryList: { MasterList: this.masterList, DefaultList: [] } };
+    }
+    if (action == "GetMasterCategoryList") {
+      return { MasterList: this.sharedMasterList, WasSuccessful: true, ErrorCode: 0 };
     }
     if (action == "UpdateMasterCategoryList") {
       // The server ignores categories that it already has
@@ -134,4 +141,19 @@ test("Tagging a message with an existing category does not change the master lis
   await tagsSavedOnServer(account);
 
   expect(account.calls.map(call => call.action)).toEqual(["UpdateItem"]);
+});
+
+test("The master categories of a shared mailbox appear as tags, with their colors", async () => {
+  let account = newTestAccount();
+  let sharedMailbox = new OWAAccount();
+  sharedMailbox.initFromMainAccount(account);
+  sharedMailbox.username = "shared@example.com";
+
+  await sharedMailbox.tags.load();
+
+  expect(account.calls.map(call => call.action)).toEqual(["GetMasterCategoryList"]);
+  expect(account.calls[0].body.request.EmailAddress).toBe("shared@example.com");
+  expect(availableTags.contents.map(tag => [tag.name, tag.color])).toEqual([
+    ["Shared project", "#A34E78"],
+  ]);
 });

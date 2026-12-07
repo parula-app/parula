@@ -6,7 +6,7 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /** The tags that the Exchange mailbox knows, with their colors.
  * Exchange calls them categories. A mail has only the names of its tags.
- * Shared mailboxes use the tags of the main account.
+ * Shared mailboxes load their own tags, but add new tags to the main account, whose colors win.
  *
  * Protocols that support it override `supported`, `loadFromServer()` and `addOnServer()`. */
 export class ExchangeTags {
@@ -28,7 +28,7 @@ export class ExchangeTags {
   /** Reads the tags from the server and adds them, with their colors, to `availableTags`.
    * Never removes local tags, because `availableTags` is shared by all accounts. */
   async load(): Promise<void> {
-    if (!this.supported || this.account.isDependentAccount) {
+    if (!this.supported) {
       return;
     }
     let serverTags = (await this.loadFromServer())
@@ -38,6 +38,7 @@ export class ExchangeTags {
       }))
       .filter(serverTag => serverTag.name);
     this.names = new Set(serverTags.map(serverTag => serverTag.name.toLowerCase()));
+    let mainNames = (this.account.mainAccount as ExchangeMailAccount)?.tags.names;
     let changed = false;
     for (let { name, color } of serverTags) {
       let tag = getTagByName(name, false);
@@ -45,7 +46,7 @@ export class ExchangeTags {
         availableTags.add(tag);
         changed = true;
       }
-      if (color && tag.color != color) {
+      if (color && tag.color != color && !mainNames?.has(name.toLowerCase())) {
         tag.color = color;
         changed = true;
       }
