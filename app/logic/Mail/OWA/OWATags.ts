@@ -23,7 +23,8 @@ export class OWATags extends ExchangeTags {
     }));
   }
 
-  /** The server skips names that it already has */
+  /** The server skips names that it already has.
+   * It adds to the mailbox that we log on to, which on-premises is the user's own, also for shared mailboxes, see `getRequestHeaders()`. */
   protected async addOnServer(tag: Tag): Promise<void> {
     let response = await this.account.callOWA(new OWAUpdateMasterCategoryListRequest([{
       __type: "CategoryType:#Exchange",

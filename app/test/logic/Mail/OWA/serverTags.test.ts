@@ -21,12 +21,12 @@ class TestOWAAccount extends OWAAccount {
   sharedMasterList: any[] = [
     { __type: "CategoryType:#Exchange", Name: "Shared project", Color: 9, Id: "b1" },
   ];
-  readonly calls: { action: string, body: any }[] = [];
+  readonly calls: { action: string, body: any, mailbox: string }[] = [];
   readonly reportedErrors: Error[] = [];
 
   async callOWAShared(url: string, options: any): Promise<any> {
     let action = options.headers.Action;
-    this.calls.push({ action, body: JSON.parse(options.body) });
+    this.calls.push({ action, body: JSON.parse(options.body), mailbox: options.headers["x-owa-explicitlogonuser"] });
     if (action == "GetOwaUserConfiguration") {
       return { MasterCategoryList: { MasterList: this.masterList, DefaultList: [] } };
     }
@@ -156,4 +156,24 @@ test("The master categories of a shared mailbox appear as tags, with their color
   expect(availableTags.contents.map(tag => [tag.name, tag.color])).toEqual([
     ["Shared project", "#A34E78"],
   ]);
+});
+
+test("Office 365: Tagging a message in a shared mailbox adds the category to the shared mailbox", async () => {
+  let account = newTestAccount();
+  account.authorizationHeader = "Bearer token";
+  let sharedMailbox = newTestAccount();
+  sharedMailbox.initFromMainAccount(account);
+  sharedMailbox.username = "shared@example.com";
+  await sharedMailbox.tags.load();
+  let email = sharedMailbox.inbox.messages.first as OWAEMail;
+  account.calls.length = 0;
+
+  await email.addTag(newTag("Project", "#4AB63F"));
+  await tagsSavedOnServer(sharedMailbox);
+
+  expect(account.calls.map(call => [call.action, call.mailbox])).toEqual([
+    ["UpdateItem", "shared@example.com"],
+    ["UpdateMasterCategoryList", "shared@example.com"],
+  ]);
+  expect(sharedMailbox.calls).toEqual([]);
 });

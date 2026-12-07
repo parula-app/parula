@@ -6,7 +6,7 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /** The tags that the Exchange mailbox knows, with their colors.
  * Exchange calls them categories. A mail has only the names of its tags.
- * Shared mailboxes load their own tags, but add new tags to the main account, whose colors win.
+ * Each shared mailbox has its own tags, but the colors of the main account win.
  *
  * Protocols that support it override `supported`, `loadFromServer()` and `addOnServer()`. */
 export class ExchangeTags {
@@ -58,10 +58,6 @@ export class ExchangeTags {
 
   /** Adds the tag to the server, unless the server has it already */
   async add(tag: Tag): Promise<void> {
-    if (this.account.isDependentAccount) {
-      await (this.account.mainAccount as ExchangeMailAccount).tags.add(tag);
-      return;
-    }
     let name = tag.name.toLowerCase();
     // Exchange doesn't allow commas in category names
     if (!this.supported || name.includes(",")) {

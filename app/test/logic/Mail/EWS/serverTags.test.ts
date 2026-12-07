@@ -29,10 +29,7 @@ class TestEWSAccount extends EWSAccount {
     let operation = Object.keys(request)[0].replace("m$", "");
     this.serverCalls.push(operation);
     if (request.m$GetUserConfiguration) {
-      expect(request.m$GetUserConfiguration.m$UserConfigurationName.Name).toBe("CategoryList");
-      expect(request.m$GetUserConfiguration.m$UserConfigurationName.t$DistinguishedFolderId.Id).toBe("calendar");
-      expect(request.m$GetUserConfiguration.m$UserConfigurationName.t$DistinguishedFolderId.t$Mailbox?.t$EmailAddress)
-        .toBe(this.isDependentAccount ? "shared@example.com" : undefined);
+      this.checkCategoryListName(request.m$GetUserConfiguration.m$UserConfigurationName);
       if (this.categoryListXML == null) {
         throw notFound(request);
       }
@@ -45,6 +42,7 @@ class TestEWSAccount extends EWSAccount {
       };
     }
     if (request.m$UpdateUserConfiguration) {
+      this.checkCategoryListName(request.m$UpdateUserConfiguration.m$UserConfiguration.t$UserConfigurationName);
       if (this.categoryListXML == null) {
         throw notFound(request);
       }
@@ -52,6 +50,7 @@ class TestEWSAccount extends EWSAccount {
       return { ResponseClass: "Success" };
     }
     if (request.m$CreateUserConfiguration) {
+      this.checkCategoryListName(request.m$CreateUserConfiguration.m$UserConfiguration.t$UserConfigurationName);
       this.categoryListXML = savedXML(request.m$CreateUserConfiguration);
       return { ResponseClass: "Success" };
     }
@@ -59,6 +58,13 @@ class TestEWSAccount extends EWSAccount {
       return { Items: { Message: { ItemId: { Id: "item-1" } } } };
     }
     throw new Error("Unexpected EWS call " + JSON.stringify(request));
+  }
+
+  /** The category list of this mailbox, also for a shared mailbox */
+  checkCategoryListName(name: any) {
+    expect(name.Name).toBe("CategoryList");
+    expect(name.t$DistinguishedFolderId.Id).toBe("calendar");
+    expect(name.t$DistinguishedFolderId.t$Mailbox?.t$EmailAddress).toBe(this.isDependentAccount ? "shared@example.com" : undefined);
   }
 }
 
@@ -72,8 +78,6 @@ function notFound(request: any) {
 
 function savedXML(request: any): string {
   let config = request.m$UserConfiguration;
-  expect(config.t$UserConfigurationName.Name).toBe("CategoryList");
-  expect(config.t$UserConfigurationName.t$DistinguishedFolderId.Id).toBe("calendar");
   return new TextDecoder().decode(Uint8Array.from(atob(config.t$XmlData), char => char.charCodeAt(0)));
 }
 
@@ -339,7 +343,7 @@ test("A tag with a comma is not added as category, because Exchange does not all
   expect(account.serverCalls).toEqual(["UpdateItem"]);
 });
 
-test("Tagging a message in a shared mailbox adds the category to the list of our own account", async () => {
+test("Tagging a message in a shared mailbox adds the category to the list of the shared mailbox", async () => {
   let account = newTestAccount();
   let sharedMailbox = newTestAccount(account);
   sharedMailbox.categoryListXML = null;
@@ -351,12 +355,11 @@ test("Tagging a message in a shared mailbox adds the category to the list of our
 
   await email.addTag(newTag("Customer", "#4AB63F"));
   await tagsSavedOnServer(sharedMailbox);
-  await tagsSavedOnServer(account);
 
-  expect(sharedMailbox.serverCalls).toEqual(["UpdateItem"]);
-  expect(account.serverCalls).toEqual(["GetUserConfiguration", "UpdateUserConfiguration"]);
-  expect(tagsOnServer(account).map(tag => tag.name)).toContain("Customer");
-  expect(account.reportedErrors).toEqual([]);
+  expect(sharedMailbox.serverCalls).toEqual(["UpdateItem", "GetUserConfiguration", "UpdateUserConfiguration", "CreateUserConfiguration"]);
+  expect(tagsOnServer(sharedMailbox)).toEqual([{ name: "Customer", color: 4 }]);
+  expect(account.serverCalls).toEqual([]);
+  expect(sharedMailbox.reportedErrors).toEqual([]);
 });
 
 test("The categories of a shared mailbox appear as tags, with their colors", async () => {
