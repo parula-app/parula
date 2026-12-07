@@ -104,98 +104,8 @@
         <vbox>
           {#await keyStatusAsync then keyStatus}
             {#if keyStatus == KeyStatus.NoCertificate}
-              <hbox>
-                <Button
-                  label={$t`Please add this private key's certificate.`}
-                  onClick={onAddCertificateSMIME}
-                  />
-                {#if CSRParams}
-                  <ButtonMenu buttonIcon={PlusIcon} label={$t`Toggle fields`}>
-                    <MenuItem
-                      label={$t`EMail address`}
-                      disabled={true}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`Common name`}
-                      disabled={true}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`Organizational unit`}
-                      onClick={() => toggleCSRParam("OU")}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`Organization`}
-                      onClick={() => toggleCSRParam("O")}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`City / Locality`}
-                      onClick={() => toggleCSRParam("L")}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`State / Region`}
-                      onClick={() => toggleCSRParam("ST")}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`Country`}
-                      onClick={() => toggleCSRParam("C")}
-                      classes="font-normal" />
-                  </ButtonMenu>
-                {:else}
-                  <Button
-                    label={$t`Make a certificate request for this private key.`}
-                    onClick={newCSRParams}
-                    />
-                {/if}
-              </hbox>
-              {#if CSRParams}
-                <form bind:this={CSRForm}>
-                  <hbox>
-                    <hbox class="label">{$t`EMail address`}</hbox>
-                    <input type="email" bind:value={CSRParams.E} spellcheck={false} required />
-                  </hbox>
-                  <hbox>
-                    <hbox class="label">{$t`Common name`}</hbox>
-                    <input type="text" bind:value={CSRParams.CN} spellcheck={false} required />
-                  </hbox>
-                  {#if CSRParams.OU != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`Organizational Unit`}</hbox>
-                      <input type="text" bind:value={CSRParams.OU} spellcheck={false} />
-                    </hbox>
-                  {/if}
-                  {#if CSRParams.O != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`Organization`}</hbox>
-                      <input type="text" bind:value={CSRParams.O} spellcheck={false} />
-                    </hbox>
-                  {/if}
-                  {#if CSRParams.L != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`City / Locality`}</hbox>
-                      <input type="text" bind:value={CSRParams.L} spellcheck={false} />
-                    </hbox>
-                  {/if}
-                  {#if CSRParams.ST != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`State / Region`}</hbox>
-                      <input type="text" bind:value={CSRParams.ST} spellcheck={false} />
-                    </hbox>
-                  {/if}
-                  {#if CSRParams.C != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`Country code`}</hbox>
-                      <input type="text" bind:value={CSRParams.C} spellcheck={false} size=2 minlength=2 maxlength=2 pattern="[A-Za-z]+" />
-                    </hbox>
-                  {/if}
-                  <hbox>
-                    <Button
-                      label={$t`Save certificate request to file...`}
-                      icon={FileIcon}
-                      onClick={onExportCSR}
-                      />
-                  </hbox>
-                </form>
-              {/if}
+              <EncryptionSMIMESteps key={key as SMIMEPrivateKey} {identity}
+                onDone={() => { keyStatusAsync = (key as SMIMEPrivateKey).keyStatus(); }} />
             {:else if keyStatus == KeyStatus.ChainInvalid}
               <hbox>{$t`The certificate chain could not be verified.`}</hbox>
             {:else if keyStatus == KeyStatus.ChainIncomplete}
@@ -291,14 +201,11 @@
   import { appName } from "../../../../logic/build";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
   import Checkbox from "../../../Shared/Checkbox.svelte";
-  import ButtonMenu from "../../../Shared/Menu/ButtonMenu.svelte";
   import RoundButton from "../../../Shared/RoundButton.svelte";
   import Button from "../../../Shared/Button.svelte";
   import Clickable from "../../../Shared/Clickable.svelte";
   import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
-  import MenuItem from "../../../Shared/Menu/MenuItem.svelte";
-  import PlusIcon from "lucide-svelte/icons/plus";
-  import FileIcon from "lucide-svelte/icons/file-lock";
+  import EncryptionSMIMESteps from "./EncryptionSMIMESteps.svelte";
   import SignIcon from "lucide-svelte/icons/signature";
   import EncryptIcon from "lucide-svelte/icons/lock";
   import UnusedIcon from "lucide-svelte/icons/circle-dashed";
@@ -319,8 +226,6 @@
   $: keyStatusAsync = key instanceof SMIMEPublicKey ? key.keyStatus() : null;
 
   let isExpanded = key.justCreated;
-  let CSRParams: Record<string, string | undefined>;
-  let CSRForm: HTMLFormElement;
 
   let showSecretPassphrase = false;
   async function onExportPrivate() {
@@ -370,23 +275,6 @@
     (key as SMIMEPrivateKey).chain.remove(certificate);
     keyStatusAsync = (key as SMIMEPrivateKey).keyStatus();
     await identity.account.save();
-  }
-  function newCSRParams() {
-    CSRParams = {
-      E: identity.emailAddress,
-      CN: identity.realname,
-      C: new Intl.Locale(navigator.language).region,
-    };
-  }
-  function toggleCSRParam(field: string) {
-    CSRParams[field] = CSRParams[field] == undefined ? "" : undefined;
-  }
-  async function onExportCSR() {
-    CSRParams.C = CSRParams.C?.toUpperCase();
-    if (CSRForm.reportValidity()) {
-      await saveBlobAsFile(await (key as SMIMEPrivateKey).generateCSRFile(CSRParams));
-      CSRParams = undefined;
-    }
   }
 </script>
 

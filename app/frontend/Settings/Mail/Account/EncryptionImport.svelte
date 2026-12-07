@@ -1,7 +1,7 @@
 <vbox class="key-import">
-  {#if showImport}
+  {#if showImport || showCreateSMIME}
     <hbox class="header">
-      <hbox class="title">{$t`Import secret key`}</hbox>
+      <hbox class="title">{showImport ? $t`Import secret key` : $t`New S/MIME key`}</hbox>
       <hbox flex />
       <RoundButton
         label={$t`Close`}
@@ -12,6 +12,8 @@
         padding="4px"
         />
     </hbox>
+  {/if}
+  {#if showImport}
     <EncryptionStep number={1} current={importStep}
       title={$t`Key file`}
       explanation={$t`The file with your secret key, from your certificate authority or your backup.`}>
@@ -42,6 +44,8 @@
       </hbox>
     </EncryptionStep>
     <ErrorMessageInline ex={error} />
+  {:else if showCreateSMIME}
+    <EncryptionSMIMESteps {identity} onDone={onClose} />
   {:else}
     <hbox class="import">
       <hbox class="label">{$t`Import from`}</hbox>
@@ -110,6 +114,7 @@
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { importPrivateKey, needsPassphrase, readPrivateKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
   import EncryptionStep from "./EncryptionStep.svelte";
+  import EncryptionSMIMESteps from "./EncryptionSMIMESteps.svelte";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
   import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
   import Menu from "../../../Shared/Menu/Menu.svelte";
@@ -134,6 +139,7 @@
 
   function onClose() {
     showImport = false;
+    showCreateSMIME = false;
     isOpen = false;
   }
 
@@ -224,13 +230,10 @@
     await identity.account.save();
   }
 
-  async function onCreateNewSMIME() {
-    assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
-    let key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress);
-    identity.encryptionPrivateKeys.add(key);
-    showObsolete = true;
-    isOpen = false;
-    await identity.account.save();
+  let showCreateSMIME = false;
+  function onCreateNewSMIME() {
+    showCreateSMIME = true;
+    isOpen = true; // Stay open, when step 1 adds the new key
   }
 
   function makeKey(): PublicKey {
