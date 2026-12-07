@@ -5,7 +5,7 @@
   </FormGrid>
   <MultiStep number={1} current={step}
     title={$t`Import File *=> File that contains the Digital ID to import`}
-    explanation={$t`The file with your Digital ID, from your certificate authority, your company, or your backup.`}>
+    explanation={$t`The file with your Digital ID, from your backup, your company, or your certificate authority.`}>
     <hbox class="file">
       <TextField value={file?.name ?? ""} readonly label={$t`Import File *=> File that contains the Digital ID to import`} />
       <DialogButton label={$t`Browse… *=> Choose a file on the computer`} onClick={onBrowse} errorCallback={showError} />
