@@ -1,4 +1,5 @@
-<Dialog title={$t`Import Digital ID`} okLabel={$t`Import`} onOK={() => content.save()} {okDisabled} width="600px" on:close>
+<Dialog title={$t`Import Digital ID`} okLabel={$t`Import`} onOK={() => content.save()} {okDisabled}
+  errorCallback={ex => content.showError(ex)} width="600px" on:close>
   <ImportDigitalID bind:identity {identities} bind:okDisabled bind:this={content} on:change />
 </Dialog>
 

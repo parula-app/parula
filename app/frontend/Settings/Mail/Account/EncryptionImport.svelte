@@ -14,7 +14,7 @@
     </hbox>
     <EncryptionStep number={1} current={importStep}
       title={$t`Key file`}
-      explanation={$t`The file with your secret key, from your certificate authority or your backup.`}>
+      explanation={$t`The file with your secret key, from your certificate authority, your company, or your backup.`}>
       <hbox class="file">
         <Button
           label={$t`Select file…`}
@@ -28,8 +28,7 @@
       </hbox>
     </EncryptionStep>
     <EncryptionStep number={2} current={importStep}
-      title={$t`Password`}
-      explanation={$t`The password that you chose for this file.`}>
+      title={$t`Password`}>
       <hbox class="password">
         <input type="password" bind:value={passphrase} bind:this={passwordInput}
           on:keydown={event => onKeyEnter(event, () => catchErrors(onImportWithPassword, showError))} />

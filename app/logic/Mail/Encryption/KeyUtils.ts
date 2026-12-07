@@ -178,13 +178,16 @@ export async function readPrivateKeyFile(file: File, passphrase: string): Promis
 }
 
 /** Whether the user needs to enter the passphrase of the key file that they picked,
- * before `readPrivateKeyFile()` and `importPrivateKey()` can read it */
+ * before `readPrivateKeyFile()` and `importPrivateKey()` can read it.
+ * Throws, if the file has no secret key, so that the user sees it right after picking it. */
 export async function needsPassphrase(file: File): Promise<boolean> {
   let fileContents = new Uint8Array(await file.arrayBuffer());
   if (fileContents[0] == 0x30) {
     return PKCS12.needsPassphrase(fileContents);
   }
   let fileContent = new TextDecoder().decode(fileContents);
+  assert(!fileContent.includes("PUBLIC KEY"), gt`This is a public key. If this is your key, you should also have the secret key in another file.`);
+  assert(fileContent.includes("PRIVATE KEY"), gt`Could not find a key in this file`);
   if (fileContent.includes("-----BEGIN PGP PRIVATE KEY BLOCK-----")) {
     return await PGPPrivateKey.needsPassphrase(fileContent);
   }
