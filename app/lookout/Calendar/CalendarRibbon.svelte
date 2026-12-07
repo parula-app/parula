@@ -54,8 +54,8 @@
         onClick={() => openApp(contactsMustangApp, {})} />
     </RibbonGroup>
   </RibbonTab>
-  <RibbonTab label={$t`Send / Receive`}>
-    <RibbonGroup label={$t`Send & Receive`}>
+  <RibbonTab label={$t`Sync *=> Send / Receive`}>
+    <RibbonGroup label={$t`Sync *=> Send & Receive`}>
       <RibbonButton label={$t`Update Folder`} shortLabel={$t`Update *=> Get the latest items of the selected folder from the server`} icon={SyncIcon}
         tooltip={$t`Get the latest events of the selected calendar`}
         onClick={() => CalendarActions.update([ $selectedCalendar ])}
