@@ -1,6 +1,5 @@
 import { Event } from "../Event";
 import type { ExchangeMailAccount } from "../../Mail/EWS/ExchangeMailAccount";
-import { appGlobal } from "../../app";
 
 export class ExchangeEvent extends Event {
   /** The time zone in which the server sent the times of this all-day event.
@@ -45,12 +44,10 @@ export class ExchangeEvent extends Event {
    * @see ExchangeEMail.addTagOnServer() */
   async prepareSaveToServer(): Promise<void> {
     await super.prepareSaveToServer();
-    let mainAccount = this.calendar.mainAccount as ExchangeMailAccount;
-    // The calendar of a shared mailbox belongs to the main account, but its tags to the shared mailbox, if we have it
-    let account = appGlobal.emailAccounts.find(acc =>
-      acc.mainAccount == mainAccount && acc.username == this.calendar.username) as ExchangeMailAccount ?? mainAccount;
+    let account = this.calendar.mainAccount as ExchangeMailAccount;
+    let mailboxTags = account.tagsOfMailbox(this.calendar.username);
     for (let tag of this.tags) {
-      account.tags.add(tag)
+      mailboxTags.add(tag)
         .catch(account.errorCallback);
     }
   }
