@@ -479,11 +479,13 @@ export class SMIMEPublicKey extends PublicKey {
   }
 
   /** Of `keys`, the certificate that recipients shall encrypt to, when this certificate signs:
-   * the best one for encryption, of those that `pairsWith()` this one. RFC 8551 section 2.5.3
+   * the best one for encryption, of those that `pairsWith()` this one, and of equally good ones the newest,
+   * e.g. the renewed one. RFC 8551 section 2.5.3
    * @returns this, if none is better */
   encryptionKey<T extends PublicKey>(keys: T[]): T | this {
-    return [this, ...keys.filter(key => key instanceof SMIMEPublicKey && key.usableForEncryption() && key.pairsWith(this))]
-      .sort((a, b) => b.encryptionPreference - a.encryptionPreference)[0];
+    let paired = keys.filter(key => key instanceof SMIMEPublicKey && key.usableForEncryption() && key.pairsWith(this))
+      .sort((a, b) => b.created.getTime() - a.created.getTime());
+    return [this, ...paired].sort((a, b) => b.encryptionPreference - a.encryptionPreference)[0];
   }
 
   /** Whether the owner reads mail that is encrypted with AES-GCM: The owner announced it, or has an ML-KEM

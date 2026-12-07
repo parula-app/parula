@@ -135,10 +135,22 @@ export function getMySigningKey<T extends PublicKey & PrivateKey>(mail: EMail, k
 }
 
 /** Our keys as the user sees them, as Digital IDs: an S/MIME key that signs, together with its
- * separate key for encryption, if it has one (`SMIMEPublicKey.encryptionKey()`), and each other key alone */
+ * separate key for encryption, if it has one (`SMIMEPublicKey.encryptionKey()`), and each other key alone.
+ * Each key is in one Digital ID only. After a renewal, the newer signing key gets the newer encryption key. */
 export function digitalIDs<T extends PublicKey & PrivateKey>(keys: T[]): T[][] {
-  let ids = keys.map(key => key instanceof SMIMEPublicKey && key.usableForSigning() && key.encryptionKey(keys) != key ? [key, key.encryptionKey(keys)] : [key]);
-  return ids.filter(id => id.length == 2 || !ids.some(other => other[1] == id[0]));
+  let ids = keys.map(key => [key]);
+  let taken: T[] = [];
+  let signing = ids.filter(([key]) => key instanceof SMIMEPublicKey && key.usableForSigning())
+    .sort((a, b) => b[0].created.getTime() - a[0].created.getTime());
+  for (let id of signing) {
+    let key = id[0];
+    let encryptionKey = key instanceof SMIMEPublicKey && !taken.includes(key) ? key.encryptionKey(keys.filter(other => !taken.includes(other))) : key;
+    if (encryptionKey != key) {
+      id.push(encryptionKey);
+      taken.push(key, encryptionKey);
+    }
+  }
+  return ids.filter(id => id.length == 2 || !taken.includes(id[0]));
 }
 
 /** Our own key with this fingerprint, of any identity,

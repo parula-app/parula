@@ -211,6 +211,14 @@ describe("Our Digital IDs", () => {
     let requested = new SMIMEPrivateKey();
     expect(digitalIDs([bobRSA, otherMLKEM, requested])).toEqual([[bobRSA], [otherMLKEM], [requested]]);
   });
+
+  test("after a renewal, have the new signing certificate with the new encryption certificate, and the old ones together", async () => {
+    let oldRSA = await rsaKey(ca, "bob@example.com", kDigitalSignature);
+    let oldMLKEM = await mlkemKey(ca, "bob@example.com", "ML-KEM-768");
+    oldRSA.created = oldMLKEM.created = new Date(bobRSA.created.getTime() - 365 * 24 * 3600 * 1000);
+    expect(digitalIDs([oldRSA, oldMLKEM, bobRSA, bobMLKEM])).toEqual([[oldRSA, oldMLKEM], [bobRSA, bobMLKEM]]);
+    expect(bobRSA.encryptionKey([oldMLKEM, bobMLKEM])).toBe(bobMLKEM);
+  });
 });
 
 /** Sends a message from this identity, signed with this key, and encrypted, if there are recipients */
