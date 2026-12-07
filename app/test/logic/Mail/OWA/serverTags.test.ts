@@ -17,28 +17,21 @@ class TestOWAAccount extends OWAAccount {
     { __type: "CategoryType:#Exchange", Name: "Customer", Color: 7, Id: "a2" },
     { __type: "CategoryType:#Exchange", Name: "Uncolored", Color: -1, Id: "a3" },
   ];
-  /** The category list of a shared mailbox, see MS-OXOCFG 2.2.5.2 */
-  sharedCategoryListXML = `<?xml version="1.0"?>
-<categories xmlns="CategoryList.xsd"><category name="Shared project" color="9" guid="{11111111-2222-3333-4444-555555555555}"/></categories>`;
-  readonly calls: { action: string, body: any }[] = [];
+  /** As `GetMasterCategoryList` returns it for a shared mailbox */
+  sharedMasterList: any[] = [
+    { __type: "CategoryType:#Exchange", Name: "Shared project", Color: 9, Id: "b1" },
+  ];
+  readonly calls: { action: string, body: any, mailbox: string }[] = [];
   readonly reportedErrors: Error[] = [];
 
   async callOWAShared(url: string, options: any): Promise<any> {
     let action = options.headers.Action;
-    this.calls.push({ action, body: JSON.parse(options.body) });
+    this.calls.push({ action, body: JSON.parse(options.body), mailbox: options.headers["x-owa-explicitlogonuser"] });
     if (action == "GetOwaUserConfiguration") {
       return { MasterCategoryList: { MasterList: this.masterList, DefaultList: [] } };
     }
-    if (["GetUserConfiguration", "UpdateUserConfiguration"].includes(action)) {
-      let body = JSON.parse(options.body).Body;
-      let name = body.UserConfigurationName ?? body.UserConfiguration.UserConfigurationName;
-      expect(name.Name).toBe("CategoryList");
-      expect(name.BaseFolderId).toMatchObject({ Id: "calendar", Mailbox: { EmailAddress: "shared@example.com" } });
-      if (action == "GetUserConfiguration") {
-        return { UserConfiguration: { XmlData: btoa(this.sharedCategoryListXML) } };
-      }
-      this.sharedCategoryListXML = atob(body.UserConfiguration.XmlData);
-      return { ResponseClass: "Success" };
+    if (action == "GetMasterCategoryList") {
+      return { MasterList: this.sharedMasterList, WasSuccessful: true, ErrorCode: 0 };
     }
     if (action == "UpdateMasterCategoryList") {
       // The server ignores categories that it already has
@@ -150,7 +143,7 @@ test("Tagging a message with an existing category does not change the master lis
   expect(account.calls.map(call => call.action)).toEqual(["UpdateItem"]);
 });
 
-test("The categories of a shared mailbox appear as tags, with their colors", async () => {
+test("The master categories of a shared mailbox appear as tags, with their colors", async () => {
   let account = newTestAccount();
   let sharedMailbox = new OWAAccount();
   sharedMailbox.initFromMainAccount(account);
@@ -158,14 +151,16 @@ test("The categories of a shared mailbox appear as tags, with their colors", asy
 
   await sharedMailbox.tags.load();
 
-  expect(account.calls.map(call => call.action)).toEqual(["GetUserConfiguration"]);
+  expect(account.calls.map(call => call.action)).toEqual(["GetMasterCategoryList"]);
+  expect(account.calls[0].body.request.EmailAddress).toBe("shared@example.com");
   expect(availableTags.contents.map(tag => [tag.name, tag.color])).toEqual([
     ["Shared project", "#A34E78"],
   ]);
 });
 
-test("Tagging a message in a shared mailbox adds the category to the list of the shared mailbox", async () => {
+test("Office 365: Tagging a message in a shared mailbox adds the category to the shared mailbox", async () => {
   let account = newTestAccount();
+  account.authorizationHeader = "Bearer token";
   let sharedMailbox = newTestAccount();
   sharedMailbox.initFromMainAccount(account);
   sharedMailbox.username = "shared@example.com";
@@ -176,9 +171,9 @@ test("Tagging a message in a shared mailbox adds the category to the list of the
   await email.addTag(newTag("Project", "#4AB63F"));
   await tagsSavedOnServer(sharedMailbox);
 
-  expect(account.calls.map(call => call.action)).toEqual(["UpdateItem", "GetUserConfiguration", "UpdateUserConfiguration"]);
-  expect(account.sharedCategoryListXML).toContain(`name="Shared project"`);
-  expect(account.sharedCategoryListXML).toContain(`name="Project"`);
-  expect(account.masterList.map(category => category.Name)).not.toContain("Project");
-  expect(sharedMailbox.reportedErrors).toEqual([]);
+  expect(account.calls.map(call => [call.action, call.mailbox])).toEqual([
+    ["UpdateItem", "shared@example.com"],
+    ["UpdateMasterCategoryList", "shared@example.com"],
+  ]);
+  expect(sharedMailbox.calls).toEqual([]);
 });
