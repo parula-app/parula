@@ -3,22 +3,22 @@
     <span>{$t`E-mail address`}</span>
     <ComboBox options={identityOptions} bind:value={identity} label={$t`E-mail address`} />
   </FormGrid>
-  <EncryptionStep number={1} current={step}
+  <MultiStep number={1} current={step}
     title={$t`Import File *=> File that contains the Digital ID to import`}
     explanation={$t`The file with your Digital ID, from your certificate authority, your company, or your backup.`}>
     <hbox class="file">
       <TextField value={file?.name ?? ""} readonly label={$t`Import File *=> File that contains the Digital ID to import`} />
       <DialogButton label={$t`Browse… *=> Choose a file on the computer`} onClick={onBrowse} errorCallback={showError} />
     </hbox>
-  </EncryptionStep>
-  <EncryptionStep number={2} current={step}
+  </MultiStep>
+  <MultiStep number={2} current={step}
     title={$t`Password`}>
     <TextField type="password" bind:value={passphrase} bind:inputEl={passwordInput} label={$t`Password`} />
-  </EncryptionStep>
-  <EncryptionStep number={3} current={step}
+  </MultiStep>
+  <MultiStep number={3} current={step}
     title={$t`Digital ID Name`}>
     <TextField bind:value={name} label={$t`Digital ID Name`} />
-  </EncryptionStep>
+  </MultiStep>
   <ErrorMessageInline ex={error} />
 </vbox>
 
@@ -28,7 +28,7 @@
   import type { MailIdentity } from "../../../logic/Mail/MailIdentity";
   import { identityLabel, importDigitalID } from "./DigitalIDs";
   import { needsPassphrase } from "../../../logic/Mail/Encryption/KeyUtils";
-  import EncryptionStep from "../../../frontend/Settings/Mail/Account/EncryptionStep.svelte";
+  import MultiStep from "../../../frontend/Settings/Mail/Account/MultiStep.svelte";
   import DialogButton from "../../Shared/Dialog/DialogButton.svelte";
   import FormGrid from "../../Shared/Form/FormGrid.svelte";
   import TextField from "../../Shared/Form/TextField.svelte";

@@ -12,7 +12,7 @@
         padding="4px"
         />
     </hbox>
-    <EncryptionStep number={1} current={importStep}
+    <MultiStep number={1} current={importStep}
       title={$t`Key file`}
       explanation={$t`The file with your secret key, from your certificate authority, your company, or your backup.`}>
       <hbox class="file">
@@ -26,8 +26,8 @@
           <hbox class="filename">{file.name}</hbox>
         {/if}
       </hbox>
-    </EncryptionStep>
-    <EncryptionStep number={2} current={importStep}
+    </MultiStep>
+    <MultiStep number={2} current={importStep}
       title={$t`Password`}>
       <hbox class="password">
         <input type="password" bind:value={passphrase} bind:this={passwordInput}
@@ -39,7 +39,7 @@
           classes="password-ok"
           />
       </hbox>
-    </EncryptionStep>
+    </MultiStep>
     <ErrorMessageInline ex={error} />
   {:else}
     <hbox class="import">
@@ -108,7 +108,7 @@
   import { TrustLevel } from "../../../../logic/Mail/Encryption/enums";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { importPrivateKey, needsPassphrase, readPrivateKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
-  import EncryptionStep from "./EncryptionStep.svelte";
+  import MultiStep from "./MultiStep.svelte";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
   import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
   import Menu from "../../../Shared/Menu/Menu.svelte";
