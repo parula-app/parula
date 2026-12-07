@@ -17,7 +17,7 @@
   </MultiStep>
   <MultiStep number={2} {current}
     title={$t`Certificate request`}
-    explanation={$t`A certificate confirms that this email address is yours. Certificate authorities (CA) issue certificates. Save this request, and upload it on the website of a CA. The request contains your name, your email address and the public part of your key, but not your secret key.`}>
+    explanation={$t`A certificate confirms that this email address is yours. Certificate authorities (CA) or your company can issue certificates. Save this request, and upload it on the website of a CA. The request contains your name, your email address and the public part of your key, but not your secret key.`}>
     <EncryptionCertificateRequest {key} {identity} onSaved={() => { requestSaved = true; error = null; }} errorCallback={showError} />
   </MultiStep>
   <MultiStep number={3} {current}
