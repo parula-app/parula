@@ -19,7 +19,6 @@
 <script lang="ts">
   import type { MailIdentity } from "../../../logic/Mail/MailIdentity";
   import { allDigitalIDs, keyName, digitalIDLabel, identityLabel, exportDigitalID, removeDigitalID, type DigitalID } from "./DigitalIDs";
-  import { withEncryptionKey } from "../../../logic/Mail/Encryption/KeyUtils";
   import { showMessageBox } from "../../Shared/Dialog/MessageBox";
   import FormGrid from "../../Shared/Form/FormGrid.svelte";
   import TextField from "../../Shared/Form/TextField.svelte";
@@ -44,7 +43,7 @@
   $: if (!keys.includes(exportKey)) {
     exportKey = keys[0] ?? null;
   }
-  $: keyParts = withEncryptionKey($exportKey);
+  $: keyParts = $exportKey?.keyParts ?? [exportKey];
   $: okDisabled = !exportKey && $t`There is no Digital ID for ${identity.emailAddress} yet`;
 
   export async function save() {

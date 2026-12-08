@@ -4,7 +4,7 @@ import type { PrivateKey } from "../../../logic/Mail/Encryption/PrivateKey";
 import { PGPPrivateKey } from "../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
 import { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
 import { KeyStatus } from "../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
-import { importPrivateKey, readPrivateKeyFile, readPublicKeyFile, getMyKeys, addMyKey } from "../../../logic/Mail/Encryption/KeyUtils";
+import { importPrivateKey, readPrivateKeyFile, readPublicKeyFile, getMyPrivateKeys } from "../../../logic/Mail/Encryption/KeyUtils";
 import { saveBlobAsFile } from "../../../frontend/Util/util";
 import { assert } from "../../../logic/util/util";
 import { gt } from "../../../l10n/l10n";
@@ -57,9 +57,9 @@ export async function importDigitalID(identity: MailIdentity, file: File, passph
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionImport.svelte" onImportFile()>
   let fileContent = await readPrivateKeyFile(file, passphrase);
   let key = await importPrivateKey(fileContent, passphrase);
-  let existing = getMyKeys(identity).find(existing => existing.id == key.id);
+  let existing = getMyPrivateKeys(identity).find(existing => existing.id == key.id);
   if (!existing) {
-    addMyKey(identity, key);
+    key.addToIdentity(identity);
   } else if (existing instanceof SMIMEPrivateKey) {
     // Re-import of the same key, possibly with new certificates in the file
     await existing.addCertificates(fileContent);

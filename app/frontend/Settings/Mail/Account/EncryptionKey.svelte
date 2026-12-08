@@ -122,7 +122,6 @@
   import type { PublicKey } from "../../../../logic/Mail/Encryption/PublicKey";
   import type { PrivateKey } from "../../../../logic/Mail/Encryption/PrivateKey";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
-  import { withEncryptionKey } from "../../../../logic/Mail/Encryption/KeyUtils";
   import { saveBlobAsFile } from "../../../Util/util";
   import { appName } from "../../../../logic/build";
   import Checkbox from "../../../Shared/Checkbox.svelte";
@@ -145,7 +144,7 @@
   export let key: PublicKey & PrivateKey;
   export let identity: MailIdentity;
 
-  $: keyParts = withEncryptionKey($key);
+  $: keyParts = $key.keyParts;
 
   let isExpanded = key.justCreated;
 

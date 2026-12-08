@@ -1,6 +1,6 @@
 import { SendEncrypted } from "../SendEncrypted";
 import type { EMail } from "../../EMail";
-import { getMySigningKey, getMyKeys, getPublicKeyForPersonUID, isUsableKey } from "../KeyUtils";
+import { getMySigningKey, getMyPrivateKeys, getPublicKeyForPersonUID, isUsableKey } from "../KeyUtils";
 import { CreateMIME } from "../../SMTP/CreateMIME";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
@@ -132,7 +132,7 @@ export class SMIMESend {
         getPublicKeyForPersonUID(puid, SMIMEPublicKey));
       assert(recipientKeys.every(key => key), gt`Cannot encrypt to all recipients using S/MIME`);
       // Our own copy needs our best key, or it would be the weak spot of a post-quantum message. The one that recipients encrypt to, if none is better.
-      let myKey = [encryptionKey ?? privateKey, ...getMyKeys(mail.identity).filter(key => isUsableKey(key, SMIMEPrivateKey))]
+      let myKey = [encryptionKey ?? privateKey, ...getMyPrivateKeys(mail.identity).filter(key => isUsableKey(key, SMIMEPrivateKey))]
         .sort((a, b) => b.encryptionPreference - a.encryptionPreference)[0];
       let myPublicKey = myKey.decodedCertificate.tbsCertificate.publicKey;
       let isMyKey = await Promise.all(recipientKeys.map(key => key.matches(myPublicKey)));

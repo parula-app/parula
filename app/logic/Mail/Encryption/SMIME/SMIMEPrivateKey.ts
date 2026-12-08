@@ -1,5 +1,6 @@
 import type { PrivateKey } from "../PrivateKey";
 import type { PublicKey } from "../PublicKey";
+import type { MailIdentity } from "../../MailIdentity";
 import { SMIMEPublicKey, splitPEM } from "./SMIMEPublicKey";
 import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo } from "./SMIMEASN1";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
@@ -32,7 +33,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   didBackup = false;
   justCreated = false;
   /** Our separate key for encryption, when this key signs, e.g. ML-KEM next to RSA or ML-DSA. RFC 8551 section 2.5.3
-   * It is not in `MailIdentity.encryptionPrivateKeys`, `getMyKeys()` finds it. */
+   * It is not in `MailIdentity.encryptionPrivateKeys`, `getMyPrivateKeys()` finds it. */
   @notifyChangedProperty
   encryptionKey: SMIMEPrivateKey | null = null;
 
@@ -276,6 +277,18 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     key.fingerprint = "--";
     await key.addCertificates(privateKey);
     return key;
+  }
+
+  get keyParts(): (PublicKey & PrivateKey)[] {
+    return this.encryptionKey ? [this, this.encryptionKey] : [this];
+  }
+
+  /** Our S/MIME keys for signing and for encryption pair up, see `pairUp()` */
+  addToIdentity(identity: MailIdentity) {
+    identity.encryptionPrivateKeys.add(this);
+    if (this.certificate) {
+      this.pairUp(identity.encryptionPrivateKeys);
+    }
   }
 
   /**

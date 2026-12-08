@@ -109,7 +109,7 @@
   import { PGPPrivateKey } from "../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
   import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
-  import { importPrivateKey, needsPassphrase, readPrivateKeyFile, getMyKeys, addMyKey } from "../../../../logic/Mail/Encryption/KeyUtils";
+  import { importPrivateKey, needsPassphrase, readPrivateKeyFile, getMyPrivateKeys } from "../../../../logic/Mail/Encryption/KeyUtils";
   import MultiStep from "../../../Shared/MultiStep.svelte";
   import EncryptionSMIMESteps from "./EncryptionSMIMESteps.svelte";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
@@ -182,9 +182,9 @@
   async function importFile(passphrase: string) {
     let fileContent = await readPrivateKeyFile(file, passphrase);
     let key = await importPrivateKey(fileContent, passphrase);
-    let existing = getMyKeys(identity).find(existing => existing.id == key.id);
+    let existing = getMyPrivateKeys(identity).find(existing => existing.id == key.id);
     if (!existing) {
-      addMyKey(identity, key);
+      key.addToIdentity(identity);
     } else if (existing instanceof SMIMEPrivateKey) {
       // Re-import of the same key, possibly with new certificates in the file
       await existing.addCertificates(fileContent);

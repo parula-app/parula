@@ -1,5 +1,5 @@
-import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMEEncryptionKeyPreference, SMIMECapabilities, Time, type Certificate, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
-import { SMIMEPublicKey, KeyStatus, kContentCiphers } from "./SMIMEPublicKey";
+import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMECapabilities, Time, type Certificate, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
+import { SMIMEPublicKey, kContentCiphers } from "./SMIMEPublicKey";
 import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
 import { SignatureKeyAlgorithm, dsaPublicKey } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -97,40 +97,8 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
   return signer;
 }
 
-/**
- * The certificate that the signer wants us to encrypt to, when it is not the
- * signing certificate: the one in the message that the `SMIMEEncryptionKeyPreference`
- * signed attribute names. RFC 8551 sections 2.5.3 and 2.5.3.1
- * Only for a `signedData` that `verifySignedData()` verified.
- * @param signer as `verifySignedData()` returned it
- * @param date when the message arrived, at which the certificate must be valid
- * @returns null, if the message names none, or it can't encrypt, or it is not for
- *   the same email addresses or not from the same CA as the signing certificate,
- *   or it does not chain to a CA that we trust
- */
-export async function preferredEncryptionKey(signedData: any, signer: SMIMEPublicKey, date = new Date()): Promise<SMIMEPublicKey | null> {
-  try {
-    let certificates = sanitize.array(signedData.content.certificates, []);
-    let preferences = sanitize.array(signedData.content.signerInfos, [])[0]?.signedAttrs?.filter(attr => attr.attrType == "encrypKeyPref") ?? [];
-    // RFC 8551 section 2.5.3: at most one attribute, with exactly one value
-    if (preferences.length != 1 || preferences[0].attrValue.length != 1) {
-      return null;
-    }
-    let preference = SMIMEEncryptionKeyPreference.decode(preferences[0].attrValue[0]);
-    let cert = certificates.find(cert => namesCertificate(preference, cert));
-    if (!cert) {
-      return null;
-    }
-    let key = await keyWithChain(cert, certificates);
-    return key.usableForEncryption() && key.pairsWith(signer) && await key.keyStatus(date) == KeyStatus.Valid ? key : null;
-  } catch (ex) {
-    console.error(ex);
-    return null;
-  }
-}
-
 /** The certificate, with the certificates of its CAs that are in `certificates` */
-async function keyWithChain(cert: Certificate, certificates: Certificate[]): Promise<SMIMEPublicKey> {
+export async function keyWithChain(cert: Certificate, certificates: Certificate[]): Promise<SMIMEPublicKey> {
   let key = new SMIMEPublicKey();
   while (cert && await key.addCertificate(cert)) {
     cert = certificates.find(chain =>

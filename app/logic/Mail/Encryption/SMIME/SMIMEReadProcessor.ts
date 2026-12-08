@@ -1,14 +1,14 @@
 import { EMailProcessor, ProcessingStartOn, CannotReadMail } from "../../EMailProcessor";
 import { EMail } from "../../EMail";
 import { findAllIdentities } from "../../MailIdentity";
-import { getMyKeys } from "../KeyUtils";
+import { getMyPrivateKeys } from "../KeyUtils";
 import { EncryptionSystem } from "../enums";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
 import { ContentInfo, EnvelopedData, AuthEnvelopedData, KEMRecipientInfo, OctetString, SignedData, algorithmName } from "./SMIMEASN1";
 import { decryptAuthEnveloped } from "./SMIMEDecrypt";
 import { BlockType, unpadPKCS, decrypt } from "./SMIMERSAES";
-import { verifySignedData, preferredEncryptionKey } from "./SMIMEVerify";
+import { verifySignedData } from "./SMIMEVerify";
 import { parseMIMEDirectSubpartsBytes, parseHeaderParameters } from "../MIME";
 import { assert } from "../../../util/util";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -94,7 +94,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
    * @throws if the message was not encrypted to any of our keys */
   protected async decryptSymmetricKey(recipientInfos: any[]): Promise<Uint8Array> {
     for (let identity of findAllIdentities()) {
-      for (let privateKey of getMyKeys(identity)) {
+      for (let privateKey of getMyPrivateKeys(identity)) {
         if (privateKey instanceof SMIMEPrivateKey) {
           for (let recipientInfo of recipientInfos) {
             switch (recipientInfo.type) {
@@ -140,7 +140,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signedFrom = parsed.from?.address;
     let signer = await verifySignedData(signedData, content, email.received);
     email.rememberSigner(signedFrom?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
-      signer && await preferredEncryptionKey(signedData, signer, email.received));
+      signer && await signer.preferredEncryptionKey(signedData, email.received));
     await this.rememberContentCiphers(email);
   }
 
@@ -165,7 +165,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signer = await verifySignedData(signedData, clearText, email.received);
     let innerFrom = (await EMail.getHeadersFromMIME(clearText)).from;
     email.rememberSigner(!innerFrom || innerFrom.address?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
-      signer && await preferredEncryptionKey(signedData, signer, email.received));
+      signer && await signer.preferredEncryptionKey(signedData, email.received));
     await this.rememberContentCiphers(email);
   }
 

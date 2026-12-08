@@ -8,7 +8,7 @@ import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIM
 import { SMIMEPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { kemPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEKEM";
 import { dsaPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDSA";
-import { getPublicKeyForPersonUID, getMyKeyByFingerprint, getMyKeys, addMyKey } from "../../../../../logic/Mail/Encryption/KeyUtils";
+import { getPublicKeyForPersonUID, getMyKeyByFingerprint, getMyPrivateKeys } from "../../../../../logic/Mail/Encryption/KeyUtils";
 import { Any, Attribute, BasicConstraints, Certificate, EnvelopedData, KEMRecipientInfo, KeyUsage, MLPrivateKey, Null, PrivateKeyInfo, SignedData, SMIMEEncryptionKeyPreference, SubjectAlternativeName, SubjectPublicKeyInfo, TBSCertificate } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import { base64ToUint8Array } from "../../../../../logic/util/blob";
@@ -241,7 +241,7 @@ describe("Our key for encryption", () => {
     let identity = new MailIdentity(folder.account);
     setKeys(identity, bobRSA, bobMLKEM);
     identity.encryptionPrivateKeys.remove(bobRSA);
-    expect(getMyKeys(identity)).toEqual([]);
+    expect(getMyPrivateKeys(identity)).toEqual([]);
   });
 
   test("after a renewal of both certificates, the new ones are together, and the old ones, too, in either order of import, and our copy goes to the new one", async () => {
@@ -263,7 +263,7 @@ describe("Our key for encryption", () => {
     let { oldMLKEM } = await oldKeys();
     setKeys(bob, bobRSA, oldMLKEM);
     let oldMail = await send(bob, bobRSA, await carol());
-    addMyKey(bob, bobMLKEM);
+    bobMLKEM.addToIdentity(bob);
     expect(bobRSA.encryptionKey).toBe(bobMLKEM);
     expect(bob.encryptionPrivateKeys.contents).toEqual([bobRSA, oldMLKEM]);
     expect((await receive(oldMail, "bob@example.com", "Bob")).text).toContain("Köln");
@@ -277,7 +277,7 @@ function setKeys(identity: MailIdentity, ...keys: SMIMEPrivateKey[]) {
   identity.encryptionPrivateKeys.clear();
   for (let key of keys) {
     key.encryptionKey = null;
-    addMyKey(identity, key);
+    key.addToIdentity(identity);
   }
 }
 

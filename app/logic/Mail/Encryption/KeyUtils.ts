@@ -134,23 +134,11 @@ export function getMySigningKey<T extends PublicKey & PrivateKey>(mail: EMail, k
   return key?.usableForSigning() ? key : getMyPrivateKey(mail.identity, keyType, true) ?? key;
 }
 
-/** Our key, and its separate key for encryption, if it has one (`SMIMEPrivateKey.encryptionKey`) */
-export function withEncryptionKey(key: PublicKey & PrivateKey): (PublicKey & PrivateKey)[] {
-  return key instanceof SMIMEPrivateKey && key.encryptionKey ? [key, key.encryptionKey] : [key];
-}
-
-/** All our keys of this identity, also the separate keys for encryption, which are not
- * in `identity.encryptionPrivateKeys`, e.g. to find the key that a message was encrypted to */
-export function getMyKeys(identity: MailIdentity): (PublicKey & PrivateKey)[] {
-  return identity.encryptionPrivateKeys.contents.flatMap(withEncryptionKey);
-}
-
-/** Adds our new key to the identity. Our S/MIME keys for signing and for encryption pair up, see `SMIMEPrivateKey.pairUp()`. */
-export function addMyKey(identity: MailIdentity, key: PublicKey & PrivateKey) {
-  identity.encryptionPrivateKeys.add(key);
-  if (key instanceof SMIMEPrivateKey && key.certificate) {
-    key.pairUp(identity.encryptionPrivateKeys);
-  }
+/** All our private keys of this identity, also the separate keys for encryption (`PrivateKey.keyParts`), which are not
+ * in `identity.encryptionPrivateKeys`, e.g. to find the key that a message was encrypted to.
+ * Unlike `getMyPrivateKey()`, which picks the one key that the composer uses for signing. */
+export function getMyPrivateKeys(identity: MailIdentity): (PublicKey & PrivateKey)[] {
+  return identity.encryptionPrivateKeys.contents.flatMap(key => key.keyParts);
 }
 
 /** Our own key with this fingerprint, of any identity,
@@ -160,7 +148,7 @@ export function getMyKeyByFingerprint(fingerprint: string | null): (PublicKey & 
     return null;
   }
   for (let identity of findAllIdentities()) {
-    let key = getMyKeys(identity).find(key => key.fingerprint == fingerprint);
+    let key = getMyPrivateKeys(identity).find(key => key.fingerprint == fingerprint);
     if (key) {
       return key;
     }
