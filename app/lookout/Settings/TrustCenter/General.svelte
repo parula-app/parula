@@ -16,24 +16,24 @@
             <span class="value">{key.userIDs.contents.join(", ") || "-"}</span>
             <span>{$t`Issued by *=> Certificate authority that certified the Digital ID`}</span>
             <span class="value">{key.caName || $t`Not certified by a certification authority`}</span>
-            {#each parts as part}
-              {#if parts.length > 1}
-                <span class="part">{part == key ? $t`Signing certificate` : $t`Encryption certificate`}</span>
-                <span class="value">{part.cipher}</span>
+            {#each keyParts as keyPart}
+              {#if keyParts.length > 1}
+                <span class="key-part">{keyPart == key ? $t`Signing certificate` : $t`Encryption certificate`}</span>
+                <span class="value">{keyPart.cipher}</span>
               {/if}
               <span>{$t`Valid to *=> Date until which the Digital ID is valid`}</span>
-              <span class="value">{part.expires ? getDateString(part.expires) : $t`No end date`}</span>
+              <span class="value">{keyPart.expires ? getDateString(keyPart.expires) : $t`No end date`}</span>
               <span>{$t`Verification code`}</span>
-              <span class="value code">{part.fingerprintDisplay}</span>
-              {#if part instanceof SMIMEPrivateKey}
+              <span class="value code">{keyPart.fingerprintDisplay}</span>
+              {#if keyPart instanceof SMIMEPrivateKey}
                 <span>{$t`Certificate`}</span>
                 <vbox class="status">
-                  {#await part.keyStatus() then status}
+                  {#await keyPart.keyStatus() then status}
                     <span class="value">{keyStatusText(status)}</span>
                     {#if needsCertificate(status)}
                       <hbox class="buttons">
-                        <DialogButton label={$t`Request Certificate…`} onClick={() => { requestKey = part; }} />
-                        <DialogButton label={$t`Add Certificate…`} onClick={() => onAddCertificate(part)} />
+                        <DialogButton label={$t`Request Certificate…`} onClick={() => { requestKey = keyPart; }} />
+                        <DialogButton label={$t`Add Certificate…`} onClick={() => onAddCertificate(keyPart)} />
                       </hbox>
                     {/if}
                   {:catch ex}
@@ -108,7 +108,7 @@
   import { usableDigitalIDs, keysAwaitingCertificate, digitalIDLabel, identityLabel, setDefaultDigitalID, addCertificateFile, keyStatusText, needsCertificate, type DigitalID } from "./DigitalIDs";
   import { selectedIdentity } from "./selected";
   import { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
-  import { getMyPrivateKey, digitalIDs } from "../../../logic/Mail/Encryption/KeyUtils";
+  import { getMyPrivateKey, keyPairs } from "../../../logic/Mail/Encryption/KeyUtils";
   import { getLocalStorage } from "../../../frontend/Util/LocalStorage";
   import { getDateString } from "../../../logic/util/date";
   import { catchErrors } from "../../../frontend/Util/error";
@@ -156,7 +156,7 @@
   $: privateKeys = identity?.encryptionPrivateKeys;
   $: $privateKeys, identity, reload();
   $: usableKeys = identity && $privateKeys ? usableDigitalIDs(identity) : [];
-  $: keyOptions = identity && $privateKeys ? [ ...digitalIDs(usableKeys).map(id => id[0]), ...keysAwaitingCertificate(identity).filter(listed => !usableKeys.includes(listed)) ]
+  $: keyOptions = identity && $privateKeys ? [ ...keyPairs(usableKeys).map(pair => pair[0]), ...keysAwaitingCertificate(identity).filter(listed => !usableKeys.includes(listed)) ]
     .map(listed => ({
       value: listed as DigitalID,
       label: usableKeys.includes(listed) ? digitalIDLabel(listed) : $t`${digitalIDLabel(listed)} - waiting for the certificate`,
@@ -165,14 +165,14 @@
   $: noKeyReason = !identity ? null
     : key ? $t`Your Digital ID for ${identity.emailAddress} is waiting for its certificate. Request or add it above.`
     : $t`You don't have a Digital ID for ${identity.emailAddress} yet. Import one or get a new one below.`;
-  $: parts = digitalIDs(usableKeys).find(id => id[0] == key) ?? [key];
+  $: keyParts = keyPairs(usableKeys).find(pair => pair[0] == key) ?? [key];
 
   function reload() {
     if (key && identity?.encryptionPrivateKeys.contains(key)) {
       return;
     }
     let myKey = identity ? (getMyPrivateKey(identity) as DigitalID) ?? keysAwaitingCertificate(identity)[0] ?? null : null;
-    key = identity ? digitalIDs(usableDigitalIDs(identity)).find(id => id.includes(myKey))?.[0] ?? myKey : null;
+    key = identity ? keyPairs(usableDigitalIDs(identity)).find(pair => pair.includes(myKey))?.[0] ?? myKey : null;
     encrypt = !!myKey?.encryptByDefault;
     sign = !!myKey?.useToSign || encrypt;
   }
@@ -214,12 +214,12 @@
     reload();
   }
 
-  async function onAddCertificate(part: SMIMEPrivateKey) {
+  async function onAddCertificate(keyPart: SMIMEPrivateKey) {
     let file = await fileSelector.selectFile();
     if (!file) {
       return;
     }
-    await addCertificateFile(identity, part, file);
+    await addCertificateFile(identity, keyPart, file);
     key = key;
   }
 </script>
@@ -243,7 +243,7 @@
   .status {
     gap: 8px;
   }
-  .part {
+  .key-part {
     font-weight: bold;
   }
   .buttons {

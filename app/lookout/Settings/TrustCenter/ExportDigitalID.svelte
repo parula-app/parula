@@ -5,9 +5,9 @@
     <ComboBox options={identityOptions} bind:value={identity} label={$t`E-mail address`} />
     <span>{$t`Digital ID`}</span>
     <ComboBox options={keyOptions} bind:value={exportKey} label={$t`Digital ID`} />
-    {#each parts as part}
-      <span>{parts.length > 1 ? (part == exportKey ? $t`Signing key password` : $t`Encryption key password`) : $t`Password`}</span>
-      <TextField value={withPrivateKey ? part?.passphrase ?? "" : ""} readonly
+    {#each keyParts as keyPart}
+      <span>{keyParts.length > 1 ? (keyPart == exportKey ? $t`Signing key password` : $t`Encryption key password`) : $t`Password`}</span>
+      <TextField value={withPrivateKey ? keyPart?.passphrase ?? "" : ""} readonly
         label={$t`Password`} disabled={!withPrivateKey} classes="code" />
     {/each}
   </FormGrid>
@@ -19,7 +19,7 @@
 <script lang="ts">
   import type { MailIdentity } from "../../../logic/Mail/MailIdentity";
   import { allDigitalIDs, keyName, digitalIDLabel, identityLabel, exportDigitalID, removeDigitalID, type DigitalID } from "./DigitalIDs";
-  import { digitalIDs } from "../../../logic/Mail/Encryption/KeyUtils";
+  import { keyPairs } from "../../../logic/Mail/Encryption/KeyUtils";
   import { showMessageBox } from "../../Shared/Dialog/MessageBox";
   import FormGrid from "../../Shared/Form/FormGrid.svelte";
   import TextField from "../../Shared/Form/TextField.svelte";
@@ -39,21 +39,21 @@
   let deleteAfterExport = false;
 
   $: identityOptions = identities.map(listed => ({ value: listed, label: identityLabel(listed) }));
-  $: ids = digitalIDs(allDigitalIDs(identity));
-  $: keyOptions = ids.map(id => ({ value: id[0], label: digitalIDLabel(id[0]) }));
-  $: parts = ids.find(id => id[0] == exportKey) ?? [exportKey];
-  $: if (!ids.some(id => id[0] == exportKey)) {
-    exportKey = ids[0]?.[0] ?? null;
+  $: pairs = keyPairs(allDigitalIDs(identity));
+  $: keyOptions = pairs.map(pair => ({ value: pair[0], label: digitalIDLabel(pair[0]) }));
+  $: keyParts = pairs.find(pair => pair[0] == exportKey) ?? [exportKey];
+  $: if (!pairs.some(pair => pair[0] == exportKey)) {
+    exportKey = pairs[0]?.[0] ?? null;
   }
   $: okDisabled = !exportKey && $t`There is no Digital ID for ${identity.emailAddress} yet`;
 
   export async function save() {
-    for (let part of parts) {
-      await exportDigitalID(identity, part, withPrivateKey);
+    for (let keyPart of keyParts) {
+      await exportDigitalID(identity, keyPart, withPrivateKey);
     }
     if (withPrivateKey && deleteAfterExport &&
         await showMessageBox($t`Delete Digital ID`, $t`You will no longer be able to read messages that are encrypted with this Digital ID, neither old nor new ones, unless you import the exported file again. Do you want to delete the Digital ID ${keyName(exportKey)} from this computer?`)) {
-      await removeDigitalID(identity, parts);
+      await removeDigitalID(identity, keyParts);
     }
     dispatch("change", identity);
   }

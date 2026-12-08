@@ -8,7 +8,7 @@ import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIM
 import { SMIMEPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { kemPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEKEM";
 import { dsaPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDSA";
-import { getPublicKeyForPersonUID, digitalIDs } from "../../../../../logic/Mail/Encryption/KeyUtils";
+import { getPublicKeyForPersonUID, keyPairs } from "../../../../../logic/Mail/Encryption/KeyUtils";
 import { Any, Attribute, BasicConstraints, Certificate, EnvelopedData, KEMRecipientInfo, KeyUsage, MLPrivateKey, Null, PrivateKeyInfo, SignedData, SMIMEEncryptionKeyPreference, SubjectAlternativeName, SubjectPublicKeyInfo, TBSCertificate } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import { base64ToUint8Array } from "../../../../../logic/util/blob";
@@ -201,22 +201,22 @@ describe("A signed message from a correspondent with separate certificates for s
   });
 });
 
-describe("Our Digital IDs", () => {
+describe("Our key pairs", () => {
   test("have the signing and the encryption certificate of the same email addresses and CA together", () => {
-    expect(digitalIDs([bobMLKEM, bobRSA])).toEqual([[bobRSA, bobMLKEM]]);
+    expect(keyPairs([bobMLKEM, bobRSA])).toEqual([[bobRSA, bobMLKEM]]);
   });
 
   test("have an encryption certificate from another CA, and a key that waits for its certificate, alone", async () => {
     let otherMLKEM = await mlkemKey(secondCA, "bob@example.com", "ML-KEM-768");
     let requested = new SMIMEPrivateKey();
-    expect(digitalIDs([bobRSA, otherMLKEM, requested])).toEqual([[bobRSA], [otherMLKEM], [requested]]);
+    expect(keyPairs([bobRSA, otherMLKEM, requested])).toEqual([[bobRSA], [otherMLKEM], [requested]]);
   });
 
   test("after a renewal, have the new signing certificate with the new encryption certificate, and the old ones together", async () => {
     let oldRSA = await rsaKey(ca, "bob@example.com", kDigitalSignature);
     let oldMLKEM = await mlkemKey(ca, "bob@example.com", "ML-KEM-768");
     oldRSA.created = oldMLKEM.created = new Date(bobRSA.created.getTime() - 365 * 24 * 3600 * 1000);
-    expect(digitalIDs([oldRSA, oldMLKEM, bobRSA, bobMLKEM])).toEqual([[oldRSA, oldMLKEM], [bobRSA, bobMLKEM]]);
+    expect(keyPairs([oldRSA, oldMLKEM, bobRSA, bobMLKEM])).toEqual([[oldRSA, oldMLKEM], [bobRSA, bobMLKEM]]);
     expect(bobRSA.encryptionKey([oldMLKEM, bobMLKEM])).toBe(bobMLKEM);
   });
 });
