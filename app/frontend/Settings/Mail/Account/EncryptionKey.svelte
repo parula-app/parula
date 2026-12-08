@@ -65,106 +65,10 @@
         <input type="text" bind:value={key.name} spellcheck={false} />
       </hbox>
       {#each keyParts as keyPart}
-        {#if encryptionKey}
+        {#if keyParts.length > 1}
           <hbox class="key-part">{keyPart == key ? $t`Signing certificate` : $t`Encryption certificate`}</hbox>
         {/if}
-        <hbox class="verification-code" class:obsolete={$key.obsolete}>
-          <hbox class="label">{$t`Verification code`}</hbox>
-          <vbox class="value">
-            {#each keyPart.fingerprintDisplayLines as line}
-              <hbox>{line}</hbox>
-            {/each}
-          </vbox>
-        </hbox>
-        <hbox>
-          <hbox class="label">{$t`Created`}</hbox>
-          <hbox class="value">{getDateString(keyPart.created)}</hbox>
-          <hbox class="label-2-column">{$t`Expires *=> No longer valid after this date`}</hbox>
-          <hbox class="value" title={keyPart.expires ? getDateTimeString(keyPart.expires) : null}>{keyPart.expires ? getDateString(keyPart.expires) : "-"}</hbox>
-        </hbox>
-        <hbox>
-          <hbox class="label">{$t`ID`}</hbox>
-          <hbox class="value">{keyPart.id}</hbox>
-        </hbox>
-        {#if keyPart.cipher}
-          <hbox>
-            <hbox class="label">{$t`Cipher`}</hbox>
-            <hbox class="value">{keyPart.cipher}</hbox>
-            {#if keyPart.keyLengthInBits}
-              <hbox class="label-2-column">{$t`Length`}</hbox>
-              <hbox class="value">{keyPart.keyLengthInBits} {$t`bits`}</hbox>
-            {/if}
-          </hbox>
-        {/if}
-        {#await postQuantumAsync then hasPostQuantum}
-          {#if hasPostQuantum === false && !$key.obsolete}
-            <hbox>
-              <hbox class="label" />
-              <vbox>
-                <hbox>
-                  <Button
-                    label={$t`Add post-quantum encryption`}
-                    onClick={onAddPostQuantum}
-                    />
-                </hbox>
-                <div class="note">{$t`Apps that know ML-KEM will then use it to encrypt mails to you. Apps without ML-KEM that use the same secret key can't read those mails.`}</div>
-              </vbox>
-            </hbox>
-          {/if}
-        {/await}
-        <hbox class="valid-for">
-          <hbox class="label">{$t`User IDs`}</hbox>
-          <vbox>
-            {#each keyPart.userIDs.each as userID}
-              <hbox class="userid value">{userID}</hbox>
-            {/each}
-          </vbox>
-        </hbox>
-        {#if keyPart instanceof SMIMEPublicKey}
-          <vbox>
-            {#await keyPart.keyStatus() then keyStatus}
-              {#if keyStatus == KeyStatus.NoCertificate}
-                <EncryptionSMIMESteps key={keyPart as SMIMEPrivateKey} {identity}
-                  onDone={() => { keyParts = keyParts; }} />
-              {:else if keyStatus == KeyStatus.ChainInvalid}
-                <hbox>{$t`The certificate chain could not be verified.`}</hbox>
-              {:else if keyStatus == KeyStatus.ChainIncomplete}
-                <hbox>
-                  <Button
-                    label={$t`Please add the intermediate certificate(s).`}
-                    onClick={() => onAddCertificateSMIME(keyPart as SMIMEPrivateKey)}
-                    />
-                </hbox>
-              {:else if keyStatus == KeyStatus.SelfSignedRoot}
-                <hbox>{$t`WARNING This private key uses a self-signed root certificate.`}</hbox>
-              {:else if keyStatus == KeyStatus.Valid}
-                <hbox>{$t`This private key has a valid certificate.`}</hbox>
-              {:else if keyStatus == KeyStatus.Expired}
-                <hbox>{$t`The certificate has expired or is not yet valid`}</hbox>
-              {:else}
-                <hbox>{$t`Unexpected private key status`}</hbox>
-              {/if}
-            {:catch error}
-              <ErrorMessageInline ex={error} />
-            {/await}
-            <hbox class="label">{$t`Certificate chain *=> Any additional certificates that might be required to authenticate this key`}</hbox>
-            {#each keyPart.chain.each as certificate}
-              <hbox>
-                <hbox class="label">{$t`Common Name`}</hbox>
-                <hbox class="value" flex>{certificate.commonName}</hbox>
-                <RoundButton
-                  label={$t`Delete`}
-                  icon={DeleteIcon}
-                  onClick={() => onRemoveFromChain(keyPart as SMIMEPrivateKey, certificate)}
-                  />
-              </hbox>
-              <hbox class="fingerprint" class:obsolete={certificate.obsolete}>
-                <hbox class="label">{$t`Fingerprint`}</hbox>
-                <hbox class="value">{certificate.fingerprintDisplay}</hbox>
-              </hbox>
-            {/each}
-          </vbox>
-        {/if}
+        <EncryptionKeyDetails key={keyPart} {identity} />
       {/each}
       <hbox>
         <hbox class="buttons">
@@ -198,7 +102,7 @@
         <vbox class="passphrase">
           <hbox>{$t`You will need the following password when using that secret key file:`}</hbox>
           {#each keyParts.filter(keyPart => keyPart.passphrase) as keyPart}
-            {#if encryptionKey}
+            {#if keyParts.length > 1}
               <hbox>{keyPart == key ? $t`Signing certificate` : $t`Encryption certificate`}</hbox>
             {/if}
             <hbox class="value">{keyPart.passphrase}</hbox>
@@ -214,25 +118,18 @@
   {/if}
 </vbox>
 
-<FileSelector {acceptFileTypes} bind:this={fileSelector} />
-
 <script lang="ts">
   import type { PublicKey } from "../../../../logic/Mail/Encryption/PublicKey";
   import type { PrivateKey } from "../../../../logic/Mail/Encryption/PrivateKey";
-  import type { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
-  import { SMIMEPublicKey, KeyStatus } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
-  import { PGPPrivateKey } from "../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
-  import { readPublicKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
+  import { withEncryptionKey } from "../../../../logic/Mail/Encryption/KeyUtils";
   import { saveBlobAsFile } from "../../../Util/util";
   import { appName } from "../../../../logic/build";
-  import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
   import Checkbox from "../../../Shared/Checkbox.svelte";
   import RoundButton from "../../../Shared/RoundButton.svelte";
   import Button from "../../../Shared/Button.svelte";
   import Clickable from "../../../Shared/Clickable.svelte";
-  import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
-  import EncryptionSMIMESteps from "./EncryptionSMIMESteps.svelte";
+  import EncryptionKeyDetails from "./EncryptionKeyDetails.svelte";
   import SignIcon from "lucide-svelte/icons/signature";
   import EncryptIcon from "lucide-svelte/icons/lock";
   import UnusedIcon from "lucide-svelte/icons/circle-dashed";
@@ -243,16 +140,12 @@
   import DeleteIcon from "lucide-svelte/icons/trash-2";
   import ChevronUp from "lucide-svelte/icons/chevron-up";
   import ChevronDown from "lucide-svelte/icons/chevron-down";
-  import { getDateString, getDateTimeString } from "../../../../logic/util/date";
   import { t } from "../../../../l10n/l10n";
 
   export let key: PublicKey & PrivateKey;
-  /** The separate key for encryption of this key pair, as `keyPairs()` pairs them */
-  export let encryptionKey: (PublicKey & PrivateKey) | null = null;
   export let identity: MailIdentity;
 
-  $: keyParts = encryptionKey ? [key, encryptionKey] : [key];
-  $: postQuantumAsync = key instanceof PGPPrivateKey ? key.hasPostQuantumSubkey() : null;
+  $: keyParts = withEncryptionKey(key);
 
   let isExpanded = key.justCreated;
 
@@ -293,35 +186,13 @@
       keyPart.obsolete = obsolete;
     }
   }
-  async function onAddPostQuantum() {
-    await (key as PGPPrivateKey).addPostQuantumSubkey();
-    postQuantumAsync = (key as PGPPrivateKey).hasPostQuantumSubkey();
-    await identity.account.save();
-  }
   async function onDelete() {
     if (!key.justCreated) {
       if (!confirm(`WARNING\nYou will not be able to read your own emails which are encrypted with this key - both old and new emails.\nMake sure that you have a backup of the key.\nDo you want to delete your own private key?`)) {
         return;
       }
     }
-    identity.encryptionPrivateKeys.removeAll(keyParts);
-    await identity.account.save();
-  }
-  let fileSelector: FileSelector;
-  const acceptFileTypes = [ "application/x-x509-email-cert", "application/x-x509-ca-cert", "application/pkix-cert", ".crt", "application/x-pem-file", ".pem", ".p7b", ".p7c" ];
-  async function onAddCertificateSMIME(keyPart: SMIMEPrivateKey) {
-    let file = await fileSelector.selectFile();
-    if (!file) {
-      return;
-    }
-    let fileContent = await readPublicKeyFile(file);
-    await keyPart.addCertificateFile(fileContent);
-    keyParts = keyParts;
-    await identity.account.save();
-  }
-  async function onRemoveFromChain(keyPart: SMIMEPrivateKey, certificate: SMIMEPublicKey) {
-    keyPart.chain.remove(certificate);
-    keyParts = keyParts;
+    identity.encryptionPrivateKeys.remove(key);
     await identity.account.save();
   }
 </script>
@@ -372,38 +243,15 @@
     flex-wrap: wrap;
     opacity: 65%;
   }
-  .details .label-2-column {
-    margin-inline-start: 32px;
-    margin-inline-end: 8px;
-    opacity: 65%;
-  }
-  .verification-code:not(.obsolete) {
-    margin-block: 24px;
-  }
-  .fingerprint .label,
-  .verification-code .label {
-    padding-block: 7px;
-  }
-  .fingerprint .value,
-  .verification-code .value,
   .passphrase .value {
-    padding-block: 8px;
+    padding: 12px 12px 8px;
+    margin-block: 12px;
     letter-spacing: 0.05em;
     font-family: 'Courier New', Courier, monospace;
     font-size: 15px;
-  }
-  .fingerprint:not(.obsolete) .value,
-  .verification-code:not(.obsolete) .value,
-  .passphrase .value {
     background-color: var(--bg);
     color: var(--fg);
-
-    padding-inline: 12px;
     font-weight: 500;
-  }
-  .passphrase .value {
-    padding-block-start: 12px;
-    margin-block: 12px;
   }
   .warning {
     background-color: yellow;

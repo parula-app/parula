@@ -17,8 +17,8 @@
     {#if showCreate || showCreateOverride}
       <EncryptionImport {identity} bind:isOpen={showCreateOverride} bind:showObsolete />
     {/if}
-    {#each keyPairs($keys.filterObservable(key => !key.obsolete).sortBy(key => key.sortOrder).contents) as [key, encryptionKey]}
-      <EncryptionKey {key} {encryptionKey} {identity} />
+    {#each $keys.filterObservable(key => !key.obsolete).sortBy(key => key.sortOrder).each as key}
+      <EncryptionKey {key} {identity} />
     {/each}
     {#if $keys.filterObservable(key => key.obsolete).hasItems}
       <Clickable onClick={() => showObsolete = !showObsolete}>
@@ -44,8 +44,8 @@
       </Clickable>
     {/if}
     {#if showObsolete}
-      {#each keyPairs($keys.filterObservable(key => key.obsolete).contents) as [key, encryptionKey]}
-        <EncryptionKey {key} {encryptionKey} {identity} />
+      {#each $keys.filterObservable(key => key.obsolete).each as key}
+        <EncryptionKey {key} {identity} />
       {/each}
     {/if}
   </vbox>
@@ -53,7 +53,6 @@
 
 <script lang="ts">
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
-  import { keyPairs } from "../../../../logic/Mail/Encryption/KeyUtils";
   import EncryptionKey from "./EncryptionKey.svelte";
   import RoundButton from "../../../Shared/RoundButton.svelte";
   import Clickable from "../../../Shared/Clickable.svelte";
