@@ -19,7 +19,7 @@
 <script lang="ts">
   import type { MailIdentity } from "../../../logic/Mail/MailIdentity";
   import { allDigitalIDs, keyName, digitalIDLabel, identityLabel, exportDigitalID, removeDigitalID, type DigitalID } from "./DigitalIDs";
-  import { keyPairs } from "../../../logic/Mail/Encryption/KeyUtils";
+  import { withEncryptionKey } from "../../../logic/Mail/Encryption/KeyUtils";
   import { showMessageBox } from "../../Shared/Dialog/MessageBox";
   import FormGrid from "../../Shared/Form/FormGrid.svelte";
   import TextField from "../../Shared/Form/TextField.svelte";
@@ -39,12 +39,12 @@
   let deleteAfterExport = false;
 
   $: identityOptions = identities.map(listed => ({ value: listed, label: identityLabel(listed) }));
-  $: pairs = keyPairs(allDigitalIDs(identity));
-  $: keyOptions = pairs.map(pair => ({ value: pair[0], label: digitalIDLabel(pair[0]) }));
-  $: keyParts = pairs.find(pair => pair[0] == exportKey) ?? [exportKey];
-  $: if (!pairs.some(pair => pair[0] == exportKey)) {
-    exportKey = pairs[0]?.[0] ?? null;
+  $: keys = allDigitalIDs(identity);
+  $: keyOptions = keys.map(key => ({ value: key, label: digitalIDLabel(key) }));
+  $: if (!keys.includes(exportKey)) {
+    exportKey = keys[0] ?? null;
   }
+  $: keyParts = withEncryptionKey(exportKey);
   $: okDisabled = !exportKey && $t`There is no Digital ID for ${identity.emailAddress} yet`;
 
   export async function save() {
@@ -53,7 +53,7 @@
     }
     if (withPrivateKey && deleteAfterExport &&
         await showMessageBox($t`Delete Digital ID`, $t`You will no longer be able to read messages that are encrypted with this Digital ID, neither old nor new ones, unless you import the exported file again. Do you want to delete the Digital ID ${keyName(exportKey)} from this computer?`)) {
-      await removeDigitalID(identity, keyParts);
+      await removeDigitalID(identity, exportKey);
     }
     dispatch("change", identity);
   }

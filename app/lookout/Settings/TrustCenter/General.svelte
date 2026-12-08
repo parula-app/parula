@@ -12,15 +12,15 @@
             <span class="hint">{$t`You don't have a Digital ID for ${identity.emailAddress} yet. Import one or get a new one below.`}</span>
           {/if}
           {#if key}
-            <span>{$t`Issued to *=> Owner of the Digital ID`}</span>
-            <span class="value">{key.userIDs.contents.join(", ") || "-"}</span>
-            <span>{$t`Issued by *=> Certificate authority that certified the Digital ID`}</span>
-            <span class="value">{key.caName || $t`Not certified by a certification authority`}</span>
             {#each keyParts as keyPart}
               {#if keyParts.length > 1}
                 <span class="key-part">{keyPart == key ? $t`Signing certificate` : $t`Encryption certificate`}</span>
                 <span class="value">{keyPart.cipher}</span>
               {/if}
+              <span>{$t`Issued to *=> Owner of the Digital ID`}</span>
+              <span class="value">{keyPart.userIDs.contents.join(", ") || "-"}</span>
+              <span>{$t`Issued by *=> Certificate authority that certified the Digital ID`}</span>
+              <span class="value">{keyPart.caName || $t`Not certified by a certification authority`}</span>
               <span>{$t`Valid to *=> Date until which the Digital ID is valid`}</span>
               <span class="value">{keyPart.expires ? getDateString(keyPart.expires) : $t`No end date`}</span>
               <span>{$t`Verification code`}</span>
@@ -108,7 +108,7 @@
   import { usableDigitalIDs, keysAwaitingCertificate, digitalIDLabel, identityLabel, setDefaultDigitalID, addCertificateFile, keyStatusText, needsCertificate, type DigitalID } from "./DigitalIDs";
   import { selectedIdentity } from "./selected";
   import { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
-  import { getMyPrivateKey, keyPairs } from "../../../logic/Mail/Encryption/KeyUtils";
+  import { getMyPrivateKey, withEncryptionKey } from "../../../logic/Mail/Encryption/KeyUtils";
   import { getLocalStorage } from "../../../frontend/Util/LocalStorage";
   import { getDateString } from "../../../logic/util/date";
   import { catchErrors } from "../../../frontend/Util/error";
@@ -156,7 +156,7 @@
   $: privateKeys = identity?.encryptionPrivateKeys;
   $: $privateKeys, identity, reload();
   $: usableKeys = identity && $privateKeys ? usableDigitalIDs(identity) : [];
-  $: keyOptions = identity && $privateKeys ? [ ...keyPairs(usableKeys).map(pair => pair[0]), ...keysAwaitingCertificate(identity).filter(listed => !usableKeys.includes(listed)) ]
+  $: keyOptions = identity && $privateKeys ? [ ...usableKeys, ...keysAwaitingCertificate(identity).filter(listed => !usableKeys.includes(listed)) ]
     .map(listed => ({
       value: listed as DigitalID,
       label: usableKeys.includes(listed) ? digitalIDLabel(listed) : $t`${digitalIDLabel(listed)} - waiting for the certificate`,
@@ -165,16 +165,15 @@
   $: noKeyReason = !identity ? null
     : key ? $t`Your Digital ID for ${identity.emailAddress} is waiting for its certificate. Request or add it above.`
     : $t`You don't have a Digital ID for ${identity.emailAddress} yet. Import one or get a new one below.`;
-  $: keyParts = keyPairs(usableKeys).find(pair => pair[0] == key) ?? [key];
+  $: keyParts = withEncryptionKey(key);
 
   function reload() {
     if (key && identity?.encryptionPrivateKeys.contains(key)) {
       return;
     }
-    let myKey = identity ? (getMyPrivateKey(identity) as DigitalID) ?? keysAwaitingCertificate(identity)[0] ?? null : null;
-    key = identity ? keyPairs(usableDigitalIDs(identity)).find(pair => pair.includes(myKey))?.[0] ?? myKey : null;
-    encrypt = !!myKey?.encryptByDefault;
-    sign = !!myKey?.useToSign || encrypt;
+    key = identity ? (getMyPrivateKey(identity) as DigitalID) ?? keysAwaitingCertificate(identity)[0] ?? null : null;
+    encrypt = !!key?.encryptByDefault;
+    sign = !!key?.useToSign || encrypt;
   }
 
   function onIdentityChosen(chosen: MailIdentity) {

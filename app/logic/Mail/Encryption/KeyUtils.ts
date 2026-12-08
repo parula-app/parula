@@ -134,11 +134,6 @@ export function getMySigningKey<T extends PublicKey & PrivateKey>(mail: EMail, k
   return key?.usableForSigning() ? key : getMyPrivateKey(mail.identity, keyType, true) ?? key;
 }
 
-/** Our keys as the user sees them: each key, with its separate key for encryption, if it has one */
-export function keyPairs<T extends PublicKey & PrivateKey>(keys: T[]): T[][] {
-  return keys.map(key => withEncryptionKey(key) as T[]);
-}
-
 /** Our key, and its separate key for encryption, if it has one (`SMIMEPrivateKey.encryptionKey`) */
 export function withEncryptionKey(key: PublicKey & PrivateKey): (PublicKey & PrivateKey)[] {
   return key instanceof SMIMEPrivateKey && key.encryptionKey ? [key, key.encryptionKey] : [key];
