@@ -370,12 +370,13 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
    * Pairs our S/MIME keys in `keys` of the same email addresses and CA as this key (`pairsWith()`): The newest signing key gets
    * the newest key that can only encrypt as `encryptionKey`, and so on. So after a renewal, the new keys are together, and the old ones, too,
    * whatever the order of import. Keys for encryption that are left over stay in `keys` on their own, to decrypt old mails.
+   * A signing key keeps its key for encryption that is not among them, e.g. one that waits for its certificate.
    */
   pairUp(keys: ArrayColl<PublicKey & PrivateKey>) {
     let group = keys.contents.flatMap(key => key instanceof SMIMEPrivateKey ? [key, key.encryptionKey] : [])
       .filter(key => key?.certificate && key.pairsWith(this))
       .sort((a, b) => b.created.getTime() - a.created.getTime());
-    let signingKeys = group.filter(key => key.usableForSigning());
+    let signingKeys = group.filter(key => key.usableForSigning() && (!key.encryptionKey || group.includes(key.encryptionKey)));
     let encryptionKeys = group.filter(key => key.usableForEncryption() && !key.usableForSigning());
     for (let [i, signingKey] of signingKeys.entries()) {
       signingKey.encryptionKey = encryptionKeys[i] ?? null;

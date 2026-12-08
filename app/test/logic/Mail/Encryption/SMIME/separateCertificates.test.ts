@@ -237,6 +237,19 @@ describe("Our key for encryption", () => {
     expect(getMyKeyByFingerprint(bobMLKEM.fingerprint)).toBe(bobMLKEM);
   });
 
+  test("that waits for its certificate stays with its signing key, also when we import another key", async () => {
+    let identity = new MailIdentity(folder.account);
+    setKeys(identity, bobRSA);
+    // As the post-quantum guide creates them, after the certificate for signing
+    let dsaKey = await mldsaKey(ca, "bob@example.com");
+    let waitingKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", "mlKem768");
+    dsaKey.encryptionKey = waitingKey;
+    identity.encryptionPrivateKeys.add(dsaKey);
+    addMyKey(identity, bobMLKEM);
+    expect(dsaKey.encryptionKey).toBe(waitingKey);
+    expect(bobRSA.encryptionKey).toBe(bobMLKEM);
+  });
+
   test("is deleted with its signing key", () => {
     let identity = new MailIdentity(folder.account);
     setKeys(identity, bobRSA, bobMLKEM);
