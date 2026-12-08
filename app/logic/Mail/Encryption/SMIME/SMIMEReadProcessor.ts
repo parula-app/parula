@@ -1,6 +1,7 @@
 import { EMailProcessor, ProcessingStartOn, CannotReadMail } from "../../EMailProcessor";
 import { EMail } from "../../EMail";
 import { findAllIdentities } from "../../MailIdentity";
+import { getMyKeys } from "../KeyUtils";
 import { EncryptionSystem } from "../enums";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
@@ -93,7 +94,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
    * @throws if the message was not encrypted to any of our keys */
   protected async decryptSymmetricKey(recipientInfos: any[]): Promise<Uint8Array> {
     for (let identity of findAllIdentities()) {
-      for (let privateKey of identity.encryptionPrivateKeys) {
+      for (let privateKey of getMyKeys(identity)) {
         if (privateKey instanceof SMIMEPrivateKey) {
           for (let recipientInfo of recipientInfos) {
             switch (recipientInfo.type) {

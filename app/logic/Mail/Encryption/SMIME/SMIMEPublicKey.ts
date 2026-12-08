@@ -478,16 +478,6 @@ export class SMIMEPublicKey extends PublicKey {
       sameName(this.decodedCertificate.tbsCertificate.issuer, other.decodedCertificate.tbsCertificate.issuer);
   }
 
-  /** Of `keys`, the certificate that recipients shall encrypt to, when this certificate signs:
-   * the best one for encryption, of those that `pairsWith()` this one, and of equally good ones the newest,
-   * e.g. the renewed one. RFC 8551 section 2.5.3
-   * @returns this, if none is better */
-  encryptionKey<T extends PublicKey>(keys: T[]): T | this {
-    let paired = keys.filter(key => key instanceof SMIMEPublicKey && key.usableForEncryption() && key.pairsWith(this))
-      .sort((a, b) => b.created.getTime() - a.created.getTime());
-    return [this, ...paired].sort((a, b) => b.encryptionPreference - a.encryptionPreference)[0];
-  }
-
   /** Whether the owner reads mail that is encrypted with AES-GCM: The owner announced it, or has an ML-KEM
    * or composite ML-KEM key, and the implementations that read those read AES-GCM, too. RFC 8551 section 2.7.1.1
    * (Except BouncyCastle 1.79 to 1.85, which reads ML-KEM only in EnvelopedData.) */

@@ -134,23 +134,28 @@ export function getMySigningKey<T extends PublicKey & PrivateKey>(mail: EMail, k
   return key?.usableForSigning() ? key : getMyPrivateKey(mail.identity, keyType, true) ?? key;
 }
 
-/** Our keys as the user sees them, as key pairs: an S/MIME key that signs, together with its
- * separate key for encryption, if it has one (`SMIMEPublicKey.encryptionKey()`), and each other key alone.
- * Each key is in one key pair only. After a renewal, the newer signing key gets the newer encryption key. */
+/** Our keys as the user sees them: each key, with its separate key for encryption, if it has one */
 export function keyPairs<T extends PublicKey & PrivateKey>(keys: T[]): T[][] {
-  let pairs = keys.map(key => [key]);
-  let taken: T[] = [];
-  let signing = pairs.filter(([key]) => key instanceof SMIMEPublicKey && key.usableForSigning())
-    .sort((a, b) => b[0].created.getTime() - a[0].created.getTime());
-  for (let pair of signing) {
-    let key = pair[0];
-    let encryptionKey = key instanceof SMIMEPublicKey && !taken.includes(key) ? key.encryptionKey(keys.filter(other => !taken.includes(other))) : key;
-    if (encryptionKey != key) {
-      pair.push(encryptionKey);
-      taken.push(key, encryptionKey);
-    }
+  return keys.map(key => withEncryptionKey(key) as T[]);
+}
+
+/** Our key, and its separate key for encryption, if it has one (`SMIMEPrivateKey.encryptionKey`) */
+export function withEncryptionKey(key: PublicKey & PrivateKey): (PublicKey & PrivateKey)[] {
+  return key instanceof SMIMEPrivateKey && key.encryptionKey ? [key, key.encryptionKey] : [key];
+}
+
+/** All our keys of this identity, also the separate keys for encryption, which are not
+ * in `identity.encryptionPrivateKeys`, e.g. to find the key that a message was encrypted to */
+export function getMyKeys(identity: MailIdentity): (PublicKey & PrivateKey)[] {
+  return identity.encryptionPrivateKeys.contents.flatMap(withEncryptionKey);
+}
+
+/** Adds our new key to the identity. Our S/MIME keys for signing and for encryption pair up, see `SMIMEPrivateKey.pairUp()`. */
+export function addMyKey(identity: MailIdentity, key: PublicKey & PrivateKey) {
+  identity.encryptionPrivateKeys.add(key);
+  if (key instanceof SMIMEPrivateKey && key.certificate) {
+    key.pairUp(identity.encryptionPrivateKeys);
   }
-  return pairs.filter(pair => pair.length == 2 || !taken.includes(pair[0]));
 }
 
 /** Our own key with this fingerprint, of any identity,
@@ -160,7 +165,7 @@ export function getMyKeyByFingerprint(fingerprint: string | null): (PublicKey & 
     return null;
   }
   for (let identity of findAllIdentities()) {
-    let key = identity.encryptionPrivateKeys.find(key => key.fingerprint == fingerprint);
+    let key = getMyKeys(identity).find(key => key.fingerprint == fingerprint);
     if (key) {
       return key;
     }

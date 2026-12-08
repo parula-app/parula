@@ -1,4 +1,5 @@
 import type { PrivateKey } from "../PrivateKey";
+import type { PublicKey } from "../PublicKey";
 import { SMIMEPublicKey, splitPEM } from "./SMIMEPublicKey";
 import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo } from "./SMIMEASN1";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
@@ -14,6 +15,7 @@ import { uint8ArrayToHex } from "../../../util/blob";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { aeskw } from "@noble/ciphers/aes.js";
 import { gt } from "../../../../l10n/l10n";
+import type { ArrayColl } from "svelte-collections";
 
 export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   /**
@@ -29,6 +31,10 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   @notifyChangedProperty
   didBackup = false;
   justCreated = false;
+  /** Our separate key for encryption, when this key signs, e.g. ML-KEM next to RSA or ML-DSA. RFC 8551 section 2.5.3
+   * It is not in `MailIdentity.encryptionPrivateKeys`, `getMyKeys()` finds it. */
+  @notifyChangedProperty
+  encryptionKey: SMIMEPrivateKey | null = null;
 
   /** User wishes to send encrypted emails whenever possible */
   get encryptByDefault(): boolean {
@@ -272,12 +278,31 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     return key;
   }
 
+  /**
+   * Pairs our S/MIME keys in `keys` of the same email addresses and CA as this key (`pairsWith()`): The newest signing key gets
+   * the newest key that can only encrypt as `encryptionKey`, and so on. So after a renewal, the new keys are together, and the old ones, too,
+   * whatever the order of import. Keys for encryption that are left over stay in `keys` on their own, to decrypt old mails.
+   */
+  pairUp(keys: ArrayColl<PublicKey & PrivateKey>) {
+    let group = keys.contents.flatMap(key => key instanceof SMIMEPrivateKey ? [key, key.encryptionKey] : [])
+      .filter(key => key?.certificate && key.pairsWith(this))
+      .sort((a, b) => b.created.getTime() - a.created.getTime());
+    let signingKeys = group.filter(key => key.usableForSigning());
+    let encryptionKeys = group.filter(key => key.usableForEncryption() && !key.usableForSigning());
+    for (let [i, signingKey] of signingKeys.entries()) {
+      signingKey.encryptionKey = encryptionKeys[i] ?? null;
+    }
+    keys.removeAll(encryptionKeys.slice(0, signingKeys.length));
+    keys.addAll(encryptionKeys.slice(signingKeys.length).filter(key => !keys.contains(key)));
+  }
+
   toPrivateJSON() {
     let json = this.toJSON();
     json.privateKeyArmored = this.privateKeyArmored;
     json.useToSign = this.useToSign;
     json.didBackup = this.didBackup;
     json.passphrase = this.passphrase;
+    json.encryptionKey = this.encryptionKey?.toPrivateJSON();
     return json;
   }
   fromPrivateJSON(json: any) {
@@ -286,6 +311,10 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     this.useToSign = sanitize.boolean(json.useToSign, null);
     this.didBackup = sanitize.boolean(json.didBackup, null);
     this.passphrase = sanitize.string(json.passphrase, null);
+    if (json.encryptionKey) {
+      this.encryptionKey = new SMIMEPrivateKey();
+      this.encryptionKey.fromPrivateJSON(json.encryptionKey);
+    }
   }
 }
 
