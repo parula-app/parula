@@ -145,7 +145,7 @@
   export let key: PublicKey & PrivateKey;
   export let identity: MailIdentity;
 
-  $: keyParts = withEncryptionKey(key);
+  $: keyParts = withEncryptionKey($key);
 
   let isExpanded = key.justCreated;
 

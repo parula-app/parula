@@ -44,7 +44,7 @@
   $: if (!keys.includes(exportKey)) {
     exportKey = keys[0] ?? null;
   }
-  $: keyParts = withEncryptionKey(exportKey);
+  $: keyParts = withEncryptionKey($exportKey);
   $: okDisabled = !exportKey && $t`There is no Digital ID for ${identity.emailAddress} yet`;
 
   export async function save() {

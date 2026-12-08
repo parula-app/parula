@@ -165,7 +165,7 @@
   $: noKeyReason = !identity ? null
     : key ? $t`Your Digital ID for ${identity.emailAddress} is waiting for its certificate. Request or add it above.`
     : $t`You don't have a Digital ID for ${identity.emailAddress} yet. Import one or get a new one below.`;
-  $: keyParts = withEncryptionKey(key);
+  $: keyParts = withEncryptionKey($key);
 
   function reload() {
     if (key && identity?.encryptionPrivateKeys.contains(key)) {
