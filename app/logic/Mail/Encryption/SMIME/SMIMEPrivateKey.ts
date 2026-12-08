@@ -143,11 +143,11 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   /**
    * The certificate request for our key. RSA and ML-DSA keys sign it themselves.
    * @param subject Our name and email address. Not for a KEM key: its request has those of the signing certificate.
-   * @param identity Only for a KEM key, which can't sign its request: our signing key of this identity signs it. RFC 9883
+   * @param identity Only for a KEM key, which can't sign its request: our signing key of this identity signs it, see `requestSigningKey()`. RFC 9883
    */
   async generateCSRFile(subject: Record<string, string>, identity?: MailIdentity): Promise<File> {
     if (this.isKEM) {
-      return await this.generateKEMCSRFile(SMIMEPrivateKey.requestSigningKey(identity));
+      return await this.generateKEMCSRFile(this.requestSigningKey(identity));
     }
     let privateKeyInfo = PrivateKeyInfo.decode(await this.decryptKeyPKCS8());
     let isRSA = privateKeyInfo.privateKeyAlgorithm.algorithm == "rsaEncryption";
@@ -249,16 +249,19 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   }
 
   /**
-   * Our key that signs the certificate request of our KEM key: RSA, ML-DSA or composite ML-DSA, with a certificate for signing. RFC 9883 section 2
-   * @throws if the identity has none
+   * Our key that signs the certificate request of this KEM key: the signing key that it hangs off (`encryptionKey`), e.g. the ML-DSA key
+   * that the guide created together with it, else our RSA, ML-DSA or composite ML-DSA key with a certificate for signing. RFC 9883 section 2
+   * @throws if that has no certificate yet
    */
-  static requestSigningKey(identity: MailIdentity): SMIMEPrivateKey {
+  requestSigningKey(identity: MailIdentity): SMIMEPrivateKey {
+    // Signing keys are always in the list, only keys for encryption hang off them
+    let pairedKey = identity.encryptionPrivateKeys.find(key => key instanceof SMIMEPrivateKey && key.encryptionKey == this);
     let signingKeys = identity.encryptionPrivateKeys.filterOnce(key => key instanceof SMIMEPrivateKey && !!key.certificate && !key.obsolete &&
       key.allowsAnyKeyUsage(KeyUsageBit.digitalSignature, KeyUsageBit.nonRepudiation) &&
-      (key.cipher == "RSA" || !!sanitize.translate(key.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null)));
+      (key.cipher == "RSA" || !!sanitize.translate(key.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null)) &&
+      (!pairedKey || key == pairedKey));
     assert(signingKeys.hasItems, gt`To request a certificate for a post-quantum encryption key, you first need an S/MIME key with a certificate for signing. It signs the request.`);
-    // ML-DSA, which is at least as strong as the KEM key, RFC 9883 section 6.
-    // Of those, the newest, e.g. the one that the guide just created together with the KEM key.
+    // ML-DSA, which is at least as strong as the KEM key, RFC 9883 section 6. Of those, the newest.
     return signingKeys.contents.sort((a, b) => Number(a.cipher == "RSA") - Number(b.cipher == "RSA") || b.created.getTime() - a.created.getTime())[0] as SMIMEPrivateKey;
   }
 

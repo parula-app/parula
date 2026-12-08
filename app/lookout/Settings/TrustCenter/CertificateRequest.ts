@@ -1,5 +1,5 @@
 import type { MailIdentity } from "../../../logic/Mail/MailIdentity";
-import { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
+import type { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
 import { saveBlobAsFile } from "../../../frontend/Util/util";
 import { UserError } from "../../../logic/util/util";
 import { gt } from "../../../l10n/l10n";
@@ -40,10 +40,10 @@ export class CertificateRequest {
     return subject;
   }
 
-  /** @param isKEM The request of a KEM key has the name and e-mail address of our signing certificate, so that has to exist. RFC 9883 */
-  validate(isKEM = false) {
-    if (isKEM) {
-      SMIMEPrivateKey.requestSigningKey(this.identity);
+  /** @param key The request of a KEM key has the name and e-mail address of our signing certificate, so that has to exist. RFC 9883 */
+  validate(key?: SMIMEPrivateKey) {
+    if (key?.isKEM) {
+      key.requestSigningKey(this.identity);
       return;
     }
     if (!this.name.trim()) {
@@ -55,7 +55,7 @@ export class CertificateRequest {
   }
 
   async save(key: SMIMEPrivateKey) {
-    this.validate(key.isKEM);
+    this.validate(key);
     // <copied from="../../../frontend/Settings/Mail/Account/EncryptionSMIMESteps.svelte" onExportCSR()>
     await saveBlobAsFile(await key.generateCSRFile(this.subject, this.identity));
     // </copied>

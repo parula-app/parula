@@ -377,14 +377,16 @@ describe("The certificate request for our new post-quantum key", () => {
     expect(await dsaVerify(info.subjectPublicKeyInfo, request.signature.data, der)).toBe(false);
   });
 
-  test.each(kNewDSAKeys.map((dsa, i) => [dsa, kNewKEMKeys[i]]))("for our new %s and %s keys: the ML-KEM request needs the certificate of the ML-DSA key, and then has it", async (dsa, kem) => {
+  test.each(kNewDSAKeys.map((dsa, i) => [dsa, kNewKEMKeys[i]]))("for our new %s and %s keys: the ML-KEM request needs the certificate of the ML-DSA key that it hangs off, and is then signed by that, also when we have a newer ML-DSA key", async (dsa, kem) => {
     let identity = new MailIdentity(null);
     let signingKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", dsa);
     let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kem);
-    identity.encryptionPrivateKeys.addAll([signingKey, key]);
+    signingKey.encryptionKey = key;
+    identity.encryptionPrivateKeys.addAll([signingKey, mldsaKey]);
     await expect(key.generateCSRFile(null, identity)).rejects.toThrow();
     let signingRequest = await requestFor(signingKey, rsaKey);
     expect(await signingKey.addCertificate(certificateFor(signingRequest.certificationRequestInfo.subjectPublicKeyInfo, "bob@example.com", 0x80))).toBe(true);
+    signingKey.created = new Date(mldsaKey.created.getTime() - 365 * 24 * 3600 * 1000);
     let request = CertificationRequest.decodePEM(await (await key.generateCSRFile(null, identity)).text(), { label: "CERTIFICATE REQUEST" });
     let info = request.certificationRequestInfo;
     expect(await key.matches(info.subjectPublicKeyInfo)).toBe(true);
@@ -394,19 +396,20 @@ describe("The certificate request for our new post-quantum key", () => {
     expect(await signingKey.verify(request.signature.data, CertificationRequestInfo.encode(info), request.signatureAlgorithm)).toBe(true);
   });
 
-  test("is signed by our newest ML-DSA key rather than RSA, and needs a signing key with a certificate", async () => {
+  test("for a key on its own, is signed by our newest ML-DSA key rather than RSA, and needs a signing key with a certificate", async () => {
     let identity = new MailIdentity(null);
-    identity.encryptionPrivateKeys.add(await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kNewKEMKeys[0]));
+    let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kNewKEMKeys[0]);
+    identity.encryptionPrivateKeys.add(key);
     identity.encryptionPrivateKeys.add(await SMIMEPrivateKey.importPrivateKey(Any.encodePEM(new Uint8Array(await crypto.subtle.exportKey("pkcs8", (await newRSAKeyPair()).privateKey)), { label: "PRIVATE KEY" })));
-    expect(() => SMIMEPrivateKey.requestSigningKey(identity)).toThrow();
+    expect(() => key.requestSigningKey(identity)).toThrow();
     identity.encryptionPrivateKeys.add(rsaKey);
-    expect(SMIMEPrivateKey.requestSigningKey(identity)).toBe(rsaKey);
+    expect(key.requestSigningKey(identity)).toBe(rsaKey);
     let olderMLDSAKey = await mldsaKeyWithCertificate("bob@example.com");
     olderMLDSAKey.created = new Date(mldsaKey.created.getTime() - 365 * 24 * 3600 * 1000);
     identity.encryptionPrivateKeys.add(olderMLDSAKey);
-    expect(SMIMEPrivateKey.requestSigningKey(identity)).toBe(olderMLDSAKey); // RFC 9883 section 6
+    expect(key.requestSigningKey(identity)).toBe(olderMLDSAKey); // RFC 9883 section 6
     identity.encryptionPrivateKeys.add(mldsaKey);
-    expect(SMIMEPrivateKey.requestSigningKey(identity)).toBe(mldsaKey);
+    expect(key.requestSigningKey(identity)).toBe(mldsaKey);
   });
 
   test("has the structure of the example of RFC 9883 appendix B", () => {
