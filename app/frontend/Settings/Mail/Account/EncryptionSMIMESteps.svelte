@@ -58,8 +58,8 @@
     <MultiStep number={4} {current}
       title={$t`Certificate request for encryption`}
       explanation={$t`Your key for encryption needs its own certificate. Save this request too, and upload it to the same CA.`}>
-      {#if kemKey}
-        <EncryptionCertificateRequest key={kemKey} {identity} onSaved={() => { kemRequestSaved = true; error = null; }} errorCallback={showError} />
+      {#if key?.encryptionKey}
+        <EncryptionCertificateRequest key={key.encryptionKey} {identity} onSaved={() => { kemRequestSaved = true; error = null; }} errorCallback={showError} />
       {/if}
     </MultiStep>
     <MultiStep number={5} {current}
@@ -69,7 +69,7 @@
         <Button
           label={$t`Add certificate…`}
           icon={FileIcon}
-          onClick={() => onAddCertificate(kemKey)}
+          onClick={() => onAddCertificate(key.encryptionKey)}
           errorCallback={showError}
           />
       </hbox>
@@ -98,13 +98,11 @@
   export let identity: MailIdentity;
   /** null, until the user created it in step 1 */
   export let key: SMIMEPrivateKey = null;
-  /** Creates an ML-DSA key for signing as `key`, and an ML-KEM key for encryption as `kemKey`, because none can do both */
+  /** Creates an ML-DSA key for signing as `key`, with an ML-KEM key for encryption as its `encryptionKey`, because none can do both */
   export let postQuantum = false;
   /** After the user added the certificate */
   export let onDone: () => void;
 
-  /** Post-quantum: `key` signs its request, once `key` has its certificate. RFC 9883 */
-  let kemKey: SMIMEPrivateKey = null;
   let useDualMLDSA = true;
   /** One choice for both: dual for signing and single for encryption, or vice versa, makes no sense */
   $: useDualMLKEM = useDualMLDSA;
@@ -126,12 +124,11 @@
     if (postQuantum) {
       key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualMLDSA ? "MLDSA65-ECDSA-P256-SHA512" : "mlDsa65");
       // The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-256: on the short list of the composite draft (section 10.3) and in CA/B Forum ballot SMC019; X25519 isn't.
-      kemKey = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualMLKEM ? "MLKEM768-ECDH-P256-SHA3-256" : "mlKem768");
-      identity.encryptionPrivateKeys.addAll([key, kemKey]);
+      key.encryptionKey = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualMLKEM ? "MLKEM768-ECDH-P256-SHA3-256" : "mlKem768");
     } else {
       key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress);
-      identity.encryptionPrivateKeys.add(key);
     }
+    identity.encryptionPrivateKeys.add(key);
     await identity.account.save();
   }
 
@@ -146,7 +143,7 @@
     let fileContent = await readPublicKeyFile(file);
     await waitingKey.addCertificateFile(fileContent);
     await identity.account.save();
-    if (kemKey && waitingKey == key) {
+    if (postQuantum && waitingKey == key) {
       certificateAdded = true;
       return;
     }

@@ -5,8 +5,21 @@ import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
 import { PGPPrivateKey } from "../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
 import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
 import { getMyPrivateKey } from "../../../../logic/Mail/Encryption/KeyUtils";
-import { usableDigitalIDs, keysAwaitingCertificate, setDefaultDigitalID, importDigitalID, createOpenPGPKey } from "../../../Settings/TrustCenter/DigitalIDs";
+import { usableDigitalIDs, keysAwaitingCertificate, setDefaultDigitalID, importDigitalID, createOpenPGPKey, createSMIMEKey } from "../../../Settings/TrustCenter/DigitalIDs";
 import { expect, test, vi } from "vitest";
+
+// The browser has this, but Node does not.
+globalThis.indexedDB ??= {
+  cmp(a: Uint8Array, b: Uint8Array): number {
+    let length = Math.min(a.length, b.length);
+    for (let i = 0; i < length; i++) {
+      if (a[i] != b[i]) {
+        return a[i] < b[i] ? -1 : 1;
+      }
+    }
+    return Math.sign(a.length - b.length);
+  },
+} as any;
 
 function makeIdentity(emailAddress = "fred@example.com") {
   let account = new MailAccount();
@@ -79,3 +92,11 @@ test("Get a Digital ID creates an OpenPGP key, which Export and Import can save 
   expect(laptop.encryptionPrivateKeys.contents).toEqual([imported]);
   expect(imported.name).toBe("Fred's key");
 }, 30000);
+
+test("Get a Digital ID creates the post-quantum keys as one Digital ID, also while they wait for their certificates: the ML-KEM key hangs off the ML-DSA key", async () => {
+  let { account, identity } = makeIdentity();
+  let key = await createSMIMEKey(identity, "mlDsa65", "mlKem768");
+  expect(key.encryptionKey?.isKEM).toBe(true);
+  expect(keysAwaitingCertificate(identity)).toEqual([key]);
+  expect(account.save).toHaveBeenCalledOnce();
+});

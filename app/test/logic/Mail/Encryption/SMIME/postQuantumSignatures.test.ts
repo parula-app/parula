@@ -201,20 +201,18 @@ describe("A message that we sign", () => {
   });
 
   test.each([["MLDSA65-ECDSA-P256-SHA512", "MLKEM768-ECDH-P256-SHA3-256"], ["mlDsa65", "mlKem768"]])("with our new %s and %s keys, after we added the certificates for their requests, is valid and encrypted to us", async (dsa, kem) => {
+    // As the guide creates them: the ML-KEM key hangs off the ML-DSA key
     let dsaKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", dsa);
     let kemKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kem);
-    identity.encryptionPrivateKeys.replaceAll([dsaKey, kemKey]);
+    dsaKey.encryptionKey = kemKey;
+    identity.encryptionPrivateKeys.replaceAll([dsaKey]);
     // The ML-KEM request needs the certificate of the ML-DSA key, which signs it. RFC 9883
     for (let [key, keyUsage] of [[dsaKey, undefined], [kemKey, kKeyEncipherment]] as const) {
       let request = CertificationRequest.decodePEM(await (await key.generateCSRFile({ CN: "Bob", E: "bob@example.com" }, identity)).text(), { label: "CERTIFICATE REQUEST" });
       await key.addCertificate(certificateFor(request.certificationRequestInfo.subjectPublicKeyInfo, "bob@example.com", keyUsage));
     }
     // As the identity stores them
-    identity.encryptionPrivateKeys.replaceAll([dsaKey, kemKey].map(key => {
-      let storedKey = new SMIMEPrivateKey();
-      storedKey.fromPrivateJSON(key.toPrivateJSON());
-      return storedKey;
-    }));
+    identity.fromConfigJSON(JSON.parse(JSON.stringify(identity.toConfigJSON())));
     let { sent, received } = await sendToOurselves();
     expect(AuthEnvelopedData.decode(cmsOf(sent)).content.recipientInfos.map(recipientInfo => recipientInfo.type)).toEqual(["ori"]);
     expect(received.text.trim()).toBe("Grüße aus Köln!");

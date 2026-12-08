@@ -66,7 +66,7 @@
           title={$t`Certificate for encryption`}
           explanation={$t`The certificate authority gives you a second certificate file, for encryption.`}>
           <hbox>
-            <DialogButton label={$t`Add Certificate…`} onClick={() => onAddCertificate(kemKey)} errorCallback={showError} />
+            <DialogButton label={$t`Add Certificate…`} onClick={() => onAddCertificate(key.encryptionKey)} errorCallback={showError} />
           </hbox>
         </MultiStep>
       {/if}
@@ -111,8 +111,6 @@
 
   let type: "openpgp" | "smime" = key ? "smime" : "openpgp";
   let postQuantumSignatures = false;
-  /** S/MIME post-quantum: `key` signs its request, once `key` has its certificate. RFC 9883 */
-  let kemKey: SMIMEPrivateKey = null;
   let useDualMLDSA = true;
   /** One choice for both: dual for signing and single for encryption, or vice versa, makes no sense */
   $: useDualMLKEM = useDualMLDSA;
@@ -149,9 +147,8 @@
   async function onCreateKey() {
     error = null;
     if (postQuantumSignatures) {
-      key = await createSMIMEKey(identity, useDualMLDSA ? "MLDSA65-ECDSA-P256-SHA512" : "mlDsa65");
       // The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-256: on the short list of the composite draft (section 10.3) and in CA/B Forum ballot SMC019; X25519 isn't.
-      kemKey = await createSMIMEKey(identity, useDualMLKEM ? "MLKEM768-ECDH-P256-SHA3-256" : "mlKem768");
+      key = await createSMIMEKey(identity, useDualMLDSA ? "MLDSA65-ECDSA-P256-SHA512" : "mlDsa65", useDualMLKEM ? "MLKEM768-ECDH-P256-SHA3-256" : "mlKem768");
     } else {
       key = await createSMIMEKey(identity);
     }
@@ -166,7 +163,7 @@
 
   async function onSaveKEMRequest() {
     error = null;
-    await request.save(kemKey);
+    await request.save(key.encryptionKey);
     kemRequestSaved = true;
   }
 
@@ -182,7 +179,7 @@
     }
     await addCertificateFile(identity, waitingKey, file);
     dispatch("change", identity);
-    if (kemKey && waitingKey == key) {
+    if (postQuantumSignatures && waitingKey == key) {
       certificateAdded = true;
       return;
     }
