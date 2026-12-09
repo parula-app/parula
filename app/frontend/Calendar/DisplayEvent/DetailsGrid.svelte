@@ -6,7 +6,7 @@
 
   {#if $event.recurrenceCase == RecurrenceCase.Master}
     <hbox />
-    <hbox class="recurrence">{ruleAsLabel($event.recurrenceRule)}</hbox>
+    <hbox class="recurrence value">{ruleAsLabel($event.recurrenceRule)}</hbox>
   {/if}
 
   {#if $participants?.hasItems}

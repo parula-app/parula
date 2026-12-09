@@ -11,7 +11,7 @@
     {#if loading}
       <span class="status lo-secondary">{$t`Checking availability…`}</span>
     {:else if errorText}
-      <span class="status error">{errorText}</span>
+      <span class="status error value">{errorText}</span>
     {:else if freeBusy && !freeBusy.isSupported}
       <span class="status lo-secondary">{$t`This calendar doesn't provide the availability of other people`}</span>
     {/if}
@@ -24,7 +24,7 @@
         <hbox class="row person">
           <ParticipantConfirmIcon {participant} />
           <vbox flex class="person-text">
-            <span class="name" title={participant.emailAddress}>{participant.name || participant.emailAddress}</span>
+            <span class="name value" title={participant.emailAddress}>{participant.name || participant.emailAddress}</span>
             {#if freeBusy && !loading}
               <span class="availability status-{statusOf(freeBusy, participant, $event)}">{statusLabel(statusOf(freeBusy, participant, $event))}</span>
             {/if}

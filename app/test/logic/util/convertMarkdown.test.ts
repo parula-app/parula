@@ -115,3 +115,60 @@ test("Long lines are wrapped at 72 characters, before a letter, and read back as
   expect(markdown.split("\n")[1].startsWith("  ")).toBe(true);
   expect(doc.querySelectorAll("h1, ol").length).toBe(0);
 });
+
+test("URLs and alt texts from the HTML can't end the link or make HTML in the Markdown", () => {
+  let html = `<p><a href="https://example.com/a b>c&#10;&#10;<img src=x onerror=alert(1)>" title="t&#10;&#10;<b>title</b>">link</a>
+    <img src="https://example.com/i.png" alt="a&#10;# Head" title="<b>title</b>">
+    <img src="data:text/html,<b>page</b>" alt="page"></p>`;
+  let markdown = convertHTMLToMarkdown(html);
+  expect(markdown.replaceAll("\\<", "")).not.toMatch(/<|\n#|title|page/);
+  let doc = new DOMParser().parseFromString(convertMarkdownToHTML(markdown), "text/html");
+  expect(doc.querySelector("a").getAttribute("href")).toBe("https://example.com/a%20b%3Ec%3Cimg%20src=x%20onerror=alert(1)%3E");
+  expect(doc.querySelectorAll("img").length).toBe(1);
+  expect(doc.querySelector("h1, b, [onerror]")).toBeNull();
+});
+
+test("Code can't end its code block", () => {
+  let markdown = convertHTMLToMarkdown("<pre><code class=\"language-a`b\">x\n  ```\n[link](https://example.com/)\n````\n</code></pre>" +
+    "<pre>a\n# b\n&gt; c</pre>");
+  let doc = new DOMParser().parseFromString(convertMarkdownToHTML(markdown), "text/html");
+  let blocks = doc.querySelectorAll("pre");
+  expect(blocks.length).toBe(2);
+  expect(blocks[0].textContent).toBe("x\n  ```\n[link](https://example.com/)\n````\n");
+  expect(blocks[0].querySelector("code").className).toBe("language-a");
+  expect(blocks[1].textContent).toBe("a\n# b\n> c\n");
+  expect(doc.querySelector("a, h1, blockquote")).toBeNull();
+});
+
+test("Text in Office's elements stays, `&lt;` and `~` stay text, a heading stays one line", () => {
+  expect(convertHTMLToMarkdown("<p>Meet in <st1:City>Berlin</st1:City> at noon<o:p>!</o:p></p>")).toBe("Meet in Berlin at noon!");
+  expect(convertHTMLToMarkdown("<p>Meet<x:y>Other</x:y><st:City>Other</st:City></p>")).toBe("Meet");
+  let doc = new DOMParser().parseFromString(convertMarkdownToHTML(convertHTMLToMarkdown("<p>&amp;lt; &amp;#60;</p>")), "text/html");
+  expect(doc.body.textContent.trim()).toBe("&lt; &#60;");
+  expect(convertHTMLToMarkdown("<h2>a<br>b</h2>")).toBe("## a b");
+  for (let text of ["~~~ x ~~~", "a ~~~ x ~~~", "~~ x ~~"]) {
+    let html = convertMarkdownToHTML(convertHTMLToMarkdown(`<p>${text}</p>`));
+    expect(html.trim()).toBe(`<p>${text}</p>`);
+  }
+});
+
+test("Numbered lists keep their numbers, also long ones", () => {
+  expect(convertHTMLToMarkdown("<ol start=\"-5\"><li>a</li><li>b</li></ol><p>x</p><ol start=\"7\"><li>c</li><li>d</li></ol>"))
+    .toBe("1. a\n2. b\n\nx\n\n7. c\n8. d");
+  let start = Date.now();
+  expect(convertHTMLToMarkdown(`<ol>${"<li>x</li>".repeat(20000)}</ol>`)).toContain("\n20000. x");
+  expect(Date.now() - start).toBeLessThan(3000); // Was minutes, when each item counted its position
+});
+
+test("Deep quotes: At most 30 levels", () => {
+  let html = "<blockquote>".repeat(100) + "<p>deep</p>" + "</blockquote>".repeat(100);
+  expect(convertHTMLToMarkdown(html)).toBe(">".repeat(30) + " deep");
+});
+
+test("The width of an image: Only a positive number of pixels", () => {
+  for (let width of ["width=\"-5\"", "width=\"100%\""]) {
+    expect(convertHTMLToMarkdown(`<img src="https://example.com/i.png" ${width}>`)).not.toContain("{width");
+  }
+  let doc = new DOMParser().parseFromString(convertMarkdownToHTML("![a](https://example.com/i.png){width=1e5}"), "text/html");
+  expect(doc.querySelector("img").hasAttribute("width")).toBe(false);
+});

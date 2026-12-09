@@ -1,7 +1,9 @@
 import { PublicKey } from "../PublicKey";
 import { EncryptionSystem, TrustLevel, trustOrder } from "../enums";
-import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, algorithmName, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
+import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, KeyWrapAlgorithm, HKDFAlgorithm, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, KEMRecipientInfo, CMSORIforKEMOtherInfo, algorithmName, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
 import { BlockType, unpadPKCS, decrypt, encrypt, padFF, Uint8ArrayFromHex } from "./SMIMERSAES";
+import { KEMAlgorithm, kemEncapsulate } from "./SMIMEKEM";
+import { SignatureKeyAlgorithm, dsaVerify } from "./SMIMEDSA";
 import { sameName } from "./SMIMEVerify";
 import { appGlobal } from "../../../app";
 import { uint8ArrayToHex, base64ToUint8Array } from "../../../util/blob";
@@ -9,6 +11,7 @@ import { assert, NotImplemented, UserError } from "../../../util/util";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { ArrayColl } from "svelte-collections";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { aeskw } from "@noble/ciphers/aes.js";
 import { gt } from "../../../../l10n/l10n";
 
 export class SMIMEPublicKey extends PublicKey {
@@ -19,6 +22,11 @@ export class SMIMEPublicKey extends PublicKey {
   declare publicKeyArmored: string;
 
   chain = new ArrayColl<SMIMEPublicKey>();
+  /** The ciphers for the content that the owner of this key announced in his newest signed mail,
+   * best first, of those in `kContentCiphers`. RFC 8551 section 2.7.1 */
+  contentCiphers: string[] = [];
+  /** When the owner signed that mail */
+  contentCiphersSigned: Date | null = null;
   protected _decodedCertificate: Certificate | null = null; // cache only
 
   constructor() {
@@ -65,7 +73,10 @@ export class SMIMEPublicKey extends PublicKey {
         this.keyLengthInBits = sanitize.bigint(RSAPublicKey.decode(publicKey.subjectPublicKey.data).n).toString(16).length * 4;
         break;
       default:
-        throw new NotImplemented(gt`Certificates with ${algorithmName(algorithm)} keys are not supported`);
+        this.cipher = (sanitize.translate(algorithm, KEMAlgorithm, null) ?? sanitize.translate(algorithm, SignatureKeyAlgorithm, null))?.name;
+        if (!this.cipher) {
+          throw new NotImplemented(gt`Certificates with ${algorithmName(algorithm)} keys are not supported`);
+        }
       }
       this.id = this.publicKeyID(publicKey);
     }
@@ -176,6 +187,59 @@ export class SMIMEPublicKey extends PublicKey {
     }
   }
 
+  /** Encrypts the content key to the ML-KEM or composite ML-KEM key of this certificate. RFC 9629 section 2, RFC 9936 section 2.1 */
+  async kemRecipientInfo(symmetricKey: Uint8Array): Promise<any> {
+    let cert = this.decodedCertificate;
+    let { cipherText, sharedSecret } = await kemEncapsulate(cert.tbsCertificate.publicKey);
+    // RFC 9936 section 2.1: every ML-KEM-512 recipient has AES-128 key wrap, the others AES-256
+    let wrap = cert.tbsCertificate.publicKey.algorithmIdentifier.algorithm == "mlKem512" ? "aes128wrap" : "aes256wrap";
+    let kemri: KEMRecipientInfo = {
+      version: 0n,
+      rid: {
+        type: "issuerAndSerialNumber",
+        value: {
+          issuer: cert.tbsCertificate.issuer,
+          serialNumber: cert.tbsCertificate.serialNumber,
+        },
+      },
+      kem: { algorithm: cert.tbsCertificate.publicKey.algorithmIdentifier.algorithm, parameters: undefined },
+      kemct: cipherText,
+      kdf: { algorithm: "hkdfWithSHA256", parameters: undefined },
+      kekLength: BigInt(KeyWrapAlgorithm[wrap] / 8),
+      wrap: { algorithm: wrap, parameters: undefined },
+      encryptedKey: null,
+    };
+    kemri.encryptedKey = aeskw(await this.kemKeyEncryptionKey(sharedSecret, kemri)).encrypt(symmetricKey);
+    return {
+      type: "ori",
+      value: {
+        oriType: "oriKEM",
+        oriValue: KEMRecipientInfo.encode(kemri),
+      },
+    };
+  }
+
+  /** Derives the key that encrypts the content key from the shared secret of the KEM, with HKDF. RFC 9629 section 5, RFC 9936 section 2.2.1 */
+  protected async kemKeyEncryptionKey(sharedSecret: Uint8Array, kemri: KEMRecipientInfo): Promise<Uint8Array> {
+    let key = await crypto.subtle.importKey("raw", sharedSecret as BufferSource, "HKDF", false, ["deriveBits"]);
+    let info = CMSORIforKEMOtherInfo.encode({ wrap: kemri.wrap, kekLength: kemri.kekLength, ukm: kemri.ukm });
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: HKDFAlgorithm[kemri.kdf.algorithm as string], salt: new Uint8Array(), info: info as BufferSource }, key, Number(kemri.kekLength) * 8));
+  }
+
+  /** Copies `contentCiphers` and `contentCiphersSigned` from `signer` to this stored key,
+   * if `signer` has the same public key and the mail that announced them is newer
+   * than the one that this key has them from. RFC 8551 section 2.7.1
+   * @param signer from a mail with a verified signature
+   * @returns whether it copied them */
+  updateContentCiphers(signer: SMIMEPublicKey): boolean {
+    if (signer.id != this.id || !signer.contentCiphersSigned || signer.contentCiphersSigned.getTime() <= (this.contentCiphersSigned?.getTime() ?? 0)) {
+      return false;
+    }
+    this.contentCiphers = signer.contentCiphers;
+    this.contentCiphersSigned = signer.contentCiphersSigned;
+    return true;
+  }
+
   isValidAt(date: Date): boolean {
     return date.getTime() >= this.created.getTime() && date.getTime() <= this.expires.getTime();
   }
@@ -243,8 +307,20 @@ export class SMIMEPublicKey extends PublicKey {
     case "ecPublicKey":
       return await this.verifyECDSA(signature, content, signatureAlgorithm, digestAlgorithm);
     default:
+      return await this.verifyMLDSA(signature, content, signatureAlgorithm, digestAlgorithm);
+    }
+  }
+
+  /** ML-DSA and composite ML-DSA. Their signature algorithm is the key algorithm. In CMS, also the digest algorithm must fit,
+   * both without parameters: RFC 9881 section 2, RFC 9882 section 3.3, RFC 10082 section 3.4 */
+  protected async verifyMLDSA(signature: Uint8Array, content: Uint8Array, signatureAlgorithm: AlgorithmIdentifier, digestAlgorithm?: AlgorithmIdentifier): Promise<boolean> {
+    let publicKey = this.decodedCertificate.tbsCertificate.publicKey;
+    let algorithm = sanitize.translate(publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null);
+    if (!algorithm || signatureAlgorithm.algorithm != publicKey.algorithmIdentifier.algorithm || signatureAlgorithm.parameters ||
+        digestAlgorithm && (!algorithm.digests.includes(digestAlgorithm.algorithm as string) || digestAlgorithm.parameters)) {
       return false;
     }
+    return await dsaVerify(publicKey, signature, content);
   }
 
   /** RSASSA-PKCS1-v1_5, RFC 8017 section 8.2.2 */
@@ -379,8 +455,25 @@ export class SMIMEPublicKey extends PublicKey {
     if (!this.certificate) {
       return false;
     }
-    let isEC = this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm == "ecPublicKey";
-    return this.allowsAnyKeyUsage(isEC ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
+    let algorithm = this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm;
+    // ML-DSA can only sign, also without keyUsage in the certificate
+    return !sanitize.translate(algorithm, SignatureKeyAlgorithm, null) &&
+      this.allowsAnyKeyUsage(algorithm == "ecPublicKey" ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
+  }
+
+  /** Whether the owner reads mail that is encrypted with AES-GCM: The owner announced it, or has an ML-KEM
+   * or composite ML-KEM key, and the implementations that read those read AES-GCM, too. RFC 8551 section 2.7.1.1
+   * (Except BouncyCastle 1.79 to 1.85, which reads ML-KEM only in EnvelopedData.) */
+  get readsAESGCM(): boolean {
+    return this.contentCiphers.some(cipher => cipher.endsWith("gcm")) ||
+      !!sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, KEMAlgorithm, null);
+  }
+
+  /** Composite ML-KEM before pure ML-KEM before RSA, so that the message stays secret also against quantum computers.
+   * Keys that can't encrypt, e.g. our ML-DSA signing key, last. */
+  get encryptionPreference(): number {
+    let kem = sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, KEMAlgorithm, null);
+    return kem?.trad ? 2 : kem ? 1 : this.usableForEncryption() ? 0 : -1;
   }
 
   protected extension(extnID: string): Uint8Array | undefined {
@@ -405,6 +498,8 @@ export class SMIMEPublicKey extends PublicKey {
   toJSON() {
     let json = super.toJSON();
     json.chain = this.chain.contents.map(key => key.toJSON());
+    json.contentCiphers = this.contentCiphers;
+    json.contentCiphersSigned = this.contentCiphersSigned?.toISOString();
     return json;
   }
 
@@ -414,6 +509,8 @@ export class SMIMEPublicKey extends PublicKey {
       let cert = Certificate.decodePEM(this.publicKeyArmored, { label: "CERTIFICATE" });
       this.id = this.publicKeyID(cert.tbsCertificate.publicKey);
     }
+    this.contentCiphers = sanitize.array(json.contentCiphers, []).filter(cipher => kContentCiphers.includes(cipher));
+    this.contentCiphersSigned = sanitize.date(json.contentCiphersSigned, null);
     for (let certificate of sanitize.array(json.chain, [])) {
       let key = new SMIMEPublicKey();
       key.fromJSON(certificate);
@@ -503,6 +600,9 @@ async function getCACertificatesLazy(type: string): Promise<Certificate[]> {
   }
   return certificates;
 }
+
+/** The ciphers for the content of a mail that we read and write, RFC 8551 section 2.7 */
+export const kContentCiphers = ["aes128gcm", "aes192gcm", "aes256gcm", "aes128cbc", "aes192cbc", "aes256cbc"];
 
 export enum KeyStatus {
   NoCertificate,
