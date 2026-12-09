@@ -1,8 +1,10 @@
 <!-- A new contact, which the user fills in here. Saving adds it to the address book and to the topic. -->
 <vbox class="new-person">
   <input type="text" bind:value={person.name} placeholder={$t`First name Last name`} class="name" bind:this={nameE} />
-  <input type="text" bind:value={person.company} placeholder={$t`Company`} />
-  <input type="text" bind:value={person.position} placeholder={$t`Position`} />
+  <hbox class="two-fields">
+    <input type="text" bind:value={person.company} placeholder={$t`Company`} />
+    <input type="text" bind:value={person.position} placeholder={$t`Position`} />
+  </hbox>
   <input type="email" bind:value={emailAddress} placeholder={$t`Email address`} />
   <input type="tel" bind:value={phoneNumber} placeholder={$t`Phone number`} />
   <textarea bind:value={person.notes} placeholder={$t`Personal notes`} rows="1" />
@@ -93,6 +95,13 @@
   }
   .name {
     font-weight: bold;
+  }
+  .two-fields {
+    gap: 12px;
+  }
+  .two-fields input {
+    flex: 1;
+    min-width: 0;
   }
   /* Like the text fields. One line, which grows with the text. */
   textarea {
