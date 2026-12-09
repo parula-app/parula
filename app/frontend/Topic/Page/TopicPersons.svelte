@@ -28,7 +28,7 @@
             label={$t`Delete contact from addressbook`}
             icon={DeleteIcon}
             classes="danger"
-            onClick={() => person.deleteIt()}
+            onClick={() => onDelete(link)}
             />
         </ButtonMenu>
       </hbox>
@@ -53,6 +53,12 @@
   export let links: TopicLink[];
 
   $: sortedLinks = links.toSorted((a, b) => (a.target as Person).name.localeCompare((b.target as Person).name));
+
+  async function onDelete(link: TopicLink) {
+    await (link.target as Person).deleteIt();
+    // Do not leave it as "not found"
+    await link.topic.removeLink(link);
+  }
 </script>
 
 <style>
