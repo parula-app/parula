@@ -1,15 +1,19 @@
 import type { PrivateKey } from "../PrivateKey";
 import { SMIMEPublicKey, splitPEM } from "./SMIMEPublicKey";
-import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, ECPrivateKey, ECDSASigValue, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, DigestAlgorithm, CertificationRequest, Null, OctetString, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, algorithmName, type AlgorithmIdentifier } from "./SMIMEASN1";
+import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, ECPrivateKey, ECDSASigValue, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, DigestAlgorithm, CertificationRequest, Null, OctetString, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo } from "./SMIMEASN1";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
 import { decrypt, padFF } from "./SMIMERSAES";
+import { KEMAlgorithm, kemDecapsulate, kemEncapsulate, kemPublicKey } from "./SMIMEKEM";
+import { SignatureKeyAlgorithm, dsaPublicKey, dsaSign, dsaVerify } from "./SMIMEDSA";
 import { sameName, isOfKey } from "./SMIMEVerify";
-import { uint8ArrayToHex } from "../../../util/blob";
+import { CannotReadMail } from "../../EMailProcessor";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { notifyChangedProperty } from "../../../util/Observable";
 import { assert, NotImplemented } from "../../../util/util";
-import { gt } from "../../../../l10n/l10n";
+import { uint8ArrayToHex } from "../../../util/blob";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { aeskw } from "@noble/ciphers/aes.js";
+import { gt } from "../../../../l10n/l10n";
 
 export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   /**
@@ -49,7 +53,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     return { algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: publicKey };
   }
 
-  /** @param rid as decoded from a `KeyTransRecipientInfo` of the message */
+  /** @param rid as decoded from a `KeyTransRecipientInfo` or `KEMRecipientInfo` of the message */
   isRecipient(rid: any): boolean {
     if (!this.certificate) {
       return false;
@@ -78,7 +82,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   }
 
   /** Decrypts our private key with our passphrase, in the PKCS#8 form that `crypto.subtle.importKey()` reads */
-  protected async decryptKeyPKCS8(): Promise<Uint8Array> {
+  protected async decryptKeyPKCS8(): Promise<Uint8Array<ArrayBuffer>> {
     if (this.passphrase) {
       let encryptedKey = EncryptedPrivateKeyInfo.decodePEM(this.privateKeyArmored, { label: "ENCRYPTED PRIVATE KEY" });
       if (encryptedKey.encryptionAlgorithm.algorithm != "pkcs5PBES2") {
@@ -90,30 +94,54 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     }
   }
 
-  privateKeyAsFile(): File {
-    return this.keyAsFile(this.privateKeyArmored, "application/pkcs8", "SecretKey", "key");
+  /** Decrypts the content key that the sender encrypted to our ML-KEM or composite ML-KEM key. RFC 9629 section 2 */
+  async decryptKEM(kemri: KEMRecipientInfo): Promise<Uint8Array> {
+    let { version, kem, kemct, kdf, kekLength, wrap, encryptedKey } = kemri;
+    let kekBits = sanitize.translate(wrap.algorithm, KeyWrapAlgorithm, null);
+    if (!sanitize.translate(kdf.algorithm, HKDFAlgorithm, null) || !kekBits) {
+      throw new CannotReadMail(null, gt`The key of this message is encrypted with ${algorithmName(kdf.algorithm)} and ${algorithmName(wrap.algorithm)}, which is not supported`);
+    }
+    let privateKeyInfo = PrivateKeyInfo.decode(await this.decryptKeyPKCS8());
+    // RFC 9629 sections 3 and 5, and the parameters must be absent: RFC 9936 section 2.1, RFC 3565 section 2.3.2, composite draft section 5.3
+    if (version != 0n || kem.algorithm != privateKeyInfo.privateKeyAlgorithm.algorithm || kekLength * 8n != BigInt(kekBits) ||
+        kem.parameters || kdf.parameters || wrap.parameters) {
+      throw new CannotReadMail(null, gt`Could not decrypt this message`);
+    }
+    try {
+      let sharedSecret = await kemDecapsulate(privateKeyInfo, kemct);
+      return aeskw(await this.kemKeyEncryptionKey(sharedSecret, kemri)).decrypt(encryptedKey);
+    } catch (ex) {
+      throw new CannotReadMail(null, gt`Could not decrypt this message`);
+    }
   }
 
-  /** The digest algorithm of our signatures. For EC keys, the one that fits the curve, as Thunderbird does. */
-  get digestAlgorithm(): string {
+  /** The digest algorithm of our signatures: SHA-256 with RSA, with EC the one that fits the curve as Thunderbird does, else as the post-quantum algorithm says, without parameters (RFC 9882 section 3.3, RFC 10082 section 3.4) */
+  get digestAlgorithm(): AlgorithmIdentifier {
     let publicKey = this.decodedCertificate.tbsCertificate.publicKey;
     if (publicKey.algorithmIdentifier.algorithm == "ecPublicKey") {
       const kCurveDigests: Record<number, string> = { 256: "sha256", 384: "sha384", 521: "sha512" };
-      return kCurveDigests[this.curveBits(publicKey)];
+      return { algorithm: kCurveDigests[this.curveBits(publicKey)], parameters: Null.encode() };
     }
-    return "sha256";
+    let algorithm = sanitize.translate(publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null);
+    return algorithm ? { algorithm: algorithm.digests[0], parameters: undefined } : { algorithm: "sha256", parameters: Null.encode() };
   }
 
-  /** Signs the signed attributes of a `SignerInfo` using `digestAlgorithm`, with RSA PKCS#1 v1.5 or, for EC keys, ECDSA */
+  /** Signs the signed attributes of a `SignerInfo`, with RSA PKCS#1 v1.5 or ECDSA and `digestAlgorithm`, or with ML-DSA or composite ML-DSA */
   async sign(content: Uint8Array): Promise<{ signatureAlgorithm: AlgorithmIdentifier, signature: Uint8Array }> {
-    let digestAlgorithm = this.digestAlgorithm;
-    let hash = DigestAlgorithm[digestAlgorithm];
     let publicKey = this.decodedCertificate.tbsCertificate.publicKey;
-    if (publicKey.algorithmIdentifier.algorithm == "ecPublicKey") {
+    let algorithm = publicKey.algorithmIdentifier.algorithm;
+    if (sanitize.translate(algorithm, SignatureKeyAlgorithm, null)) {
+      return {
+        signatureAlgorithm: { algorithm, parameters: undefined }, // RFC 9882 section 3.3, RFC 10082 section 3.4
+        signature: await dsaSign(PrivateKeyInfo.decode(await this.decryptKeyPKCS8()), content),
+      };
+    }
+    if (algorithm == "ecPublicKey") {
       const kECDSAAlgorithms: Record<string, string> = { sha256: "ecdsaWithSHA256", sha384: "ecdsaWithSHA384", sha512: "ecdsaWithSHA512" };
-      let key = await crypto.subtle.importKey("pkcs8", await this.decryptKeyPKCS8() as BufferSource, { name: "ECDSA", namedCurve: "P-" + this.curveBits(publicKey) }, false, ["sign"]);
+      let digestAlgorithm = this.digestAlgorithm.algorithm as string;
+      let key = await crypto.subtle.importKey("pkcs8", await this.decryptKeyPKCS8(), { name: "ECDSA", namedCurve: "P-" + this.curveBits(publicKey) }, false, ["sign"]);
       // WebCrypto gives r and s one after the other, but CMS wants an `ECDSASigValue`
-      let rs = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash }, key, content as BufferSource));
+      let rs = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: DigestAlgorithm[digestAlgorithm] }, key, content as BufferSource));
       let size = rs.length / 2;
       return {
         signatureAlgorithm: { algorithm: kECDSAAlgorithms[digestAlgorithm], parameters: undefined },
@@ -125,19 +153,26 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     }
     let rawKey = await this.decryptRSAKey();
     let digestInfo = {
-      digestAlgorithm: {
-        algorithm: digestAlgorithm,
-        parameters: Null.encode(),
-      },
-      digest: new Uint8Array(await crypto.subtle.digest(hash, content as BufferSource)),
+      digestAlgorithm: this.digestAlgorithm,
+      digest: sha256(content),
     };
     return {
-      signatureAlgorithm: {
-        algorithm: "rsaEncryption",
-        parameters: Null.encode(),
-      },
+      signatureAlgorithm: { algorithm: "rsaEncryption", parameters: Null.encode() },
       signature: decrypt(padFF(DigestInfo.encode(digestInfo), rawKey), rawKey),
     };
+  }
+
+  /** With our certificate and its CAs, which the key needs to decrypt and sign after the user imports the file again */
+  privateKeyAsFile(): File {
+    let cas = this.chain.contents.map(ca => ca.certificate);
+    let chain = [this.privateKeyArmored, this.certificate, ...cas].filter(Boolean);
+    return this.keyAsFile(chain.join("\n"), "application/pkcs8", "SecretKey", "key");
+  }
+
+  publicKey(): SMIMEPublicKey {
+    let publicKey = new SMIMEPublicKey();
+    publicKey.fromJSON(this.toJSON());
+    return publicKey;
   }
 
   async generateCSRFile(subject: Record<string, string>): Promise<File> {
@@ -241,16 +276,9 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     key.passphrase = passphrase;
     let privateKeyInfo = PrivateKeyInfo.decode(await key.decryptKeyPKCS8());
     let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
-    switch (algorithm) {
-    case "ecPublicKey": {
-      let publicKey = key.ecPublicKey(privateKeyInfo);
-      key.cipher = "EC";
-      key.keyLengthInBits = key.curveBits(publicKey);
-      assert(key.keyLengthInBits, "Unsupported elliptic curve");
-      key.id = key.publicKeyID(publicKey);
-      break;
-    }
-    case "rsaEncryption": {
+    let kem = sanitize.translate(algorithm, KEMAlgorithm, null);
+    let dsa = sanitize.translate(algorithm, SignatureKeyAlgorithm, null);
+    if (algorithm == "rsaEncryption") {
       let rawKey = RSAPrivateKey.decode(privateKeyInfo.privateKey);
       assert(rawKey.n == rawKey.p * rawKey.q, "modulus should be product of primes");
       assert(rawKey.d * rawKey.e % (rawKey.p - 1n) == 1n, "prime exponents product should equal 1 modulo 1 less than prime 1");
@@ -262,9 +290,27 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
       key.id = key.keyID(rawKey);
       key.cipher = "RSA";
       key.keyLengthInBits = id.length * 4;
-      break;
-    }
-    default:
+    } else if (algorithm == "ecPublicKey") {
+      let publicKey = key.ecPublicKey(privateKeyInfo);
+      key.cipher = "EC";
+      key.keyLengthInBits = key.curveBits(publicKey);
+      assert(key.keyLengthInBits, "Unsupported elliptic curve");
+      key.id = key.publicKeyID(publicKey);
+    } else if (kem) {
+      let publicKey = { algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0 as const, data: kemPublicKey(privateKeyInfo) } };
+      // Pairwise consistency check. Also finds an ML-KEM key whose expanded form was changed, RFC 9935 section 8.
+      let { cipherText, sharedSecret } = await kemEncapsulate(publicKey);
+      assert(!indexedDB.cmp(await kemDecapsulate(privateKeyInfo, cipherText), sharedSecret), "The private key is inconsistent");
+      key.id = key.publicKeyID(publicKey);
+      key.cipher = kem.name;
+    } else if (dsa) {
+      let publicKey = { algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0 as const, data: dsaPublicKey(privateKeyInfo) } };
+      // Pairwise consistency check. Also finds an ML-DSA key whose expanded form was changed.
+      let message = new Uint8Array(32);
+      assert(await dsaVerify(publicKey, await dsaSign(privateKeyInfo, message), message), "The private key is inconsistent");
+      key.id = key.publicKeyID(publicKey);
+      key.cipher = dsa.name;
+    } else {
       throw new NotImplemented(gt`This secret key uses ${algorithmName(algorithm)}, which is not supported`);
     }
     key.name = key.defaultName;

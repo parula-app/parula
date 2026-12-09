@@ -16,7 +16,7 @@
         </Clickable>
         <div class="msg">{msg}</div>
         {#if expired}
-          <div class="msg">{validityMsg}</div>
+          <div class="msg value">{validityMsg}</div>
         {/if}
       </vbox>
     {/if}
