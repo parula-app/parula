@@ -63,6 +63,9 @@
         options: {
           padding: 8,
           boundary: appWindow.window.document.querySelector(boundaryElSel),
+          // A large popup may fit neither above nor below the anchor: keep it in the window, even if it covers the anchor
+          altAxis: topLayer,
+          tether: !topLayer,
         },
       },
       {

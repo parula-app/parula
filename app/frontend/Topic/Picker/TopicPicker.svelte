@@ -325,6 +325,7 @@
     padding: 6px;
     border-radius: 8px;
     background-color: var(--offset-bg);
+    color: var(--offset-fg);
   }
   .title {
     font-size: 18px;
@@ -397,6 +398,7 @@
     flex: 1;
     min-width: 0;
     background-color: var(--leftbar-bg);
+    color: var(--leftbar-fg);
   }
   .footer {
     align-items: center;

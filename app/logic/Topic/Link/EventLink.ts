@@ -19,6 +19,11 @@ export class EventLink extends TopicLink {
     this.date = master.startTime;
   }
 
+  /** iCalendar allows any text */
+  protected isValidTargetID(targetID: string): boolean {
+    return true;
+  }
+
   async findTarget(): Promise<Event | null> {
     await Promise.all(appGlobal.calendars.contents.map(calendar => calendar.readFromDB()));
     for (let calendar of appGlobal.calendars) {

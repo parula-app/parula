@@ -177,3 +177,58 @@ test("Find the person, event and file", async () => {
     appGlobal.calendars.remove(calendar);
   }
 });
+
+test("Broken and malicious links from files are skipped", () => {
+  let valid = [
+    { "@type": "EmailMessage", "@id": "mid:abc.123@example.com", name: { evil: true }, dateSent: "yesterday" },
+    { "@type": "Person", "@id": "mailto:fred@example.com", name: "Fred\nTest\u0000" + "x".repeat(5000) },
+    { "@type": "Person", "@id": "tel:+49 30 1234" },
+    { "@type": "Person", "@id": "matrix:@fred:matrix.org" },
+    { "@type": "Event", "identifier": "uid-4711" },
+    { "@type": "Message", "@id": "chat:matrix/%21room%2F1/%24event" },
+    { "@type": "DigitalDocument", "@id": "file:///home/fred/Offer%202.pdf" },
+    { "@type": "DigitalDocument", "@id": "file://C:%5CUsers%5Cfred%5COffer.pdf" },
+    { "@type": "DigitalDocument", "@id": "https://cloud.example.com/remote.php/dav/files/fred/Offer.pdf" },
+  ];
+  let invalid = [
+    null, "mid:abc@example.com", 42, [], { "@type": "__proto__" },
+    { "@type": "EmailMessage" },
+    { "@type": "EmailMessage", "@id": { toString: () => "mid:abc@example.com" } },
+    { "@type": "EmailMessage", "@id": "mid:" },
+    { "@type": "EmailMessage", "@id": "mid:<abc@example.com>" },
+    { "@type": "EmailMessage", "@id": "mid:abc def@example.com" },
+    { "@type": "EmailMessage", "@id": "mid:abc\n@example.com" },
+    { "@type": "EmailMessage", "@id": "mid:" + "a".repeat(5000) + "@example.com" },
+    { "@type": "EmailMessage", "@id": "javascript:alert(1)" },
+    { "@type": "Person", "@id": "mailto:no email" },
+    { "@type": "Person", "@id": "tel:" + "1".repeat(200) },
+    { "@type": "Person", "@id": "java script:alert(1)" },
+    { "@type": "Person", "@id": ":fred" },
+    { "@type": "Person", "@id": "matrix:" },
+    { "@type": "Event", "identifier": "" },
+    { "@type": "Event", "identifier": "uid\u0000" },
+    { "@type": "Message", "@id": "chat:matrix/%E0%A4%A/x" },
+    { "@type": "Message", "@id": "chat:matrix/room" },
+    { "@type": "Message", "@id": "chat:matrix/a/b/c" },
+    { "@type": "Message", "@id": "chat:ma trix/a/b" },
+    { "@type": "DigitalDocument", "@id": "file:////server/share/x.exe" },
+    { "@type": "DigitalDocument", "@id": "file://%5C%5Cserver%5Cshare%5Cx.exe" },
+    { "@type": "DigitalDocument", "@id": "file:///%5Cserver%5Cshare%5Cx.exe" },
+    { "@type": "DigitalDocument", "@id": "file:///home/fred/../../etc/passwd" },
+    { "@type": "DigitalDocument", "@id": "file:///home/fred/a%00b" },
+    { "@type": "DigitalDocument", "@id": "file://relative/path" },
+    { "@type": "DigitalDocument", "@id": "file:///home/%E0%A4%A" },
+    { "@type": "DigitalDocument", "@id": "javascript:alert(1)" },
+    { "@type": "DigitalDocument", "@id": "https://" },
+  ];
+  let links = topicLinksFromJSONLD(topic, [...invalid, ...valid]);
+  expect(links.map(link => link.targetID)).toEqual(valid.map(json => json["@id"] ?? json.identifier));
+  expect(links[0].name).toBe("");
+  expect(links[0].date).toBeNull();
+  expect(links[1].name).not.toContain("\n");
+  expect(links[1].name).not.toContain("\u0000");
+  expect(links[1].name.length).toBeLessThanOrEqual(1000);
+  expect(account.dataErrors.length).toBeGreaterThan(0);
+  expect(topicLinksFromJSONLD(topic, { "@type": "Person", "@id": "mailto:fred@example.com" }).length).toBe(1);
+  expect(topicLinksFromJSONLD(topic, "Person")).toEqual([]);
+});

@@ -2,6 +2,7 @@ import type { Topic, LinkTarget } from "../Topic";
 import { Observable } from "../../util/Observable";
 import { AbstractFunction } from "../../util/util";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
+import { gt } from "../../../l10n/l10n";
 
 /**
  * A link from a topic to an email, contact, event, chat message or file.
@@ -11,6 +12,8 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
  * Each reader finds the target in their own accounts.
  * The snapshot of the target, e.g. the subject and date of an email, shows the link
  * while the target is not found, e.g. not downloaded yet, or the reader has no access to it.
+ *
+ * The JSON-LD may come from the files of other apps or users, so `fromJSONLD()` validates it.
  */
 export class TopicLink extends Observable {
   readonly topic: Topic;
@@ -56,11 +59,32 @@ export class TopicLink extends Observable {
     };
   }
 
+  /** @throws if the ID of the target is not valid */
   fromJSONLD(json: any) {
-    this.targetID = sanitize.nonemptystring(json[this.idProperty]);
-    this.name = sanitize.label(json.name, "");
+    let targetID = textFromJSONLD(json[this.idProperty], null);
+    if (!targetID || targetID != json[this.idProperty] || !this.isValidTargetID(targetID)) {
+      throw new Error(gt`Link to ${this.type} with an invalid ID`);
+    }
+    this.targetID = targetID;
+    this.name = textFromJSONLD(json.name, "");
     this.date = sanitize.date(json[this.dateProperty], null);
   }
+
+  /** Whether `targetID` from JSON-LD has the format of the IDs of this type of target.
+   * @param targetID one line, without control characters */
+  protected isValidTargetID(targetID: string): boolean {
+    throw new AbstractFunction();
+  }
+}
+
+/** A name, ID or value from JSON-LD, e.g. from the files of topics: in one line and not too long
+ * @returns `fallback` for an empty string or another type */
+export function textFromJSONLD(value: any, fallback: string | null): string | null {
+  if (typeof value != "string") {
+    return fallback;
+  }
+  let text = Array.from(value).slice(0, 1000).map(char => char < " " || char == "\x7F" ? " " : char).join("").trim();
+  return text || fallback;
 }
 
 /** The schema.org types of the targets that we support */
