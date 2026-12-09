@@ -2,9 +2,9 @@ import type { Event } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
 import { Frequency } from "../../logic/Calendar/RecurrenceRule";
 import { selectedCalendar, selectedDate, selectedEvent, startDate } from "../../frontend/Calendar/selected";
-import { inlineTitle, selectedSlots, updatingCount, type CalendarViewType, type SlotSelection } from "./selected";
+import { inlineTitle, selectedSlots, updatingCount, type SlotSelection } from "./selected";
 import { getLocalStorage } from "../../frontend/Util/LocalStorage";
-import { CalendarRange } from "./CalendarRange";
+import { CalendarRange, type CalendarViewType } from "../../frontend/Calendar/CalendarRange";
 import { setNewEventTime } from "../../frontend/Calendar/event";
 import { openEvent } from "../../frontend/Calendar/open";
 import { calendarMustangApp } from "../../frontend/Calendar/CalendarMustangApp";
@@ -13,6 +13,8 @@ import { appName } from "../../logic/build";
 import { appGlobal } from "../../logic/app";
 import { assert } from "../../logic/util/util";
 import { catchErrors } from "../../frontend/Util/error";
+import { AppWindow } from "../../frontend/MainWindow/AppWindow";
+import EventWindow from "./EditEvent/EventWindow.svelte";
 import { gt } from "../../l10n/l10n";
 import { get } from "svelte/store";
 
@@ -80,6 +82,7 @@ export class CalendarActions {
   }
 
   static async newEventWithTitle(selection: SlotSelection, title: string) {
+    let appWindow = AppWindow.current();
     let calendar = selection.calendar ?? get(selectedCalendar) ?? appGlobal.calendars.first;
     assert(calendar, gt`Please set up a calendar first`);
     let event = calendar.newEvent();
@@ -94,9 +97,13 @@ export class CalendarActions {
     await event.save();
     // </copied>
     event.finishEditing();
-    if (!get(selectedSlots)) {
-      selectedEvent.set(event);
+    if (!get(appWindow.uiState(selectedSlots))) {
+      appWindow.uiState(selectedEvent).set(event);
     }
+  }
+
+  static async showEventInNewWindow(event: Event) {
+    await AppWindow.current().open(EventWindow, { event }, 1000);
   }
 
   static async changeTime(event: Event, start: Date, end: Date) {
@@ -178,8 +185,11 @@ export class CalendarActions {
 
   protected static deselect(event: Event) {
     calendarMustangApp.closeEvent(event);
-    if (get(selectedEvent) == event) {
-      selectedEvent.set(null);
+    for (let appWindow of AppWindow.all) {
+      let selected = appWindow.uiState(selectedEvent);
+      if (get(selected) == event) {
+        selected.set(null);
+      }
     }
   }
 

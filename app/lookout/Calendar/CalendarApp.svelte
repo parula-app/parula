@@ -92,6 +92,9 @@
   {#if $openSharedCalendar}
     <OpenCalendarDialog fromAddressBook={$openSharedCalendar.fromAddressBook} on:close={() => $openSharedCalendar = null} />
   {/if}
+  {#if $openColorCategories}
+    <ColorCategoriesDialog items={$openColorCategories} on:close={() => $openColorCategories = null} />
+  {/if}
   {#if $eventPeek}
     {#key $eventPeek}
       <EventPeek peek={$eventPeek} />
@@ -99,27 +102,27 @@
   {/if}
 </vbox>
 
-<svelte:window on:keydown={(event) => catchErrors(() => onKeyOnCalendar(event))} />
+<AppWindowEvents on:keydown={(event) => catchErrors(() => onKeyOnCalendar(event))} />
 
 <script lang="ts">
   import type { Event } from "../../logic/Calendar/Event";
   import { InvitationResponse } from "../../logic/Calendar/Invitation/InvitationStatus";
-  import { CalendarRange } from "./CalendarRange";
+  import { CalendarRange, type CalendarViewType } from "../../frontend/Calendar/CalendarRange";
   import { CalendarActions } from "./CalendarActions";
   import { openEvent } from "../../frontend/Calendar/open";
   import { openComposer } from "../../frontend/Mail/open";
   import { IncomingInvitation } from "../../logic/Calendar/Invitation/IncomingInvitation";
-  import { eventPeek, inlineTitle, selectedSlots, updatingCount, CalendarCurrentView, CalendarFolderPane, calendarSearchOptions, listedEvents, allListedEvents, CalendarSearchScope, type CalendarViewType, type SlotSelection } from "./selected";
+  import { eventPeek, inlineTitle, selectedSlots, updatingCount, isGoToDateOpen, openCalendarProperties, openSharedCalendar, openColorCategories, CalendarCurrentView, CalendarFolderPane, calendarSearchOptions, listedEvents, allListedEvents, CalendarSearchScope, type SlotSelection } from "./selected";
   import { selectedCalendar, selectedDate, selectedEvent, shownCalendars, shownCalendarEvents, startDate } from "../../frontend/Calendar/selected";
   import { appGlobal } from "../../logic/app";
   import { getToday } from "../../logic/util/date";
   import { getLocalStorage } from "../../frontend/Util/LocalStorage";
-  import { getOSName } from "../../frontend/Util/util";
-  import { getKeyDigit, isTextField } from "../Util/util";
+  import { getOSName, isTextField } from "../../frontend/Util/util";
+  import { getKeyDigit } from "../Util/util";
   import { catchErrors } from "../../frontend/Util/error";
-  import { statusBarContent, type StatusBarContent } from "../MainWindow/StatusBar.svelte";
+  import { statusBarContent, type StatusBarContent } from "../MainWindow/Selected";
   import CalendarRibbon from "./CalendarRibbon.svelte";
-  import DateNavigator from "./DateNavigator.svelte";
+  import DateNavigator from "../../frontend/Calendar/DateNavigator.svelte";
   import CalendarList from "./CalendarList.svelte";
   import FolderPaneMinimized from "../Shared/FolderPaneMinimized.svelte";
   import DateRange from "./DateRange.svelte";
@@ -133,14 +136,17 @@
   import DisplayEvent from "./DisplayEvent/DisplayEvent.svelte";
   import type { ReadingPanePosition } from "../Mail/3pane/3Pane.svelte";
   import SlotMenu from "./SlotMenu.svelte";
-  import GoToDateDialog, { isGoToDateOpen } from "./GoToDateDialog.svelte";
-  import CalendarPropertiesDialog, { openCalendarProperties } from "./CalendarPropertiesDialog.svelte";
-  import OpenCalendarDialog, { openSharedCalendar } from "./OpenCalendarDialog.svelte";
+  import GoToDateDialog from "./GoToDateDialog.svelte";
+  import CalendarPropertiesDialog from "./CalendarPropertiesDialog.svelte";
+  import OpenCalendarDialog from "./OpenCalendarDialog.svelte";
+  import ColorCategoriesDialog from "../Shared/Tag/ColorCategoriesDialog.svelte";
   import AdjacentEventTabs from "./AdjacentEventTabs.svelte";
   import ListView from "./ListView/ListView.svelte";
   import CalendarSearchTab from "./ListView/CalendarSearchTab.svelte";
   import { eventOrganizers } from "./ListView/CalendarSearch";
   import Splitter from "../../frontend/Shared/Splitter.svelte";
+  import { AppWindow } from "../../frontend/MainWindow/AppWindow";
+  import AppWindowEvents from "../../frontend/MainWindow/AppWindowEvents.svelte";
   import SplitterBidirectional from "../../frontend/Shared/SplitterBidirectional.svelte";
   import { globalSearchTerm } from "../../frontend/AppsBar/selectedApp";
   import type { ArrayColl, Collection } from "svelte-collections";
@@ -168,6 +174,7 @@
   const folderPaneSetting = getLocalStorage<CalendarFolderPane>("lookout.calendar.folderPaneMode", CalendarFolderPane.Normal);
   $: showFolderPane = ($folderPaneSetting.value ?? CalendarFolderPane.Normal) == CalendarFolderPane.Normal;
 
+  const appWindow = AppWindow.current();
   let folderPaneHeight = 0;
   let slotMenu: SlotMenu;
   let pageEl: HTMLElement;
@@ -248,8 +255,9 @@
   // <copied from="../Mail/MailApp.svelte">
   $: $statusBarContent = status;
   onDestroy(() => {
-    if (get(statusBarContent) == status) {
-      statusBarContent.set(null);
+    let store = appWindow.uiState(statusBarContent);
+    if (get(store) == status) {
+      store.set(null);
     }
   });
   // </copied>
@@ -339,7 +347,7 @@
 
   function step(direction: number) {
     $eventPeek = null;
-    setRangeDate(CalendarRange.step(view, rangeDate, dayCount, direction));
+    setRangeDate(range.step(rangeDate, direction));
   }
 
   function setRangeDate(date: Date) {
@@ -387,7 +395,7 @@
 
   async function onKeyOnCalendar(event: KeyboardEvent) {
     let target = event.target as HTMLElement;
-    if (event.defaultPrevented || !pageEl?.contains(target) && target != document.body ||
+    if (event.defaultPrevented || !pageEl?.contains(target) && target != pageEl?.ownerDocument.body ||
         isTextField(target) || target?.closest?.("dialog")) {
       return;
     }

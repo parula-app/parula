@@ -1,7 +1,10 @@
-import { DigestAlgorithm, SignatureAlgorithm, Attributes, SubjectPublicKeyInfo, RSAPublicKey, DigestInfo, OctetString, Oid, Null, KeyUsageBit, type TBSCertificate } from "./SMIMEASN1";
-import { BlockType, unpadPKCS, encrypt, padFF } from "./SMIMERSAES";
-import { SMIMEPublicKey } from "./SMIMEPublicKey";
+import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMECapabilities, Time, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
+import { SMIMEPublicKey, kContentCiphers } from "./SMIMEPublicKey";
+import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
+import { SignatureKeyAlgorithm, dsaPublicKey } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
+import { shake256 } from "@noble/hashes/sha3.js";
+import { k1DayMS } from "../../../util/date";
 
 /**
  * Verifies the signature of a CMS SignedData over the given content.
@@ -31,22 +34,20 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
       sameName(sid.issuer, cert.tbsCertificate.issuer)) ?? cert;
   }
   let publicKey = cert.tbsCertificate.publicKey;
-  if (publicKey.algorithmIdentifier.algorithm != "rsaEncryption") {
-    console.log("certificate does not contain an RSA public key");
+  // `verify()` refuses other keys, too, but `addCertificate()` below throws for them first,
+  // and the mail would show that error instead of being unsigned
+  if (publicKey.algorithmIdentifier.algorithm != "rsaEncryption" && publicKey.algorithmIdentifier.algorithm != "ecPublicKey" &&
+      !sanitize.translate(publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null)) {
+    console.log("certificate does not contain an RSA, EC or ML-DSA public key");
     return null;
   }
-  let digestAlgorithm = sanitize.translate(signerInfo.digestAlgorithm.algorithm, DigestAlgorithm);
-  // RFC 5652 section 10.1.2: signers write rsaEncryption, but verifiers
-  // should also accept e.g. sha256WithRSAEncryption, which some clients
-  // write instead. Its hash must match the digest algorithm.
-  if (signerInfo.signatureAlgorithm.algorithm != "rsaEncryption" &&
-      sanitize.translate(signerInfo.signatureAlgorithm.algorithm, SignatureAlgorithm, null) != digestAlgorithm) {
-    console.log("signature was not signed with RSA");
+  let messageDigest = await contentDigest(signerInfo.digestAlgorithm.algorithm, content);
+  if (!messageDigest) {
+    console.log("message was digested with an algorithm that we do not know");
     return null;
   }
-  let messageDigest = new Uint8Array(await crypto.subtle.digest(digestAlgorithm, content as BufferSource));
   // Without signed attributes, the signature covers the content digest directly.
-  let signedDigest = messageDigest;
+  let signedContent = content;
   if (signerInfo.signedAttrs) {
     // RFC 8551 section 2.4.1: MIME content is id-data. The eContentType is not signed.
     let contentTypeAttribute = signerInfo.signedAttrs.find(attr => attr.attrType == "contentType");
@@ -62,8 +63,7 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
       console.log("signed digest did not match message");
       return null;
     }
-    let signedAttrs = Attributes.encode(signerInfo.signedAttrs);
-    signedDigest = new Uint8Array(await crypto.subtle.digest(digestAlgorithm, signedAttrs));
+    signedContent = Attributes.encode(signerInfo.signedAttrs);
   }
   /* `await crypto.subtle.verify()` returns `false` on
    * correctly signed messages...
@@ -73,27 +73,14 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
     return rsa.n.toString(16);
   }
   */
-  let rsa = RSAPublicKey.decode(publicKey.subjectPublicKey.data);
-  let block = encrypt(signerInfo.signature, rsa);
-  let digestInfo = DigestInfo.decode(unpadPKCS(block, BlockType.Signed));
-  if (digestInfo.digestAlgorithm.algorithm != signerInfo.digestAlgorithm.algorithm) {
-    console.log("signature algorithm mismatch");
-    return null;
-  }
-  if (indexedDB.cmp(digestInfo.digest, signedDigest)) {
-    console.log("signature did not match the signed digest");
-    return null;
-  }
-  digestInfo.digestAlgorithm.parameters = Null.encode();
-  if (indexedDB.cmp(block, padFF(DigestInfo.encode(digestInfo), rsa))) {
-    console.log("non-canonical signature padding");
-    return null;
-  }
   let signer = new SMIMEPublicKey();
   while (cert && await signer.addCertificate(cert)) {
     cert = certificates.find(chain =>
       sameName(chain.tbsCertificate.subject, cert.tbsCertificate.issuer));
   };
+  if (!await signer.verify(signerInfo.signature, signedContent, signerInfo.signatureAlgorithm, signerInfo.digestAlgorithm)) {
+    return null;
+  }
   if (!signer.allowsAnyKeyUsage(KeyUsageBit.digitalSignature, KeyUsageBit.nonRepudiation)) {
     return null;
   }
@@ -106,7 +93,31 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
   } catch (ex) {
     console.error(ex);
   }
+  try {
+    readContentCiphers(signer, signerInfo.signedAttrs ?? []);
+  } catch (ex) {
+    console.error(ex); // An attribute that we can't decode. The signature is valid nonetheless.
+  }
   return signer;
+}
+
+/** Keeps the ciphers that the signer announced, as RFC 8551 section 2.7.1 says: only from a
+ * signature that verified, and with a signing time that is not in the future. Section 2.5.2 and
+ * RFC 5652 section 11.3: a single attribute each, with a single value. */
+function readContentCiphers(signer: SMIMEPublicKey, signedAttrs: any[]) {
+  let capabilities = signedAttrs.filter(attr => attr.attrType == "smimeCapabilities");
+  let signingTime = signedAttrs.filter(attr => attr.attrType == "signingTime");
+  if (capabilities.length != 1 || capabilities[0].attrValue.length != 1 || signingTime.length != 1 || signingTime[0].attrValue.length != 1) {
+    return;
+  }
+  let signed = sanitize.date(Time.decode(signingTime[0].attrValue[0]).value);
+  if (signed.getTime() > Date.now() + k1DayMS) { // allows for clock skew
+    return;
+  }
+  signer.contentCiphers = SMIMECapabilities.decode(capabilities[0].attrValue[0])
+    .filter(capability => !capability.parameters && kContentCiphers.includes(capability.capabilityID))
+    .map(capability => capability.capabilityID);
+  signer.contentCiphersSigned = signed;
 }
 
 /** Compares two X.501 names, e.g. certificate issuer and subject */
@@ -114,4 +125,31 @@ export function sameName(a: TBSCertificate["issuer"], b: TBSCertificate["issuer"
   // Attribute types that our OID map lacks, e.g. domainComponent, decode to number arrays
   return a.length == b.length &&
     a.every((attr, i) => String(attr.type) == String(b[i].type) && attr.value.value == b[i].value.value);
+}
+
+/** The digest of the content, as CMS has it in the messageDigest attribute: also SHAKE256 with 512 bits, RFC 8702 section 3.1
+ * @returns null for a digest algorithm that we do not know */
+export async function contentDigest(digestAlgorithm: string | number[], content: Uint8Array): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (digestAlgorithm == "shake256") {
+    return new Uint8Array(shake256(content, { dkLen: 64 }));
+  }
+  let hash = sanitize.translate(digestAlgorithm, DigestAlgorithm, null);
+  return hash ? new Uint8Array(await crypto.subtle.digest(hash, content as BufferSource)) : null;
+}
+
+/** Whether the public key of a certificate belongs to the private key: the same RSA modulus and exponent, or the same KEM or ML-DSA key */
+export function isOfKey(publicKey: SubjectPublicKeyInfo, privateKeyInfo: PrivateKeyInfo): boolean {
+  let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
+  if (publicKey.algorithmIdentifier.algorithm != algorithm) {
+    return false;
+  }
+  if (algorithm == "rsaEncryption") {
+    let key = RSAPublicKey.decode(publicKey.subjectPublicKey.data);
+    let rawKey = RSAPrivateKey.decode(privateKeyInfo.privateKey);
+    return key.n == rawKey.n && key.e == rawKey.e;
+  }
+  if (sanitize.translate(algorithm, KEMAlgorithm, null)) {
+    return !indexedDB.cmp(kemPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
+  }
+  return !!sanitize.translate(algorithm, SignatureKeyAlgorithm, null) && !indexedDB.cmp(dsaPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
 }

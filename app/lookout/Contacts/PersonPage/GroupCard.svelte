@@ -2,10 +2,10 @@
   <hbox class="header">
     <PersonPicture person={group} size={72} />
     <vbox class="title">
-      <h1 class="name">{$group.name || $t`(No name)`}</h1>
+      <h1 class="name value">{$group.name || $t`(No name)`}</h1>
       <hbox class="kind">{$t`Contact group`}</hbox>
       {#if $group.description}
-        <hbox class="description">{$group.description}</hbox>
+        <hbox class="description value">{$group.description}</hbox>
       {/if}
       <hbox class="actions">
         <CardButton label={$t`Email *=> Write an email to the contact`} icon={MailIcon}

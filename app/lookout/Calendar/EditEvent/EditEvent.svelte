@@ -1,12 +1,15 @@
 <vbox flex class="event-form-page" on:keydown={keyEvent => catchErrors(() => onKey(keyEvent))}>
   {#key ribbonKey}
     <EventFormRibbon {event} {flow} {editor} bind:openedTool {schedulingLabel} {trackingLabel}
-      {onSave} {onDelete} bind:showEmojis bind:isSchedulingSelected bind:isTrackingSelected />
+      {onSave} {onDelete} {onEditRecurrence} {onSelectAttendees}
+      onCheckNames={() => eventForm?.checkNames()}
+      onRefreshAvailability={() => schedulingAssistant?.refreshAvailability()}
+      bind:showEmojis bind:isSchedulingSelected bind:isTrackingSelected />
   {/key}
   <vbox flex class="form-card lo-card">
     <hbox class="title-row">
       <h1>
-        <span class="title">{$event.title || $t`Untitled *=> Placeholder for an event without a title`}</span>
+        <span class="title value">{$event.title || $t`Untitled *=> Placeholder for an event without a title`}</span>
         <span class="kind">– {kindLabel}</span>
       </h1>
       <hbox class="calendar-name lo-secondary" title={$t`Calendar`}>
@@ -17,6 +20,12 @@
       {#if showsEditor}
         <UndoRedoButtons {editor} />
       {/if}
+      {#if appWindow.isMainWindow}
+        <button class="pop-out" title={$t`Open in a separate window`} aria-label={$t`Open in a separate window`}
+          on:click={() => catchErrors(() => flow.popOut())}>
+          <PopOutIcon size={16} />
+        </button>
+      {/if}
       <button class="close" title={$t`Close`} aria-label={$t`Close`} on:click={onCloseRequest}>
         <CloseIcon size={18} />
       </button>
@@ -24,17 +33,18 @@
     {#if isIncoming}
       <InvitationInCalendar {event} {flow} {messages} />
     {:else if showScheduling}
-      <SchedulingAssistant {event} {flow} {timeEditor} {sendLabel} {sendDisabled} onSend={onSave} />
+      <SchedulingAssistant {event} {flow} {timeEditor} {sendLabel} {sendDisabled} onSend={onSave}
+        {onEditRecurrence} bind:this={schedulingAssistant} />
     {:else if showTracking}
       <TrackingView {event} />
     {:else}
       <EventForm {event} {flow} {timeEditor} {messages} bind:editor bind:showEmojis
-        {sendLabel} {sendDisabled} onSend={onSave} />
+        {sendLabel} {sendDisabled} onSend={onSave} {onEditRecurrence} {onSelectAttendees} bind:this={eventForm} />
     {/if}
   </vbox>
 </vbox>
 
-{#if $openRecurrence == event}
+{#if isRecurrenceOpen}
   <RecurrenceDialog {event} {flow} {timeEditor} on:close={onRecurrenceClosed} />
 {/if}
 {#if seriesChoice}
@@ -52,21 +62,12 @@
 {/if}
 {#if attendeesPicks}
   <SelectNamesDialog title={$t`Select Attendees and Resources`} persons={attendeesPicks} label={$t`Required *=> Attendees who must attend the meeting`}
-    on:ok={() => flow.setAttendees(attendeesPicks.contents)} on:close={() => $openSelectAttendees = null} />
-{/if}
-{#if $openSignatures == event}
-  <SignaturesDialog identity={event.calendar?.inviteAs} on:close={() => $openSignatures = null} />
+    on:ok={() => flow.setAttendees(attendeesPicks.contents)} on:close={() => attendeesPicks = null} />
 {/if}
 <EditorToolDialogs {editor} bind:openedTool />
 
-<script lang="ts" context="module">
-  import type { Event } from "../../../logic/Calendar/Event";
-  import { writable } from "svelte/store";
-
-  export const openSelectAttendees = writable<Event | null>(null);
-</script>
-
 <script lang="ts">
+  import type { Event } from "../../../logic/Calendar/Event";
   import type { PersonUID } from "../../../logic/Abstract/PersonUID";
   import { UserError } from "../../../logic/util/util";
   import { EventEditFlow, type SeriesChoice } from "./EventEditFlow";
@@ -76,29 +77,31 @@
   import EventForm from "./EventForm.svelte";
   import InvitationInCalendar from "../Invitation/InvitationInCalendar.svelte";
   import TrackingView from "./TrackingView.svelte";
-  import RecurrenceDialog, { openRecurrence } from "./RecurrenceDialog.svelte";
+  import RecurrenceDialog from "./RecurrenceDialog.svelte";
   import SeriesChoiceDialog from "./SeriesChoiceDialog.svelte";
   import SaveChangesDialog from "./SaveChangesDialog.svelte";
   import SchedulingAssistant from "./SchedulingAssistant.svelte";
   import SelectNamesDialog from "../../Mail/Composer/SelectNamesDialog.svelte";
-  import SignaturesDialog, { openSignatures } from "../../Mail/Composer/SignaturesDialog.svelte";
   import { EditorTool } from "../../Shared/Editor/EditorTool";
   import EditorToolDialogs from "../../Shared/Editor/EditorToolDialogs.svelte";
   import UndoRedoButtons from "../../Shared/Editor/UndoRedoButtons.svelte";
   import { shownCalendarEvents } from "../../../frontend/Calendar/selected";
   import { catchErrors } from "../../../frontend/Util/error";
   import { getOSName } from "../../../frontend/Util/util";
+  import { AppWindow } from "../../../frontend/MainWindow/AppWindow";
   import CloseIcon from "lucide-svelte/icons/x";
+  import PopOutIcon from "lucide-svelte/icons/square-arrow-out-up-right";
   import type { Editor } from "@tiptap/core";
   import { onMount } from "svelte";
   import { ArrayColl } from "svelte-collections";
-  import { openComposer } from "../../../frontend/Mail/open";
+  import { MessageActions } from "../../Mail/MessageActions";
   import { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
   import { t } from "../../../l10n/l10n";
 
   export let event: Event;
 
   event.startEditing();
+  const appWindow = AppWindow.current();
   const flow = new EventEditFlow(event);
   const timeEditor = new EventTimeEditor(event);
   const schedulingLabel = $t`Scheduling Assistant`;
@@ -109,7 +112,10 @@
   let showEmojis = false;
   let isSchedulingSelected = false;
   let isTrackingSelected = false;
+  let isRecurrenceOpen = false;
   let showSaveChanges = false;
+  let eventForm: EventForm;
+  let schedulingAssistant: SchedulingAssistant;
   let seriesChoice: {
     title: string,
     okLabel: string,
@@ -146,7 +152,7 @@
 
   onMount(() => {
     if (event.isNew && event.recurrenceRule && !event.parentEvent) {
-      $openRecurrence = event;
+      isRecurrenceOpen = true;
     }
   });
 
@@ -201,13 +207,16 @@
   }
 
   let attendeesPicks: ArrayColl<PersonUID> = null;
-  $: pickAttendees($openSelectAttendees);
-  function pickAttendees(pickedEvent: Event | null) {
-    attendeesPicks = pickedEvent == event ? new ArrayColl<PersonUID>(flow.attendees) : null;
+  function onSelectAttendees() {
+    attendeesPicks = new ArrayColl<PersonUID>(flow.attendees);
+  }
+
+  function onEditRecurrence() {
+    isRecurrenceOpen = true;
   }
 
   function onRecurrenceClosed() {
-    $openRecurrence = null;
+    isRecurrenceOpen = false;
     event.notifyObservers();
   }
 
@@ -220,7 +229,7 @@
   }
 
   async function onKey(keyEvent: KeyboardEvent) {
-    if (keyEvent.defaultPrevented || $openRecurrence == event || showSaveChanges || seriesChoice || attendeesPicks || openedTool || $openSignatures == event) {
+    if (keyEvent.defaultPrevented || isRecurrenceOpen || showSaveChanges || seriesChoice || attendeesPicks || openedTool) {
       return;
     }
     let key = keyEvent.key.toLowerCase();
@@ -239,12 +248,12 @@
         return;
       }
     }
-    // Ctrl+
-    if (keyEvent.ctrlKey && !keyEvent.altKey) {
+    // Ctrl+ (or Cmd+)
+    if ((keyEvent.ctrlKey || keyEvent.metaKey) && !keyEvent.altKey) {
       if (key == "g" && !isIncoming) {
         keyEvent.preventDefault();
         keyEvent.stopPropagation();
-        $openRecurrence = event;
+        onEditRecurrence();
         return;
       } else if (key == "d" && !event.parentEvent) {
         keyEvent.preventDefault();
@@ -254,7 +263,7 @@
       } else if (key == "f" && flow.isSaved) {
         keyEvent.preventDefault();
         keyEvent.stopPropagation();
-        openComposer(await IncomingInvitation.forwardEventByMail(event));
+        MessageActions.writeMail(await IncomingInvitation.forwardEventByMail(event));
         return;
       }
     }
@@ -337,6 +346,7 @@
     height: 10px;
     border-radius: 50%;
   }
+  .pop-out,
   .close {
     display: flex;
     align-items: center;
@@ -348,6 +358,9 @@
     background: none;
     color: var(--lo-fg-secondary);
     cursor: pointer;
+  }
+  .pop-out:hover {
+    background-color: var(--lo-hover-bg);
   }
   .close:hover {
     background-color: var(--lo-danger);
