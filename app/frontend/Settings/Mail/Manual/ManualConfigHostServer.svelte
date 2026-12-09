@@ -171,7 +171,7 @@
   }
 
   async function onKeyInHostname(event: KeyboardEvent) {
-    if (!(event.key == "Enter" || event.key == "Tab") || event.shiftKey || event.ctrlKey || event.altKey) {
+    if (!(event.key == "Enter" || event.key == "Tab") || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
     event.preventDefault();
