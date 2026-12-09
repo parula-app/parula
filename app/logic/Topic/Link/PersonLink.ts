@@ -2,6 +2,7 @@ import { TopicLink, TopicLinkType } from "./TopicLink";
 import { Person } from "../../Abstract/Person";
 import { findPerson } from "../../Abstract/PersonUID";
 import { appGlobal } from "../../app";
+import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /** `mailto:` URL with the email address, `tel:` with the phone number,
  * or the chat protocol and the chat ID, e.g. `xmpp:fred@jabber.org` or `matrix:@fred:matrix.org`.
@@ -23,6 +24,14 @@ export class PersonLink extends TopicLink {
       : chatAccount ? chatAccount.protocol + ":" + chatAccount.value.toLowerCase()
       : null;
     this.name = person.name;
+  }
+
+  protected isValidTargetID(targetID: string): boolean {
+    let protocol = targetID.substring(0, targetID.indexOf(":"));
+    let value = targetID.substring(protocol.length + 1);
+    return !!value && (protocol == "mailto" ? !!sanitize.emailAddress(value, null)
+      : protocol == "tel" ? value.length <= 100
+      : !!sanitize.alphanumdash(protocol, null));
   }
 
   async findTarget(): Promise<Person | null> {
