@@ -176,8 +176,8 @@ export class SMIMESend {
         }
         switch (publicKey.algorithmIdentifier.algorithm) {
         case "ecPublicKey":
-          if (!useGCM && pkcs7.content.version == 0n) {
-            // RFC 5652 section 6.1 EnvelopedData needs to be version 2 for EC, or 3 if it has an `ori` (ML-KEM) too
+          if (!useGCM && pkcs7.content.version < 2n) {
+            // RFC 5652 section 6.1 EnvelopedData needs to be upgraded to at least version 2 for EC
             pkcs7.content.version = 2n;
           }
           pkcs7.content.recipientInfos.push(await recipientKey.keyAgreeRecipientInfo(symmetricKey));
