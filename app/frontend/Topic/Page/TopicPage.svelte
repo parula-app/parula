@@ -45,39 +45,44 @@
           <input type="text" bind:value={topic.name}
             on:keydown={event => catchErrors(() => onKeyEnter(event, onTitleEnter))}/>
         </hbox>
-        <hbox class="section-buttons" bind:this={sectionButtonsE}>
-          <Button
-            label={$t`Notes`}
-            icon={NotesIcon}
-            iconSize="14px"
-            selected={currentSection == "notes"}
-            onClick={() => onSectionButton("notes")}
-            />
-          {#each sections as section (section.type)}
+        <!-- Only for the sections that have items. Not "Notes" alone. -->
+        {#if sections.length}
+          <hbox class="section-buttons" bind:this={sectionButtonsE}>
             <Button
-              label={section.app.name}
-              icon={section.app.icon}
+              label={$t`Notes`}
+              icon={NotesIcon}
               iconSize="14px"
-              selected={currentSection == section.type}
-              onClick={() => onSectionButton(section.type)}
+              selected={currentSection == "notes"}
+              onClick={() => onSectionButton("notes")}
               />
-          {/each}
-          <Button
-            label={allExpanded ? $t`Collapse all` : $t`Expand all`}
-            icon={allExpanded ? CollapseAllIcon : ExpandAllIcon}
-            iconSize="14px"
-            iconOnly
-            classes="expand-all"
-            onClick={onExpandAll}
-            />
-        </hbox>
+            {#each sections as section (section.type)}
+              <Button
+                label={section.app.name}
+                icon={section.app.icon}
+                iconSize="14px"
+                selected={currentSection == section.type}
+                onClick={() => onSectionButton(section.type)}
+                />
+            {/each}
+            <Button
+              label={allExpanded ? $t`Collapse all` : $t`Expand all`}
+              icon={allExpanded ? CollapseAllIcon : ExpandAllIcon}
+              iconSize="14px"
+              iconOnly
+              classes="expand-all"
+              onClick={onExpandAll}
+              />
+          </hbox>
+        {/if}
         <vbox class="content" flex bind:this={sectionEs.notes}>
           <HTMLEditor bind:html={pageHTML} bind:editor {extraExtensions}
             on:change={onChange} />
         </vbox>
-        {#each sections as section (section.type)}
+        <!-- Contacts also without items, for the button to add the first -->
+        {#each kSections.filter(section => sections.includes(section) || section.type == TopicLinkType.Person) as section (section.type)}
           <vbox class="section" bind:this={sectionEs[section.type]}>
-            <TopicSection {topic} type={section.type} app={section.app} bind:expanded={expanded[section.type]} />
+            <TopicSection {topic} type={section.type} app={section.app} hasItems={sections.includes(section)}
+              bind:expanded={expanded[section.type]} />
           </vbox>
         {/each}
         <hbox class="footer font-smallest value">
@@ -147,9 +152,8 @@
     { type: TopicLinkType.ChatMessage, app: chatMustangApp },
   ];
   $: links = topic.links;
-  /** Those that this topic or its subtopics have. Contacts and events always, for their + button. */
+  /** Those that this topic or its subtopics have items for */
   $: sections = $links && kSections.filter(section =>
-    section.type == TopicLinkType.Person || section.type == TopicLinkType.Event ||
     [topic, ...topic.descendants].some(each => each.links.contents.some(link => link.type == section.type)));
   let expanded = Object.fromEntries(kSections.map(section => [section.type, true]));
   $: allExpanded = sections.every(section => expanded[section.type]);
@@ -223,6 +227,9 @@
   }
 
   function onScroll() {
+    if (!sections.length) {
+      return; // no section buttons
+    }
     // Some leeway for the `scroll-margin-block-start` of the sections
     let top = sectionButtonsE.getBoundingClientRect().bottom + 10;
     currentSection = ["notes", ...sections.map(section => section.type)]
