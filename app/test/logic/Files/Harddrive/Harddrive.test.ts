@@ -434,3 +434,25 @@ test("Refresh keeps the files, and shows the changes on disk", async () => {
   await changed.download();
   expect(await changed.contents.text()).toBe("After the change\n");
 });
+
+test("A file or folder by its path, also in a hidden folder, and creating the missing folders", async () => {
+  let dir = await folderWith("By path", { "a.txt": "A" });
+  let file = await account.getFileOrDirectory(path.join(docsDir, "By path", "a.txt"));
+  expect(file).toBe(dir.files.find(file => file.name == "a.txt")); // the object of the listing
+  expect(await account.getFileOrDirectory(path.join(docsDir, "By path") + "/")).toBe(dir);
+  expect(await account.getFileOrDirectory(path.join(docsDir, "By path", "b.txt"))).toBeNull();
+  expect(await account.getFileOrDirectory(path.join(docsDir, "By path", "b.txt"), true)).toBeNull(); // only folders
+
+  await fs.mkdir(path.join(homeDir, ".app"));
+  let newPath = path.join(homeDir, ".app", "topics", "account1") + "/";
+  expect(await account.getFileOrDirectory(newPath)).toBeNull();
+  let created = await account.getFileOrDirectory(newPath, true);
+  expect(created.name).toBe("account1");
+  expect(created.path).toBe(newPath);
+  expect(await exists(newPath)).toBe(true);
+
+  await fs.writeFile(path.join(newPath, "Kept.txt"), "Kept");
+  let again = await account.getFileOrDirectory(newPath, true);
+  await again.listContents();
+  expect(again.files.contents.map(file => file.name)).toEqual(["Kept.txt"]);
+});
