@@ -42,6 +42,9 @@ export default defineConfig({
   resolve: {
     // Explicitly set the resolve conditions for Vite 7+
     conditions: [...defaultClientConditions],
+    /* A `node_modules` without lock file can have a 2nd copy nested in `@tiptap/pm/node_modules/`.
+     * ProseMirror's `instanceof` checks then fail, e.g. "itemType.indexOf is not a function" for lists. */
+    dedupe: ["prosemirror-model", "prosemirror-state", "prosemirror-transform", "prosemirror-view"],
   },
   optimizeDeps: {
     exclude: ['@matrix-org/matrix-sdk-crypto-wasm'],
