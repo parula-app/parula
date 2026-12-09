@@ -3,6 +3,7 @@ import { File } from "../../Files/File";
 import type { Directory } from "../../Files/Directory";
 import { HarddriveFile } from "../../Files/Harddrive/HarddriveFile";
 import { appGlobal } from "../../app";
+import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /** A `file:` URL on the harddrive, or the URL of the file on the server */
 export class FileLink extends TopicLink {
@@ -20,6 +21,24 @@ export class FileLink extends TopicLink {
       : null;
     this.name = file.name;
     this.date = file.lastMod;
+  }
+
+  /** A `file:` URL with an absolute path on this computer, without `..`, and not on the network like `\\server\share` on Windows.
+   * Or an http(s) URL. */
+  protected isValidTargetID(targetID: string): boolean {
+    if (!targetID.startsWith("file://")) {
+      return !!sanitize.url(targetID, null) && !!URL.parse(targetID);
+    }
+    let path: string;
+    try {
+      path = decodeURI(targetID.substring("file://".length));
+    } catch (ex) { // malformed % escapes
+      return false;
+    }
+    let isAbsolute = path.startsWith("/") && path[1] != "/" && path[1] != "\\" || path[1] == ":" && (path[2] == "/" || path[2] == "\\");
+    return isAbsolute &&
+      !path.replaceAll("\\", "/").split("/").includes("..") &&
+      !Array.from(path).some(char => char < " " || char == "\x7F");
   }
 
   async findTarget(): Promise<File | null> {
