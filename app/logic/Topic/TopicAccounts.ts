@@ -1,7 +1,6 @@
 import { TopicAccount } from './TopicAccount';
 import { SQLTopicStorage } from './SQL/SQLTopicStorage';
 import { FileTopicStorage } from './File/FileTopicStorage';
-import type { Directory } from '../Files/Directory';
 import { myHarddrive } from '../Files/Harddrive/HarddriveAccount';
 import { getFilesDir } from '../util/backend-wrapper';
 import { DummyTopicStorage } from './SQL/DummyTopicStorage';
@@ -49,21 +48,20 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
 export async function setContentStorage(account: TopicAccount) {
   let local = account.contentStorage.find(storage => storage.folder.account == myHarddrive);
   if (account.saveAsLocalFiles && !local) {
-    local = new FileTopicStorage(await localTopicsFolder(account));
+    // `topics/<account ID>/` in the files folder of the app, e.g. `~/.parula/`. Created the first time.
+    let filesDir = await getFilesDir();
+    let folder = myHarddrive.newDirectory(filesDir.replaceAll("\\", "/").split("/").pop());
+    folder.path = folder.filepathLocal = filesDir + "/";
+    for (let name of ["topics", account.id]) {
+      await folder.listContents();
+      folder = folder.subDirs.find(subDir => subDir.name == name) ?? await folder.createSubDirectory(name);
+    }
+    local = new FileTopicStorage(folder);
     account.contentStorage.add(local);
     await local.sync(account);
   } else if (!account.saveAsLocalFiles && local) {
     account.contentStorage.remove(local);
   }
-}
-
-/** `topics/<account ID>/` in the files folder of the app, e.g. `~/.parula/`, in My computer */
-async function localTopicsFolder(account: TopicAccount): Promise<Directory> {
-  let path = `${await getFilesDir()}/topics/${account.id}/`;
-  await appGlobal.remoteApp.fs.mkdir(path, { recursive: true, mode: 0o700 });
-  let folder = myHarddrive.newDirectory(account.name);
-  folder.path = folder.filepathLocal = path;
-  return folder;
 }
 
 export async function createLocalTopicAccount(): Promise<TopicAccount> {
