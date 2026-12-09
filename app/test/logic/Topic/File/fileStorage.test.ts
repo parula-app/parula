@@ -8,6 +8,8 @@ import { Paragraph } from "../../../../logic/Topic/PageContent";
 import type { TopicAccount } from "../../../../logic/Topic/TopicAccount";
 import { createRootTopic, newTopicAccountForProtocol, readTopicAccounts, setContentStorage } from "../../../../logic/Topic/TopicAccounts";
 import { getDatabase } from "../../../../logic/Topic/SQL/SQLDatabase";
+import { myHarddrive } from "../../../../logic/Files/Harddrive/HarddriveAccount";
+import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { InProcessSQLiteDatabase } from "../../util/inProcessSQLite";
 import sql from "../../../../../lib/rs-sqlite";
 import * as fs from "node:fs/promises";
@@ -28,19 +30,23 @@ beforeAll(() => {
       new InProcessSQLiteDatabase(path.join(tempDir, filename)),
     getFilesDir: () => filesDir,
     fs,
-    // <copied from="desktop/backend/backend.ts">
+    // The backend functions that `HarddriveAccount` uses, as in desktop/backend/backend.ts
+    async readFile(filePath: string): Promise<Uint8Array> {
+      return new Uint8Array(await fs.readFile(filePath));
+    },
+    deleteFile: (filePath: string) => fs.unlink(filePath),
     async listDirectoryContents(dirPath: string, withStats = true, includeHidden = false) {
       let files = [];
       for (let entry of await fs.readdir(dirPath, { withFileTypes: true })) {
-        if (!includeHidden && entry.name[0] == ".") {
+        if (!includeHidden && entry.name[0] == "." || !entry.isDirectory() && !entry.isFile()) {
           continue;
         }
         let filePath = path.join(entry.parentPath, entry.name);
-        files.push({ name: entry.name, path: filePath, isDirectory: entry.isDirectory(), lastMod: withStats ? (await fs.stat(filePath)).mtime : undefined });
+        let stat = withStats ? await fs.stat(filePath) : null;
+        files.push({ name: entry.name, path: filePath, isDirectory: entry.isDirectory(), size: stat?.size, lastMod: stat?.mtime });
       }
       return files;
     },
-    // </copied>
   } as any;
 });
 
@@ -116,6 +122,7 @@ test("Topics are .md and .jsonld files with the same name, a topic with sub-topi
   await project.save();
 
   let folder = accountFolder(account);
+  expect(account.contentStorage.first.folder.account).toBe(myHarddrive);
   expect(await fs.readdir(folder)).toEqual(["Project A"]);
   expect(await fs.readFile(path.join(folder, "Project A", "main.md"), "utf-8")).toContain("The **plan**");
   let json = JSON.parse(await fs.readFile(path.join(folder, "Project A", "main.jsonld"), "utf-8"));
@@ -271,6 +278,28 @@ test("Topics with the same name, or with characters that files can't have", asyn
   await deleteFromDatabase(account);
   let read = await readAgain();
   expect(read.children.contents.map(topic => topic.name)).toEqual(["Same", "same", "../../Escape: a/b", ".."]);
+});
+
+test("Topic names with characters that file names can't have", async () => {
+  let account = await newAccount();
+  let names = ["Ben's topic", "Q&A (2026)", "QA 2026", "विपणन योजना", "แผนการตลาด", "🚀 Launch", "🚀", "CON", "a."];
+  for (let [i, name] of names.entries()) {
+    let topic = await newTopic(root, name, `<p>Page ${i}</p>`);
+    await newTopic(topic, name + " (part 2)");
+  }
+  let files = await fs.readdir(accountFolder(account), { recursive: true });
+  expect(files.length).toBe(names.length * 5); // the folder with `main.md`, `main.jsonld` and the 2 files of the sub-topic
+  for (let file of files.flatMap(file => file.split(path.sep))) {
+    expect(sanitize.filename(file, null)).toBe(file);
+  }
+
+  await deleteFromDatabase(account);
+  let read = await readAgain();
+  expect(read.children.contents.map(topic => topic.name)).toEqual(names);
+  for (let [i, topic] of read.children.contents.entries()) {
+    expect((topic.content.first as Paragraph).rawHTMLDangerous).toContain(`Page ${i}`);
+    expect(topic.children.first.name).toBe(topic.name + " (part 2)");
+  }
 });
 
 test("A .md file made by another app is a topic", async () => {
