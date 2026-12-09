@@ -98,7 +98,8 @@
     top: 2px;
     inset-inline-end: 2px;
   }
-  .card:not(:hover) .remove {
+  /* Also while its menu is open */
+  .card:not(:hover) .remove:not(:has(:global(.popup))) {
     visibility: hidden;
   }
 </style>
