@@ -430,6 +430,7 @@
   /* labels: sharp, spaced, no filter inheritance */
   .graph-container :global(.gc-label) {
     fill: var(--gc-text);
+    stroke: none; /* `RoundButton` sets a stroke on all svgs, which drew an outline around the letters */
     font-family: inherit;
     letter-spacing: 0.06em;
   }
