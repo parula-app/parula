@@ -6,6 +6,7 @@ import { fileExtensions } from "../FileType/MIMETypes";
 import { appGlobal } from "../../app";
 import { Lock } from "../../util/flow/Lock";
 import { UserError } from "../../util/util";
+import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../../l10n/l10n";
 import type { ArrayColl, Collection } from "svelte-collections";
 
@@ -155,7 +156,7 @@ export class HarddriveDirectory extends Directory {
   }
 
   protected checkChildName(name: string) {
-    if (!name || name == "." || name == ".." || /[\/\\\0]/.test(name)) {
+    if (!name || name == "." || name == ".." || sanitize.filename(name, null) != name) {
       throw new UserError(gt`${name} is not a valid file name`);
     }
   }
