@@ -14,7 +14,7 @@
         </hbox>
         {#if onBehalfSigner}
           <hbox class="signed-on-behalf">
-            <span>{$t`Signed by: ${onBehalfSigner.name}`}</span>
+            <span class="value">{$t`Signed by: ${onBehalfSigner.name}`}</span>
             <OnBehalfIcon size={14} />
           </hbox>
         {/if}
