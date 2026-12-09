@@ -270,12 +270,20 @@ test("A plaintext mail shows its signature as signature", () => {
   expect(doc(mail.html).body.textContent).toContain("Lunch at 12?");
 });
 
-test("Plaintext signature: Only `-- ` with space, and only if no quote follows it", () => {
+test("Plaintext signature: Only `-- ` with space, and only until a quote", () => {
   let signature = (text: string) => doc(receivedMail(null, text).html).querySelector("footer.signature")?.textContent.trim() ?? null;
   expect(signature("a\n--\nb")).toBeNull();
-  expect(signature("a\n-- \nb\n\n> quote")).toBeNull();
+  expect(signature("a\n-- \nb\n\n> quote")).toBe("b");
+  expect(signature("a\n-- \nb\n\n________________________________\nFrom: Anna\n\nquote")).toBe("b");
+  expect(signature("a\n-- \nb\n\n-----Original Message-----\nFrom: Anna\n\nquote")).toBe("b");
+  expect(signature("a\n-- \nb\n\n-----Ursprüngliche Nachricht-----\nVon: Anna\n\nquote")).toBe("b");
+  // Lines of `-` or `_` in a signature, without a quote header after them
+  expect(signature("a\n-- \nBob\n\n________________________________\nACME Inc.")).toContain("ACME");
+  expect(signature("a\n-- \nBob\n\n-----\nACME Inc.")).toContain("ACME");
+  expect(signature("a\n-- \nBob\n\n_____\nFrom ACME Inc.: Best wishes")).toContain("ACME");
   expect(signature("> quote\n\na\n-- \nb")).toBe("b");
   expect(signature("a\r\n-- \r\nb")).toBe("b");
+  expect(doc(receivedMail(null, "a\n-- \nb\n\n> quote").html).querySelector("blockquote")?.textContent).toContain("quote");
 });
 
 // Sending

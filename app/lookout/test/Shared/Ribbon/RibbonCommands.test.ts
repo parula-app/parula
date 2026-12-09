@@ -5,9 +5,9 @@ const entries = [
   { label: "New Email", tooltip: "", tabLabel: "Home", groupLabel: "New" },
   { label: "Reply All", tooltip: "", tabLabel: "Home", groupLabel: "Respond" },
   { label: "Reply", tooltip: "", tabLabel: "Home", groupLabel: "Respond" },
-  { label: "Send/Receive All Folders", tooltip: "", tabLabel: "Home", groupLabel: "Send/Receive" },
+  { label: "Send/Receive All Folders", tooltip: "", tabLabel: "Home", groupLabel: "Sync" },
   { label: "New Folder", tooltip: "", tabLabel: "Folder", groupLabel: "New" },
-  { label: "Send/Receive All Folders", tooltip: "", tabLabel: "Send / Receive", groupLabel: "Send & Receive" },
+  { label: "Send/Receive All Folders", tooltip: "", tabLabel: "Sync", groupLabel: "Sync" },
   { label: "Unread/ Read", tooltip: "Mark as Read", tabLabel: "Home", groupLabel: "Tags" },
   { label: "Delete All", tooltip: "", tabLabel: "Folder", groupLabel: "Clean Up" },
 ];

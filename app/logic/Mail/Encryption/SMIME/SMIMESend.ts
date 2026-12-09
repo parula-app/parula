@@ -1,11 +1,15 @@
 import { SendEncrypted } from "../SendEncrypted";
 import type { EMail } from "../../EMail";
-import { getMySigningKey, getPublicKeyForPersonUID } from "../KeyUtils";
+import { getMySigningKey, getPublicKeyForPersonUID, isUsableKey } from "../KeyUtils";
 import { CreateMIME } from "../../SMTP/CreateMIME";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
-import { Oid, UTCTime, Attributes, DigestInfo, SignedData, Certificate, RSAPublicKey, Null, OctetString, EnvelopedData, AuthEnvelopedData, GCMParameters, SMIMECapabilities } from "./SMIMEASN1";
-import { decrypt, padFF, padRandom, encrypt } from "./SMIMERSAES";
+import { Oid, UTCTime, Attributes, DigestAlgorithm, SignedData, Certificate, RSAPublicKey, Null, OctetString, EnvelopedData, AuthEnvelopedData, GCMParameters, SMIMECapabilities } from "./SMIMEASN1";
+import { padRandom, encrypt } from "./SMIMERSAES";
+import { contentDigest } from "./SMIMEVerify";
+import { KEMAlgorithm } from "./SMIMEKEM";
+import { SignatureKeyAlgorithm } from "./SMIMEDSA";
+import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { splitMIMEHeaders, kLineBreak, newBoundary } from "../MIME";
 import { UserError, assert } from "../../../util/util";
 import { gt } from "../../../../l10n/l10n";
@@ -25,7 +29,6 @@ export class SMIMESend {
     let privateKey = getMySigningKey(mail, SMIMEPrivateKey);
     assert(privateKey, gt`Please first set up S/MIME encryption for yourself, in Settings | Mail | Identity | Encryption`);
     assert(privateKey.certificate, gt`Your S/MIME key does not have a certificate yet. Please add it, in Settings | Mail | Identity | Encryption`);
-    let rawKey = await privateKey.decryptKey();
     let result = SendEncrypted.cloneEMail(mail);
     let mime = await CreateMIME.getMIME(mail);
     let mimeAsText = new TextDecoder().decode(mime);
@@ -34,7 +37,8 @@ export class SMIMESend {
       // Only the body and the Content-* headers are signed, not the other headers.
       let { content, otherHeaders } = await SMIMESend.splitOffContent(mimeAsText);
       mimeAsText = content;
-      let messageDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(mimeAsText)));
+      let digestAlgorithm = privateKey.digestAlgorithm;
+      let messageDigest = await contentDigest(digestAlgorithm.algorithm, new TextEncoder().encode(mimeAsText));
       // DER SET OF requires the elements sorted by their encoding (X.690
       // section 11.6). With these fixed value sizes, that is the order below:
       // the encodings differ first in their length byte.
@@ -52,16 +56,7 @@ export class SMIMESend {
         attrType: "smimeCapabilities",
         attrValue: [SMIMECapabilities.encode(kOurCapabilities)],
       }];
-      let encodedAttrs = Attributes.encode(signedAttributes);
-      let attributesDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", encodedAttrs));
-      let digestInfo = {
-        digestAlgorithm: {
-          algorithm: "sha256",
-          parameters: Null.encode(),
-        },
-        digest: attributesDigest,
-      };
-      let signature = decrypt(padFF(DigestInfo.encode(digestInfo), rawKey), rawKey);
+      let { signatureAlgorithm, signature } = await privateKey.sign(Attributes.encode(signedAttributes));
       let myCertificate = Certificate.decodePEM(privateKey.certificate, { label: "CERTIFICATE" });
       let signerInfo = {
         version: 1n,
@@ -72,25 +67,16 @@ export class SMIMESend {
             serialNumber: myCertificate.tbsCertificate.serialNumber,
           },
         },
-        digestAlgorithm: {
-          algorithm: "sha256",
-          parameters: Null.encode(),
-        },
+        digestAlgorithm,
         signedAttrs: signedAttributes,
-        signatureAlgorithm: {
-          algorithm: "rsaEncryption",
-          parameters: Null.encode(),
-        },
-        signature: signature,
+        signatureAlgorithm,
+        signature,
       };
       let signedData = {
         contentType: "signedData",
         content: {
           version: 1n,
-          digestAlgorithms: [{
-            algorithm: "sha256",
-            parameters: Null.encode(),
-          }],
+          digestAlgorithms: [digestAlgorithm],
           contentInfo: {
             contentType: "data",
           },
@@ -103,7 +89,7 @@ export class SMIMESend {
       }
       let boundary = newBoundary();
       mimeAsText = [
-        `Content-Type: multipart/signed; protocol="application/pkcs7-signature"; micalg=sha-256; boundary="${boundary}"`,
+        `Content-Type: multipart/signed; protocol="application/pkcs7-signature"; micalg=${DigestAlgorithm[digestAlgorithm.algorithm as string]?.toLowerCase() ?? digestAlgorithm.algorithm}; boundary="${boundary}"`,
         ...otherHeaders,
         '',
         `--${boundary}`,
@@ -126,16 +112,20 @@ export class SMIMESend {
       let recipientKeys = recipients.contents.map(puid =>
         getPublicKeyForPersonUID(puid, SMIMEPublicKey));
       assert(recipientKeys.every(key => key), gt`Cannot encrypt to all recipients using S/MIME`);
-      let myPublicKey = privateKey.decodedCertificate.tbsCertificate.publicKey;
+      // Our own copy needs our best key, or it would be the weak spot of a post-quantum message. The signing key, if none is better.
+      let myKey = [privateKey, ...mail.identity.encryptionPrivateKeys.contents.filter(key => isUsableKey(key, SMIMEPrivateKey))]
+        .sort((a, b) => b.encryptionPreference - a.encryptionPreference)[0];
+      let myPublicKey = myKey.decodedCertificate.tbsCertificate.publicKey;
       let isMyKey = await Promise.all(recipientKeys.map(key => key.matches(myPublicKey)));
+      // AES-GCM notices when somebody changed the ciphertext, AES-CBC does not (EFAIL).
+      // But not everybody reads AES-GCM yet, e.g. Thunderbird before 154 can't, so only if all recipients do.
+      let useGCM = recipientKeys.every((key, i) => isMyKey[i] || key.readsAESGCM);
       if (!isMyKey.some(Boolean)) {
-        recipientKeys.push(privateKey);
+        recipientKeys.push(myKey);
       }
-      // AES-GCM notices when somebody changed the ciphertext, AES-CBC does not.
-      // So we use this to encrypt drafts and verify that they were not tampered with (EFAIL).
-      // But only we are known to read AES-GCM. E.g. Thunderbird before 154 can't.
-      let useGCM = isMyKey.every(Boolean);
-      let symmetricKey = new Uint8Array(32);
+      // AES-128 if a recipient has ML-KEM-512, as for its key wrap, RFC 9936 section 2.1
+      let keyBits = recipientKeys.some(key => key.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm == "mlKem512") ? 128 : 256;
+      let symmetricKey = new Uint8Array(keyBits / 8);
       let vector = new Uint8Array(useGCM ? 12 : 16);
       crypto.getRandomValues(symmetricKey);
       crypto.getRandomValues(vector);
@@ -150,7 +140,7 @@ export class SMIMESend {
           authEncryptedContentInfo: {
             contentType: "data",
             contentEncryptionAlgorithm: {
-              algorithm: "aes256gcm",
+              algorithm: `aes${keyBits}gcm`,
               parameters: GCMParameters.encode({ nonce: vector, icvLen: 16n }),
             },
             // WebCrypto appends the authentication tag, whereas CMS sends it separately, in `mac`
@@ -166,7 +156,7 @@ export class SMIMESend {
           encryptedContentInfo: {
             contentType: "data",
             contentEncryptionAlgorithm: {
-              algorithm: "aes256cbc",
+              algorithm: `aes${keyBits}cbc`,
               parameters: OctetString.encode(vector),
             },
             encryptedContent,
@@ -176,8 +166,16 @@ export class SMIMESend {
       for (let recipientKey of recipientKeys) {
         let cert = Certificate.decodePEM(recipientKey.certificate, { label: "CERTIFICATE" });
         let publicKey = cert.tbsCertificate.publicKey;
+        if (sanitize.translate(publicKey.algorithmIdentifier.algorithm, KEMAlgorithm, null)) {
+          if (!useGCM) {
+            // RFC 5652 section 6.1: EnvelopedData with an `ori` is version 3. AuthEnvelopedData is always version 0.
+            pkcs7.content.version = 3n;
+          }
+          pkcs7.content.recipientInfos.push(await recipientKey.kemRecipientInfo(symmetricKey));
+          continue;
+        }
         if (publicKey.algorithmIdentifier.algorithm != "rsaEncryption") {
-          throw new UserError(gt`Cannot encrypt to ${recipientKey.userIDs.first}, because we can encrypt only to RSA certificates`);
+          throw new UserError(gt`Cannot encrypt to ${recipientKey.userIDs.first}, because we can encrypt only to RSA, ML-KEM and composite ML-KEM certificates`);
         }
         let rsa = RSAPublicKey.decode(publicKey.subjectPublicKey.data);
         pkcs7.content.recipientInfos.push({
@@ -252,7 +250,9 @@ export const kOurCapabilities = [
   { capabilityID: "aes256cbc" },
   { capabilityID: "aes192cbc" },
   { capabilityID: "aes128cbc" },
-  // Signature algorithms
+  // Signature algorithms: the post-quantum ones first, composite before pure ML-DSA, stronger before weaker.
+  // RFC 9881 section 3 and RFC 10073 section 5.3 define their capabilities.
+  ...Object.keys(SignatureKeyAlgorithm).reverse().map(capabilityID => ({ capabilityID })),
   { capabilityID: "sha512WithRSAEncryption" },
   { capabilityID: "sha384WithRSAEncryption" },
   { capabilityID: "sha256WithRSAEncryption" },
@@ -260,7 +260,10 @@ export const kOurCapabilities = [
   { capabilityID: "sha512" },
   { capabilityID: "sha384" },
   { capabilityID: "sha256" },
-  // Key encipherment. We support only RSAES-PKCS1-v1_5, not RSAES-OAEP.
+  // Key encipherment: the post-quantum KEMs first, composite before pure ML-KEM, stronger before weaker.
+  // RFC 9936 section 2.4, draft-ietf-lamps-cms-composite-kem-04 section 2.4
+  ...Object.keys(KEMAlgorithm).reverse().map(capabilityID => ({ capabilityID })),
+  // We support only RSAES-PKCS1-v1_5, not RSAES-OAEP.
   { capabilityID: "rsaEncryption" },
 ];
 

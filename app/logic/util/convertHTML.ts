@@ -20,21 +20,45 @@ export function convertTextToHTML(plaintext: string): string {
     });
     // A quote ends at the first line without ">". Don't add it to the previous paragraph.
     // As terminator, the blockquote rule calls this with `silent`. After `paragraph`,
-    // the normal parsing never reaches it.
-    markdownitInstance.block.ruler.push("quoteEnd", (state, startLine, endLine, silent) => silent, { alt: ["blockquote"] });
+    // the normal parsing never reaches it. The table rule calls the terminators of
+    // blockquote as well, but its rows don't start with ">" either.
+    markdownitInstance.block.ruler.push("quoteEnd", (state, startLine, endLine, silent) => silent && state.parentType == "blockquote", { alt: ["blockquote"] });
+    // Like markdown-it's `newline` rule, but keeps the spaces at the start of the next line, e.g. its indentation
+    markdownitInstance.inline.ruler.at("newline", (state, silent) => {
+      if (state.src.charCodeAt(state.pos) != 0x0A) {
+        return false;
+      }
+      if (!silent) {
+        state.pending = state.pending.trimEnd();
+        state.push("softbreak", "br", 0);
+      }
+      state.pos++;
+      return true;
+    });
+    // Without the "\n" after it, which would be a space at the start of the next line, for `preserveWhitespace`
+    markdownitInstance.renderer.rules.softbreak = () => "<br>";
   }
-  let body = plaintext;
-  let signatureHTML = "";
   let lines = plaintext.split(/\r?\n/);
   let separator = lines.lastIndexOf("-- ");
-  let signature = lines.slice(separator + 1);
-  // With a quote after it, we can't tell where the signature ends
-  if (separator >= 0 && !signature.some(line => line.startsWith(">"))) {
-    body = lines.slice(0, separator).join("\n");
-    signatureHTML = `<footer class="signature">${markdownitInstance.render(signature.join("\n"))}</footer>`;
+  if (separator < 0) {
+    return sanitizeHTML(markdownitInstance.render(plaintext));
   }
-  let html = markdownitInstance.render(body) + signatureHTML;
+  let end = lines.findIndex((line, i) => i > separator && isQuoteStart(line, lines[i + 1]));
+  if (end < 0) {
+    end = lines.length;
+  }
+  let html = markdownitInstance.render(lines.slice(0, separator).join("\n")) +
+    `<footer class="signature">${markdownitInstance.render(lines.slice(separator + 1, end).join("\n"))}</footer>` +
+    markdownitInstance.render(lines.slice(end).join("\n"));
   return sanitizeHTML(html);
+}
+
+/** The signature ends at a quote: a `>` line, or the separator line of an Outlook quote, followed by its header,
+ * e.g. `From: Anna`. Outlook writes `-----Original Message-----` (also in other languages, e.g.
+ * `-----Ursprüngliche Nachricht-----`), Outlook 2010 and later and Outlook on the web 32 `_`. */
+function isQuoteStart(line: string, next = ""): boolean {
+  return line.startsWith(">") ||
+    /^(-----[^-]+-----|_{32})\s*$/.test(line) && /^[^\s:][^:]*:\s/.test(next);
 }
 
 let markdownFileInstance;

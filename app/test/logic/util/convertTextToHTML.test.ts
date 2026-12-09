@@ -33,3 +33,19 @@ test("Quoted lines stay one paragraph", () => {
   expect(paragraph.textContent).toContain("Can you come");
   expect(paragraph.textContent).toContain("tomorrow?");
 });
+
+test("A table has all its rows", () => {
+  let doc = parse("| Name | Age |\n|------|-----|\n| Anna | 42 |\n| Bob | 7 |\n\nBye");
+  let rows = doc.querySelectorAll("table tr");
+  expect(rows.length).toBe(3);
+  expect(rows[2].textContent).toContain("Bob");
+  expect(doc.querySelector("table").textContent).not.toContain("Bye");
+});
+
+test("A table in a quote ends the quote at the first line without \">\"", () => {
+  let doc = parse("> | Name | Age |\n> |------|-----|\n> | Anna | 42 |\nThanks");
+  let quote = doc.querySelector("blockquote");
+  expect(quote.querySelectorAll("table tr").length).toBe(2);
+  expect(quote.textContent).not.toContain("Thanks");
+  expect(doc.body.textContent).toContain("Thanks");
+});

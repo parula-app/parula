@@ -28,11 +28,21 @@ export class EWSTags extends ExchangeTags {
     await this.saveXML(this.addToXML(xml, tag));
   }
 
+  protected get categoryListName() {
+    return {
+      Name: "CategoryList",
+      t$DistinguishedFolderId: {
+        Id: "calendar",
+        t$Mailbox: this.account.isDependentAccount ? { t$EmailAddress: this.account.username } : undefined,
+      },
+    };
+  }
+
   /** @returns null, if the user has no category list yet */
   protected async getXML(): Promise<Document | null> {
     let request = {
       m$GetUserConfiguration: {
-        m$UserConfigurationName: kCategoryListName,
+        m$UserConfigurationName: this.categoryListName,
         m$UserConfigurationProperties: "XmlData",
       },
     };
@@ -60,7 +70,7 @@ export class EWSTags extends ExchangeTags {
   protected async saveXML(xml: Document): Promise<void> {
     let text = `<?xml version="1.0"?>\n` + new XMLSerializer().serializeToString(xml.documentElement);
     let userConfiguration = {
-      t$UserConfigurationName: kCategoryListName,
+      t$UserConfigurationName: this.categoryListName,
       t$XmlData: uint8ArrayToBase64(new TextEncoder().encode(text)),
     };
     try {
@@ -101,10 +111,3 @@ export class EWSTags extends ExchangeTags {
     return xml;
   }
 }
-
-const kCategoryListName = {
-  Name: "CategoryList",
-  t$DistinguishedFolderId: {
-    Id: "calendar",
-  },
-};

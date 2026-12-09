@@ -1,4 +1,4 @@
-<hbox class="time font-normal">
+<hbox class="time value font-normal">
   <hbox class="starttime">
     {#if $event.allDay}
       {getDateString($event.startTime)}

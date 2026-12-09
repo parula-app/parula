@@ -106,6 +106,7 @@ export class MailIdentity extends Observable {
     email.identity = this;
     email.from.name = this.name;
     email.from.emailAddress = this.emailAddress;
+    email.compose.generateMessageID();
     return email;
   }
 
