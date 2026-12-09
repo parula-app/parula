@@ -162,6 +162,8 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
           appGlobal.searchOnlyAddressbooks.add(new EWSGAL(this));
         }
         await super.syncOnStartup();
+        this.tags.load()
+          .catch(logErrorToServer);
         if (this.isDependentAccount) {
           await (this.mainAccount as EWSAccount).subscribeToNotificationsForSubaccount(this);
           return;
@@ -169,8 +171,6 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
         // `listFolders()` will subscribe to new user-added addressbooks and calendars
 
         await this.subscribeToNotifications();
-        this.tags.load()
-          .catch(logErrorToServer);
       } finally { // Even when the mail folders failed, so that calendar and addressbook still work
         await this.startupDependentAccounts();
       }

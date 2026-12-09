@@ -78,16 +78,32 @@
         <hbox class="label">{$t`ID`}</hbox>
         <hbox class="value">{key.id}</hbox>
       </hbox>
-      {#if key.cipher}
+      {#if $key.cipher}
         <hbox>
           <hbox class="label">{$t`Cipher`}</hbox>
-          <hbox class="value">{key.cipher}</hbox>
+          <hbox class="value">{$key.cipher}</hbox>
           {#if key.keyLengthInBits}
             <hbox class="label-2-column">{$t`Length`}</hbox>
             <hbox class="value">{key.keyLengthInBits} {$t`bits`}</hbox>
           {/if}
         </hbox>
       {/if}
+      {#await postQuantumAsync then hasPostQuantum}
+        {#if hasPostQuantum === false && !$key.obsolete}
+          <hbox>
+            <hbox class="label" />
+            <vbox>
+              <hbox>
+                <Button
+                  label={$t`Add post-quantum encryption`}
+                  onClick={onAddPostQuantum}
+                  />
+              </hbox>
+              <div class="note">{$t`Apps that know ML-KEM will then use it to encrypt mails to you. Apps without ML-KEM that use the same secret key can't read those mails.`}</div>
+            </vbox>
+          </hbox>
+        {/if}
+      {/await}
       <hbox>
         <hbox class="label">{$t`Name`}</hbox>
         <input type="text" bind:value={key.name} spellcheck={false} />
@@ -195,6 +211,7 @@
   import type { PrivateKey } from "../../../../logic/Mail/Encryption/PrivateKey";
   import type { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import { SMIMEPublicKey, KeyStatus } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
+  import { PGPPrivateKey } from "../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { readPublicKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
   import { saveBlobAsFile } from "../../../Util/util";
@@ -224,6 +241,7 @@
 
   $: chain = key instanceof SMIMEPublicKey ? key.chain : null;
   $: keyStatusAsync = key instanceof SMIMEPublicKey ? key.keyStatus() : null;
+  $: postQuantumAsync = key instanceof PGPPrivateKey ? key.hasPostQuantumSubkey() : null;
 
   let isExpanded = key.justCreated;
 
@@ -249,6 +267,11 @@
   }
   async function onExportPublic() {
     await saveBlobAsFile(key.publicKeyAsFile());
+  }
+  async function onAddPostQuantum() {
+    await (key as PGPPrivateKey).addPostQuantumSubkey();
+    postQuantumAsync = (key as PGPPrivateKey).hasPostQuantumSubkey();
+    await identity.account.save();
   }
   async function onDelete() {
     if (!key.justCreated) {
