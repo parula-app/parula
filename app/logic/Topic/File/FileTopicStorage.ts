@@ -1,6 +1,7 @@
 import { Topic } from "../Topic";
 import { Paragraph } from "../PageContent";
 import { topicLinksFromJSONLD } from "../Link/TopicLinks";
+import { textFromJSONLD } from "../Link/TopicLink";
 import type { TopicAccount, TopicAccountStorage } from "../TopicAccount";
 import { convertHTMLToMarkdown, convertMarkdownToHTML, sanitizeHTMLForEditor } from "../../util/convertHTML";
 import { Lock } from "../../util/flow/Lock";
@@ -284,11 +285,11 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
     if (id && !topic.account.topics.find(other => other.id == id)) {
       topic.id = id;
     }
-    topic.name = textFromFile(json.name, fileName);
+    topic.name = textFromJSONLD(json.name, fileName);
     topic.properties.clear();
     for (let property of Array.isArray(json.additionalProperty) ? json.additionalProperty : []) {
-      let name = textFromFile(property?.name, null);
-      let value = typeof property?.value == "string" ? textFromFile(property.value, null) : property?.value;
+      let name = textFromJSONLD(property?.name, null);
+      let value = typeof property?.value == "string" ? textFromJSONLD(property.value, null) : property?.value;
       if (name && ["string", "number", "boolean"].includes(typeof value)) {
         topic.properties.add({ name, value });
       }
@@ -383,16 +384,6 @@ function isSameOrAbove(topic: Topic, other: Topic): boolean {
     }
   }
   return false;
-}
-
-/** A name or value from a file, in one line and not too long
- * @returns `fallback` for an empty string or another type */
-function textFromFile(value: any, fallback: string | null): string | null {
-  if (typeof value != "string") {
-    return fallback;
-  }
-  let text = Array.from(value).slice(0, 1000).map(char => char < " " || char == "\x7F" ? " " : char).join("").trim();
-  return text || fallback;
 }
 
 type FileEntry = { name: string, isDirectory: boolean, lastMod: Date };
