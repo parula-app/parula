@@ -344,8 +344,15 @@
   .section-buttons :global(.expand-all) {
     padding: 3px;
   }
+  /* Grow with the text, so that the sections come after it, and the section buttons stay at the top */
   .content {
     min-height: 10em;
+    flex-basis: auto;
+  }
+  .content :global(.html-editor),
+  .content :global(.html-editor .ProseMirror) {
+    height: auto;
+    min-height: 100%;
   }
   .section {
     margin-block-start: 24px;
