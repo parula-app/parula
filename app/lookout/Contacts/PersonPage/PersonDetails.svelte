@@ -2,12 +2,12 @@
   <hbox class="header">
     <PersonPicture {person} size={72} />
     <vbox class="title">
-      <h1 class="name">{$person.name || $t`(No name)`}</h1>
+      <h1 class="name value">{$person.name || $t`(No name)`}</h1>
       {#if jobLine}
-        <hbox class="job">{jobLine}</hbox>
+        <hbox class="job value">{jobLine}</hbox>
       {/if}
       {#if $person.company}
-        <hbox class="company">{$person.company}</hbox>
+        <hbox class="company value">{$person.company}</hbox>
       {/if}
       <hbox class="actions">
         <CardButton label={$t`Email *=> Write an email to the contact`} icon={MailIcon}
@@ -112,7 +112,7 @@
     {#if $person.notes?.trim()}
       <section>
         <h2>{$t`Notes`}</h2>
-        <div class="notes">{$person.notes}</div>
+        <div class="notes value">{$person.notes}</div>
       </section>
     {/if}
 

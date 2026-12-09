@@ -1,5 +1,5 @@
-<RibbonTab label={$t`Send / Receive`}>
-  <RibbonGroup label={$t`Send & Receive`}>
+<RibbonTab label={$t`Sync *=> Send / Receive`}>
+  <RibbonGroup label={$t`Sync *=> Send & Receive`}>
     <RibbonButton label={$t`Send/Receive All Folders`} shortLabel={$t`Send/Receive *=> Send and get the emails of all folders`} icon={SendReceiveIcon}
       onClick={() => MessageActions.sendReceiveAll()}
       disabled={!$accounts.hasItems && $t`Please set up a mail account first`}

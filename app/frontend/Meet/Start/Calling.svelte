@@ -19,7 +19,7 @@
                 {:else if $meeting.state == MeetingState.IncomingCall} <!---->
                 {/if}
               </hbox>
-              <hbox class="who">
+              <hbox class="who value">
                 {#if $participants.length == 1}
                   {participants.first.name}
                 {:else if $participants.length > 1}
@@ -27,7 +27,7 @@
                 {/if}
               </hbox>
               {#if $participants.length == 1}
-                <hbox class="who-id">
+                <hbox class="who-id value">
                   <!-- Phone number -->
                   {#if participants.first.emailAddress != kDummyPerson.emailAddress}
                     {participants.first.emailAddress}
@@ -127,7 +127,7 @@
                 <HourglassIcon size="16px" />
                 {$t`You have a meeting in ${upcomingMeetingInMin} minutes:`}
               </hbox>
-              <hbox class="title">
+              <hbox class="title value">
                 {upcomingMeeting.title}
               </hbox>
             </vbox>

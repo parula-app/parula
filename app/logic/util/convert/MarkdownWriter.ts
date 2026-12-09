@@ -1,5 +1,4 @@
 import TurndownService from "turndown";
-import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /**
  * Writes HTML as Markdown with turndown, e.g. for the pages of topics.
@@ -9,7 +8,7 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
  * @see `convertMarkdownToHTML()` reads it back.
  *
  * Subclasses write other text formats with the same rules, by overriding the markers and functions,
- * e.g. `boldMarker` or `lineEnds()`.
+ * e.g. `boldMarker` or `wrap()`.
  */
 export class MarkdownWriter {
   protected readonly boldMarker: string = "**";
@@ -18,16 +17,19 @@ export class MarkdownWriter {
   protected readonly underlineMarker: string = "";
   /** A line break within a paragraph */
   protected readonly lineBreak: string = "\\\n";
-  /** Elements that become their contents. All others are removed, with their contents. */
-  protected readonly allowedTags: string[] = ["A", "ABBR", "ADDRESS", "ARTICLE", "ASIDE", "B", "BDI", "BDO", "BIG",
-    "BLOCKQUOTE", "BR", "CAPTION", "CENTER", "CITE", "CODE", "DATA", "DD", "DEL", "DETAILS", "DFN", "DIV", "DL", "DT",
+  /** Elements that become their contents. All others are removed, with their contents,
+   * except Office's smart tags like `<st1:City>` around names, places and dates. */
+  protected readonly allowedTags: string[] = ["A", "ABBR", "ACRONYM", "ADDRESS", "ARTICLE", "ASIDE", "B", "BDI", "BDO", "BIG",
+    "BLOCKQUOTE", "BR", "CAPTION", "CENTER", "CITE", "CODE", "DATA", "DD", "DEL", "DETAILS", "DFN", "DIR", "DIV", "DL", "DT",
     "EM", "FIGCAPTION", "FIGURE", "FONT", "FOOTER", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HGROUP", "HR", "I",
-    "IMG", "INS", "KBD", "LI", "MAIN", "MARK", "NAV", "OL", "P", "PICTURE", "PRE", "Q", "RP", "RT", "RUBY", "S", "SAMP",
+    "IMG", "INS", "KBD", "LI", "MAIN", "MARK", "MENU", "NAV", "NOBR", "O:P", "OL", "P", "PICTURE", "PRE", "Q", "RP", "RT", "RUBY", "S", "SAMP",
     "SECTION", "SMALL", "SPAN", "STRIKE", "STRONG", "SUB", "SUMMARY", "SUP", "TABLE", "TBODY", "TD", "TFOOT", "TH",
     "THEAD", "TIME", "TR", "TT", "U", "UL", "VAR", "WBR"];
   /** Elements that are always removed, with their contents, also if `allowedTags` has them */
   protected readonly removedTags: string[] = ["SCRIPT", "STYLE", "TEMPLATE", "TITLE", "HEAD", "IFRAME", "OBJECT",
     "EMBED", "svg", "math"];
+  /** The numbers of the items of `<ol>`s */
+  protected readonly itemNumbers = new WeakMap<Element, number>();
   protected readonly turndown = new TurndownService({
     headingStyle: "atx",
     hr: "---",
@@ -36,7 +38,8 @@ export class MarkdownWriter {
   });
 
   constructor() {
-    this.turndown.remove(node => this.removedTags.includes(node.nodeName) || !this.allowedTags.includes(node.nodeName));
+    this.turndown.remove(node => this.removedTags.includes(node.nodeName) ||
+      !this.allowedTags.includes(node.nodeName) && !node.nodeName.startsWith("ST1:"));
     this.turndown.escape = text => this.escape(text);
     this.turndown.addRule("paragraph", {
       filter: "p",
@@ -44,32 +47,39 @@ export class MarkdownWriter {
     });
     this.turndown.addRule("lineBreak", {
       filter: "br",
-      replacement: (content, br) => br.nextSibling ? this.lineBreak : "", // not at the end of a paragraph
+      // Not at the end of a paragraph. A heading has only one line.
+      replacement: (content, br) => !br.nextSibling ? "" : br.closest("h1, h2, h3, h4, h5, h6") ? " " : this.lineBreak,
     });
     this.turndown.addRule("strong", {
       filter: ["strong", "b"],
-      replacement: content => this.emphasis(this.boldMarker, content),
+      replacement: content => MarkdownWriter.emphasis(this.boldMarker, content),
     });
     this.turndown.addRule("emphasis", {
       filter: ["em", "i"],
-      replacement: content => this.emphasis(this.italicMarker, content),
+      replacement: content => MarkdownWriter.emphasis(this.italicMarker, content),
     });
     this.turndown.addRule("underline", {
       filter: "u",
-      replacement: content => this.emphasis(this.underlineMarker, content),
+      replacement: content => MarkdownWriter.emphasis(this.underlineMarker, content),
     });
     this.turndown.addRule("strikethrough", {
       // A function, because the tag names of TypeScript don't have the deprecated `strike`
       filter: node => ["S", "DEL", "STRIKE"].includes(node.nodeName),
-      replacement: content => this.emphasis("~~", content),
+      replacement: content => MarkdownWriter.emphasis("~~", content),
     });
     this.turndown.addRule("listItem", {
       filter: "li",
       replacement: (content, item) => {
         let list = item.parentNode as Element;
-        let marker = list.nodeName == "OL"
-          ? `${(parseInt(list.getAttribute("start")) || 1) + [...list.children].indexOf(item)}. `
-          : "* ";
+        if (list.nodeName == "OL" && !this.itemNumbers.has(item)) {
+          // Once per list, not per item, which would take long for a list with many items. At most 9 digits.
+          let start = parseInt(list.getAttribute("start"));
+          let number = start >= 0 && start < 1e8 ? start : 1;
+          for (let child of list.children) {
+            this.itemNumbers.set(child, number++);
+          }
+        }
+        let marker = list.nodeName == "OL" ? this.itemNumbers.get(item) + ". " : "* ";
         // Our editor writes `<li><p>`, where `wrap()` wraps the paragraph
         let lines = (item.querySelector("p") ? content : this.wrap(content, item)).trim().split("\n");
         return marker + lines.map((line, i) => i && line ? " ".repeat(marker.length) + line : line).join("\n") +
@@ -78,13 +88,33 @@ export class MarkdownWriter {
     });
     this.turndown.addRule("quote", {
       filter: "blockquote",
-      // `>>` for a quote in a quote, as format=flowed needs it
-      replacement: content => "\n\n" + content.trim().split("\n")
-        .map(line => line.startsWith(">") ? ">" + line : line ? "> " + line : ">").join("\n") + "\n\n",
+      // `>>` for a quote in a quote, as format=flowed needs it.
+      // At most 30 levels, because each level adds its `>` to every line of the quote.
+      replacement: content => "\n\n" + content.trim().split("\n").map(line => {
+        if (line.startsWith(">")) {
+          return !line.startsWith(">".repeat(30)) ? ">" + line : line;
+        }
+        return line ? "> " + line : ">";
+      }).join("\n") + "\n\n",
     });
     this.turndown.addRule("signature", {
       filter: node => node.nodeName == "FOOTER" && node.classList.contains("signature"),
       replacement: content => "\n\n" + this.signature(content.trim()) + "\n\n",
+    });
+    this.turndown.addRule("codeBlock", {
+      filter: "pre",
+      replacement: (content, pre) => {
+        let code = pre.textContent.replace(/\n$/, "");
+        let language = pre.querySelector("code")?.className.match(/language-([\w+#.-]+)/)?.[1] ?? "";
+        // Longer than every run of backticks in the code, so that none ends the code block
+        let fence = "```";
+        for (let backticks of code.match(/`+/g) ?? []) {
+          if (backticks.length >= fence.length) {
+            fence = "`".repeat(backticks.length + 1);
+          }
+        }
+        return "\n\n" + fence + language + "\n" + code + "\n" + fence + "\n\n";
+      },
     });
     this.turndown.addRule("link", {
       filter: "a",
@@ -97,7 +127,9 @@ export class MarkdownWriter {
   }
 
   write(html: string): string {
-    return this.lineEnds(this.turndown.turndown(new DOMParser().parseFromString(html, "text/html").body));
+    return this.turndown.turndown(new DOMParser().parseFromString(html, "text/html").body)
+      .replace(/\r\n?/g, "\n")
+      .replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, ""); // control characters, e.g. ESC
   }
 
   /** Markdown makes the lines of a paragraph one paragraph again, so long lines are wrapped into lines of 72,
@@ -105,22 +137,21 @@ export class MarkdownWriter {
    * Only before a letter, so that a line can't start a list, a heading or a quote. */
   protected wrap(content: string, block: HTMLElement): string {
     let width = 72;
-    for (let node = block; node; node = node.parentElement) {
+    for (let node = block; node && width > 40; node = node.parentElement) {
       if (node.nodeName == "BLOCKQUOTE" || node.nodeName == "LI") {
         width -= 2;
       }
     }
-    let isBreak = (line: string, space: number) => space > 0 && line[space + 1]?.toLowerCase() != line[space + 1]?.toUpperCase();
     let lines: string[] = [];
     for (let line of content.split("\n")) {
       while (line.length > width) {
         let space = line.lastIndexOf(" ", width);
-        while (space > 0 && !isBreak(line, space)) {
+        while (space > 0 && !MarkdownWriter.isBreak(line, space)) {
           space = line.lastIndexOf(" ", space - 1);
         }
         if (space <= 0) {
           space = line.indexOf(" ", width); // A long word, e.g. a URL
-          while (space > 0 && !isBreak(line, space)) {
+          while (space > 0 && !MarkdownWriter.isBreak(line, space)) {
             space = line.indexOf(" ", space + 1);
           }
         }
@@ -135,19 +166,32 @@ export class MarkdownWriter {
     return lines.join("\n");
   }
 
-  /** How the lines end. Markdown keeps them as they are, after `wrap()`. */
-  protected lineEnds(text: string): string {
+  /** Whether `wrap()` can break the line at this space: only before a letter */
+  protected static isBreak(line: string, space: number): boolean {
+    let next = line[space + 1];
+    return space > 0 && next?.toLowerCase() != next?.toUpperCase();
+  }
+
+  /** As turndown's `escape()`, in one go with ours, because a second `\` before turndown's would cancel it:
+   * `<` for HTML, `{` for the attributes of an image before it, `~` for `~~strikethrough~~` of markdown-it,
+   * and `&` of an entity, which markdown-it reads as the character. Only that `&`, so that `Tom & Jerry` stays as it is. */
+  protected escape(text: string): string {
+    return MarkdownWriter.quote(text, ["\\", "*", "`", "[", "]", "_", "<", "{", "~"])
+      .replace(/^[-+=#>]/, "\\$&") // A list, heading or quote at the start
+      .replace(/^(\d+)\. /, "$1\\. ")
+      .replace(/&(?=#?\w+;)/g, "\\&");
+  }
+
+  /** Puts a `\` before each of these strings. `\` itself must be the first. */
+  protected static quote(text: string, strings: string[]): string {
+    for (let string of strings) {
+      text = text.replaceAll(string, "\\" + string);
+    }
     return text;
   }
 
-  /** `{` would be the attributes of an image before it. markdown-it also has `~~strikethrough~~`. */
-  protected escape(text: string): string {
-    return TurndownService.prototype.escape(text)
-      .replaceAll("<", "\\<").replaceAll("{", "\\{").replaceAll("~~", "\\~\\~");
-  }
-
   /** Puts the spaces outside of the markers, because Markdown ignores `** bold**` */
-  protected emphasis(marker: string, content: string): string {
+  protected static emphasis(marker: string, content: string): string {
     let text = content.trim();
     if (!text) {
       return content;
@@ -163,27 +207,35 @@ export class MarkdownWriter {
 
   /** Only http, https and mailto, so that there's no `javascript:` link */
   protected link(content: string, link: HTMLElement): string {
-    let url = sanitize.url(link.getAttribute("href"), null, ["https", "http", "mailto"]);
-    return url ? "[" + content + "](" + this.url(url, link.getAttribute("title")) + ")" : content;
+    let url = MarkdownWriter.url(link.getAttribute("href"), ["https", "http", "mailto"]);
+    return url ? "[" + content + "](" + MarkdownWriter.quote(url, ["\\", "(", ")"]) + ")" : content;
   }
 
   /** With the width that the user gave the image in our editor */
   protected image(image: HTMLElement): string {
-    let src = sanitize.url(image.getAttribute("src"), null, ["https", "http", "data"]);
-    if (!src) {
+    let src = MarkdownWriter.url(image.getAttribute("src"), ["https", "http", "data"]);
+    // `data:` only for images that markdown-it reads
+    if (!src || /^data:(?!image\/(png|jpeg|gif|webp)[;,])/.test(src)) {
       return "";
     }
     let style = image.ownerDocument.createElement("div").style;
     style.cssText = image.getAttribute("containerstyle") ?? "";
-    let width = parseInt(image.getAttribute("width")) || (style.width.endsWith("px") ? parseInt(style.width) : 0);
-    return "![" + this.escape(image.getAttribute("alt") ?? "") + "](" + this.url(src, image.getAttribute("title")) + ")" +
-      (width ? `{width=${width}}` : "");
+    let attribute = image.getAttribute("width") ?? "";
+    let width = /^\d+$/.test(attribute) ? parseInt(attribute) : style.width.endsWith("px") ? parseInt(style.width) : 0;
+    let alt = (image.getAttribute("alt") ?? "").replace(/\s+/g, " "); // One line
+    return "![" + this.escape(alt) + "](" + MarkdownWriter.quote(src, ["\\", "(", ")"]) + ")" + (width > 0 ? `{width=${width}}` : "");
   }
 
-  protected url(url: string, title: string | null): string {
-    if (url.includes(" ") || url.includes(")")) {
-      url = "<" + url + ">";
+  /** The URL as the browser reads it, only with one of these schemes.
+   * With `%` for the characters that would end it in Markdown and plaintext. */
+  protected static url(url: string, schemes: string[]): string | null {
+    url = url?.trim() ?? "";
+    let parsed = URL.parse(url);
+    if (!parsed || !schemes.includes(parsed.protocol.replace(/:$/, ""))) {
+      return null;
     }
-    return title ? url + ' "' + title.replaceAll('"', '\\"') + '"' : url;
+    // As the author wrote it, if the browser only adds the `/` after the domain
+    let href = parsed.href != url + "/" ? parsed.href : url;
+    return href.replace(/[ <>]/g, char => "%" + char.charCodeAt(0).toString(16).toUpperCase());
   }
 }
