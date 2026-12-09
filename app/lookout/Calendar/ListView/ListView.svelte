@@ -111,7 +111,7 @@
   }
 
   async function onKeyDown(keyEvent: KeyboardEvent) {
-    if (keyEvent.key != "ArrowDown" && keyEvent.key != "ArrowUp" || keyEvent.ctrlKey || keyEvent.altKey || !shownEvents.length) {
+    if (keyEvent.key != "ArrowDown" && keyEvent.key != "ArrowUp" || keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.altKey || !shownEvents.length) {
       return;
     }
     keyEvent.preventDefault();

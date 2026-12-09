@@ -5,6 +5,7 @@ import { appGlobal } from "../../../logic/app";
 import { newTestEMail, setUpAccount } from "./TestMailAccount";
 import { CreateMIME } from "../../../logic/Mail/SMTP/CreateMIME";
 import { SpecialFolder } from "../../../logic/Mail/Folder";
+import { MailIdentity } from "../../../logic/Mail/MailIdentity";
 import { IMAPAccount } from "../../../logic/Mail/IMAP/IMAPAccount";
 import { JMAPAccount } from "../../../logic/Mail/JMAP/JMAPAccount";
 import { EWSAccount } from "../../../logic/Mail/EWS/EWSAccount";
@@ -28,6 +29,21 @@ test("The MIME of a composed email carries our Message-ID", async () => {
   // Saved drafts are found again by it, see `ComposeActions.getDrafts()`
   expect(mail.messageID).toBeTruthy();
   expect(nmMail.messageId).toBe(mail.messageID);
+});
+
+test("A new email, reply and email from another identity get a Message-ID with the domain of their From address", () => {
+  let account = setUpAccount();
+  let original = account.getSpecialFolder(SpecialFolder.Inbox).newEMail();
+  original.from = findOrCreatePersonUID("you@example.net", "You");
+  original.to.add(findOrCreatePersonUID("me@example.com", "Me"));
+  original.sent = new Date();
+  let other = new MailIdentity(account);
+  other.emailAddress = "me@example.org";
+  account.identities.add(other);
+
+  expect(account.newEMailFrom().messageID).toMatch(/^[^@]+@example\.com$/);
+  expect(original.compose.replyToAuthor().messageID).toMatch(/^[^@]+@example\.com$/);
+  expect(other.newEMailFrom().messageID).toMatch(/^[^@]+@example\.org$/);
 });
 
 test("Saving a draft again finds the previous draft that the server listed with <>", async () => {

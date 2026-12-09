@@ -1,7 +1,7 @@
 import { expect, test, describe } from "vitest";
 import { PKCS12 } from "../../../../../logic/Mail/Encryption/SMIME/PKCS12";
 import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
-import { readPrivateKeyFile } from "../../../../../logic/Mail/Encryption/KeyUtils";
+import { needsPassphrase, readPrivateKeyFile } from "../../../../../logic/Mail/Encryption/KeyUtils";
 import { Certificate, PFX, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import { base64ToBytes } from "../../../../../../lib/asn1/decoders/pem";
 
@@ -163,6 +163,26 @@ describe("PKCS#12 import", () => {
       .toEqual(["-----BEGIN ENCRYPTED PRIVATE KEY-----", "-----BEGIN CERTIFICATE-----"]);
     // Key files that are already PEM are passed through
     expect(await readPrivateKeyFile(new File([pem], "mykey.pem"), kPassphrase)).toBe(pem);
+  });
+
+  test("The import asks for the passphrase only if the file has one", async () => {
+    let p12File = (fixture: string) => new File([base64ToBytes(fixture.replace(/\s/g, ""))], "mykey.p12");
+    expect(await needsPassphrase(p12File(kAESFixture))).toBe(true);
+    expect(await needsPassphrase(p12File(kRC2AndTripleDESFixture))).toBe(true);
+    expect(await needsPassphrase(p12File(kEmptyPassphraseFixture))).toBe(false);
+    expect(await needsPassphrase(p12File(kNoPassphraseFixture))).toBe(false);
+    expect(await needsPassphrase(p12File(kPlainFixture))).toBe(false);
+    let encryptedPEM = await readPrivateKeyFile(p12File(kAESFixture), kPassphrase);
+    expect(await needsPassphrase(new File([encryptedPEM], "mykey.pem"))).toBe(true);
+    let plainPEM = await readPrivateKeyFile(p12File(kEmptyPassphraseFixture), "");
+    expect(await needsPassphrase(new File([plainPEM], "mykey.pem"))).toBe(false);
+  });
+
+  test("The import tells right after picking a file that it has no secret key", async () => {
+    await expect(needsPassphrase(new File(["Shopping list: milk, bread"], "notes.txt"))).rejects.toThrow(/key/);
+    let certificate = (await readPrivateKeyFile(new File([base64ToBytes(kAESFixture.replace(/\s/g, ""))], "mykey.p12"), kPassphrase))
+      .split("-----END ENCRYPTED PRIVATE KEY-----")[1];
+    await expect(needsPassphrase(new File([certificate], "mycert.pem"))).rejects.toThrow(/key/);
   });
 });
 

@@ -85,6 +85,7 @@ async function createSharedAppObject() {
     restartApp,
     checkForUpdate,
     installUpdate,
+    canInstallUpdate,
     setTheme,
     openMenu,
     getConfigDir,
@@ -719,9 +720,10 @@ function maximizeMainWindow() {
  * @param sessionID `Account.webSessionID`
  * @param onNavigate Called with each URL that the window loads. It's in the frontend.
  * @param onClosed Called when the window closed, also when the user closed it. It's in the frontend.
+ * @param autofill Script to execute on every did-stop-loading event.
  * @returns Closes the window
  */
-async function openBrowserWindow(url: string, sessionID: string, onNavigate: (url: string) => Promise<void>, onClosed: () => Promise<void>): () => void {
+async function openBrowserWindow(url: string, sessionID: string, onNavigate: (url: string) => Promise<void>, onClosed: () => Promise<void>, autofill?: string): () => void {
   url = sanitize.url(url, undefined, ["https"]);
   sessionID = sanitize.alphanumdash(sessionID);
   let browserWindow = new BrowserWindow({
@@ -739,6 +741,12 @@ async function openBrowserWindow(url: string, sessionID: string, onNavigate: (ur
     onNavigate(url)
       .catch(console.error);
   });
+  if (autofill) {
+    browserWindow.webContents.on('did-stop-loading', () => {
+      browserWindow.webContents.executeJavaScript(autofill)
+        .catch(console.error);
+    });
+  }
   try {
     await browserWindow.loadURL(url);
   } catch (ex) {

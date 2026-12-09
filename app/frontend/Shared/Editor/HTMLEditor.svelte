@@ -3,8 +3,8 @@
 <div bind:this={rootEl} class="html-editor" />
 
 <script lang="ts">
-  import { Editor } from '@tiptap/core';
-  import { DOMSerializer } from '@tiptap/pm/model';
+  import { Editor, createNodeFromContent } from '@tiptap/core';
+  import { DOMSerializer, Fragment, Slice } from '@tiptap/pm/model';
   import StarterKit from '@tiptap/starter-kit';
   import LinkFeature from '@tiptap/extension-link';
   import CodeWordFeature from '@tiptap/extension-code';
@@ -15,7 +15,7 @@
   import { ParagraphNewLine } from './ParagraphNewLine';
   import { TabIndent } from './TabIndent';
   import { TableKit } from '@tiptap/extension-table';
-  import { sanitizeHTMLForEditor } from '../../../logic/util/convertHTML';
+  import { convertTextToHTML, sanitizeHTMLForEditor } from '../../../logic/util/convertHTML';
   // import CodeBlockLowlightFeature from '@tiptap/extension-code-block-lowlight';
   // import { common as lowlightCommon, createLowlight } from 'lowlight'
   import { onMount, onDestroy } from 'svelte';
@@ -95,6 +95,9 @@
       editorProps: {
         // Runs before the `transformPastedHTML()` of the extensions
         transformPastedHTML: html => sanitizeHTMLForEditor(html),
+        // A clipboard with only text, e.g. Markdown from a text editor. Not for "Paste as plain text".
+        clipboardTextParser: (text, $context, plain, view) => plain ? null : new Slice(createNodeFromContent(
+          sanitizeHTMLForEditor(convertTextToHTML(text)), view.state.schema, { parseOptions: { context: $context, preserveWhitespace: true } }) as Fragment, 0, 0),
       },
     });
     lastHTML = html;

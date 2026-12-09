@@ -28,7 +28,7 @@
         <span class="logo">{@html logo}</span>
         <vbox>
           <span class="product-name">{appName}</span>
-          <span class="lo-secondary">{$t`Version ${appVersion}`}</span>
+          <span class="lo-secondary value">{$t`Version ${appVersion}`}</span>
         </vbox>
       </hbox>
       <BackstageTile label={$t`Update Options *=> Menu with the options for updates of the app`} icon={UpdateIcon}
@@ -69,6 +69,7 @@
   import InstallIcon from "lucide-svelte/icons/download";
   import AboutIcon from "lucide-svelte/icons/info";
   import { t } from "../../../l10n/l10n";
+  import { onMount } from "svelte";
 
   const theme = getLocalStorage<string>("appearance.theme", "system");
   const emailAccounts = appGlobal.emailAccounts;
@@ -76,6 +77,8 @@
   let isAboutOpen = false;
   let hasUpdate = false;
   let updateText = $t`Updates are installed for you`;
+
+  onMount(() => catchErrors(showUpdateText));
 
   $: mainAccount = $emailAccounts.first;
   $: themeOptions = [
@@ -87,6 +90,14 @@
   async function saveRealname(name: string) {
     mainAccount.realname = name.trim();
     await mainAccount.save();
+  }
+
+  async function showUpdateText() {
+    // #if [!WEBMAIL && !MOBILE]
+    if (!await appGlobal.remoteApp.canInstallUpdate()) { // e.g. installed from the MSI
+      updateText = $t`Download updates`;
+    }
+    // #endif
   }
 
   async function checkForUpdate() {
