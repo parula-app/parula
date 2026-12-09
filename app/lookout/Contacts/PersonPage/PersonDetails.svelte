@@ -144,7 +144,7 @@
   {/if}
 </vbox>
 <NewEventCalendarMenu bind:this={newEventMenu} />
-<Popup bind:popupOpen={isTopicPickerOpen} popupAnchor={topicAnchor} placement="bottom-start" boundaryElSel="body">
+<Popup bind:popupOpen={isTopicPickerOpen} popupAnchor={topicAnchor} placement="bottom-start" boundaryElSel="body" topLayer>
   <TopicPicker target={person} on:close={() => isTopicPickerOpen = false} />
 </Popup>
 
@@ -175,7 +175,7 @@
   import DepartmentIcon from "lucide-svelte/icons/network";
   import GroupIcon from "lucide-svelte/icons/users-round";
   import AddressbookIcon from "lucide-svelte/icons/book-user";
-  import TopicIcon from "lucide-svelte/icons/notebook-tabs";
+  import TopicIcon from "../../../frontend/Topic/TopicIcon.svelte";
   import { t } from "../../../l10n/l10n";
 
   export let person: Person;

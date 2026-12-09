@@ -1,124 +1,312 @@
 <!-- The keys typed in the search field must not reach the shortcuts of the app, e.g. Backspace would delete the email -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<vbox class="topic-picker" on:keydown|stopPropagation>
+<vbox class="topic-picker" on:keydown|stopPropagation={event => catchErrors(() => onKey(event))}>
   <hbox class="header">
-    <!-- svelte-ignore a11y_autofocus -->
-    <input type="search"
-      bind:value={searchTerm}
-      placeholder={newTopicName ? $t`Find the parent topic` : $t`Find or create a topic`}
-      autofocus
-      on:keydown={event => catchErrors(() => onKeyEnter(event, onEnter))}
-      />
+    <hbox class="icon"><TopicIcon size="20px" /></hbox>
+    <hbox class="title">{$t`Add to topic`}</hbox>
+    <hbox class="search">
+      <SearchField bind:searchTerm placeholder={$t`Find a topic`} autofocus={!appGlobal.isMobile} />
+    </hbox>
     <Button plain
       label={$t`Close`}
-      onClick={onClose}
-      iconOnly
       icon={CloseIcon}
+      iconOnly
+      onClick={onClose}
       />
   </hbox>
-  {#if newTopicName}
-    <hbox class="new-topic-parent">
-      <hbox flex>{$t`New topic ${newTopicName} as sub-topic of:`}</hbox>
-      <Button plain
-        label={$t`Cancel`}
-        onClick={onCancelNewTopic}
-        iconOnly
-        icon={CloseIcon}
-        />
-    </hbox>
-  {/if}
-  <vbox class="topics">
-    {#each shownTopics as topic (topic.id)}
-      <hbox class="topic" style="padding-inline-start: {search ? 0 : (topic.depth - 1) * 16}px">
-        {#if newTopicName}
-          <Button plain
-            label={topic.name}
-            onClick={() => onNewTopic(topic)}
-            />
-        {:else}
-          <Checkbox
-            checked={linkedTopics.includes(topic)}
-            label={topic.name}
-            allowIndetermined={false}
-            on:change={() => catchErrors(() => onToggle(topic))}
-            />
-        {/if}
-        {#if search && topic.parent != rootTopic}
-          <hbox class="parent font-smallest">{topic.parent.name}</hbox>
-        {/if}
+  <hbox class="main">
+    <Splitter name="topic-picker" initialRightRatio={1.1} leftMinWidth={220} rightMinWidth={150}>
+      <vbox class="list" slot="left" bind:this={listE}>
+        <Scroll>
+          {#if search}
+            {#each found as topic (topic.id)}
+              <TopicPickerRow {topic} path={pathOf(topic.parent)} {...rowProps(topic, linkedTopics, selected, pinnedTopics)} />
+            {:else}
+              <hbox class="none">{$t`No topic called ${search}`}</hbox>
+            {/each}
+          {:else}
+            {#if recentTopics.length}
+              <hbox class="section-label font-small">{$t`Recent`}</hbox>
+              {#each recentTopics as topic (topic.id)}
+                <TopicPickerRow {topic} {...rowProps(topic, linkedTopics, selected, pinnedTopics)} />
+              {/each}
+            {/if}
+            {#if pinnedTopics.length}
+              <hbox class="section-label font-small">{$t`Pinned`}</hbox>
+              {#each pinnedTopics as topic (topic.id)}
+                <TopicPickerRow {topic} {...rowProps(topic, linkedTopics, selected, pinnedTopics)} />
+              {/each}
+            {/if}
+            <hbox class="all-topics">
+              <Button plain
+                label={$t`All topics`}
+                icon={allOpen ? ExpandedIcon : CollapsedIcon}
+                classes="all-topics-toggle"
+                onClick={() => { allOpen = !allOpen; }}
+                />
+              <Button plain
+                label={$t`New main topic`}
+                icon={AddIcon}
+                iconOnly
+                onClick={() => onNewTopic(rootTopic, rootTopic.children.length)}
+                />
+            </hbox>
+            {#if allOpen}
+              {#each rows as row (row.topic?.id ?? "new")}
+                {#if row.topic}
+                  <TopicPickerRow topic={row.topic} depth={row.depth}
+                    expanded={row.topic.children.hasItems ? expanded.has(row.topic) : null}
+                    onToggle={() => onToggle(row.topic)}
+                    {...rowProps(row.topic, linkedTopics, selected, pinnedTopics)}
+                    linkedInside={!expanded.has(row.topic) && row.topic.descendants.some(topic => linkedTopics.includes(topic))}
+                    />
+                {:else}
+                  <hbox class="new-topic" style="padding-inline-start: {row.depth * 20 + 32}px">
+                    <!-- svelte-ignore a11y_autofocus -->
+                    <input type="text" bind:value={newTopicName} autofocus
+                      placeholder={$t`New topic in ${newTopic.parent.name}`}
+                      on:keydown={event => catchErrors(() => onNewTopicKey(event))}
+                      on:blur={() => catchErrors(onCreateTopic)} />
+                  </hbox>
+                {/if}
+              {/each}
+            {/if}
+          {/if}
+        </Scroll>
+      </vbox>
+      <vbox class="graph" slot="right">
+        <TopicGraph bind:selectedTopic={selected} scale={0.8} onAdd={async parent => onNewTopic(parent, parent.children.length)} />
+      </vbox>
+    </Splitter>
+  </hbox>
+  <hbox class="footer">
+    {#if undo}
+      <hbox class="undo">
+        <hbox class="value">{undo.message}</hbox>
+        <Button label={$t`Undo`} onClick={onUndo} />
       </hbox>
-    {/each}
-  </vbox>
-  {#if search && !newTopicName && !shownTopics.find(topic => topic.name.toLowerCase() == search)}
-    <hbox class="new">
-      <Button plain
-        label={$t`New topic ${searchTerm.trim()}…`}
-        icon={PlusIcon}
-        onClick={onChooseParent}
-        />
-    </hbox>
-  {/if}
+    {/if}
+    <hbox flex />
+    <Button
+      label={$t`Cancel`}
+      onClick={onClose}
+      />
+    <Button
+      label={!selected ? $t`Choose a topic` : linkedTopics.includes(selected) ? $t`Already in ${selected.name}` : $t`Add to ${selected.name}`}
+      classes="filled"
+      disabled={!selected || linkedTopics.includes(selected)}
+      onClick={() => onAdd(selected)}
+      />
+  </hbox>
 </vbox>
 
 <script lang="ts">
   import type { Topic, LinkTarget } from "../../../logic/Topic/Topic";
   import { topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
   import { rootTopic } from "../../../logic/Topic/TopicAccounts";
+  import { notifications, Notification, NotificationSeverity, ButtonData } from "../../../logic/util/Notification";
   import { appGlobal } from "../../../logic/app";
-  import Checkbox from "../../Shared/Checkbox.svelte";
+  import TopicPickerRow from "./TopicPickerRow.svelte";
+  import TopicGraph from "../Graph/TopicGraph.svelte";
+  import TopicIcon from "../TopicIcon.svelte";
+  import Splitter from "../../Shared/Splitter.svelte";
+  import Scroll from "../../Shared/Scroll.svelte";
+  import SearchField from "../../Shared/SearchField.svelte";
   import Button from "../../Shared/Button.svelte";
-  import PlusIcon from "lucide-svelte/icons/plus";
+  import CollapsedIcon from "lucide-svelte/icons/chevron-right";
+  import ExpandedIcon from "lucide-svelte/icons/chevron-down";
+  import AddIcon from "lucide-svelte/icons/plus";
   import CloseIcon from "lucide-svelte/icons/x";
+  import { getLocalStorage } from "../../Util/LocalStorage";
   import { onKeyEnter } from "../../Util/util";
-  import { catchErrors } from "../../Util/error";
-  import { t } from "../../../l10n/l10n";
-  import { createEventDispatcher } from "svelte";
+  import { catchErrors, showError } from "../../Util/error";
+  import { gt, t } from "../../../l10n/l10n";
+  import { createEventDispatcher, tick } from "svelte";
   const dispatch = createEventDispatcher<{ close: void }>();
 
   /** The email, contact etc. that the user adds to topics, or removes from them */
   export let target: LinkTarget;
 
   let searchTerm = "";
-  /** The name of the topic that the user wants to create, while they choose its parent */
-  let newTopicName: string | null = null;
+  let selected: Topic | null = null;
+  /** The topics in the tree that show their sub-topics */
+  let expanded = new Set<Topic>();
+  /** Where the user types the name of a new topic */
+  let newTopic: { parent: Topic, position: number } | null = null;
+  let newTopicName = "";
+  /** E.g. after a click on Remove */
+  let undo: { message: string, action: () => Promise<void> } | null = null;
+  let listE: HTMLElement;
+
   $: links = topicLinksTo(target);
   $: linkedTopics = $links.contents.map(link => link.topic);
-  $: search = searchTerm.trim().toLowerCase();
+  /** Lower case */
+  $: search = searchTerm?.trim();
   let topics = appGlobal.topics;
-  $: shownTopics = $topics && (search
-    ? rootTopic.descendants.filter(topic => topic.name.toLowerCase().includes(search))
-    : rootTopic.descendants);
+  $: found = $topics && search ? rootTopic.descendants.filter(topic => topic.name.toLowerCase().includes(search)) : [];
 
-  async function onToggle(topic: Topic) {
-    let link = $links.find(link => link.topic == topic);
-    if (link) {
-      await topic.removeLink(link);
+  /** IDs of the topics that the user added something to last */
+  const recentSetting = getLocalStorage<string[]>("topic.picker.recent", []);
+  /** IDs of the topics that the user pinned at the top */
+  const pinnedSetting = getLocalStorage<string[]>("topic.picker.pinned", []);
+  $: pinnedTopics = $topics && $pinnedSetting.value.map(id => $topics.find(topic => topic.id == id)).filter(topic => topic);
+  $: recentTopics = $topics && $recentSetting.value.map(id => $topics.find(topic => topic.id == id)).filter(topic => topic && !pinnedTopics.includes(topic));
+  /** Without recent and pinned topics, the tree is open */
+  let allOpen = !recentSetting.value.length && !pinnedSetting.value.length;
+
+  /** The topic tree, with the sub-topics of the expanded topics, and the field for a new topic */
+  $: rows = $topics && allOpen && treeRows(rootTopic, 0, expanded, newTopic);
+  function treeRows(parent: Topic, depth: number, expanded: Set<Topic>, newTopic: { parent: Topic, position: number } | null): { topic?: Topic, depth: number }[] {
+    let rows: { topic?: Topic, depth: number }[] = [];
+    let children = parent.children.contents;
+    for (let i = 0; i <= children.length; i++) {
+      if (newTopic?.parent == parent && newTopic.position == i) {
+        rows.push({ depth });
+      }
+      if (children[i]) {
+        rows.push({ topic: children[i], depth });
+        if (expanded.has(children[i]) || newTopic?.parent == children[i]) {
+          rows.push(...treeRows(children[i], depth + 1, expanded, newTopic));
+        }
+      }
+    }
+    return rows;
+  }
+
+  /** What all rows have, apart from the tree */
+  function rowProps(topic: Topic, linkedTopics: Topic[], selected: Topic, pinnedTopics: Topic[]) {
+    return {
+      selected: topic == selected,
+      linked: linkedTopics.includes(topic),
+      pinned: pinnedTopics.includes(topic),
+      onSelect: () => onSelect(topic),
+      onAdd: () => onAdd(topic),
+      onRemove: () => onRemove(topic),
+      onPin: () => onPin(topic),
+      onNewSubtopic: () => onNewTopic(topic, topic.children.length),
+      onNewBelow: () => onNewTopic(topic.parent, topic.parent.children.indexOf(topic) + 1),
+    };
+  }
+
+  /** E.g. "Work › Project › " */
+  function pathOf(parent: Topic): string {
+    let names: string[] = [];
+    for (let topic = parent; topic?.parent; topic = topic.parent) {
+      names.unshift(topic.name + " › ");
+    }
+    return names.join("");
+  }
+
+  /** Also from the graph: The tree shows the topic and its sub-topics */
+  $: selected && showInTree(selected)
+    .catch(showError);
+  async function showInTree(topic: Topic) {
+    expanded = new Set([topic]);
+    for (let parent = topic.parent; parent?.parent; parent = parent.parent) {
+      expanded.add(parent);
+    }
+    allOpen = true;
+    await tick();
+    listE.querySelector(".row.selected")?.scrollIntoView({ block: "nearest" });
+  }
+
+  function onSelect(topic: Topic) {
+    selected = topic;
+    searchTerm = "";
+  }
+
+  function onToggle(topic: Topic) {
+    if (expanded.has(topic)) {
+      expanded.delete(topic);
     } else {
-      await topic.addLink(target);
+      expanded.add(topic);
+    }
+    expanded = expanded;
+  }
+
+  async function onAdd(topic: Topic) {
+    await topic.addLink(target);
+    recentSetting.value = [topic.id, ...recentSetting.value.filter(id => id != topic.id)].slice(0, 3);
+    onClose();
+    let notification = new Notification(gt`Added to ${pathOf(topic.parent) + topic.name}`, NotificationSeverity.Info);
+    notification.buttons.add(new ButtonData(gt`Undo`, async () => {
+      notifications.remove(notification);
+      await removeLink(topic);
+    }));
+    notifications.add(notification);
+    setTimeout(() => notifications.remove(notification), 10000);
+  }
+
+  async function onRemove(topic: Topic) {
+    await removeLink(topic);
+    showUndo(gt`Removed from ${topic.name}`, () => topic.addLink(target));
+  }
+
+  async function removeLink(topic: Topic) {
+    await topic.removeLink($links.find(link => link.topic == topic));
+  }
+
+  function onPin(topic: Topic) {
+    let pinned = pinnedSetting.value;
+    if (!pinned.includes(topic.id)) {
+      pinnedSetting.value = [...pinned, topic.id];
+      return;
+    }
+    pinnedSetting.value = pinned.filter(id => id != topic.id);
+    showUndo(gt`Unpinned ${topic.name}`, async () => {
+      pinnedSetting.value = pinned;
+    });
+  }
+
+  function showUndo(message: string, action: () => Promise<void>) {
+    let shown = { message, action };
+    undo = shown;
+    setTimeout(() => {
+      if (undo == shown) {
+        undo = null;
+      }
+    }, 6000);
+  }
+
+  async function onUndo() {
+    let action = undo.action;
+    undo = null;
+    await action();
+  }
+
+  function onNewTopic(parent: Topic, position: number) {
+    newTopic = { parent, position };
+    newTopicName = "";
+    searchTerm = "";
+    allOpen = true;
+  }
+
+  async function onNewTopicKey(event: KeyboardEvent) {
+    if (event.key == "Escape") {
+      event.stopPropagation();
+      newTopic = null;
+      return;
+    }
+    await onKeyEnter(event, onCreateTopic);
+  }
+
+  /** Also when the field loses the focus */
+  async function onCreateTopic() {
+    let name = newTopicName.trim();
+    let creating = newTopic;
+    newTopic = null;
+    if (name && creating) {
+      selected = await creating.parent.newChild(name, creating.position);
     }
   }
 
-  /** No new topics at the top, only sub-topics */
-  function onChooseParent() {
-    newTopicName = searchTerm.trim();
-    searchTerm = "";
-  }
-
-  async function onNewTopic(parent: Topic) {
-    let topic = await parent.newChild(newTopicName);
-    await topic.addLink(target);
-    newTopicName = null;
-    searchTerm = "";
-  }
-
-  function onCancelNewTopic() {
-    newTopicName = null;
-  }
-
-  /** Adds to the only topic found */
-  async function onEnter() {
-    if (shownTopics.length == 1 && !newTopicName) {
-      await onToggle(shownTopics[0]);
+  async function onKey(event: KeyboardEvent) {
+    if (event.key == "Escape") {
+      onClose();
+      return;
+    }
+    if (found.length && (event.target as HTMLInputElement).type == "search") {
+      await onKeyEnter(event, () => onSelect(found[0]));
     }
   }
 
@@ -129,44 +317,84 @@
 
 <style>
   .topic-picker {
-    min-width: 250px;
-    max-width: 400px;
-    max-height: 60vh;
-    padding: 8px 12px;
+    width: min(980px, 90vw);
+    height: min(620px, 80vh);
     background-color: var(--bg);
     color: var(--fg);
     border: 1px solid var(--border);
-    border-radius: var(--border-radius);
-    box-shadow: 1px 1px 8px 0px rgba(0, 0, 0, 0.2);
+    border-radius: 12px;
+    box-shadow: 0px 12px 40px rgba(var(--shadow-color), 20%);
   }
   .header {
     align-items: center;
-    margin-block-end: 8px;
+    gap: 10px;
+    padding: 10px 12px 10px 16px;
   }
-  .header input {
-    flex: 1;
-    margin-inline-end: 4px;
+  .icon {
+    padding: 6px;
+    border-radius: 8px;
+    background-color: var(--offset-bg);
   }
-  .topics {
-    overflow-y: auto;
-  }
-  .topic {
-    align-items: center;
-    min-height: 28px;
-  }
-  .parent {
-    margin-inline-start: 8px;
-    opacity: 60%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .new {
-    margin-block-start: 4px;
-  }
-  .new-topic-parent {
-    align-items: center;
-    margin-block-end: 4px;
+  .title {
+    font-size: 18px;
     font-weight: bold;
+    white-space: nowrap;
+  }
+  .search {
+    flex: 1;
+    justify-content: center;
+  }
+  .search :global(.search) {
+    width: min(100%, 480px);
+  }
+  .main {
+    flex: 1;
+    min-height: 0;
+    border-block: 1px solid var(--border);
+  }
+  .list {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 4px 4px 12px;
+  }
+  .section-label {
+    margin: 12px 8px 2px 32px;
+    opacity: 60%;
+  }
+  .all-topics {
+    align-items: center;
+    justify-content: space-between;
+    margin-block-start: 8px;
+    padding-block-start: 4px;
+    border-block-start: 1px solid var(--border);
+  }
+  .all-topics :global(.all-topics-toggle) {
+    font-weight: bold;
+  }
+  .new-topic {
+    min-height: 32px;
+    align-items: center;
+  }
+  .new-topic input {
+    flex: 1;
+    margin-inline-end: 8px;
+  }
+  .none {
+    padding: 12px;
+    opacity: 70%;
+  }
+  .graph {
+    flex: 1;
+    min-width: 0;
+    background-color: var(--leftbar-bg);
+  }
+  .footer {
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+  }
+  .undo {
+    align-items: center;
+    gap: 8px;
   }
 </style>

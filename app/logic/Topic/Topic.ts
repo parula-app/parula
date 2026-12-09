@@ -91,15 +91,20 @@ export class Topic extends Observable {
   }
 
 
-  async newChild(name: string): Promise<Topic> {
+  /** @param position among the sub-topics. By default, the last. */
+  async newChild(name: string, position = this.children.length): Promise<Topic> {
     assert(this.account, "Need account");
     let topic = new Topic();
     topic.account = this.account;
     topic.parent = this;
-    this.children.add(topic);
+    this.children.splice(position, 0, topic);
     this.account.topics.add(topic);
     topic.name = name;
     await topic.save();
+    // The sub-topics after it moved down
+    for (let sibling of this.children.contents.slice(position + 1)) {
+      await sibling.save();
+    }
     return topic;
   }
 

@@ -79,6 +79,12 @@
   import { catchErrors } from "../../Util/error";
 
   export let selectedTopic: Topic;
+  /** Size of the circles and their labels, e.g. 0.8 for smaller ones */
+  export let scale = 1;
+  /** For the + button. By default, adds a sub-topic "new" and shows it. */
+  export let onAdd = async (parent: Topic) => {
+    selectedTopic = await parent.newChild("new");
+  };
 
   let paneWidth = 0;
   let paneHeight = 0;
@@ -216,8 +222,8 @@
 
     /** Registers a node and its position in the layout. */
     function addNode(id: string, x: number, y: number, r: number, nd: NodeDef) {
-      nodeList.push(nd);
-      positions[id] = { x, y, r, opacity: 1 };
+      nodeList.push({ ...nd, fontSize: nd.fontSize * scale });
+      positions[id] = { x, y, r: r * scale, opacity: 1 };
     }
 
     /** Center node, i.e. the topic currently being viewed. */
@@ -341,8 +347,7 @@
 
   async function onNodeClick(node: NodeDef) {
     if (node.isAddButton) {
-      let newTopic = await node.topic.newChild("new");
-      selectedTopic = newTopic;
+      await onAdd(node.topic);
     } else {
       selectedTopic = node.topic === rootTopic ? null : node.topic;
     }
