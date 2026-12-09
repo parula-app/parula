@@ -93,8 +93,9 @@
             <hbox class="name-label">{personName}</hbox>
           </hbox>
           <vbox class="value">
-            <hbox>{key.fingerprintDisplay.substring(0, 24)}</hbox>
-            <hbox>{key.fingerprintDisplay.substring(25)}</hbox>
+            {#each key.fingerprintDisplayLines as line}
+              <hbox>{line}</hbox>
+            {/each}
           </vbox>
         </hbox>
         {#if myPrivateKey}
@@ -106,8 +107,9 @@
               </hbox>-->
             </hbox>
             <vbox class="value">
-              <hbox>{myPrivateKey.fingerprintDisplay.substring(0, 24)}</hbox>
-              <hbox>{myPrivateKey.fingerprintDisplay.substring(25)}</hbox>
+              {#each myPrivateKey.fingerprintDisplayLines as line}
+                <hbox>{line}</hbox>
+              {/each}
             </vbox>
           </hbox>
         {/if}
@@ -129,7 +131,7 @@
             <hbox class="value">{key.cipher}</hbox>
             {#if key.keyLengthInBits}
               <hbox class="label-2-column">{$t`Length`}</hbox>
-              <hbox>{key.keyLengthInBits} {$t`bits`}</hbox>
+              <hbox class="value">{key.keyLengthInBits} {$t`bits`}</hbox>
             {/if}
           </hbox>
         {/if}
@@ -141,7 +143,7 @@
           <hbox class="label">{$t`User IDs`}</hbox>
           <vbox>
             {#each key.userIDs.each as userID}
-              <hbox class="userid">{userID}</hbox>
+              <hbox class="userid value">{userID}</hbox>
             {/each}
           </vbox>
         </hbox>

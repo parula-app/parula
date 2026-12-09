@@ -7,7 +7,8 @@ import { JSONEMail } from "../JSON/JSONEMail";
 import { getDatabase } from "./SQLDatabase";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { Lock, type Locked } from "../../util/flow/Lock";
-import { assert, fileExtensionForMIMEType } from "../../util/util";
+import { assert } from "../../util/util";
+import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { ArrayColl, Collection } from "svelte-collections";
 import sql, { type Query } from "../../../../lib/rs-sqlite";
 

@@ -6,7 +6,7 @@
   {/if}
 </hbox>
 <hbox class="protocol">{labelForMailProtocol(config.protocol)}</hbox>
-<hbox class="hostname">
+<hbox class="hostname value">
   <HostnameDomain hostname={getHostname(config) ?? ""} />{config instanceof TCPAccount && !isStandardPort(config) ? ":" + config.port : ""}
 </hbox>
 <hbox class="tls" class:tls-warning={tlsWarning} class:has-encryption={hasEnc}>

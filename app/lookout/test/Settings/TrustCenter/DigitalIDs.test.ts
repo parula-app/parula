@@ -64,7 +64,7 @@ test("Obsolete keys are not usable, and S/MIME keys without certificate await it
   expect(keysAwaitingCertificate(identity)).toEqual([requested]);
 });
 
-test("Get a Digital ID creates an OpenPGP key, which Import/Export can export and import again, without duplicates", async () => {
+test("Get a Digital ID creates an OpenPGP key, which Export and Import can save and read again, without duplicates", async () => {
   let { account, identity } = makeIdentity();
   let key = await createOpenPGPKey(identity);
   expect(identity.encryptionPrivateKeys.contents).toEqual([key]);
