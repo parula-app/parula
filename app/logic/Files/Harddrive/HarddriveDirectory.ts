@@ -51,13 +51,12 @@ export class HarddriveDirectory extends Directory {
           vanishedFiles.delete(path);
           if (!file) {
             file = this.newFile(entry.name);
+            file.filepathLocal = entry.path;
             this.files.add(file);
           }
           if (file.isDownloaded && (file.size != entry.size || file.lastMod.getTime() != entry.lastMod.getTime())) {
             await file.deleteLocalCache();
           }
-          file.setFileName(entry.name);
-          file.filepathLocal = entry.path;
           file.mimetype = fileExtensions[file.ext.toLowerCase()] ?? "";
           file.size = entry.size;
           file.lastMod = entry.lastMod;
@@ -66,7 +65,7 @@ export class HarddriveDirectory extends Directory {
       this.files.removeAll([...vanishedFiles.values()]);
       this.subDirs.removeAll([...vanishedDirs.values()]);
       for (let file of vanishedFiles.values()) {
-        file.clearURL();
+        await file.deleteLocalCache();
       }
     } finally {
       lock.release();

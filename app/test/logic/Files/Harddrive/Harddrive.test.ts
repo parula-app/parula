@@ -407,6 +407,8 @@ test("Refresh keeps the files, and shows the changes on disk", async () => {
   let dir = await folderWith("Refresh", { "changed.txt": "Before\n", "removed.txt": "Removed\n" });
   let changed = dir.files.find(f => f.name == "changed.txt");
   await changed.download();
+  let removed = dir.files.find(f => f.name == "removed.txt");
+  await removed.download();
 
   await fs.writeFile(path.join(docsDir, "Refresh", "changed.txt"), "After the change\n");
   let later = new Date(Date.now() + 60 * 1000);
@@ -417,6 +419,7 @@ test("Refresh keeps the files, and shows the changes on disk", async () => {
 
   expect(dir.files.contains(changed)).toBe(true);
   expect(dir.files.find(f => f.name == "removed.txt")).toBeUndefined();
+  expect(removed.contents).toBeNull();
   expect(dir.files.find(f => f.name == "added.txt")).toBeDefined();
   await changed.download();
   expect(await changed.contents.text()).toBe("After the change\n");
