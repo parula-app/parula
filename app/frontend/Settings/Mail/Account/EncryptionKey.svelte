@@ -63,8 +63,9 @@
       <hbox class="verification-code" class:obsolete={$key.obsolete}>
         <hbox class="label">{$t`Verification code`}</hbox>
         <vbox class="value">
-          <hbox>{$key.fingerprintDisplay.substring(0, 24)}</hbox>
-          <hbox>{$key.fingerprintDisplay.substring(25)}</hbox>
+          {#each $key.fingerprintDisplayLines as line}
+            <hbox>{line}</hbox>
+          {/each}
         </vbox>
       </hbox>
       <hbox>
@@ -77,16 +78,32 @@
         <hbox class="label">{$t`ID`}</hbox>
         <hbox class="value">{key.id}</hbox>
       </hbox>
-      {#if key.cipher}
+      {#if $key.cipher}
         <hbox>
           <hbox class="label">{$t`Cipher`}</hbox>
-          <hbox class="value">{key.cipher}</hbox>
+          <hbox class="value">{$key.cipher}</hbox>
           {#if key.keyLengthInBits}
             <hbox class="label-2-column">{$t`Length`}</hbox>
-            <hbox>{key.keyLengthInBits} {$t`bits`}</hbox>
+            <hbox class="value">{key.keyLengthInBits} {$t`bits`}</hbox>
           {/if}
         </hbox>
       {/if}
+      {#await postQuantumAsync then hasPostQuantum}
+        {#if hasPostQuantum === false && !$key.obsolete}
+          <hbox>
+            <hbox class="label" />
+            <vbox>
+              <hbox>
+                <Button
+                  label={$t`Add post-quantum encryption`}
+                  onClick={onAddPostQuantum}
+                  />
+              </hbox>
+              <div class="note">{$t`Apps that know ML-KEM will then use it to encrypt mails to you. Apps without ML-KEM that use the same secret key can't read those mails.`}</div>
+            </vbox>
+          </hbox>
+        {/if}
+      {/await}
       <hbox>
         <hbox class="label">{$t`Name`}</hbox>
         <input type="text" bind:value={key.name} spellcheck={false} />
@@ -95,7 +112,7 @@
         <hbox class="label">{$t`User IDs`}</hbox>
         <vbox>
           {#each key.userIDs.each as userID}
-            <hbox class="userid">{userID}</hbox>
+            <hbox class="userid value">{userID}</hbox>
           {/each}
         </vbox>
       </hbox>
@@ -103,98 +120,8 @@
         <vbox>
           {#await keyStatusAsync then keyStatus}
             {#if keyStatus == KeyStatus.NoCertificate}
-              <hbox>
-                <Button
-                  label={$t`Please add this private key's certificate.`}
-                  onClick={onAddCertificateSMIME}
-                  />
-                {#if CSRParams}
-                  <ButtonMenu buttonIcon={PlusIcon} label={$t`Toggle fields`}>
-                    <MenuItem
-                      label={$t`EMail address`}
-                      disabled={true}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`Common name`}
-                      disabled={true}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`Organizational unit`}
-                      onClick={() => toggleCSRParam("OU")}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`Organization`}
-                      onClick={() => toggleCSRParam("O")}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`City / Locality`}
-                      onClick={() => toggleCSRParam("L")}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`State / Region`}
-                      onClick={() => toggleCSRParam("ST")}
-                      classes="font-normal" />
-                    <MenuItem
-                      label={$t`Country`}
-                      onClick={() => toggleCSRParam("C")}
-                      classes="font-normal" />
-                  </ButtonMenu>
-                {:else}
-                  <Button
-                    label={$t`Make a certificate request for this private key.`}
-                    onClick={newCSRParams}
-                    />
-                {/if}
-              </hbox>
-              {#if CSRParams}
-                <form bind:this={CSRForm}>
-                  <hbox>
-                    <hbox class="label">{$t`EMail address`}</hbox>
-                    <input type="email" bind:value={CSRParams.E} spellcheck={false} required />
-                  </hbox>
-                  <hbox>
-                    <hbox class="label">{$t`Common name`}</hbox>
-                    <input type="text" bind:value={CSRParams.CN} spellcheck={false} required />
-                  </hbox>
-                  {#if CSRParams.OU != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`Organizational Unit`}</hbox>
-                      <input type="text" bind:value={CSRParams.OU} spellcheck={false} />
-                    </hbox>
-                  {/if}
-                  {#if CSRParams.O != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`Organization`}</hbox>
-                      <input type="text" bind:value={CSRParams.O} spellcheck={false} />
-                    </hbox>
-                  {/if}
-                  {#if CSRParams.L != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`City / Locality`}</hbox>
-                      <input type="text" bind:value={CSRParams.L} spellcheck={false} />
-                    </hbox>
-                  {/if}
-                  {#if CSRParams.ST != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`State / Region`}</hbox>
-                      <input type="text" bind:value={CSRParams.ST} spellcheck={false} />
-                    </hbox>
-                  {/if}
-                  {#if CSRParams.C != undefined}
-                    <hbox>
-                      <hbox class="label">{$t`Country code`}</hbox>
-                      <input type="text" bind:value={CSRParams.C} spellcheck={false} size=2 minlength=2 maxlength=2 pattern="[A-Za-z]+" />
-                    </hbox>
-                  {/if}
-                  <hbox>
-                    <Button
-                      label={$t`Save certificate request to file...`}
-                      icon={FileIcon}
-                      onClick={onExportCSR}
-                      />
-                  </hbox>
-                </form>
-              {/if}
+              <EncryptionSMIMESteps key={key as SMIMEPrivateKey} {identity}
+                onDone={() => { keyStatusAsync = (key as SMIMEPrivateKey).keyStatus(); }} />
             {:else if keyStatus == KeyStatus.ChainInvalid}
               <hbox>{$t`The certificate chain could not be verified.`}</hbox>
             {:else if keyStatus == KeyStatus.ChainIncomplete}
@@ -208,6 +135,8 @@
               <hbox>{$t`WARNING This private key uses a self-signed root certificate.`}</hbox>
             {:else if keyStatus == KeyStatus.Valid}
               <hbox>{$t`This private key has a valid certificate.`}</hbox>
+            {:else if keyStatus == KeyStatus.Expired}
+              <hbox>{$t`The certificate has expired or is not yet valid`}</hbox>
             {:else}
               <hbox>{$t`Unexpected private key status`}</hbox>
             {/if}
@@ -282,19 +211,18 @@
   import type { PrivateKey } from "../../../../logic/Mail/Encryption/PrivateKey";
   import type { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import { SMIMEPublicKey, KeyStatus } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
+  import { PGPPrivateKey } from "../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
+  import { readPublicKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
   import { saveBlobAsFile } from "../../../Util/util";
   import { appName } from "../../../../logic/build";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
   import Checkbox from "../../../Shared/Checkbox.svelte";
-  import ButtonMenu from "../../../Shared/Menu/ButtonMenu.svelte";
   import RoundButton from "../../../Shared/RoundButton.svelte";
   import Button from "../../../Shared/Button.svelte";
   import Clickable from "../../../Shared/Clickable.svelte";
   import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
-  import MenuItem from "../../../Shared/Menu/MenuItem.svelte";
-  import PlusIcon from "lucide-svelte/icons/plus";
-  import FileIcon from "lucide-svelte/icons/file-lock";
+  import EncryptionSMIMESteps from "./EncryptionSMIMESteps.svelte";
   import SignIcon from "lucide-svelte/icons/signature";
   import EncryptIcon from "lucide-svelte/icons/lock";
   import UnusedIcon from "lucide-svelte/icons/circle-dashed";
@@ -306,18 +234,16 @@
   import ChevronUp from "lucide-svelte/icons/chevron-up";
   import ChevronDown from "lucide-svelte/icons/chevron-down";
   import { getDateString, getDateTimeString } from "../../../../logic/util/date";
-  import { assert } from "../../../../logic/util/util";
-  import { gt, t } from "../../../../l10n/l10n";
+  import { t } from "../../../../l10n/l10n";
 
   export let key: PublicKey & PrivateKey;
   export let identity: MailIdentity;
 
   $: chain = key instanceof SMIMEPublicKey ? key.chain : null;
   $: keyStatusAsync = key instanceof SMIMEPublicKey ? key.keyStatus() : null;
+  $: postQuantumAsync = key instanceof PGPPrivateKey ? key.hasPostQuantumSubkey() : null;
 
   let isExpanded = key.justCreated;
-  let CSRParams: Record<string, string | undefined>;
-  let CSRForm: HTMLFormElement;
 
   let showSecretPassphrase = false;
   async function onExportPrivate() {
@@ -342,6 +268,11 @@
   async function onExportPublic() {
     await saveBlobAsFile(key.publicKeyAsFile());
   }
+  async function onAddPostQuantum() {
+    await (key as PGPPrivateKey).addPostQuantumSubkey();
+    postQuantumAsync = (key as PGPPrivateKey).hasPostQuantumSubkey();
+    await identity.account.save();
+  }
   async function onDelete() {
     if (!key.justCreated) {
       if (!confirm(`WARNING\nYou will not be able to read your own emails which are encrypted with this key - both old and new emails.\nMake sure that you have a backup of the key.\nDo you want to delete your own private key?`)) {
@@ -352,17 +283,14 @@
     await identity.account.save();
   }
   let fileSelector: FileSelector;
-  const acceptFileTypes = [ "application/x-x509-email-cert", "application/x-x509-ca-cert", "application/pkix-cert", ".crt", "application/x-pem-file", ".pem" ];
+  const acceptFileTypes = [ "application/x-x509-email-cert", "application/x-x509-ca-cert", "application/pkix-cert", ".crt", "application/x-pem-file", ".pem", ".p7b", ".p7c" ];
   async function onAddCertificateSMIME() {
     let file = await fileSelector.selectFile();
     if (!file) {
       return;
     }
-    let fileContent = await file.text();
-    assert(fileContent.includes("-----BEGIN CERTIFICATE-----") ||
-      fileContent.includes("-----BEGIN TRUSTED CERTIFICATE-----"),
-      gt`Could not find a certificate in this file. It must be in PEM format.`);
-    await (key as SMIMEPrivateKey).addCertificates(fileContent);
+    let fileContent = await readPublicKeyFile(file);
+    await (key as SMIMEPrivateKey).addCertificateFile(fileContent);
     keyStatusAsync = (key as SMIMEPrivateKey).keyStatus();
     await identity.account.save();
   }
@@ -370,23 +298,6 @@
     (key as SMIMEPrivateKey).chain.remove(certificate);
     keyStatusAsync = (key as SMIMEPrivateKey).keyStatus();
     await identity.account.save();
-  }
-  function newCSRParams() {
-    CSRParams = {
-      E: identity.emailAddress,
-      CN: identity.realname,
-      C: new Intl.Locale(navigator.language).region,
-    };
-  }
-  function toggleCSRParam(field: string) {
-    CSRParams[field] = CSRParams[field] == undefined ? "" : undefined;
-  }
-  async function onExportCSR() {
-    CSRParams.C = CSRParams.C?.toUpperCase();
-    if (CSRForm.reportValidity()) {
-      await saveBlobAsFile(await (key as SMIMEPrivateKey).generateCSRFile(CSRParams));
-      CSRParams = undefined;
-    }
   }
 </script>
 

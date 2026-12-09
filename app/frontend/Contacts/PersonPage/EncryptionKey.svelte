@@ -93,8 +93,9 @@
             <hbox class="name-label">{personName}</hbox>
           </hbox>
           <vbox class="value">
-            <hbox>{key.fingerprintDisplay.substring(0, 24)}</hbox>
-            <hbox>{key.fingerprintDisplay.substring(25)}</hbox>
+            {#each key.fingerprintDisplayLines as line}
+              <hbox>{line}</hbox>
+            {/each}
           </vbox>
         </hbox>
         {#if myPrivateKey}
@@ -106,8 +107,9 @@
               </hbox>-->
             </hbox>
             <vbox class="value">
-              <hbox>{myPrivateKey.fingerprintDisplay.substring(0, 24)}</hbox>
-              <hbox>{myPrivateKey.fingerprintDisplay.substring(25)}</hbox>
+              {#each myPrivateKey.fingerprintDisplayLines as line}
+                <hbox>{line}</hbox>
+              {/each}
             </vbox>
           </hbox>
         {/if}
@@ -129,7 +131,7 @@
             <hbox class="value">{key.cipher}</hbox>
             {#if key.keyLengthInBits}
               <hbox class="label-2-column">{$t`Length`}</hbox>
-              <hbox>{key.keyLengthInBits} {$t`bits`}</hbox>
+              <hbox class="value">{key.keyLengthInBits} {$t`bits`}</hbox>
             {/if}
           </hbox>
         {/if}
@@ -141,21 +143,14 @@
           <hbox class="label">{$t`User IDs`}</hbox>
           <vbox>
             {#each key.userIDs.each as userID}
-              <hbox class="userid">{userID}</hbox>
+              <hbox class="userid value">{userID}</hbox>
             {/each}
           </vbox>
         </hbox>
         {#if chain}
           <vbox>
             {#await keyStatusAsync then keyStatus}
-              {#if keyStatus == KeyStatus.NoCertificate}
-                <hbox>
-                  <Button
-                    label={$t`Please add this private key's certificate.`}
-                    onClick={onAddCertificateSMIME}
-                    />
-                </hbox>
-              {:else if keyStatus == KeyStatus.ChainInvalid}
+              {#if keyStatus == KeyStatus.ChainInvalid}
                 <hbox>{$t`The certificate chain could not be verified.`}</hbox>
               {:else if keyStatus == KeyStatus.ChainIncomplete}
                 <hbox>
@@ -165,11 +160,13 @@
                     />
                 </hbox>
               {:else if keyStatus == KeyStatus.SelfSignedRoot}
-                <hbox>{$t`WARNING This private key uses a self-signed root certificate.`}</hbox>
+                <hbox>{$t`WARNING This certificate uses a self-signed root certificate`}</hbox>
               {:else if keyStatus == KeyStatus.Valid}
-                <hbox>{$t`This private key has a valid certificate.`}</hbox>
+                <hbox>{$t`This certificate is valid`}</hbox>
+              {:else if keyStatus == KeyStatus.Expired}
+                <hbox>{$t`The certificate has expired or is not yet valid`}</hbox>
               {:else}
-                <hbox>{$t`Unexpected private key status`}</hbox>
+                <hbox>{$t`Unexpected certificate status`}</hbox>
               {/if}
             {:catch error}
               <ErrorMessageInline ex={error} />
@@ -220,7 +217,7 @@
   import { SMIMEPublicKey, KeyStatus } from "../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
   import type { Person } from "../../../logic/Abstract/Person";
   import type { PersonUID } from "../../../logic/Abstract/PersonUID";
-  import { getMyPrivateKey } from "../../../logic/Mail/Encryption/KeyUtils";
+  import { getMyPrivateKey, readPublicKeyFile } from "../../../logic/Mail/Encryption/KeyUtils";
   import { findAllIdentities } from "../../../logic/Mail/MailIdentity";
   import FileSelector from "../../Mail/Composer/Attachments/FileSelector.svelte";
   import IdentitySelector from "../../Mail/Composer/IdentitySelector.svelte";
@@ -282,14 +279,14 @@
     await person.save();
   }
   let fileSelector: FileSelector;
-  const acceptFileTypes = [ "application/x-x509-email-cert", "application/x-x509-ca-cert", "application/pkix-cert", ".crt", "application/x-pem-file", ".pem" ];
+  const acceptFileTypes = [ "application/x-x509-email-cert", "application/x-x509-ca-cert", "application/pkix-cert", ".crt", "application/x-pem-file", ".pem", ".p7b", ".p7c" ];
   async function onAddCertificateSMIME() {
     let file = await fileSelector.selectFile();
     if (!file) {
       return;
     }
-    let fileContent = await file.text();
-    await (key as SMIMEPublicKey).addCertificates(fileContent);
+    let fileContent = await readPublicKeyFile(file);
+    await (key as SMIMEPublicKey).addCertificateFile(fileContent);
     keyStatusAsync = (key as SMIMEPublicKey).keyStatus();
     await person.save();
   }

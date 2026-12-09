@@ -4,7 +4,7 @@ import type { PrivateKey } from "../../../logic/Mail/Encryption/PrivateKey";
 import { PGPPrivateKey } from "../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
 import { SMIMEPrivateKey } from "../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
 import { KeyStatus } from "../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
-import { importPrivateKey, readKeyFile } from "../../../logic/Mail/Encryption/KeyUtils";
+import { importPrivateKey, readPrivateKeyFile, readPublicKeyFile } from "../../../logic/Mail/Encryption/KeyUtils";
 import { saveBlobAsFile } from "../../../frontend/Util/util";
 import { assert } from "../../../logic/util/util";
 import { gt } from "../../../l10n/l10n";
@@ -55,7 +55,7 @@ export async function setDefaultDigitalID(identity: MailIdentity, key: DigitalID
 
 export async function importDigitalID(identity: MailIdentity, file: File, passphrase: string, name: string): Promise<DigitalID> {
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionImport.svelte" onImportFile()>
-  let fileContent = await readKeyFile(file, passphrase);
+  let fileContent = await readPrivateKeyFile(file, passphrase);
   let key = await importPrivateKey(fileContent, passphrase);
   let existing = identity.encryptionPrivateKeys.find(existing => existing.id == key.id);
   if (!existing) {
@@ -94,12 +94,13 @@ export async function removeDigitalID(identity: MailIdentity, key: DigitalID) {
   // </copied>
 }
 
-export async function createOpenPGPKey(identity: MailIdentity): Promise<DigitalID> {
+export async function createOpenPGPKey(identity: MailIdentity, postQuantumSignatures?: boolean): Promise<DigitalID> {
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionImport.svelte" onCreateNewPGP()>
   assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
   let key = await PGPPrivateKey.createNewPrivateKey({
     realname: identity.realname,
     emailAddress: identity.emailAddress,
+    postQuantumSignatures,
   });
   identity.encryptionPrivateKeys.add(key);
   await identity.account.save();
@@ -108,7 +109,7 @@ export async function createOpenPGPKey(identity: MailIdentity): Promise<DigitalI
 }
 
 export async function createSMIMEKey(identity: MailIdentity): Promise<SMIMEPrivateKey> {
-  // <copied from="../../../frontend/Settings/Mail/Account/EncryptionImport.svelte" onCreateNewSMIME()>
+  // <copied from="../../../frontend/Settings/Mail/Account/EncryptionSMIMESteps.svelte" onCreateKey()>
   assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
   let key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress);
   identity.encryptionPrivateKeys.add(key);
@@ -119,11 +120,8 @@ export async function createSMIMEKey(identity: MailIdentity): Promise<SMIMEPriva
 
 export async function addCertificateFile(identity: MailIdentity, key: SMIMEPrivateKey, file: File) {
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionKey.svelte" onAddCertificateSMIME()>
-  let fileContent = await file.text();
-  assert(fileContent.includes("-----BEGIN CERTIFICATE-----") ||
-    fileContent.includes("-----BEGIN TRUSTED CERTIFICATE-----"),
-    gt`Could not find a certificate in this file. It must be in PEM format.`);
-  await key.addCertificates(fileContent);
+  let fileContent = await readPublicKeyFile(file);
+  await key.addCertificateFile(fileContent);
   await identity.account.save();
   // </copied>
 }

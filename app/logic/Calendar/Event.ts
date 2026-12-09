@@ -6,6 +6,7 @@ import { OutgoingInvitation } from "./Invitation/OutgoingInvitation";
 import { InvitationResponse, type InvitationResponseInMessage } from "./Invitation/InvitationStatus";
 import type { MailAccount } from "../Mail/MailAccount";
 import type { MeetAccount } from "../Meet/MeetAccount";
+import type { Tag, TaggableObject } from "../Abstract/Tag";
 import { k1DayS, k1HourS, k1MinuteS, myTimezone } from "../util/date";
 import { convertHTMLToText, convertTextToHTML, sanitizeHTML } from "../util/convertHTML";
 import { Observable, notifyChangedAccessor, notifyChangedProperty, notifyChangedObservable } from "../util/Observable";
@@ -13,9 +14,10 @@ import { Lock } from "../util/flow/Lock";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 import { randomID, AbstractFunction, assert } from "../util/util";
 import { dataError } from "../util/error";
-import { ArrayColl } from "svelte-collections";
+import { gt } from "../../l10n/l10n";
+import { ArrayColl, SetColl } from "svelte-collections";
 
-export class Event extends Observable {
+export class Event extends Observable implements TaggableObject {
   id: string;
   dbID: number;
   /** iCal UID if this is a meeting */
@@ -208,6 +210,12 @@ export class Event extends Observable {
   /** Files that the organizer attached to the event, e.g. the agenda */
   @notifyChangedObservable
   readonly attachments = new ArrayColl<Attachment>();
+  /** The user's own labels for the event, also for invitations. Exchange calls them categories.
+   * Editing changes them directly, and `save()` saves them with the other changes.
+   * @see addTag() outside of editing
+   * @see Tag */
+  @notifyChangedObservable
+  readonly tags = new SetColl<Tag>();
   @notifyChangedProperty
   myParticipation = InvitationResponse.Unknown;
   /** Only for incoming meetings
@@ -392,13 +400,13 @@ export class Event extends Observable {
    * copyEditableFieldsFrom and recurring events need extra care. */
   copyFrom(original: Event) {
     this.copyEditableFieldsFrom(original);
-    this.recurrenceStartTime = original.recurrenceStartTime;
+    this.recurrenceStartTime = original.recurrenceStartTime ? new Date(original.recurrenceStartTime) : null;
     this.recurrenceCase = original.recurrenceCase;
     this.recurrenceRule = original.recurrenceRule;
     if (this.recurrenceRule) {
       this.instances.replaceAll(original.instances);
       this.exceptions.replaceAll(original.exceptions);
-      this.exclusions.replaceAll(original.exclusions);
+      this.exclusions.replaceAll(original.exclusions.contents.map(exclusion => new Date(exclusion)));
     }
     this.parentEvent = original.parentEvent;
   }
@@ -433,9 +441,10 @@ export class Event extends Observable {
     this.onlineMeetingURL = original.onlineMeetingURL;
     this.participants.replaceAll(original.participants);
     this.attachments.replaceAll(original.attachments);
+    this.tags.replaceAll(original.tags);
     this.myParticipation = original.myParticipation;
     this.isMoved = original.isMoved;
-    this.lastUpdateTime = original.lastUpdateTime;
+    this.lastUpdateTime = original.lastUpdateTime ? new Date(original.lastUpdateTime) : original.lastUpdateTime;
     this.sequence = original.sequence;
   }
 
@@ -507,6 +516,8 @@ export class Event extends Observable {
       this.attachments.length == other.attachments.length &&
       (this.attachments.isEmpty || this.attachments.contents.every((aThis, i) =>
         aThis.filename == other.attachments.get(i).filename)) &&
+      this.tags.length == other.tags.length &&
+      this.tags.contents.every(tag => other.tags.contains(tag)) &&
       !this.recurrenceRule == !other.recurrenceRule &&
       (!this.recurrenceRule || this.recurrenceRule.matches(other.recurrenceRule)) &&
       this.exclusions.length == other.exclusions.length &&
@@ -611,6 +622,28 @@ export class Event extends Observable {
       removed.pID && !this.attachments.some(attachment => attachment.pID == removed.pID));
   }
 
+  async addTag(tag: Tag) {
+    this.tags.add(tag);
+    await this.saveTagsUnlessEditing();
+  }
+
+  async removeTag(tag: Tag) {
+    this.tags.remove(tag);
+    await this.saveTagsUnlessEditing();
+  }
+
+  /** While the user edits the event, `save()` saves the tags with the other changes.
+   * Otherwise, save them right away. Also when the user has an invitation open,
+   * because the tags are the user's own, while the organizer owns the rest. */
+  protected async saveTagsUnlessEditing() {
+    if (this.unedited && this.isEditable) {
+      return;
+    }
+    // Closing the opened invitation cancels the editing, which must not undo the saved tags
+    this.unedited?.tags.replaceAll(this.tags);
+    await this.save();
+  }
+
   get isNew(): boolean {
     return !this.dbID;
   }
@@ -634,6 +667,17 @@ export class Event extends Observable {
 
   get isUnanswered(): boolean {
     return this.myParticipation == InvitationResponse.NoResponseReceived;
+  }
+
+  /** How this event shows in our availability */
+  get busyStatus(): FreeBusyStatus {
+    if (this.isCancelled || this.myParticipation == InvitationResponse.Decline) {
+      return FreeBusyStatus.Free;
+    }
+    if (this.myParticipation == InvitationResponse.Tentative || this.isUnanswered) {
+      return FreeBusyStatus.Tentative;
+    }
+    return FreeBusyStatus.Busy;
   }
 
   async createOnlineMeeting() {
@@ -1042,3 +1086,19 @@ export enum RecurrenceCase {
    * Overrides a specific instance. */
   Exception = "exception",
 }
+
+export enum FreeBusyStatus {
+  Free = "free",
+  Tentative = "tentative",
+  Busy = "busy",
+  OutOfOffice = "out-of-office",
+  WorkingElsewhere = "elsewhere",
+}
+
+export const freeBusyStatusLabels: Record<FreeBusyStatus, string> = {
+  [FreeBusyStatus.Free]: gt`Free *=> Availability: Not busy at this time`,
+  [FreeBusyStatus.Tentative]: gt`Tentative *=> Availability: Has a tentative appointment at this time`,
+  [FreeBusyStatus.Busy]: gt`Busy *=> Availability: Not free at this time`,
+  [FreeBusyStatus.OutOfOffice]: gt`Out of office`,
+  [FreeBusyStatus.WorkingElsewhere]: gt`Working elsewhere`,
+};

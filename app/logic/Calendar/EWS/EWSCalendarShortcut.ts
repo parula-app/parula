@@ -1,7 +1,6 @@
 import type { EWSCalendar } from "./EWSCalendar";
 import type { EWSAccount } from "../../Mail/EWS/EWSAccount";
 import { MAPIAddressBookEntryID, MAPIEntryID, MAPIStoreEntryID } from "../../Mail/EWS/MAPIEntryID";
-import { PersonUID } from "../../Abstract/PersonUID";
 import { ensureArray } from "../../util/util";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
@@ -10,9 +9,9 @@ export class EWSCalendarShortcut {
   readonly itemClass: string | null;
   readonly type: number | null;
   readonly section: number | null;
-  readonly folderEntryID: MAPIEntryID | null;
-  readonly storeEntryID: MAPIStoreEntryID | null;
-  readonly addressBookEntryID: MAPIAddressBookEntryID | null;
+  readonly folderEntryID: MAPIEntryID;
+  readonly storeEntryID: MAPIStoreEntryID;
+  readonly addressBookEntryID: MAPIAddressBookEntryID;
 
   static readonly kFolderName = "Common Views";
   static readonly kItemClass = "IPM.Microsoft.WunderBar.Link";
@@ -37,9 +36,9 @@ export class EWSCalendarShortcut {
     this.itemClass = sanitize.string(item?.ItemClass, null);
     this.type = sanitize.integer(values.get(properties.type.tag), null);
     this.section = sanitize.integer(values.get(properties.section.tag), null);
-    this.folderEntryID = MAPIEntryID.fromBase64(values.get(properties.folderEntryID.tag));
-    this.storeEntryID = MAPIStoreEntryID.fromBase64(values.get(properties.storeEntryID.tag));
-    this.addressBookEntryID = MAPIAddressBookEntryID.fromBase64(values.get(properties.addressBookEntryID.tag));
+    this.folderEntryID = new MAPIEntryID(values.get(properties.folderEntryID.tag));
+    this.storeEntryID = new MAPIStoreEntryID(values.get(properties.storeEntryID.tag));
+    this.addressBookEntryID = new MAPIAddressBookEntryID(values.get(properties.addressBookEntryID.tag));
   }
 
   static async listCalendars(account: EWSAccount): Promise<EWSCalendar[]> {
@@ -127,11 +126,11 @@ export class EWSCalendarShortcut {
   }
 
   get ownerLegacyDN(): string | null {
-    return this.addressBookEntryID?.legacyDN ?? this.storeEntryID?.mailboxDN ?? null;
+    return this.addressBookEntryID.legacyDN ?? this.storeEntryID.mailboxDN;
   }
 
   get hasFolder(): boolean {
-    return !!this.folderEntryID?.bytes.length;
+    return this.folderEntryID.bytes.length > 0;
   }
 
   get isCalendarOfOtherUser(): boolean {
@@ -139,11 +138,11 @@ export class EWSCalendarShortcut {
       this.section == EWSCalendarShortcut.kCalendarSection &&
       this.type == EWSCalendarShortcut.kSharedFolderType &&
       !!this.ownerLegacyDN &&
-      (this.hasFolder || !!this.addressBookEntryID?.legacyDN);
+      (this.hasFolder || !!this.addressBookEntryID.legacyDN);
   }
 
   async createCalendar(): Promise<EWSCalendar | null> {
-    let owner = await this.resolveOwner();
+    let owner = await this.account.resolveLegacyDN(this.ownerLegacyDN);
     if (!owner || this.account.isMyEMailAddress(owner.emailAddress)) {
       return null;
     }
@@ -186,27 +185,6 @@ export class EWSCalendarShortcut {
       username: owner.emailAddress,
       color: this.account.colorForSharedAccount(owner),
     });
-  }
-
-  protected async resolveOwner(): Promise<PersonUID | null> {
-    let request = {
-      m$ResolveNames: {
-        ReturnFullContactData: false,
-        SearchScope: "ActiveDirectory",
-        m$UnresolvedEntry: this.ownerLegacyDN,
-      },
-    };
-    let response = await this.account.callEWS(request);
-    let resolutions = ensureArray(response.ResolutionSet?.Resolution);
-    if (resolutions.length != 1) {
-      return null;
-    }
-    let mailbox = resolutions[0].Mailbox;
-    let emailAddress = sanitize.emailAddress(mailbox?.EmailAddress, null);
-    if (!emailAddress) {
-      return null;
-    }
-    return new PersonUID(emailAddress, sanitize.nonemptylabel(mailbox.Name, null) ?? undefined);
   }
 
   protected async convertFolderEntryID(mailbox: string): Promise<string> {

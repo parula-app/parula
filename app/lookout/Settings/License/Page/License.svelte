@@ -5,9 +5,9 @@
     <span class="lo-secondary">{$t`Checking…`}</span>
   {:else if error}
     <span>{$t`Failed to contact the license server`}</span>
-    <span class="lo-secondary error">{error.message ?? String(error)}</span>
+    <span class="lo-secondary error value">{error.message ?? String(error)}</span>
   {:else}
-    <span>{status.text}</span>
+    <span class="value">{status.text}</span>
   {/if}
   {#if !$emailAccounts.isEmpty && !isChecking && (error || status.needsPurchase)}
     <hbox>

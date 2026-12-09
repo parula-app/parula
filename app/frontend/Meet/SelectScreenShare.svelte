@@ -2,7 +2,7 @@
   placement="top-start" boundaryElSel=".main">
   <vbox class="dialog">
     {#if errorMessage}
-      <hbox class="error">
+      <hbox class="error value">
         {errorMessage}
       </hbox>
     {:else if $screens.hasItems}

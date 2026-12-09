@@ -3,72 +3,85 @@
     <DialogHeader bind:event />
     <hbox flex bind:offsetWidth={width}>
       <Scroll>
-        <vbox class="columns" flex class:show-description={showDescription} class:show-attachments={showAttachments}>
+        <vbox class="columns" flex class:show-description={showDescription} class:show-attachments={showAttachments}
+          class:availability-expanded={isAvailabilityExpanded} class:availability-enlarged={isAvailabilityEnlarged}>
           <vbox class="column1">
             <hbox class="time-box" >
               <TimeBox {event} />
             </hbox>
-            <Section label={$t`Title`}>
-              <TitleBox {event} />
-            </Section>
-            <Section>
-              <ExpanderButtons>
-                <ExpanderButton bind:expanded={showRepeat} label={$t`Repeat`} icon={RepeatIcon} on:expand={expandRepeat} />
-                <ExpanderButton bind:expanded={showReminder} label={$t`Reminder`} icon={ReminderIcon} on:expand={expandReminder} />
-                <ExpanderButton bind:expanded={showParticipants} label={$t`Invite`} icon={ParticipantsIcon} on:expand={expandParticipants} />
-                <ExpanderButton bind:expanded={showLocation} label={$t`Location`} icon={LocationIcon} on:expand={expandLocation} />
-                <ExpanderButton bind:expanded={showOnlineMeeting} label={$t`Online meeting`} icon={OnlineMeetingIcon} on:expand={expandOnlineMeeting} />
-                <ExpanderButton bind:expanded={showDescription} label={$t`Description`} icon={DescriptionIcon} on:expand={expandDescription} />
-                <ExpanderButton bind:expanded={showAttachments} label={$t`Attachment`} icon={AttachmentIcon} on:expand={() => catchErrors(expandAttachments)} />
-              </ExpanderButtons>
-            </Section>
-            {#if showRepeat}
-              <Section label={$t`Repeat`} icon={RepeatIcon}>
-                <RepeatBox {event} />
+            {#if !isAvailabilityEnlarged}
+              <Section label={$t`Title`}>
+                <TitleBox {event} />
               </Section>
-            {/if}
-            {#if showReminder}
-              <Section label={$t`Reminder`} icon={ReminderIcon}>
-                <SectionTitle label={$t`Reminder`}>
-                  <ReminderBox {event} />
-                </SectionTitle>
+              <Section>
+                <ExpanderButtons>
+                  <ExpanderButton bind:expanded={showRepeat} label={$t`Repeat`} icon={RepeatIcon} on:expand={expandRepeat} />
+                  <ExpanderButton bind:expanded={showReminder} label={$t`Reminder`} icon={ReminderIcon} on:expand={expandReminder} />
+                  <ExpanderButton bind:expanded={showParticipants} label={$t`Invite`} icon={ParticipantsIcon} on:expand={expandParticipants} />
+                  <ExpanderButton bind:expanded={showLocation} label={$t`Location`} icon={LocationIcon} on:expand={expandLocation} />
+                  <ExpanderButton bind:expanded={showOnlineMeeting} label={$t`Online meeting`} icon={OnlineMeetingIcon} on:expand={expandOnlineMeeting} />
+                  <ExpanderButton bind:expanded={showTags} label={$t`Tags`} icon={TagIcon} />
+                  <ExpanderButton bind:expanded={showDescription} label={$t`Description`} icon={DescriptionIcon} on:expand={expandDescription} />
+                  <ExpanderButton bind:expanded={showAttachments} label={$t`Attachment`} icon={AttachmentIcon} on:expand={() => catchErrors(expandAttachments)} />
+                </ExpanderButtons>
               </Section>
+              {#if showRepeat}
+                <Section label={$t`Repeat`} icon={RepeatIcon}>
+                  <RepeatBox {event} />
+                </Section>
+              {/if}
+              {#if showReminder}
+                <Section label={$t`Reminder`} icon={ReminderIcon}>
+                  <SectionTitle label={$t`Reminder`}>
+                    <ReminderBox {event} />
+                  </SectionTitle>
+                </Section>
+              {/if}
             {/if}
             {#if showParticipants}
-              <Section label={$t`Invite`} icon={ParticipantsIcon}>
-                <ParticipantsBox {event} />
+              <Section label={$t`Invite`} icon={ParticipantsIcon} flex={isAvailabilityExpanded || null}>
+                <ParticipantsBox {event} bind:isAvailabilityExpanded bind:isAvailabilityEnlarged />
               </Section>
             {/if}
-            {#if showLocation}
-              <Section label={$t`Location`} icon={LocationIcon}>
-                <SectionTitle label={$t`Location`}>
-                  <LocationBox {event} />
-                </SectionTitle>
-              </Section>
-            {/if}
-            {#if showOnlineMeeting}
-              <Section label={$t`Online meeting`} icon={OnlineMeetingIcon}>
-                <SectionTitle label={$t`Online meeting`}>
-                  <OnlineMeetingBox {event} />
-                </SectionTitle>
-              </Section>
+            {#if !isAvailabilityEnlarged}
+              {#if showLocation}
+                <Section label={$t`Location`} icon={LocationIcon}>
+                  <SectionTitle label={$t`Location`}>
+                    <LocationBox {event} />
+                  </SectionTitle>
+                </Section>
+              {/if}
+              {#if showOnlineMeeting}
+                <Section label={$t`Online meeting`} icon={OnlineMeetingIcon}>
+                  <SectionTitle label={$t`Online meeting`}>
+                    <OnlineMeetingBox {event} />
+                  </SectionTitle>
+                </Section>
+              {/if}
+              {#if showTags}
+                <Section label={$t`Tags`} icon={TagIcon}>
+                  <TagSelector tags={availableTags} selectedTags={event.tags} />
+                </Section>
+              {/if}
             {/if}
           </vbox>
-          <vbox class="column2 description" flex>
-            {#if showDescription}
-              <Section label={$t`Description`} icon={DescriptionIcon} flex>
-                <DescriptionBox {event} />
-              </Section>
-            {/if}
-          </vbox>
-          {#if showAttachments}
-            <vbox class="column3 attachments">
-              <AttachmentsPane message={event} />
+          {#if !isAvailabilityEnlarged}
+            <vbox class="column2 description" flex>
+              {#if showDescription}
+                <Section label={$t`Description`} icon={DescriptionIcon} flex>
+                  <DescriptionBox {event} />
+                </Section>
+              {/if}
             </vbox>
+            {#if showAttachments}
+              <vbox class="column3 attachments">
+                <AttachmentsPane message={event} />
+              </vbox>
+            {/if}
           {/if}
         </vbox>
       </Scroll>
-      {#if width > 800}
+      {#if width > 800 && !isAvailabilityEnlarged}
         <vbox class="mycalendar">
           <EventInDayView {event} showHours={10} />
         </vbox>
@@ -84,6 +97,7 @@
   import { Frequency } from "../../../logic/Calendar/RecurrenceRule";
   import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import { addFilesAsAttachments } from "../../../logic/Abstract/Attachment";
+  import { availableTags } from "../../../logic/Abstract/Tag";
   import TitleBox from "./TitleBox.svelte";
   import TimeBox from "./TimeBox.svelte";
   import RepeatBox from './RepeatBox.svelte';
@@ -96,6 +110,7 @@
   import AttachmentsPane from "../../Mail/Composer/Attachments/AttachmentsPane.svelte";
   import FileSelector from "../../Mail/Composer/Attachments/FileSelector.svelte";
   import FileDropTarget from "../../Mail/Composer/Attachments/FileDropTarget.svelte";
+  import TagSelector from "../../Shared/Tag/TagSelector.svelte";
   import Section from "./Section.svelte";
   import SectionTitle from "./SectionTitle.svelte";
   import DialogHeader from "./DialogHeader.svelte";
@@ -109,6 +124,7 @@
   import LocationIcon from "lucide-svelte/icons/map-pin";
   import DescriptionIcon from "lucide-svelte/icons/notebook-pen";
   import AttachmentIcon from "lucide-svelte/icons/paperclip";
+  import TagIcon from "lucide-svelte/icons/tag";
   import { catchErrors } from "../../Util/error";
   import { t } from "../../../l10n/l10n";
 
@@ -122,8 +138,11 @@
   $: showOnlineMeeting = $event.isOnline;
   $: showDescription = !!$event.descriptionHTML;
   $: showAttachments = $attachments.hasItems;
+  $: showTags = event.tags.hasItems; // On Event change, but keep section after removing last tag
 
   let width: number;
+  let isAvailabilityExpanded = false;
+  let isAvailabilityEnlarged = false;
 
   function expandRepeat(): void {
     event.newRecurrenceRule(Frequency.Weekly);
@@ -189,6 +208,13 @@
   }
   .column3.attachments {
     margin-block-start: 12px;
+  }
+  .availability-expanded .column1 {
+    flex: 1 0 auto;
+  }
+  .availability-enlarged .column1 {
+    flex: 1 1 0;
+    min-height: 0;
   }
   @container (min-width: 1000px) {
     .columns.show-description,

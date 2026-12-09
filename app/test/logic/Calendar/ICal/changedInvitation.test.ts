@@ -10,6 +10,7 @@ import { IMAPAccount } from "../../../../logic/Mail/IMAP/IMAPAccount";
 import type { EMail } from "../../../../logic/Mail/EMail";
 import { SpecialFolder } from "../../../../logic/Mail/Folder";
 import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
+import { getTagByName } from "../../../../logic/Abstract/Tag";
 import { afterEach, beforeAll, expect, test } from "vitest";
 
 /* The organizer changes a meeting that the user already accepted, and sends
@@ -39,6 +40,8 @@ interface Version {
   conference?: string;
   organizer?: string;
   rrule?: string;
+  /** Replaces the `DTSTART` value, e.g. with one that we cannot read */
+  startValue?: string;
 }
 
 function invitationICal(version: Version): string {
@@ -53,7 +56,7 @@ function invitationICal(version: Version): string {
     "UID:" + kCalUID,
     "DTSTAMP:" + version.stamp,
     "SEQUENCE:" + (version.sequence ?? 0),
-    "DTSTART:" + toICalDate(start),
+    "DTSTART:" + (version.startValue ?? toICalDate(start)),
     "DTEND:" + toICalDate(new Date(start.getTime() + k1Hour)),
     "SUMMARY:" + (version.title ?? "Planning"),
     "DESCRIPTION:" + (version.description ?? "What we do next year"),
@@ -286,6 +289,29 @@ test("The reminder moves together with the meeting", async () => {
   expect(event.alarm).toEqual(new Date(newStart.getTime() - 15 * 60 * 1000));
 });
 
+test("A change of the meeting keeps the tags that I gave it", async () => {
+  let setupResult = await acceptedMeeting();
+  let { event } = setupResult;
+  event.tags.add(getTagByName("Customer"));
+
+  await receive(setupResult, { stamp: "20260902T100000Z", sequence: 1, location: "Room 2" });
+
+  expect(event.location).toEqual("Room 2");
+  expect(event.tags.contents.map(tag => tag.name)).toEqual(["Customer"]);
+});
+
+test("Answering the invitation again in the email keeps the tags that I gave the meeting", async () => {
+  let setupResult = await acceptedMeeting();
+  let { calendar, event } = setupResult;
+  event.tags.add(getTagByName("Customer"));
+  let email = await receive(setupResult, { stamp: "20260901T100000Z" });
+
+  await calendar.getIncomingInvitationForEMail(email).respondToInvitationFromMail(InvitationResponse.Tentative);
+
+  expect(event.myParticipation).toEqual(InvitationResponse.Tentative);
+  expect(event.tags.contents.map(tag => tag.name)).toEqual(["Customer"]);
+});
+
 test("A change of a meeting that I did not answer yet does not add it to the calendar", async () => {
   let setupResult = setup();
   let { calendar } = setupResult;
@@ -335,4 +361,16 @@ test("The version and the moved state are kept in the database", async () => {
 
   expect(loaded.sequence).toEqual(3);
   expect(loaded.isMoved).toBe(true);
+});
+
+test("An update without a readable start time leaves the meeting in the calendar as it is", async () => {
+  let setupResult = await acceptedMeeting({ rrule: "FREQ=WEEKLY;COUNT=5" });
+  let { event } = setupResult;
+
+  await receive(setupResult, { stamp: "20260902T100000Z", sequence: 1, location: "Room 2", rrule: "FREQ=WEEKLY;COUNT=5", startValue: "20261028T1730" });
+
+  expect(event.startTime).toEqual(kStartTime);
+  expect(event.recurrenceRule).toBeTruthy();
+  expect(event.location).toEqual("Room 1");
+  expect(event.myParticipation).toEqual(InvitationResponse.Accept);
 });

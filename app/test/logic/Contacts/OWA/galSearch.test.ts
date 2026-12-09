@@ -4,10 +4,12 @@ import { appGlobal } from "../../../../logic/app";
 import { OWAGAL } from "../../../../logic/Contacts/OWA/OWAGAL";
 import type { OWAPerson } from "../../../../logic/Contacts/OWA/OWAPerson";
 import { SMIMEPublicKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
-import { kCertificate, kCertificateEmailAddress, kSMIMECertificate, kSMIMECertificateEmailAddress } from "../testCertificate";
+import { kCertificate, kCertificateEmailAddress, kSMIMECertificate, kSMIMECertificateEmailAddress, trustTestCAs } from "../testCertificate";
 import { addSMIMEIdentities } from "../smimeIdentities";
 import { ArrayColl } from "svelte-collections";
 import { expect, test } from "vitest";
+
+trustTestCAs();
 
 const kPersons = [{
   DisplayName: "Ben Bucksch",
@@ -48,23 +50,31 @@ function fakeAccount(
       }
       expect(request.action).toBe("ResolveNames");
       expect(request.Body.ContactDataShape).toBe("AllProperties");
+      expect(request.Body.SearchScope).toBe("ActiveDirectory");
       let matches = matching(request.Body.UnresolvedEntry);
       if (!matches.length) {
         throw { type: "ErrorNameResolutionNoResults" };
       }
+      // In the JSON of OWA, `ResolutionSet` is an object with the array `Resolutions`
       return {
-        ResolutionSet: matches.map(person => ({
-          Mailbox: {
-            Name: person.DisplayName,
-            EmailAddress: person.emailAddress.toLowerCase(),
-            RoutingType: "SMTP",
-          },
-          Contact: {
-            DisplayName: person.DisplayName,
-            UserSMIMECertificate: smimeCertificates[person.emailAddress.toLowerCase()],
-            MSExchangeCertificate: certificates[person.emailAddress.toLowerCase()],
-          },
-        })),
+        ResolutionSet: {
+          TotalItemsInView: matches.length,
+          IncludesLastItemInRange: true,
+          Resolutions: matches.map(person => ({
+            Mailbox: {
+              Name: person.DisplayName,
+              EmailAddress: person.emailAddress.toLowerCase(),
+              RoutingType: "SMTP",
+              MailboxType: "Mailbox",
+            },
+            Contact: {
+              DisplayName: person.DisplayName,
+              UserSMIMECertificate: smimeCertificates[person.emailAddress.toLowerCase()],
+              MSExchangeCertificate: certificates[person.emailAddress.toLowerCase()],
+              ContactSource: "ActiveDirectory",
+            },
+          })),
+        },
       };
     },
   };

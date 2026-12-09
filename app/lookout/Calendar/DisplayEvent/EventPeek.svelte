@@ -1,5 +1,5 @@
 <Popup bind:popupOpen popupAnchor={anchor} placement="right-start" boundaryElSel=".calendar-page">
-  <vbox class="event-peek lo-card" style="--event-color: {$event.color ?? $calendar?.color ?? "var(--lo-accent)"}"
+  <vbox class="event-peek lo-card" style="--event-color: {$event.tags.first?.color ?? $event.color ?? $calendar?.color ?? "var(--lo-accent)"}"
     on:keydown={onKeyDown} role="dialog" aria-label={look.title} tabindex="-1">
     <hbox class="header">
       <hbox class="calendar-name" flex>
@@ -24,7 +24,7 @@
         <CloseIcon size="16" />
       </button>
     </hbox>
-    <div class="title" class:muted={look.status == "declined" || look.status == "cancelled"}>{look.title}</div>
+    <div class="title value" class:muted={look.status == "declined" || look.status == "cancelled"}>{look.title}</div>
     <DetailsGrid {event} />
     {#if $event.isCancelled}
       <hbox class="notice">
@@ -65,14 +65,14 @@
 </Popup>
 
 <script lang="ts">
-  import { RecurrenceCase, type Event } from "../../../logic/Calendar/Event";
+  import { RecurrenceCase } from "../../../logic/Calendar/Event";
   import { InvitationResponse, type InvitationResponseInMessage } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import { EventLook } from "./EventLook";
   import { CalendarActions } from "../CalendarActions";
   import { openEvent } from "../../../frontend/Calendar/open";
   import { openComposer } from "../../../frontend/Mail/open";
   import { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
-  import { eventPeek } from "../selected";
+  import { eventPeek, type EventPeek } from "../selected";
   import { catchErrors } from "../../../frontend/Util/error";
   import Popup from "../../../frontend/Shared/Popup.svelte";
   import OpenIcon from "lucide-svelte/icons/square-pen";
@@ -87,8 +87,10 @@
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
-  export let anchor: HTMLElement;
+  export let peek: EventPeek;
+
+  // Read once: When the popup closes, `peek` is already null while this popup still updates
+  const { event, anchor } = peek;
 
   let popupOpen = true;
   let sendReply = true;
@@ -109,18 +111,18 @@
   }
 
   function onOpen() {
-    onClose();
     catchErrors(() => openEvent(event, true));
+    onClose();
   }
 
   function reply(toAll: boolean) {
-    onClose();
     openComposer(IncomingInvitation.replyToEventByMail(event, toAll));
+    onClose();
   }
 
   function onDelete() {
-    onClose();
     catchErrors(() => CalendarActions.deleteDefault(event));
+    onClose();
   }
 
   function respond(response: InvitationResponseInMessage) {
