@@ -7,6 +7,7 @@ import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
 import { notifications } from "../../../logic/util/Notification";
 import type { Topic } from "../../../logic/Topic/Topic";
 import TopicPicker from "../../../frontend/Topic/Picker/TopicPicker.svelte";
+import LinkedTopics from "../../../frontend/Topic/Picker/LinkedTopics.svelte";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
@@ -150,4 +151,17 @@ test("Keys in the search field don't reach the shortcuts of the app", () => {
     input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
   }
   expect(keys).toEqual([]);
+});
+
+test("The x on the bubble of a topic removes the item from the topic", async () => {
+  await marketing.addLink(person);
+  let target = document.createElement("div");
+  document.body.append(target);
+  mount(LinkedTopics, { target, props: { target: person } });
+  flushSync();
+  expect(target.textContent).toContain("Marketing");
+  button(target, "Remove from topic Marketing").click();
+  await waitFor(() => marketing.links.isEmpty);
+  flushSync();
+  expect(target.textContent).not.toContain("Marketing");
 });

@@ -2,13 +2,24 @@
 {#if $links.hasItems}
   <hbox class="linked-topics">
     {#each $links.each as link}
-      <Button plain
-        classes="topic"
-        icon={TopicIcon}
-        label={link.topic.name}
-        tooltip={$t`Open topic ${link.topic.name}`}
-        onClick={() => openTopic(link.topic)}
-        />
+      <!-- Like the tags in `TagBubble` -->
+      <hbox class="topic">
+        <Button plain
+          icon={TopicIcon}
+          label={link.topic.name}
+          tooltip={$t`Open topic ${link.topic.name}`}
+          onClick={() => openTopic(link.topic)}
+          />
+        <RoundButton
+          label={$t`Remove from topic ${link.topic.name}`}
+          onClick={() => link.topic.removeLink(link)}
+          icon={RemoveIcon}
+          classes="small remove"
+          iconSize="12px"
+          padding="0px"
+          border={false}
+          />
+      </hbox>
     {/each}
   </hbox>
 {/if}
@@ -18,7 +29,9 @@
   import { topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
   import { openTopic } from "../open";
   import Button from "../../Shared/Button.svelte";
+  import RoundButton from "../../Shared/RoundButton.svelte";
   import TopicIcon from "lucide-svelte/icons/notebook-tabs";
+  import RemoveIcon from "lucide-svelte/icons/x";
   import { t } from "../../../l10n/l10n";
 
   export let target: LinkTarget;
@@ -31,9 +44,20 @@
     flex-wrap: wrap;
     gap: 4px;
   }
-  .linked-topics :global(.topic) {
+  .topic {
+    align-items: center;
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 0px 8px;
+    padding-inline: 8px 4px;
+  }
+  .topic :global(.button.plain) {
+    padding: 0px 2px;
+    border-radius: 10px;
+  }
+  .topic:not(:hover) :global(.remove) {
+    visibility: hidden;
+  }
+  .topic :global(.remove) {
+    margin-inline-start: 4px;
   }
 </style>
