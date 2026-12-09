@@ -109,9 +109,14 @@ test("Search, Enter selects the topic, and the button adds to it", async () => {
   expect(row(target, "Marketing")).toBeTruthy();
 });
 
-test("A new topic, named in the list", async () => {
+test("A new sub-topic, named in the list. No new topics at the top.", async () => {
   let { target } = mountPicker();
-  button(target, "New main topic").click();
+  expect(button(target, "New")).toBeUndefined();
+  let projectRow = row(target, "Project");
+  projectRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  flushSync();
+  expect(document.body.textContent).not.toContain("New topic below");
+  [...document.querySelectorAll<HTMLButtonElement>(".menuitem")].find(item => item.textContent.includes("New subtopic")).click();
   flushSync();
   let input = target.querySelector<HTMLInputElement>(".new-topic input");
   type(input, "Release 45");
@@ -120,7 +125,7 @@ test("A new topic, named in the list", async () => {
     flushSync();
     return row(target, "Release 45")?.classList.contains("selected");
   });
-  expect(root.children.find(topic => topic.name == "Release 45")).toBeTruthy();
+  expect(project.children.find(topic => topic.name == "Release 45")).toBeTruthy();
 });
 
 test("Rename with a double-click", async () => {

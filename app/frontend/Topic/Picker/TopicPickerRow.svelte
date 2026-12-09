@@ -45,7 +45,9 @@
 </hbox>
 <ContextMenu bind:this={contextMenu}>
   <MenuItem label={$t`New subtopic`} icon={NewSubtopicIcon} onClick={onNewSubtopic} />
-  <MenuItem label={$t`New topic below`} icon={NewTopicIcon} onClick={onNewBelow} />
+  {#if onNewBelow}
+    <MenuItem label={$t`New topic below`} icon={NewTopicIcon} onClick={onNewBelow} />
+  {/if}
   <MenuItem label={$t`Rename`} icon={RenameIcon} onClick={onStartRename} />
 </ContextMenu>
 
@@ -84,7 +86,8 @@
   export let onRemove: () => Promise<void>;
   export let onPin: () => void;
   export let onNewSubtopic: () => void;
-  export let onNewBelow: () => void;
+  /** null, if there may be no new topic next to this one */
+  export let onNewBelow: () => void = null;
 
   let contextMenu: ContextMenu;
   let isRenaming = false;

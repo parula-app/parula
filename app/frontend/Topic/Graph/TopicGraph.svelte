@@ -81,7 +81,7 @@
   export let selectedTopic: Topic;
   /** Size of the circles and their labels, e.g. 0.8 for smaller ones */
   export let scale = 1;
-  /** For the + button. By default, adds a sub-topic "new" and shows it. */
+  /** For the + button. By default, adds a sub-topic "new" and shows it. null: no + button. */
   export let onAdd = async (parent: Topic) => {
     selectedTopic = await parent.newChild("new");
   };
@@ -328,19 +328,21 @@
     }
 
     // Add-child button: last orbit slot, slightly inward so it reads as secondary.
-    let addAngle = (2 * Math.PI * topic.children.length / slotCount) - Math.PI / 2;
-    let addNodeId = topic.id + "/add";
-    let addX = centerX + childOrbit * 0.85 * Math.cos(addAngle);
-    let addY = centerY + childOrbit * 0.85 * Math.sin(addAngle);
-    addNode(addNodeId, addX, addY, addBtnRadius, {
-      id: addNodeId,
-      topic,
-      level: "add",
-      fontSize: 10,
-      labelLines: ["+"],
-      clickable: true,
-      isAddButton: true,
-    });
+    if (onAdd) {
+      let addAngle = (2 * Math.PI * topic.children.length / slotCount) - Math.PI / 2;
+      let addNodeId = topic.id + "/add";
+      let addX = centerX + childOrbit * 0.85 * Math.cos(addAngle);
+      let addY = centerY + childOrbit * 0.85 * Math.sin(addAngle);
+      addNode(addNodeId, addX, addY, addBtnRadius, {
+        id: addNodeId,
+        topic,
+        level: "add",
+        fontSize: 10,
+        labelLines: ["+"],
+        clickable: true,
+        isAddButton: true,
+      });
+    }
 
     return { nodes: nodeList, lines: lineList, positions };
   }

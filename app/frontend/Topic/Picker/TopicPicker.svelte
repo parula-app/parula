@@ -44,12 +44,6 @@
                 classes="all-topics-toggle"
                 onClick={() => { allOpen = !allOpen; }}
                 />
-              <Button plain
-                label={$t`New main topic`}
-                icon={AddIcon}
-                iconOnly
-                onClick={() => onNewTopic(rootTopic, rootTopic.children.length)}
-                />
             </hbox>
             {#if allOpen}
               {#each rows as row (row.topic?.id ?? "new")}
@@ -75,7 +69,9 @@
         </Scroll>
       </vbox>
       <vbox class="graph" slot="right">
-        <TopicGraph bind:selectedTopic={selected} scale={0.8} onAdd={async parent => onNewTopic(parent, parent.children.length)} />
+        <!-- No new topics at the top, only sub-topics -->
+        <TopicGraph bind:selectedTopic={selected} scale={0.8}
+          onAdd={selected ? async parent => onNewTopic(parent, parent.children.length) : null} />
       </vbox>
     </Splitter>
   </hbox>
@@ -115,7 +111,6 @@
   import Button from "../../Shared/Button.svelte";
   import CollapsedIcon from "lucide-svelte/icons/chevron-right";
   import ExpandedIcon from "lucide-svelte/icons/chevron-down";
-  import AddIcon from "lucide-svelte/icons/plus";
   import CloseIcon from "lucide-svelte/icons/x";
   import { getLocalStorage } from "../../Util/LocalStorage";
   import { onKeyEnter } from "../../Util/util";
@@ -184,7 +179,8 @@
       onRemove: () => onRemove(topic),
       onPin: () => onPin(topic),
       onNewSubtopic: () => onNewTopic(topic, topic.children.length),
-      onNewBelow: () => onNewTopic(topic.parent, topic.parent.children.indexOf(topic) + 1),
+      // No new topics at the top, only sub-topics
+      onNewBelow: topic.parent == rootTopic ? null : () => onNewTopic(topic.parent, topic.parent.children.indexOf(topic) + 1),
     };
   }
 
@@ -363,7 +359,6 @@
   }
   .all-topics {
     align-items: center;
-    justify-content: space-between;
     margin-block-start: 8px;
     padding-block-start: 4px;
     border-block-start: 1px solid var(--border);
