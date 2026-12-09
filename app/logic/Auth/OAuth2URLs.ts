@@ -46,7 +46,6 @@ export const OAuth2URLs = [
     logoutURL: "https://www.google.com/accounts/Logout?continue=https://appengine.google.com/_ah/logout?continue=http://localhost",
     scope: "https://mail.google.com/ https://www.googleapis.com/auth/carddav https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/drive",
     clientID: "655112261748-hfrf4boautgaqm4lt0u4thqplgftst3r.apps.googleusercontent.com",
-    clientSecret: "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",
     doPKCE: true,
   },
   {

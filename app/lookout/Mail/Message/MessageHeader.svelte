@@ -1,6 +1,6 @@
 <vbox class="reading-header">
   <hbox class="subject-row">
-    <h2 class="subject" title={$message.subject}>{$message.subject || $t`(no subject)`}</h2>
+    <h2 class="subject value" title={$message.subject}>{$message.subject || $t`(no subject)`}</h2>
   </hbox>
   <hbox class="sender-row">
     <PersonCircle name={personDisplayName($message.from)} picture={$message.from?.findPerson()?.picture}
@@ -60,7 +60,7 @@
           <MoreIcon size={18} />
         </button>
       </hbox>
-      <span class="date" title={$message.received ? $t`Received: ${getFullDateString($message.received)}` : null}>
+      <span class="date value" title={$message.received ? $t`Received: ${getFullDateString($message.received)}` : null}>
         {getFullDateString($message.sent)}
       </span>
     </vbox>
@@ -83,7 +83,7 @@
     {#await message.loadForDisplay() catch ex}
       <hbox class="error-bar" role="alert">
         <ErrorIcon size={16} />
-        <span>{ex?.message ?? ex}</span>
+        <span class="value">{ex?.message ?? ex}</span>
       </hbox>
     {/await}
     <!-- </copied> -->

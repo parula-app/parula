@@ -106,6 +106,7 @@ export class MailIdentity extends Observable {
     email.identity = this;
     email.from.name = this.name;
     email.from.emailAddress = this.emailAddress;
+    email.compose.generateMessageID();
     return email;
   }
 
@@ -153,7 +154,7 @@ export class MailIdentity extends Observable {
       sendCC: this.sendCC.contents,
       sendBCC: this.sendBCC.contents,
       smlAccount: this.smlAccount?.toJSON(),
-      encryptionPrivateKeys: this.encryptionPrivateKeys.contents.map(key => key.toJSON()),
+      encryptionPrivateKeys: this.encryptionPrivateKeys.contents.map(key => key.toPrivateJSON()),
     };
   }
 

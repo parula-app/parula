@@ -8,7 +8,7 @@
     <span class="lo-form-label">{$t`Type *=> Type of the folder`}</span>
     <span>{$t`Folder containing Mail Items`}</span>
     <span class="lo-form-label">{$t`Location *=> Where the folder is in the folder tree`}</span>
-    <span class="location" title={location}>{location}</span>
+    <span class="location value" title={location}>{location}</span>
     <span class="lo-form-label">{$t`Use as`}</span>
     <hbox>
       <ComboBox label={$t`Use as`} options={specialFolderOptions} bind:value={specialFolder}

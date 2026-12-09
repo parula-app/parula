@@ -45,6 +45,16 @@ allprojects {
                     }
                 }
             }
+            // The node.js 24 headers need C++20
+            if (project.name == "capacitor-nodejs") {
+                project.android.defaultConfig {
+                    externalNativeBuild {
+                        cmake {
+                            cppFlags "-std=gnu++20"
+                        }
+                    }
+                }
+            }
         }
     }
 }

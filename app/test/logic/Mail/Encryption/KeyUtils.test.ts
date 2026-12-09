@@ -6,7 +6,7 @@ import { PersonUID } from "../../../../logic/Abstract/PersonUID";
 import { ContactEntry } from "../../../../logic/Abstract/Person";
 import { setUpAccount, type TestMailAccount } from "../TestMailAccount";
 import { SpecialFolder } from "../../../../logic/Mail/Folder";
-import { getEncryptionSystem, getPublicKeyByFingerprint, getPublicKeyForPerson, getPublicKeyForPersonUID } from "../../../../logic/Mail/Encryption/KeyUtils";
+import { getEncryptionSystem, getPublicKeyByFingerprint, getPublicKeyForPerson, getPublicKeyForPersonUID, needsPassphrase } from "../../../../logic/Mail/Encryption/KeyUtils";
 import { EncryptionSystem, TrustLevel } from "../../../../logic/Mail/Encryption/enums";
 import { SMIMEPublicKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
@@ -100,6 +100,22 @@ describe("Key that signed the email, as the mail viewer shows it", () => {
     signer.userIDs.add("mallory@example.com");
     mail.rememberSigner(signer);
     expect(await getPublicKeyByFingerprint(mail.signedPublicKeyFingerprint, mail)).toBe(signer);
+  });
+
+  test("of a mail that we signed is our key with our trust, but without the secret key", async () => {
+    let myKey = await PGPPrivateKey.createNewPrivateKey({ realname: "Me", emailAddress: "me@example.com" });
+    myKey.trustLevel = TrustLevel.Personal;
+    let account = accountWithMyKey(myKey);
+    appGlobal.emailAccounts.add(account);
+    let mail = account.getSpecialFolder(SpecialFolder.Inbox).newEMail();
+    mail.from = new PersonUID("me@example.com", "Me");
+    mail.signedPublicKeyFingerprint = myKey.fingerprint;
+    let key = await getPublicKeyByFingerprint(mail.signedPublicKeyFingerprint, mail);
+    expect(key.fingerprint).toBe(myKey.fingerprint);
+    expect(key.trustLevel).toBe(TrustLevel.Personal);
+    expect(key).not.toBeInstanceOf(PGPPrivateKey);
+    expect(JSON.stringify(key)).not.toContain("PRIVATE KEY");
+    expect(JSON.stringify(key)).not.toContain(myKey.passphrase);
   });
 });
 
@@ -202,6 +218,25 @@ describe("Certificate to which we encrypt", () => {
     } finally {
       appGlobal.searchOnlyAddressbooks.remove(directory);
     }
+  });
+});
+
+describe("Importing my secret key from a file", () => {
+  test("asks for the passphrase of a PGP key only if it has one", async () => {
+    const openPGP = await import("openpgp");
+    let file = async (passphrase?: string) => new File([(await openPGP.generateKey({
+      userIDs: [{ email: "user@example.com" }],
+      passphrase,
+      format: "armored",
+    })).privateKey], "secret.asc");
+    expect(await needsPassphrase(await file("secret"))).toBe(true);
+    expect(await needsPassphrase(await file())).toBe(false);
+  });
+
+  test("tells right away that a public PGP key is not the secret key", async () => {
+    const openPGP = await import("openpgp");
+    let { publicKey } = await openPGP.generateKey({ userIDs: [{ email: "user@example.com" }], format: "armored" });
+    await expect(needsPassphrase(new File([publicKey], "public.asc"))).rejects.toThrow(/public key/);
   });
 });
 

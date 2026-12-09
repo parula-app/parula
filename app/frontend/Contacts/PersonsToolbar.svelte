@@ -28,21 +28,31 @@
 </hbox>
 {#if $newPerson}
   <hbox class="new-person" class:selected={$selectedPerson == $newPerson}>
-    <PersonLine person={$newPerson} {pictureSize}>
+    <PersonLine person={$newPerson} {pictureSize} placeholder={$t`New contact`}
+      on:click={() => $selectedPerson = $newPerson}>
       <SparklesIcon size={pictureSize} slot="icon" />
     </PersonLine>
+    <Button
+      label={$t`Cancel`}
+      icon={CancelIcon}
+      iconOnly plain
+      onClick={discardNewPerson}
+      />
   </hbox>
 {/if}
 
 <script lang="ts">
   import type { Person } from "../../logic/Abstract/Person";
   import { newPerson, selectedPerson } from "./Person/Selected";
+  import { discardNewPerson } from "./open";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
   import { appGlobal } from "../../logic/app";
   import PersonLine from "./Person/PersonLine.svelte";
   import AccountDropDown from "../Shared/AccountDropDown.svelte";
   import RoundButton from "../Shared/RoundButton.svelte";
+  import Button from "../Shared/Button.svelte";
   import NewContactIcon from "lucide-svelte/icons/plus";
+  import CancelIcon from "lucide-svelte/icons/x";
   import SyncIcon from "lucide-svelte/icons/refresh-cw";
   import AddressbookIcon from "lucide-svelte/icons/book-user";
   import SparklesIcon from "lucide-svelte/icons/sparkles";
