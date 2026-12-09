@@ -54,8 +54,7 @@
     font-size: 16px;
     font-weight: 600;
   }
-  .files-page :global(.main-pane > .header .count) {
-    margin-inline-end: 0;
+  .files-page :global(.main-pane > .footer .count) {
     opacity: 1;
     color: var(--lo-fg-secondary);
     font-size: var(--lo-font-size-small);
