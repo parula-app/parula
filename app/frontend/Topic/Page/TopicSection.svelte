@@ -1,85 +1,94 @@
 <!-- The contacts, events, files, emails or chat messages of the topic -->
 <vbox class="topic-section">
-  <hbox class="header">
-    <Button plain
-      label={app.name}
-      icon={expanded ? CollapseIcon : ExpandIcon}
-      classes="section-title"
-      onClick={() => { expanded = !expanded; }}
-      />
-    <Button plain
-      label={$t`Show in ${app.name}`}
-      iconOnly
-      onClick={onGoToApp}
-      >
-      <GoToApp slot="icon" {app} />
-    </Button>
-    {#if type == TopicLinkType.Event}
-      <hbox class="event-filter">
-        <IslandSwitcher>
-          <Button label={$t`All`} onClick={() => { eventFilter = "all"; }} selected={eventFilter == "all"} />
-          <Button label={$t`Upcoming`} onClick={() => { eventFilter = "upcoming"; }} selected={eventFilter == "upcoming"} />
-          <Button label={$t`Past`} onClick={() => { eventFilter = "past"; }} selected={eventFilter == "past"} />
-        </IslandSwitcher>
-      </hbox>
-    {/if}
-    <hbox class="actions">
-      {#if type == TopicLinkType.ChatMessage}
-        <IslandSwitcher>
-          <Button
-            label={$t`Compact list`}
-            icon={ListIcon}
-            iconOnly
-            onClick={() => { chatViewSetting.value = "list"; }}
-            selected={$chatViewSetting.value == "list"}
-            />
-          <Button
-            label={$t`Conversation`}
-            icon={ConversationIcon}
-            iconOnly
-            onClick={() => { chatViewSetting.value = "conversation"; }}
-            selected={$chatViewSetting.value == "conversation"}
-            />
-        </IslandSwitcher>
-      {/if}
-      {#if subtopics}
-        <IslandSwitcher>
-          <Button
-            label={$t`By subtopic`}
-            icon={GroupedIcon}
-            iconOnly
-            onClick={() => { subtopics = "grouped"; }}
-            selected={subtopics == "grouped"}
-            />
-          <Button
-            label={$t`One list`}
-            icon={ListIcon}
-            iconOnly
-            onClick={() => { subtopics = "combined"; }}
-            selected={subtopics == "combined"}
-            />
-        </IslandSwitcher>
-      {/if}
+  {#if !hasItems}
+    <!-- Only for contacts, for the first one -->
+    <ExpanderButtons>
+      {#key newPersons.length} <!-- The button comes back, for more contacts -->
+        <ExpanderButton label={app.name} icon={app.icon} on:expand={onNewPerson} />
+      {/key}
+    </ExpanderButtons>
+  {:else}
+    <hbox class="header">
       <Button plain
-        label={$t`Also show the subtopics`}
-        icon={SubtopicsIcon}
-        iconOnly
-        selected={!!subtopics}
-        onClick={() => { subtopics = subtopics ? "" : "grouped"; }}
+        label={app.name}
+        icon={expanded ? CollapseIcon : ExpandIcon}
+        classes="section-title"
+        onClick={() => { expanded = !expanded; }}
         />
-      {#if type == TopicLinkType.Person || type == TopicLinkType.Event}
-        <RoundButton
-          icon={AddIcon}
-          iconSize="10px"
-          padding="3px"
-          classes="small"
-          label={type == TopicLinkType.Person ? $t`New contact` : $t`New event`}
-          onClick={type == TopicLinkType.Person ? onNewPerson : onNewEvent}
-          />
+      <Button plain
+        label={$t`Show in ${app.name}`}
+        iconOnly
+        onClick={onGoToApp}
+        >
+        <GoToApp slot="icon" {app} />
+      </Button>
+      {#if type == TopicLinkType.Event}
+        <hbox class="event-filter">
+          <IslandSwitcher>
+            <Button label={$t`All`} onClick={() => { eventFilter = "all"; }} selected={eventFilter == "all"} />
+            <Button label={$t`Upcoming`} onClick={() => { eventFilter = "upcoming"; }} selected={eventFilter == "upcoming"} />
+            <Button label={$t`Past`} onClick={() => { eventFilter = "past"; }} selected={eventFilter == "past"} />
+          </IslandSwitcher>
+        </hbox>
       {/if}
+      <hbox class="actions">
+        {#if type == TopicLinkType.ChatMessage}
+          <IslandSwitcher>
+            <Button
+              label={$t`Compact list`}
+              icon={ListIcon}
+              iconOnly
+              onClick={() => { chatViewSetting.value = "list"; }}
+              selected={$chatViewSetting.value == "list"}
+              />
+            <Button
+              label={$t`Conversation`}
+              icon={ConversationIcon}
+              iconOnly
+              onClick={() => { chatViewSetting.value = "conversation"; }}
+              selected={$chatViewSetting.value == "conversation"}
+              />
+          </IslandSwitcher>
+        {/if}
+        {#if subtopics}
+          <IslandSwitcher>
+            <Button
+              label={$t`By subtopic`}
+              icon={GroupedIcon}
+              iconOnly
+              onClick={() => { subtopics = "grouped"; }}
+              selected={subtopics == "grouped"}
+              />
+            <Button
+              label={$t`One list`}
+              icon={ListIcon}
+              iconOnly
+              onClick={() => { subtopics = "combined"; }}
+              selected={subtopics == "combined"}
+              />
+          </IslandSwitcher>
+        {/if}
+        <Button plain
+          label={$t`Also show the subtopics`}
+          icon={SubtopicsIcon}
+          iconOnly
+          selected={!!subtopics}
+          onClick={() => { subtopics = subtopics ? "" : "grouped"; }}
+          />
+        {#if type == TopicLinkType.Person || type == TopicLinkType.Event}
+          <RoundButton
+            icon={AddIcon}
+            iconSize="10px"
+            padding="3px"
+            classes="small"
+            label={type == TopicLinkType.Person ? $t`New contact` : $t`New event`}
+            onClick={type == TopicLinkType.Person ? onNewPerson : onNewEvent}
+            />
+        {/if}
+      </hbox>
     </hbox>
-  </hbox>
-  {#if expanded}
+  {/if}
+  {#if hasItems && expanded}
     {#each groups as group (group.topic)}
       {@const found = group.links.filter(link => link.target)}
       {#if group.topic != topic}
@@ -100,10 +109,10 @@
         <TopicLinkRow {link} />
       {/each}
     {/each}
-    {#if newPerson}
-      <NewPersonCard person={newPerson} {topic} onClose={() => { newPerson = null; }} />
-    {/if}
   {/if}
+  {#each newPersons as person (person)}
+    <NewPersonCard {person} {topic} onClose={() => { newPersons = newPersons.filter(other => other != person); }} />
+  {/each}
 </vbox>
 
 <script lang="ts">
@@ -123,6 +132,8 @@
   import NewPersonCard from "./NewPersonCard.svelte";
   import GoToApp from "../../AppsBar/GoToApp.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
+  import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
+  import ExpanderButton from "../../Shared/ExpanderButton.svelte";
   import Button from "../../Shared/Button.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
   import ExpandIcon from "lucide-svelte/icons/chevron-right";
@@ -143,12 +154,15 @@
   export let app: MustangApp;
   /** in/out */
   export let expanded = true;
+  /** false: Without header, only the button to add a contact */
+  export let hasItems = true;
 
   const chatViewSetting = getLocalStorage("topic.chat.view", "list");
   /** Also the links of the subtopics: with a header per subtopic, or all in one list */
   let subtopics: "" | "grouped" | "combined" = "";
   let eventFilter: "all" | "upcoming" | "past" = "all";
-  let newPerson: Person | null = null;
+  /** Not saved yet. The user may fill in several at once. */
+  let newPersons: Person[] = [];
   let groups: { topic: Topic, links: TopicLink[] }[] = [];
 
   $: links = topic.links;
@@ -176,7 +190,7 @@
   function onNewPerson() {
     let addressbook = appGlobal.addressbooks.find(addressbook => addressbook.mainAccount == topic.account.mainAccount) ?? appGlobal.personalAddressbook;
     assert(addressbook, gt`Please add an address book first`);
-    newPerson = addressbook.newPerson();
+    newPersons = [...newPersons, addressbook.newPerson()];
   }
 
   /** In the calendar of the same main account as the topics, if there is one */
