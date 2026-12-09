@@ -2,7 +2,7 @@
   <vbox class="open-link-popup" bind:this={popupE} on:keydown={onKeyDown} role="dialog" aria-label={domain || $t`Unknown destination`} tabindex="-1">
     <vbox class="content">
       {#if domain}
-        <hbox class="domain">{domain}</hbox>
+        <hbox class="domain value">{domain}</hbox>
       {:else}
         <hbox class="domain unknown" role="alert">
           <WarningIcon size="1em" />

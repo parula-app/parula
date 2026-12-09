@@ -5,6 +5,7 @@ import { getICal } from "../../Calendar/ICal/ICalGenerator";
 import { appGlobal } from "../../app";
 import { getUserPreference } from "../../util/util";
 import { fixNewlines } from "../../util/convertHTML";
+import { FormatFlowedWriter } from "../../util/convert/FormatFlowedWriter";
 import { uint8ArrayToBase64 } from "../../util/blob";
 import type { ArrayColl } from "svelte-collections";
 import type { default as Mail, Attachment as NMAttachment, Address as NMAddress } from "nodemailer/lib/mailer";
@@ -55,21 +56,23 @@ export class CreateMIME {
     };
   }
 
-  /** As format=flowed (RFC 3676), which `FormatFlowedWriter` wrote, and nodemailer can't declare */
+  /** As format=flowed (RFC 3676), which nodemailer can't declare */
   protected static getFlowedText(text: string): NMAttachment {
-    text = fixNewlines(text);
+    text = fixNewlines(FormatFlowedWriter.write(text));
     let bytes = new TextEncoder().encode(text);
-    // Base64 keeps the spaces at the end of the lines. The RFC prefers no encoding.
-    let isASCII = bytes.length == text.length;
-    return {
-      raw: [
-        "Content-Type: text/plain; charset=utf-8; format=flowed",
-        "Content-Transfer-Encoding: " + (isASCII ? "7bit" : "base64"),
-        "",
-        // MIME allows base64 lines of at most 76 characters (RFC 2045), so 1 to 76 characters per line, as in `SMIMESend`
-        isASCII ? text : uint8ArrayToBase64(bytes).match(/.{1,76}/g).join("\r\n"),
-      ].join("\r\n"),
-    };
+    // The RFC prefers no encoding. That's 7bit: only ASCII (bytes below 128), and lines of at most 998 bytes (RFC 5322).
+    // Otherwise base64, which keeps the spaces at the end of the lines.
+    // The regex finds a line of 999 characters without line end: With `m`, `^` is the start of every line.
+    let is7Bit = bytes.length == text.length && // UTF-8 writes single bytes only for 7 bit chars
+      !/^[^\r\n]{999}/m.test(text);
+    let lines = [
+      "Content-Type: text/plain; charset=utf-8; format=flowed",
+      "Content-Transfer-Encoding: " + (is7Bit ? "7bit" : "base64"),
+      "",
+      // MIME allows base64 lines of at most 76 characters (RFC 2045), so 1 to 76 characters per line, as in `SMIMESend`
+      is7Bit ? text : uint8ArrayToBase64(bytes).match(/.{1,76}/g).join("\r\n"),
+    ];
+    return { raw: lines.join("\r\n") };
   }
 
   protected static getRecipients(recipients: ArrayColl<PersonUID>): NMAddress[] {

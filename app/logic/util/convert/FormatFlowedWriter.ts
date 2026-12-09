@@ -1,18 +1,13 @@
-import { PlaintextEMailWriter } from "./PlaintextEMailWriter";
-
-/** Plaintext for emails, with the long lines wrapped as format=flowed @see `lineEnds()` */
-export class FormatFlowedWriter extends PlaintextEMailWriter {
-  /** `lineEnds()` wraps the lines instead, with a space at the end */
-  protected wrap(content: string, block: HTMLElement): string {
-    return content;
-  }
-
-  /** As RFC 3676 format=flowed asks: Lines longer than 78 characters wrapped at spaces into lines of 72,
+/** Writes plaintext as format=flowed (RFC 3676), for the text part of emails */
+export class FormatFlowedWriter {
+  /** The text has a line per paragraph, e.g. from `PlaintextEMailWriter`, the user, or a mail that we received.
+   * As RFC 3676 asks: Lines longer than 78 characters wrapped at spaces into lines of 72,
    * with the space at the end. A space before a line that starts with a space, `>` or `From `.
-   * @see `unwrap()` reads it back */
-  protected lineEnds(text: string): string {
+   * No other line ends with a space. */
+  static write(text: string): string {
     let lines: string[] = [];
-    for (let line of text.split("\n")) {
+    for (let line of text.split(/\r\n|\r|\n/)) {
+      // As RFC 3676 4.5: Only the `>` at the start. `> > text` is the text `> text` in a quote.
       let depth = 0;
       while (line[depth] == ">") {
         depth++;
@@ -27,10 +22,12 @@ export class FormatFlowedWriter extends PlaintextEMailWriter {
       }
       let parts: string[] = [];
       let maxLength = 72 - prefix.length;
-      while (prefix.length + content.length > 78) {
+      // Very deep quotes stay one line, so that their long prefix doesn't repeat on many lines
+      while (prefix.length + content.length > 78 && maxLength >= 40) {
         let space = content.lastIndexOf(" ", maxLength - 1);
-        if (space <= 0) {
-          space = content.indexOf(" ", maxLength); // A long word, e.g. a URL
+        // A long word, e.g. a URL. Not after `--`, because the line `-- ` would start a signature.
+        if (space <= 0 || content.substring(0, space) == "--") {
+          space = content.indexOf(" ", maxLength);
         }
         if (space < 0) {
           break;
@@ -43,32 +40,6 @@ export class FormatFlowedWriter extends PlaintextEMailWriter {
         let isStuffed = !depth && (part.startsWith(" ") || part.startsWith(">") || part.startsWith("From "));
         lines.push(part ? prefix + (isStuffed ? " " : "") + part : prefix.trimEnd());
       }
-    }
-    return lines.join("\n");
-  }
-
-  /** Joins the lines that format=flowed (RFC 3676) wrapped, and removes the space-stuffing.
-   * Quotes stay as `> ` and `>> `. */
-  static unwrap(text: string): string {
-    let lines: string[] = [];
-    let isFlowed = false;
-    let previousDepth = 0;
-    for (let line of text.split(/\r?\n/)) {
-      let depth = 0;
-      while (line[depth] == ">") {
-        depth++;
-      }
-      let content = line.substring(depth);
-      if (content.startsWith(" ")) {
-        content = content.substring(1);
-      }
-      if (isFlowed && depth == previousDepth && content != "-- ") {
-        lines[lines.length - 1] += content;
-      } else {
-        lines.push(depth ? ">".repeat(depth) + (content ? " " : "") + content : content);
-      }
-      isFlowed = content.endsWith(" ") && content != "-- ";
-      previousDepth = depth;
     }
     return lines.join("\n");
   }
