@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { selectedFolder, viewFile } from "../../frontend/Files/selected";
+  import { getParams } from "../../frontend/AppsBar/selectedApp";
   import { statusBarContent, type StatusBarContent } from "../MainWindow/Selected";
   import FilesRibbon from "./FilesRibbon.svelte";
   import { catchErrors } from "../../frontend/Util/error";
@@ -15,17 +16,21 @@
   import { get } from "svelte/store";
   import { onDestroy } from "svelte";
   import { t } from "../../l10n/l10n";
+  import { useLocation } from "svelte-navigator";
 
   const appWindow = AppWindow.current();
 
   let ribbon: FilesRibbon;
   let pageEl: HTMLElement;
 
+  $: location = useLocation();
+  /** Only the files of a topic, after `GoToApp` on the topic page. Not the selected folder. */
+  $: topicFiles = getParams($location?.state).items;
   $: subDirs = $selectedFolder?.subDirs;
   $: files = $selectedFolder?.files;
   let status: StatusBarContent;
   $: status = {
-    left: $selectedFolder ? [ { label: $t`Items: ${$subDirs.length + $files.length}` } ] : [],
+    left: $selectedFolder && !topicFiles ? [ { label: $t`Items: ${$subDirs.length + $files.length}` } ] : [],
     right: [],
     views: [],
   };
