@@ -12,7 +12,7 @@ export class TopicAccount extends Account {
   storage: TopicAccountStorage | null = null;
   /** Also store the topics as files, e.g. on this computer. They sync with `storage`. @see `FileTopicStorage` */
   readonly contentStorage = new ArrayColl<FileTopicStorage>();
-  /** Also save the topics as Markdown files on this computer, for other apps @see `LocalFileTopicStorage` */
+  /** Also save the topics as Markdown files on this computer, for other apps @see `setContentStorage()` */
   @notifyChangedProperty
   saveAsLocalFiles = true;
 

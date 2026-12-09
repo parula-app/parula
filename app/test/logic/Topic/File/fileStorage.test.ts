@@ -8,6 +8,7 @@ import { Paragraph } from "../../../../logic/Topic/PageContent";
 import type { TopicAccount } from "../../../../logic/Topic/TopicAccount";
 import { createRootTopic, newTopicAccountForProtocol, readTopicAccounts, setContentStorage } from "../../../../logic/Topic/TopicAccounts";
 import { getDatabase } from "../../../../logic/Topic/SQL/SQLDatabase";
+import { myHarddrive } from "../../../../logic/Files/Harddrive/HarddriveAccount";
 import { InProcessSQLiteDatabase } from "../../util/inProcessSQLite";
 import sql from "../../../../../lib/rs-sqlite";
 import * as fs from "node:fs/promises";
@@ -28,19 +29,23 @@ beforeAll(() => {
       new InProcessSQLiteDatabase(path.join(tempDir, filename)),
     getFilesDir: () => filesDir,
     fs,
-    // <copied from="desktop/backend/backend.ts">
+    // The backend functions that `HarddriveAccount` uses, as in desktop/backend/backend.ts
+    async readFile(filePath: string): Promise<Uint8Array> {
+      return new Uint8Array(await fs.readFile(filePath));
+    },
+    deleteFile: (filePath: string) => fs.unlink(filePath),
     async listDirectoryContents(dirPath: string, withStats = true, includeHidden = false) {
       let files = [];
       for (let entry of await fs.readdir(dirPath, { withFileTypes: true })) {
-        if (!includeHidden && entry.name[0] == ".") {
+        if (!includeHidden && entry.name[0] == "." || !entry.isDirectory() && !entry.isFile()) {
           continue;
         }
         let filePath = path.join(entry.parentPath, entry.name);
-        files.push({ name: entry.name, path: filePath, isDirectory: entry.isDirectory(), lastMod: withStats ? (await fs.stat(filePath)).mtime : undefined });
+        let stat = withStats ? await fs.stat(filePath) : null;
+        files.push({ name: entry.name, path: filePath, isDirectory: entry.isDirectory(), size: stat?.size, lastMod: stat?.mtime });
       }
       return files;
     },
-    // </copied>
   } as any;
 });
 
@@ -116,6 +121,7 @@ test("Topics are .md and .jsonld files with the same name, a topic with sub-topi
   await project.save();
 
   let folder = accountFolder(account);
+  expect(account.contentStorage.first.folder.account).toBe(myHarddrive);
   expect(await fs.readdir(folder)).toEqual(["Project A"]);
   expect(await fs.readFile(path.join(folder, "Project A", "main.md"), "utf-8")).toContain("The **plan**");
   let json = JSON.parse(await fs.readFile(path.join(folder, "Project A", "main.jsonld"), "utf-8"));
