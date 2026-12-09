@@ -3,7 +3,10 @@ import { AuthMethod } from "../../Abstract/Account";
 import { Provider } from "../../Auth/OAuth2URLs";
 import { GraphFolder } from "./GraphFolder";
 import { GraphSearchEMail } from "./GraphSearchEMail";
+import { GraphFilterRule } from "./GraphFilterRule";
+import type { FilterRuleAction } from "../FilterRules/FilterRuleAction";
 import { GraphAutoResponder } from "./GraphAutoResponder";
+import { GraphTags } from "./GraphTags";
 import type { TGraphFolder } from "./TGraphMail";
 import type { UUID } from "./TGraphGeneric";
 import type { EMail } from "../EMail";
@@ -14,6 +17,7 @@ import { newCalendarForProtocol } from "../../Calendar/AccountsList/Calendars";
 import { newChatAccountForProtocol } from "../../Chat/AccountsList/ChatAccounts";
 import { CreateMIME } from "../SMTP/CreateMIME";
 import { ensureLicensed } from "../../util/LicenseClient";
+import { logErrorToServer } from "../../util/error";
 import { appGlobal } from "../../app";
 import { appName, appVersion } from "../../build";
 import { LoopGuard } from "../../util/flow/LoopGuard";
@@ -71,6 +75,8 @@ export class GraphAccount extends ExchangeMailAccount {
         let inbox = this.inbox as GraphFolder;
         assert(inbox, "Inbox not found");
         inbox.startPolling();
+        this.tags.load()
+          .catch(logErrorToServer);
 
         await this.createDefaultDependentAccounts();
       } finally { // Even when the mail folders failed, so that calendar and addressbook still work
@@ -428,6 +434,37 @@ export class GraphAccount extends ExchangeMailAccount {
     }
   }
 
+  get canServerFilterRules(): boolean {
+    return !this.isDependentAccount;
+  }
+
+  newServerFilterRule(json: any): GraphFilterRule {
+    return new GraphFilterRule(this, json);
+  }
+
+  protected async fetchServerFilterRules(): Promise<FilterRuleAction[]> {
+    let rules = await this.graphGetAll<any>("mailFolders/inbox/messageRules");
+    return rules
+      .map(json => this.newServerFilterRule(json))
+      .sort((a, b) => a.priority - b.priority);
+  }
+
+  protected async uploadServerFilterRules(rules: GraphFilterRule[], deletedIDs: string[]): Promise<void> {
+    for (let id of deletedIDs) {
+      await this.graphDelete("mailFolders/inbox/messageRules/" + id);
+    }
+    for (let [i, rule] of rules.entries()) {
+      let serverRule = this.newServerFilterRule(rule.json);
+      let changed = serverRule.withChangesFrom(rule, i + 1) as GraphFilterRule;
+      if (!rule.serverID) {
+        let created = await this.graphPost("mailFolders/inbox/messageRules", changed.newProperties);
+        rule.serverID = this.newServerFilterRule(created).id;
+      } else if (changed.isChangedFrom(serverRule)) {
+        await this.graphPatch("mailFolders/inbox/messageRules/" + rule.serverID, changed.changedProperties(serverRule));
+      }
+    }
+  }
+
   fromConfigJSON(config: any) {
     super.fromConfigJSON(config);
     this.pollIntervalMinutes = sanitize.integer(config.pollIntervalMinutes, this.pollIntervalMinutes);
@@ -448,6 +485,10 @@ export class GraphAccount extends ExchangeMailAccount {
 
   newAutoResponder(): GraphAutoResponder {
     return new GraphAutoResponder(this);
+  }
+
+  newTags(): GraphTags {
+    return new GraphTags(this);
   }
 }
 

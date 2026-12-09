@@ -53,7 +53,7 @@ export async function getPublicKeyByFingerprint(fingerprint: string | null, emai
   for (let identity of findAllIdentities()) {
     for (let key of identity.encryptionPrivateKeys.each) {
       if (key.fingerprint == fingerprint) {
-        return key;
+        return key.publicKey();
       }
     }
   }
@@ -82,8 +82,9 @@ export function getPublicKeyForPerson<T extends PublicKey>(person: Person, keyTy
   if (!person || person.encryptionPublicKeys.isEmpty) {
     return null;
   }
-  let keys = person.encryptionPublicKeys.filterOnce(key => isUsableKey(key, keyType) && mayUseKeyOf(person, key));
-  return (keys.find(key => key.encryptByDefault) ?? keys.first) as T;
+  let keys = person.encryptionPublicKeys.filterOnce(key => isUsableKey(key, keyType) && mayUseKeyOf(person, key)).contents
+    .sort((a, b) => b.encryptionPreference - a.encryptionPreference);
+  return (keys.find(key => key.encryptByDefault) ?? keys[0]) as T;
 }
 
 /** For composer, which recipient key to use for encrypting the outgoing email.
@@ -174,6 +175,23 @@ export async function readPrivateKeyFile(file: File, passphrase: string): Promis
   let p12 = new PKCS12(passphrase);
   await p12.read(fileContents);
   return await p12.toPEM();
+}
+
+/** Whether the user needs to enter the passphrase of the key file that they picked,
+ * before `readPrivateKeyFile()` and `importPrivateKey()` can read it.
+ * Throws, if the file has no secret key, so that the user sees it right after picking it. */
+export async function needsPassphrase(file: File): Promise<boolean> {
+  let fileContents = new Uint8Array(await file.arrayBuffer());
+  if (fileContents[0] == 0x30) {
+    return PKCS12.needsPassphrase(fileContents);
+  }
+  let fileContent = new TextDecoder().decode(fileContents);
+  assert(!fileContent.includes("PUBLIC KEY"), gt`This is a public key. If this is your key, you should also have the secret key in another file.`);
+  assert(fileContent.includes("PRIVATE KEY"), gt`Could not find a key in this file`);
+  if (fileContent.includes("-----BEGIN PGP PRIVATE KEY BLOCK-----")) {
+    return await PGPPrivateKey.needsPassphrase(fileContent);
+  }
+  return fileContent.includes("-----BEGIN ENCRYPTED PRIVATE KEY-----");
 }
 
 export async function importPrivateKey(fileContent: string, passphrase: string): Promise<PublicKey & PrivateKey> {
