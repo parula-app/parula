@@ -44,20 +44,32 @@
     flex-wrap: wrap;
     gap: 4px;
   }
+  /* The hover fills the whole bubble, also behind the x, like for the tags */
   .topic {
     align-items: center;
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding-inline: 8px 4px;
+    padding-inline-end: 4px;
+  }
+  .topic:hover {
+    background-color: var(--hover-bg);
+    color: var(--hover-fg);
   }
   .topic :global(.button.plain) {
-    padding: 0px 2px;
-    border-radius: 10px;
+    padding: 0px 2px 0px 8px;
+  }
+  .topic :global(.button.plain:hover) {
+    background-color: transparent;
+    color: inherit;
   }
   .topic:not(:hover) :global(.remove) {
     visibility: hidden;
   }
   .topic :global(.remove) {
     margin-inline-start: 4px;
+  }
+  .topic :global(.remove:hover:not(.disabled)) {
+    background-color: var(--selected-bg);
+    color: var(--selected-fg);
   }
 </style>
