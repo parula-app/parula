@@ -21,9 +21,7 @@
                   <ExpanderButton bind:expanded={showLocation} label={$t`Location`} icon={LocationIcon} on:expand={expandLocation} />
                   <ExpanderButton bind:expanded={showOnlineMeeting} label={$t`Online meeting`} icon={OnlineMeetingIcon} on:expand={expandOnlineMeeting} />
                   <ExpanderButton bind:expanded={showTags} label={$t`Tags`} icon={TagIcon} />
-                  {#if event.calUID}
-                    <ExpanderButton bind:expanded={showTopics} label={$t`Topic`} icon={TopicIcon} on:expand={() => { isTopicPickerOpen = true; }} />
-                  {/if}
+                  <ExpanderButton bind:expanded={showTopics} label={$t`Topic`} icon={TopicIcon} on:expand={expandTopics} />
                   <ExpanderButton bind:expanded={showDescription} label={$t`Description`} icon={DescriptionIcon} on:expand={expandDescription} />
                   <ExpanderButton bind:expanded={showAttachments} label={$t`Attachment`} icon={AttachmentIcon} on:expand={() => catchErrors(expandAttachments)} />
                 </ExpanderButtons>
@@ -156,7 +154,6 @@
   $: showAttachments = $attachments.hasItems;
   $: showTags = event.tags.hasItems; // On Event change, but keep section after removing last tag
   $: showTopics = topicLinksTo(event).hasItems; // Like the tags
-  /** The expander opens the topic picker right away, like the file selector for attachments */
   let isTopicPickerOpen = false;
 
   let width: number;
@@ -186,6 +183,14 @@
   function expandOnlineMeeting(): void {
     event.isOnline = true;
     expandParticipants();
+  }
+
+  /** Opens the topic picker right away, like the file selector for attachments */
+  function expandTopics(): void {
+    // The series, like `EventLink`. Not `event.calUID =`: Svelte would re-run `showTopics` and close the section again.
+    let master = event.parentEvent ?? event;
+    master.calUID ??= crypto.randomUUID(); // A new event gets it only when saved, but needs it now for the topic
+    isTopicPickerOpen = true;
   }
 
   function expandDescription(): void {

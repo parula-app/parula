@@ -178,6 +178,16 @@ test("New folder with the name of an existing folder fails, and leaves the exist
   expect(await fs.readFile(path.join(docsDir, "Has existing", "Existing", "keep.txt"), "utf8")).toBe("Keep me\n");
 });
 
+test("New folder with the default name in languages with combining marks or apostrophes", async () => {
+  let dir = await folderWith("Languages");
+  // "New Folder" in bn, fa, hi, ta, th and tlh
+  for (let name of ["নতুন ফোল্ডার", "پوشهٔ جدید", "नया फ़ोल्डर", "புதிய கோப்புறை", "โฟลเดอร์ใหม่", "ngaSwI' chu'"]) {
+    let created = await dir.createSubDirectory(name);
+    expect(created.name, name).toBe(name);
+    expect(await exists(path.join(docsDir, "Languages", name)), name).toBe(true);
+  }
+});
+
 test("Upload: A file from the OS is written into the folder, with its last modification time", async () => {
   let dir = await folderWith("Upload");
   let lastMod = new Date("2025-01-02T03:04:05Z");
