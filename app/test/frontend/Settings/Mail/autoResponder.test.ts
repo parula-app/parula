@@ -79,7 +79,7 @@ async function showPage(type = TestAutoResponder): Promise<TestMailAccount> {
     scheduled: false,
     internalHTML: "<p>Back on Monday</p>",
     externalHTML: "<p>Away</p>",
-    externalAudience: AutoResponderAudience.None,
+    externalAudience: AutoResponderAudience.Internal,
   };
   granted = false;
   responderClass = type;
@@ -185,6 +185,44 @@ test("Outside the organization: on with the checkbox, with its own message below
   expect(server.externalAudience).toBe(AutoResponderAudience.Contacts);
 });
 
+/** E.g. EWS, when the admin allows only contacts outside the organization */
+class ContactsOnlyResponder extends TestAutoResponder {
+  async load() {
+    await super.load();
+    this.maxAudience = AutoResponderAudience.Contacts;
+  }
+}
+
+test("The admin allows only contacts outside the organization", async () => {
+  await showPage(ContactsOnlyResponder);
+
+  await click(checkbox("Auto-reply to people outside my organization"));
+  expect(radio("My Contacts only").checked).toBe(true);
+  expect(radio("Anyone outside my organization").disabled).toBe(true);
+  expect(target.textContent).toContain("administrator");
+  await click(button("Save"));
+  expect(server.externalAudience).toBe(AutoResponderAudience.Contacts);
+});
+
+/** E.g. EWS, when the admin allows automatic replies only inside the organization */
+class InternalOnlyResponder extends TestAutoResponder {
+  async load() {
+    await super.load();
+    this.maxAudience = AutoResponderAudience.Internal;
+  }
+}
+
+test("The admin allows no replies outside the organization: no message and no copy buttons for outside", async () => {
+  await showPage(InternalOnlyResponder);
+
+  expect(checkbox("Auto-reply to people outside my organization").disabled).toBe(true);
+  expect(target.textContent).toContain("administrator");
+  expect(target.querySelectorAll(".html-editor").length).toBe(1);
+  expect(editorBox().textContent).toContain("Back on Monday");
+  expect(copyUpButton()).toBeNull();
+  expect(target.textContent).not.toContain("Copy");
+});
+
 function copyUpButton(): HTMLButtonElement {
   return target.querySelector("button[title='Copy from Outside My Organization']");
 }
@@ -208,6 +246,26 @@ test("Copy the message up to inside the organization", async () => {
   expect(editorBox().textContent).toContain("Away");
   await click(button("Save"));
   expect(server.internalHTML).toContain("Away");
+});
+
+test("Leaving the page saves the changes, also without Save", async () => {
+  let account = await showPage();
+  await account.autoResponder.load();
+
+  await click(radio("Do not send automatic replies"));
+  unmount(app);
+  await settle();
+  expect(server.isOn).toBe(false);
+  expect(account.autoResponder.isOn).toBe(false);
+});
+
+test("Leaving the page without changes doesn't save", async () => {
+  await showPage();
+  let save = vi.spyOn(TestAutoResponder.prototype, "save");
+
+  unmount(app);
+  await settle();
+  expect(save).not.toHaveBeenCalled();
 });
 
 /** E.g. JMAP */

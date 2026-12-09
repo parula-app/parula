@@ -1,5 +1,5 @@
 <vbox>
-  <div>{$t`Your license is valid until ${getDateString(license.expiresOn)}`}</div>
+  <div class="value">{$t`Your license is valid until ${getDateString(license.expiresOn)}`}</div>
   <hbox class="thankyou">
     <div>{$t`Thank you for your purchase.`}</div>
     <HeartIcon />

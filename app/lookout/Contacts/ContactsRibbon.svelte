@@ -77,7 +77,7 @@
         onClick={focusSearch} shortCutInfo={$t`Ctrl+E *=> Keyboard shortcut`} />
     </RibbonGroup>
   </RibbonTab>
-  <RibbonTab label={$t`Send / Receive`}>
+  <RibbonTab label={$t`Sync *=> Send / Receive`}>
     <RibbonGroup label={$t`Send & Receive`}>
       <RibbonButton label={$t`Update Folder`} shortLabel={$t`Update *=> Get the latest items of the selected folder from the server`} icon={SyncIcon}
         onClick={() => ContactActions.sync(selectedAddressbook)}

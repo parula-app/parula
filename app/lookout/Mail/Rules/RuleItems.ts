@@ -1,4 +1,5 @@
 import type { FilterRuleAction } from "../../../logic/Mail/FilterRules/FilterRuleAction";
+import type { ServerFilterRule } from "../../../logic/Mail/FilterRules/ServerFilterRule";
 import type { Tag } from "../../../logic/Abstract/Tag";
 import { getFormattedDateString } from "../../../logic/util/date";
 import { getUILocale, gt } from "../../../l10n/l10n";
@@ -15,6 +16,8 @@ export enum RulePicker {
 
 export interface RuleItemSpec {
   id: string;
+  /** The property of the criteria or the rule that it sets, and the value. @see `ServerFilterRule.canRun()` */
+  part: [string, any];
   phrase: (value: string) => string;
   placeholder?: string;
   picker?: RulePicker;
@@ -50,6 +53,14 @@ export class RuleItem {
 
   isActive(rule: FilterRuleAction): boolean {
     return this.spec.isActive(rule);
+  }
+
+  /** Why the user can't choose this for `rule`, because the mail server runs it. null, if they can. */
+  cannotRunOnServer(rule: FilterRuleAction): string | null {
+    if (!rule.server || (rule as ServerFilterRule).canRun(...this.spec.part)) {
+      return null;
+    }
+    return this.isAction ? gt`The mail server cannot do this` : gt`The mail server cannot check this`;
   }
 
   value(rule: FilterRuleAction): string | null {
@@ -124,6 +135,7 @@ function conditionSpecs(): RuleItemSpec[] {
   return [
     {
       id: "from",
+      part: ["includesPerson", true],
       phrase: value => gt`from ${value}`,
       placeholder: gt`people or public group *=> Placeholder link to choose a person, as in: from people or public group`,
       picker: RulePicker.Person,
@@ -136,6 +148,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "flagged",
+      part: ["isStarred", true],
       phrase: () => gt`which is flagged for follow up`,
       isActive: rule => rule.criteria.isStarred === true,
       check: rule => { rule.criteria.isStarred = true; },
@@ -144,6 +157,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "words",
+      part: ["bodyText", true],
       phrase: value => gt`with ${value} in the subject or body`,
       placeholder: gt`specific words *=> Placeholder link to choose words, as in: with specific words in the subject or body`,
       picker: RulePicker.Words,
@@ -153,6 +167,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "category",
+      part: ["tags", true],
       phrase: value => gt`assigned to ${value} category`,
       placeholder: gt`category *=> Placeholder link to choose a category in a rule`,
       picker: RulePicker.Category,
@@ -162,6 +177,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "attachment",
+      part: ["hasAttachment", true],
       phrase: value => value
         ? gt`which has an attachment of type ${value}`
         : gt`which has an attachment`,
@@ -178,6 +194,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "size",
+      part: ["sizeMin", true],
       phrase: value => gt`with a size ${value}`,
       placeholder: gt`in a specific range *=> Placeholder link to choose a size, as in: with a size in a specific range`,
       picker: RulePicker.Size,
@@ -190,6 +207,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "date",
+      part: ["sentDateMin", true],
       phrase: value => gt`received ${value}`,
       placeholder: gt`in a specific date span *=> Placeholder link to choose dates, as in: received in a specific date span`,
       picker: RulePicker.Date,
@@ -202,6 +220,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "folder",
+      part: ["folderID", true],
       phrase: value => gt`in the ${value} folder`,
       placeholder: gt`specified *=> Placeholder link to choose a folder, as in: move it to the specified folder`,
       picker: RulePicker.Folder,
@@ -211,6 +230,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "unread",
+      part: ["isRead", false],
       phrase: () => gt`which is unread`,
       isActive: rule => rule.criteria.isRead === false,
       check: rule => { rule.criteria.isRead = false; },
@@ -219,6 +239,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "read",
+      part: ["isRead", true],
       phrase: () => gt`which is read *=> past tense, the message has been read`,
       isActive: rule => rule.criteria.isRead === true,
       check: rule => { rule.criteria.isRead = true; },
@@ -226,6 +247,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "not-flagged",
+      part: ["isStarred", false],
       phrase: () => gt`which is not flagged`,
       isActive: rule => rule.criteria.isStarred === false,
       check: rule => { rule.criteria.isStarred = false; },
@@ -233,6 +255,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "no-attachment",
+      part: ["hasAttachment", false],
       phrase: () => gt`which has no attachment`,
       isActive: rule => rule.criteria.hasAttachment === false && !rule.criteria.hasAttachmentMIMETypes.hasItems,
       check: rule => { rule.criteria.hasAttachment = false; },
@@ -240,6 +263,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "replied",
+      part: ["isReplied", true],
       phrase: () => gt`which I replied to`,
       isActive: rule => rule.criteria.isReplied === true,
       check: rule => { rule.criteria.isReplied = true; },
@@ -248,6 +272,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "not-replied",
+      part: ["isReplied", false],
       phrase: () => gt`which I have not replied to`,
       isActive: rule => rule.criteria.isReplied === false,
       check: rule => { rule.criteria.isReplied = false; },
@@ -255,6 +280,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "sent-by-me",
+      part: ["isOutgoing", true],
       phrase: () => gt`which was sent by me`,
       isActive: rule => rule.criteria.isOutgoing === true,
       check: rule => { rule.criteria.isOutgoing = true; },
@@ -263,6 +289,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "not-sent-by-me",
+      part: ["isOutgoing", false],
       phrase: () => gt`which was not sent by me`,
       isActive: rule => rule.criteria.isOutgoing === false,
       check: rule => { rule.criteria.isOutgoing = false; },
@@ -270,6 +297,7 @@ function conditionSpecs(): RuleItemSpec[] {
     },
     {
       id: "conversation",
+      part: ["threadID", true],
       phrase: () => gt`which belongs to a specific conversation`,
       isActive: rule => !!rule.criteria.threadID,
       uncheck: rule => { rule.criteria.threadID = null; },
@@ -284,6 +312,7 @@ function actionSpecs(): RuleItemSpec[] {
   return [
     {
       id: "move",
+      part: ["toFolderID", true],
       phrase: value => gt`move it to the ${value} folder`,
       placeholder: gt`specified *=> Placeholder link to choose a folder, as in: move it to the specified folder`,
       picker: RulePicker.Folder,
@@ -298,6 +327,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "assign-category",
+      part: ["addTags", true],
       phrase: value => gt`assign it to the ${value} category`,
       placeholder: gt`category *=> Placeholder link to choose a category in a rule`,
       picker: RulePicker.Category,
@@ -307,6 +337,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "delete",
+      part: ["deleteTrash", true],
       phrase: () => gt`delete it`,
       isActive: rule => !!rule.deleteTrash && !rule.deleteImmediately && rule.markAsSpam !== true,
       check: rule => { rule.deleteTrash = true; },
@@ -315,6 +346,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "permanently-delete",
+      part: ["deleteImmediately", true],
       phrase: () => gt`permanently delete it`,
       isActive: rule => !!rule.deleteImmediately && rule.markAsSpam !== true,
       check: rule => { rule.deleteImmediately = true; },
@@ -323,6 +355,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "copy",
+      part: ["copy", true],
       phrase: value => gt`move a copy to the ${value} folder`,
       placeholder: gt`specified *=> Placeholder link to choose a folder, as in: move it to the specified folder`,
       picker: RulePicker.Folder,
@@ -338,6 +371,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "flag",
+      part: ["markAsStarred", true],
       phrase: () => gt`flag message for follow up`,
       isActive: rule => rule.markAsStarred === true,
       check: rule => { rule.markAsStarred = true; },
@@ -346,6 +380,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "clear-flag",
+      part: ["markAsStarred", false],
       phrase: () => gt`clear the Message Flag`,
       isActive: rule => rule.markAsStarred === false,
       check: rule => { rule.markAsStarred = false; },
@@ -353,6 +388,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "mark-read",
+      part: ["markAsRead", true],
       phrase: () => gt`mark it as read`,
       isActive: rule => rule.markAsRead === true,
       check: rule => { rule.markAsRead = true; },
@@ -361,6 +397,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "mark-unread",
+      part: ["markAsRead", false],
       phrase: () => gt`mark it as unread`,
       isActive: rule => rule.markAsRead === false,
       check: rule => { rule.markAsRead = false; },
@@ -368,6 +405,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "junk",
+      part: ["markAsSpam", true],
       phrase: () => gt`mark it as junk`,
       isActive: rule => rule.markAsSpam === true,
       check: rule => { rule.markAsSpam = true; },
@@ -376,6 +414,7 @@ function actionSpecs(): RuleItemSpec[] {
     },
     {
       id: "not-junk",
+      part: ["markAsSpam", false],
       phrase: () => gt`mark it as not junk`,
       isActive: rule => rule.markAsSpam === false,
       check: rule => { rule.markAsSpam = false; },
