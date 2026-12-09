@@ -18,13 +18,19 @@
         </vbox>
       </Clickable>
       <hbox class="remove">
-        <Button plain
-          label={$t`Remove from topic`}
-          icon={RemoveIcon}
-          iconOnly
-          iconSize="12px"
-          onClick={() => link.topic.removeLink(link)}
-          />
+        <ButtonMenu buttonIcon={DeleteIcon} label={$t`Remove`}>
+          <MenuItem
+            label={$t`Remove from topic`}
+            icon={RemoveIcon}
+            onClick={() => link.topic.removeLink(link)}
+            />
+          <MenuItem
+            label={$t`Delete contact from addressbook`}
+            icon={DeleteIcon}
+            classes="danger"
+            onClick={() => person.deleteIt()}
+            />
+        </ButtonMenu>
       </hbox>
     </hbox>
   {/each}
@@ -35,10 +41,12 @@
   import type { Person } from "../../../logic/Abstract/Person";
   import { openPersonFromOtherApp } from "../../Contacts/open";
   import Clickable from "../../Shared/Clickable.svelte";
-  import Button from "../../Shared/Button.svelte";
+  import ButtonMenu from "../../Shared/Menu/ButtonMenu.svelte";
+  import MenuItem from "../../Shared/Menu/MenuItem.svelte";
   import MailIcon from "lucide-svelte/icons/mail";
   import PhoneIcon from "lucide-svelte/icons/phone";
   import RemoveIcon from "lucide-svelte/icons/x";
+  import DeleteIcon from "lucide-svelte/icons/trash-2";
   import { t } from "../../../l10n/l10n";
 
   /** Links to contacts that we found */
@@ -90,7 +98,8 @@
     top: 2px;
     inset-inline-end: 2px;
   }
-  .card:not(:hover) .remove {
+  /* Also while its menu is open */
+  .card:not(:hover) .remove:not(:has(:global(.popup))) {
     visibility: hidden;
   }
 </style>
