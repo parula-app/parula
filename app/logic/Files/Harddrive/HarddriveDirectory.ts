@@ -73,6 +73,34 @@ export class HarddriveDirectory extends Directory {
     }
   }
 
+  /** The file or folder at `path` in this folder, e.g. `topics/account1/`, with the objects of the listings.
+   * Also in folders that the listing doesn't have, e.g. hidden ones like `.parula/`.
+   * @param create Creates the missing folders
+   * @returns null, if it doesn't exist */
+  async getFileOrDirectory(path: string, create = false): Promise<HarddriveFile | HarddriveDirectory | null> {
+    let names = path.split("/").filter(name => name);
+    let item: HarddriveFile | HarddriveDirectory = this;
+    for (let [i, name] of names.entries()) {
+      if (!(item instanceof HarddriveDirectory)) {
+        return null;
+      }
+      let dir = item;
+      let find = () => dir.files.find(file => file.name == name) ?? dir.subDirs.find(subDir => subDir.name == name);
+      if (!find()) {
+        await dir.listContents();
+      }
+      let isFolder = i < names.length - 1 || path.endsWith("/");
+      item = find() ?? (isFolder && await this.account.exists(dir.childPath(name)) ? dir.newDirectory(name) : null);
+      if (!item && create && isFolder) {
+        item = await dir.createSubDirectory(name);
+      }
+      if (!item) {
+        return null;
+      }
+    }
+    return item;
+  }
+
   async createSubDirectory(name: string): Promise<HarddriveDirectory> {
     this.checkChildName(name);
     let path = this.childPath(name, true);

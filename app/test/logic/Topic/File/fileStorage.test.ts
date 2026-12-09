@@ -228,11 +228,11 @@ test("A sub-topic called main doesn't replace the files of its parent", async ()
   expect((readProject.children.first.content.first as Paragraph).rawHTMLDangerous).toContain("Sub-topic");
 });
 
-test("A .md file next to the folder of its sub-topics moves into the folder", async () => {
+test("A .md file next to the folder of its sub-topics moves into the folder, once", async () => {
   let account = await newAccount();
   let project = await newTopic(root, "Project", "<p>The plan</p>");
   await newTopic(project, "Task");
-  // e.g. from another app
+  // e.g. from an older version, or from another app
   let folder = accountFolder(account);
   for (let extension of [".md", ".jsonld"]) {
     await fs.rename(path.join(folder, "Project", "main" + extension), path.join(folder, "Project" + extension));
@@ -240,7 +240,40 @@ test("A .md file next to the folder of its sub-topics moves into the folder", as
   let read = await readAgain();
   expect(read.children.first.id).toBe(project.id);
   expect(await fs.readdir(folder)).toEqual(["Project"]);
-  expect(await fs.readFile(path.join(folder, "Project", "main.md"), "utf-8")).toContain("The plan");
+  let mainFile = path.join(folder, "Project", "main.md");
+  expect(await fs.readFile(mainFile, "utf-8")).toContain("The plan");
+
+  // Not read nor written again
+  let time = (await fs.stat(mainFile)).mtimeMs;
+  let lastMod = read.children.first.lastMod.getTime();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  read = await readAgain();
+  expect(read.children.first.lastMod.getTime()).toBe(lastMod);
+  expect((await fs.stat(mainFile)).mtimeMs).toBe(time);
+  expect(await fs.readdir(folder)).toEqual(["Project"]);
+});
+
+test("A .md file next to the folder of a topic with main.md is another topic", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  await newTopic(project, "Task");
+  // e.g. a copy from an older version, with other text
+  let folder = accountFolder(account);
+  await fs.copyFile(path.join(folder, "Project", "main.jsonld"), path.join(folder, "Project.jsonld"));
+  await writeLater(path.join(folder, "Project.md"), "Other text\n");
+  let read = await readAgain();
+  let readProject = read.children.find(topic => topic.id == project.id);
+  expect((readProject.content.first as Paragraph).rawHTMLDangerous).toContain("The plan");
+  expect(readProject.children.first.name).toBe("Task");
+  let other = read.children.find(topic => topic.id != project.id);
+  expect(other.name).toBe("Project");
+  expect((other.content.first as Paragraph).rawHTMLDangerous).toContain("Other text");
+  expect(await fs.readdir(folder)).toEqual(["Project", "Project 2.jsonld", "Project 2.md"]);
+  expect(await fs.readdir(path.join(folder, "Project"))).toEqual(["Task.jsonld", "Task.md", "main.jsonld", "main.md"]);
+
+  read = await readAgain();
+  expect(read.children.contents.map(topic => topic.id)).toEqual([project.id, other.id]);
+  expect(await fs.readdir(folder)).toEqual(["Project", "Project 2.jsonld", "Project 2.md"]);
 });
 
 test("A folder with main.md made by another app is a topic, and a newer main.md wins", async () => {
