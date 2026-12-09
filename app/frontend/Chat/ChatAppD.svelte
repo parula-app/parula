@@ -46,12 +46,16 @@
   import RoomList from "./RoomList.svelte";
   import Splitter from "../Shared/Splitter.svelte";
   import { catchErrors } from "../Util/error";
-  import { mergeColls } from "svelte-collections";
+  import { mergeColls, type ArrayColl } from "svelte-collections";
+
+  /** Only these messages, and their chat rooms. From `GoToApp` on the topic page. */
+  export let topicMessages: ArrayColl<ChatMessage> | null = null;
 
   $: accounts = appGlobal.chatAccounts.filterObservable(acc => acc.workspace == $selectedWorkspace || !$selectedWorkspace);
-  $: rooms = $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
-  $: messages = $globalSearchTerm
-    ? $selectedRoom?.messages.filterObservable(msg => msg.text?.toLowerCase().includes($globalSearchTerm))
+  $: rooms = topicMessages ? topicMessages.map(message => message.room).unique()
+    : $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
+  $: messages = topicMessages ? $selectedRoom?.messages.filterObservable(msg => topicMessages.contains(msg as ChatMessage))
+    : $globalSearchTerm ? $selectedRoom?.messages.filterObservable(msg => msg.text?.toLowerCase().includes($globalSearchTerm))
     : $selectedRoom?.messages;
 
   $: $selectedRoom && catchErrors(loadMessages)

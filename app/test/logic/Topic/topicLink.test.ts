@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Topic } from "../../../logic/Topic/Topic";
-import type { TopicLink } from "../../../logic/Topic/Link/TopicLink";
+import { TopicLinkType, type TopicLink } from "../../../logic/Topic/Link/TopicLink";
 import { newTopicLinkForTarget, topicLinksFromJSONLD, topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { EMail } from "../../../logic/Mail/EMail";
@@ -176,4 +176,24 @@ test("Find the person, event and file", async () => {
     appGlobal.addressbooks.remove(addressbook);
     appGlobal.calendars.remove(calendar);
   }
+});
+
+test("The emails of a topic, with or without its subtopics", async () => {
+  let email = newEMail();
+  let subtopicEMail = newEMail();
+  subtopicEMail.messageID = "def.456@example.com";
+  let notFound = newEMail();
+  notFound.messageID = "not.found@example.com";
+  let subtopic = await topic.newChild("Offers");
+  await topic.addLink(email);
+  await topic.addLink(newPerson());
+  topic.links.add(readAgain(newTopicLinkForTarget(topic, notFound)));
+  await subtopic.addLink(email);
+  await subtopic.addLink(subtopicEMail);
+
+  expect(topic.linkTargets(TopicLinkType.EMail, false).contents).toEqual([email]);
+  let withSubtopics = topic.linkTargets(TopicLinkType.EMail, true);
+  expect(withSubtopics.length).toBe(2);
+  expect(withSubtopics.contains(email)).toBe(true);
+  expect(withSubtopics.contains(subtopicEMail)).toBe(true);
 });

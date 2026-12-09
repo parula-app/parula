@@ -145,6 +145,15 @@ export class Topic extends Observable {
     }));
   }
 
+  /** The emails, contacts etc. of this type that `findLinkTargets()` found, each once
+   * @param withSubtopics Also those of the sub-topics */
+  linkTargets(type: TopicLinkType, withSubtopics: boolean): ArrayColl<LinkTarget> {
+    let topics = withSubtopics ? [this, ...this.descendants] : [this];
+    return new ArrayColl([...new Set(topics.flatMap(topic => topic.links.contents
+      .filter(link => link.type == type && link.target)
+      .map(link => link.target)))]);
+  }
+
   async save() {
     this.lastModBy = appGlobal.me?.name || null;
     this.lastMod = new Date();

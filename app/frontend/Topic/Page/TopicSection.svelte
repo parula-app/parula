@@ -7,6 +7,13 @@
       classes="section-title"
       onClick={() => { expanded = !expanded; }}
       />
+    <Button plain
+      label={$t`Show in ${app.name}`}
+      iconOnly
+      onClick={onGoToApp}
+      >
+      <GoToApp slot="icon" {app} />
+    </Button>
     {#if type == TopicLinkType.Event}
       <hbox class="event-filter">
         <IslandSwitcher>
@@ -104,6 +111,7 @@
   import { TopicLinkType, type TopicLink } from "../../../logic/Topic/Link/TopicLink";
   import type { Person } from "../../../logic/Abstract/Person";
   import type { MustangApp } from "../../AppsBar/MustangApp";
+  import { openApp } from "../../AppsBar/selectedApp";
   import { createNewEvent } from "../../Calendar/event";
   import { appGlobal } from "../../../logic/app";
   import TopicPersons from "./TopicPersons.svelte";
@@ -113,6 +121,7 @@
   import TopicChatMessages from "./TopicChatMessages.svelte";
   import TopicLinkRow from "./TopicLinkRow.svelte";
   import NewPersonCard from "./NewPersonCard.svelte";
+  import GoToApp from "../../AppsBar/GoToApp.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import Button from "../../Shared/Button.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
@@ -156,6 +165,11 @@
       ? [{ topic: loadingTopic, links: topics.flatMap(linksOf).filter((link, i, all) => all.findIndex(other => other.targetID == link.targetID) == i) }]
       : topics.map(each => ({ topic: each, links: linksOf(each) }))
     ).filter(group => group.links.length);
+  }
+
+  /** The app shows only the items of this topic, and of the subtopics, if shown here */
+  function onGoToApp() {
+    openApp(app, { onlyTopic: topic, items: topic.linkTargets(type, !!subtopics) });
   }
 
   /** In the address book of the same main account as the topics, if there is one */

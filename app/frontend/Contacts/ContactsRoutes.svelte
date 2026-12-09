@@ -16,7 +16,7 @@
   </Route>
 {:else}
   <Route path="/">
-    <ContactsAppD />
+    <ContactsAppD topicPersons={params.items} />
   </Route>
 {/if}
 

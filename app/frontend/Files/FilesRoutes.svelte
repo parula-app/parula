@@ -20,7 +20,7 @@
     <FilesAppD />
   </Route>
   <Route path="/">
-    <FilesAppD />
+    <FilesAppD topicFiles={params.items} />
   </Route>
 {/if}
 
