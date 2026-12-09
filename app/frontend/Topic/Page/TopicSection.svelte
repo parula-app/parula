@@ -76,7 +76,7 @@
     {#each groups as group (group.topic)}
       {@const found = group.links.filter(link => link.target)}
       {#if group.topic != topic}
-        <h4 class="subtopic">{group.topic.name}</h4>
+        <h4 class="subtopic" data-topic-id={group.topic.id}>{group.topic.name}</h4>
       {/if}
       {#if type == TopicLinkType.Person}
         <TopicPersons links={found} />
