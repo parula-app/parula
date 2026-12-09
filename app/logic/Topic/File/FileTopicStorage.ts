@@ -497,5 +497,5 @@ function fileName(topicName: string): string {
   while (name.startsWith(".") || name.endsWith(".")) {
     name = (name.startsWith(".") ? name.substring(1) : name.slice(0, -1)).trim();
   }
-  return (name && sanitize.filename(name, null)) || sanitize.filename(gt`Topic`, "Topic");
+  return sanitize.filename(name, null) || sanitize.filename(gt`Topic`, "Topic");
 }
