@@ -1,6 +1,9 @@
 import { TopicAccount } from './TopicAccount';
 import { SQLTopicStorage } from './SQL/SQLTopicStorage';
-import { LocalFileTopicStorage } from './File/LocalFileTopicStorage';
+import { FileTopicStorage } from './File/FileTopicStorage';
+import type { Directory } from '../Files/Directory';
+import { myHarddrive } from '../Files/Harddrive/HarddriveAccount';
+import { getFilesDir } from '../util/backend-wrapper';
 import { DummyTopicStorage } from './SQL/DummyTopicStorage';
 import { appGlobal } from '../app';
 import { NotReached, assert } from '../util/util';
@@ -44,14 +47,23 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
 
 /** Adds or removes the files on this computer, as `account.saveAsLocalFiles` says, and syncs them with the database */
 export async function setContentStorage(account: TopicAccount) {
-  let local = account.contentStorage.find(storage => storage instanceof LocalFileTopicStorage);
+  let local = account.contentStorage.find(storage => storage.folder.account == myHarddrive);
   if (account.saveAsLocalFiles && !local) {
-    local = new LocalFileTopicStorage(account);
+    local = new FileTopicStorage(await localTopicsFolder(account));
     account.contentStorage.add(local);
     await local.sync(account);
   } else if (!account.saveAsLocalFiles && local) {
     account.contentStorage.remove(local);
   }
+}
+
+/** `topics/<account ID>/` in the files folder of the app, e.g. `~/.parula/`, in My computer */
+async function localTopicsFolder(account: TopicAccount): Promise<Directory> {
+  let path = `${await getFilesDir()}/topics/${account.id}/`;
+  await appGlobal.remoteApp.fs.mkdir(path, { recursive: true, mode: 0o700 });
+  let folder = myHarddrive.newDirectory(account.name);
+  folder.path = folder.filepathLocal = path;
+  return folder;
 }
 
 export async function createLocalTopicAccount(): Promise<TopicAccount> {
