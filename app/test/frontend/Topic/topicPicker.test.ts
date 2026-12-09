@@ -63,7 +63,7 @@ function press(input: HTMLElement, key: string) {
   flushSync();
 }
 
-test("Add on the row adds the contact to the topic, Undo and Remove remove it", async () => {
+test("Add on the row adds the contact to the topic, Remove removes it, with Undo", async () => {
   let { target, closed } = mountPicker();
   type(target.querySelector("input[type=search]"), "mark");
   expect(row(target, "Marketing").textContent).toContain("Project ›");
@@ -72,14 +72,10 @@ test("Add on the row adds the contact to the topic, Undo and Remove remove it", 
   button(row(target, "Marketing"), "Add").click();
   await waitFor(closed);
   expect(marketing.links.first.targetID).toBe("mailto:fred@example.com");
-  expect(notifications.first.message).toContain("Marketing");
-  await notifications.first.buttons.first.onClick();
-  await waitFor(() => marketing.links.isEmpty);
+  expect(notifications.isEmpty).toBe(true);
 
   ({ target } = mountPicker());
-  await marketing.addLink(person);
-  flushSync();
-  button(target, "All topics").click();
+  button(target, "Show all topics").click();
   flushSync();
   button(row(target, "Project"), "Show the subtopics").click();
   flushSync();
@@ -101,8 +97,7 @@ test("Search, Enter selects the topic, and the button adds to it", async () => {
   press(search, "Enter");
   expect(row(target, "Marketing").classList).toContain("selected");
   button(target, "Add to Marketing").click();
-  await waitFor(() => notifications.hasItems);
-  expect(marketing.links.hasItems).toBe(true);
+  await waitFor(() => marketing.links.hasItems && JSON.parse(localStorage["topic.picker.recent"] ?? "[]").length > 0);
 
   ({ target } = mountPicker());
   expect(target.querySelector(".section-label").textContent).toContain("Recent");
