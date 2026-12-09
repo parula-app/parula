@@ -85,3 +85,21 @@ test("A new contact, filled in on the page, is in the address book and in the to
   await waitFor(() => !target.querySelector(".new-person"));
   expect(target.textContent).toContain("Carla New");
 });
+
+test("Without contacts, only a button to add contacts, also several at once", async () => {
+  appGlobal.addressbooks.clear();
+  let addressbook = new Addressbook();
+  addressbook.storage = { savePerson: async () => {} } as any;
+  appGlobal.addressbooks.add(addressbook);
+  let empty = await project.newChild("Empty");
+  let target = document.createElement("div");
+  document.body.append(target);
+  mount(TopicSection, { target, props: { topic: empty, type: TopicLinkType.Person, app: contactsMustangApp, hasItems: false } });
+  flushSync();
+  expect(target.querySelector(".header")).toBeNull();
+  button(target, "People").click();
+  flushSync();
+  button(target, "People").click();
+  flushSync();
+  expect(target.querySelectorAll(".new-person").length).toBe(2);
+});
