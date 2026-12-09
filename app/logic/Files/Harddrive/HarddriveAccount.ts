@@ -66,29 +66,6 @@ export class HarddriveAccount extends FileSharingAccount {
     }
   }
 
-  async move(fromPath: string, toPath: string) {
-    await this.checkFree(toPath);
-    try {
-      await appGlobal.remoteApp.fs.rename(fromPath, toPath);
-    } catch (ex) {
-      if (ex.code == "EXDEV") { // to another drive
-        await this.copy(fromPath, toPath);
-        await appGlobal.remoteApp.fs.rm(fromPath);
-        return;
-      }
-      throw ex;
-    }
-  }
-
-  async copy(fromPath: string, toPath: string) {
-    await this.checkFree(toPath);
-    await appGlobal.remoteApp.fs.cp(fromPath, toPath, {
-      errorOnExist: true,
-      force: false,
-      preserveTimestamps: true,
-    });
-  }
-
   /** @throws if there is already a file or directory at `path` */
   async checkFree(path: string) {
     try {

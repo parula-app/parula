@@ -41,6 +41,32 @@ export class HarddriveFile extends File {
     await this.parent.renameChild(this, newName);
   }
 
+  /** Moves the file on disk, and changes its path. Never overwrites. */
+  async move(path: string) {
+    await this.parent.account.checkFree(path);
+    try {
+      await appGlobal.remoteApp.fs.rename(this.path, path);
+    } catch (ex) {
+      if (ex.code == "EXDEV") { // to another drive
+        await this.copy(path);
+        await appGlobal.remoteApp.fs.rm(this.path);
+      } else {
+        throw ex;
+      }
+    }
+    this.setPath(path);
+  }
+
+  /** Copies the file on disk. Never overwrites. */
+  async copy(path: string) {
+    await this.parent.account.checkFree(path);
+    await appGlobal.remoteApp.fs.cp(this.path, path, {
+      errorOnExist: true,
+      force: false,
+      preserveTimestamps: true,
+    });
+  }
+
   setPath(path: string) {
     this.path = this.filepathLocal = path;
   }

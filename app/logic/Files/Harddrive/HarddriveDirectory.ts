@@ -74,11 +74,11 @@ export class HarddriveDirectory extends Directory {
 
   async createSubDirectory(name: string): Promise<HarddriveDirectory> {
     this.checkChildName(name);
-    let subDir = this.newDirectory(name);
-    await this.account.checkFree(subDir.path);
-    await appGlobal.remoteApp.fs.mkdir(subDir.path, { mode: 0o700 });
+    let path = this.childPath(name, true);
+    await this.account.checkFree(path);
+    await appGlobal.remoteApp.fs.mkdir(path, { mode: 0o700 });
     await this.listContents();
-    return this.subDirs.find(dir => dir.path == subDir.path) ?? subDir;
+    return this.subDirs.find(dir => dir.path == path) ?? this.newDirectory(name);
   }
 
   async addFile(file: File) {
@@ -87,20 +87,20 @@ export class HarddriveDirectory extends Directory {
     await this.account.checkFree(path);
     await file.download();
     let contents = new Uint8Array(await file.contents.arrayBuffer());
-    await appGlobal.remoteApp.fs.writeFile(path, contents, { flag: "wx", mode: 0o600 });
-    await appGlobal.remoteApp.fs.utimes(path, new Date(), file.lastMod ?? new Date());
+    await appGlobal.remoteApp.fs.writeFile(path, contents, { flag: "wx", mode: 0o600 }); // x = don't overwrite existing
+    await appGlobal.remoteApp.fs.utimes(path, new Date(), file.lastMod ?? new Date()); // access time, last mod
     await this.listContents();
   }
 
-  protected async moveOrCopyFilesOnServer(action: "move" | "copy", files: Collection<File>) {
+  protected async moveOrCopyFilesOnServer(action: "move" | "copy", files: Collection<HarddriveFile>) {
     let source = files.first.parent;
     try {
       for (let file of files) {
         let path = this.childPath(file.name);
         if (action == "move") {
-          await this.account.move(file.path, path);
+          await file.move(path);
         } else {
-          await this.account.copy(file.path, path);
+          await file.copy(path);
         }
       }
     } finally {
@@ -122,9 +122,14 @@ export class HarddriveDirectory extends Directory {
    * Its name is set by `rename()`, which calls this via `renameOnServer()`. */
   async renameChild(child: HarddriveFile | HarddriveDirectory, newName: string) {
     this.checkChildName(newName);
-    let path = this.childPath(newName, child instanceof HarddriveDirectory);
-    await this.account.move(child.path, path);
-    child.setPath(path);
+    await child.move(this.childPath(newName, child instanceof HarddriveDirectory));
+  }
+
+  /** Moves the folder on disk, and changes its path. Never overwrites. */
+  async move(path: string) {
+    await this.account.checkFree(path);
+    await appGlobal.remoteApp.fs.rename(this.path, path);
+    this.setPath(path);
   }
 
   /** Also changes the paths of the contents, which contain our name */
