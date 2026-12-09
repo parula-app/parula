@@ -107,7 +107,7 @@ async function newTopic(parent: Topic, name: string, html?: string): Promise<Top
   return topic;
 }
 
-test("Topics are .md and .jsonld files with the same name, sub-topics in a folder", async () => {
+test("Topics are .md and .jsonld files with the same name, a topic with sub-topics is a folder with main.md", async () => {
   let account = await newAccount();
   let project = await newTopic(root, "Project A", "<p>The <strong>plan</strong></p>");
   let marketing = await newTopic(project, "Marketing", "<p>Social media</p>");
@@ -115,8 +115,9 @@ test("Topics are .md and .jsonld files with the same name, sub-topics in a folde
   await project.save();
 
   let folder = accountFolder(account);
-  expect(await fs.readFile(path.join(folder, "Project A.md"), "utf-8")).toContain("The **plan**");
-  let json = JSON.parse(await fs.readFile(path.join(folder, "Project A.jsonld"), "utf-8"));
+  expect(await fs.readdir(folder)).toEqual(["Project A"]);
+  expect(await fs.readFile(path.join(folder, "Project A", "main.md"), "utf-8")).toContain("The **plan**");
+  let json = JSON.parse(await fs.readFile(path.join(folder, "Project A", "main.jsonld"), "utf-8"));
   expect(json["@id"]).toContain(project.id);
   expect(json.name).toBe("Project A");
   expect(await fs.readFile(path.join(folder, "Project A", "Marketing.md"), "utf-8")).toContain("Social media");
@@ -159,13 +160,19 @@ test("Rename and move a topic, with its sub-topics", async () => {
   await project.save();
   let folder = accountFolder(account);
   expect(await fs.readdir(folder)).not.toContain("Project");
+  expect(await fs.readdir(path.join(folder, "Renamed"))).toContain("main.md");
+  expect(await fs.readFile(path.join(folder, "Renamed", "Task", "main.md"), "utf-8")).toContain("Do it");
   expect(await fs.readFile(path.join(folder, "Renamed", "Task", "Step.md"), "utf-8")).toContain("First");
 
+  // Renamed lost its last sub-topic, Other got its first
   project.children.remove(task);
   task.parent = other;
   other.children.add(task);
   await task.save();
-  expect(await fs.readdir(path.join(folder, "Renamed"))).not.toContain("Task.md");
+  expect(await fs.readdir(folder)).toEqual(expect.arrayContaining(["Renamed.md", "Renamed.jsonld", "Other"]));
+  expect(await fs.readdir(folder)).not.toContain("Renamed");
+  expect(await fs.readdir(folder)).not.toContain("Other.md");
+  expect(await fs.readdir(path.join(folder, "Other"))).toContain("main.jsonld");
   expect(await fs.readFile(path.join(folder, "Other", "Task", "Step.md"), "utf-8")).toContain("First");
 
   let read = await readAgain();
@@ -173,6 +180,72 @@ test("Rename and move a topic, with its sub-topics", async () => {
   expect(readOther.children.first.name).toBe("Task");
   expect(readOther.children.first.children.first.name).toBe("Step");
   expect(read.children.find(topic => topic.id == project.id).children.isEmpty).toBe(true);
+});
+
+test("A topic moves into its folder with its first sub-topic, and out of it with its last one", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  let folder = accountFolder(account);
+  expect(await fs.readdir(folder)).toEqual(["Project.jsonld", "Project.md"]);
+
+  let task = await newTopic(project, "Task", "<p>Do it</p>");
+  expect(await fs.readdir(folder)).toEqual(["Project"]);
+  expect(await fs.readFile(path.join(folder, "Project", "main.md"), "utf-8")).toContain("The plan");
+  expect(await fs.readFile(path.join(folder, "Project", "Task.md"), "utf-8")).toContain("Do it");
+  let read = await readAgain();
+  expect((read.children.first.content.first as Paragraph).rawHTMLDangerous).toContain("The plan");
+  expect(read.children.first.children.first.id).toBe(task.id);
+
+  await task.deleteIt();
+  expect(await fs.readdir(folder)).toEqual(["Project.jsonld", "Project.md"]);
+  expect(await fs.readFile(path.join(folder, "Project.md"), "utf-8")).toContain("The plan");
+});
+
+test("A sub-topic called main doesn't replace the files of its parent", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  await newTopic(project, "main", "<p>Sub-topic</p>");
+  let projectFolder = path.join(accountFolder(account), "Project");
+  expect(await fs.readFile(path.join(projectFolder, "main.md"), "utf-8")).toContain("The plan");
+  expect((await fs.readdir(projectFolder)).length).toBe(4);
+
+  await deleteFromDatabase(account);
+  let read = await readAgain();
+  let readProject = read.children.first;
+  expect((readProject.content.first as Paragraph).rawHTMLDangerous).toContain("The plan");
+  expect(readProject.children.contents.map(topic => topic.name)).toEqual(["main"]);
+  expect((readProject.children.first.content.first as Paragraph).rawHTMLDangerous).toContain("Sub-topic");
+});
+
+test("A .md file next to the folder of its sub-topics moves into the folder", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  await newTopic(project, "Task");
+  // e.g. from another app
+  let folder = accountFolder(account);
+  for (let extension of [".md", ".jsonld"]) {
+    await fs.rename(path.join(folder, "Project", "main" + extension), path.join(folder, "Project" + extension));
+  }
+  let read = await readAgain();
+  expect(read.children.first.id).toBe(project.id);
+  expect(await fs.readdir(folder)).toEqual(["Project"]);
+  expect(await fs.readFile(path.join(folder, "Project", "main.md"), "utf-8")).toContain("The plan");
+});
+
+test("A folder with main.md made by another app is a topic, and a newer main.md wins", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>Old text</p>");
+  await newTopic(project, "Task");
+  await writeLater(path.join(accountFolder(account), "Project", "main.md"), "New *text*\n");
+  await fs.mkdir(path.join(accountFolder(account), "Their notes"));
+  await fs.writeFile(path.join(accountFolder(account), "Their notes", "main.md"), "Their *page*\n");
+  await fs.writeFile(path.join(accountFolder(account), "Their notes", "Details.md"), "More\n");
+  let read = await readAgain();
+  let readProject = read.children.find(topic => topic.id == project.id);
+  expect((readProject.content.first as Paragraph).rawHTMLDangerous).toContain("<em>text</em>");
+  let theirs = read.children.find(topic => topic.name == "Their notes");
+  expect((theirs.content.first as Paragraph).rawHTMLDangerous).toContain("<em>page</em>");
+  expect(theirs.children.contents.map(topic => topic.name)).toEqual(["Details"]);
 });
 
 test("Delete a topic with its sub-topics", async () => {
@@ -208,6 +281,7 @@ test("A .md file made by another app is a topic", async () => {
   let theirs = read.children.first.children.first;
   expect(theirs.name).toBe("Their notes");
   expect((theirs.content.first as Paragraph).rawHTMLDangerous).toContain("<em>text</em>");
+  expect(await fs.readdir(path.join(accountFolder(account), "Ours"))).toContain("main.md");
 
   await newTopic(theirs.parent, "Ours too");
   read = await readAgain();

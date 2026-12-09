@@ -8,11 +8,14 @@ import { gt } from "../../../l10n/l10n";
 
 /**
  * Stores the topics as files, which the user may edit, rename and move with other apps.
- * Each topic has 2 files with the same name, and its sub-topics are in a folder:
+ * Each topic has 2 files with the same name:
  * - `Marketing.md`: The text of the page, as Markdown
  * - `Marketing.jsonld`: The ID of the topic, other data about it, and its links to emails,
  *   contacts etc., as JSON-LD with schema.org. @see `TopicLink`
- * - `Marketing/`: The sub-topics
+ *
+ * A topic with sub-topics is a folder, so that the user can share it with all its sub-topics:
+ * - `Marketing/main.md` and `Marketing/main.jsonld`: The files of the topic
+ * - `Marketing/Social media.md` etc.: The sub-topics
  *
  * The folder of the account is the root topic, without files.
  * `sync()` compares the files with the database. The more recent one wins:
@@ -21,7 +24,8 @@ import { gt } from "../../../l10n/l10n";
  * Subclasses store the files, e.g. on this computer @see `LocalFileTopicStorage`
  */
 export abstract class FileTopicStorage implements TopicAccountStorage {
-  /** Topic -> Path of its files, relative to the folder of the account, without extension, as they are now */
+  /** Topic -> Path of its files, relative to the folder of the account, without extension, as they are now,
+   * e.g. `Marketing` or `Marketing/main` */
   protected readonly paths = new Map<Topic, string>();
   /** Topic -> `position` in its .jsonld file, which is its index among its siblings */
   protected readonly positions = new Map<Topic, number>();
@@ -49,6 +53,12 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
   async sync(account: TopicAccount): Promise<void> {
     let outdated = new Set<Topic>();
     await this.syncFolder(account.topics.find(topic => !topic.parent), "", outdated);
+    for (let topic of account.topics) {
+      // e.g. a sub-topic made in another app, or `Marketing.md` next to the folder `Marketing/`
+      if (this.paths.has(topic) && isInFolder(this.paths.get(topic)) == topic.children.isEmpty) {
+        outdated.add(topic);
+      }
+    }
     // After we know the paths of all files, so that a new file doesn't replace another
     for (let topic of outdated) {
       await this.writeFiles(topic);
@@ -57,13 +67,14 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
 
   /** Reads the sub-topics of `parent` that changed in the files in its folder, and then their sub-topics.
    * A `.md` file, `.jsonld` file or folder alone is a topic as well, e.g. when made by another app.
-   * @param outdated Adds the topics whose files we need to write */
-  protected async syncFolder(parent: Topic, path: string, outdated: Set<Topic>): Promise<void> {
+   * @param outdated Adds the topics whose files we need to write
+   * @param entries The files and folders in `path`, if already listed */
+  protected async syncFolder(parent: Topic, path: string, outdated: Set<Topic>, entries?: FileEntry[]): Promise<void> {
     let account = parent.account;
-    let entries = await this.listFolder(path);
-    /** File name -> Last modified, in ms */
-    let fileTimes = new Map(entries.filter(entry => !entry.isDirectory).map(entry => [entry.name, sanitize.date(entry.lastMod).getTime()]));
-    let names = new Set(entries.filter(entry => entry.isDirectory).map(entry => entry.name));
+    entries ??= await this.listFolder(path);
+    let fileTimes = fileTimesOf(entries);
+    let folders = new Set(entries.filter(entry => entry.isDirectory).map(entry => entry.name));
+    let names = new Set(folders);
     for (let file of fileTimes.keys()) {
       for (let extension of [".md", ".jsonld"]) {
         if (file.endsWith(extension)) {
@@ -71,14 +82,27 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
         }
       }
     }
+    names.delete(mainFile); // The files of `parent`
+    /** Folder path -> The files and folders in it, so that we list each folder once */
+    let folderEntries = new Map<string, FileEntry[]>();
     let newTopics: { topic: Topic, position: number }[] = [];
     for (let name of names) {
       try {
+        let filesPath = path + name;
         let mdTime = fileTimes.get(name + ".md") ?? 0;
         let jsonTime = fileTimes.get(name + ".jsonld") ?? 0;
+        if (folders.has(name)) {
+          folderEntries.set(filesPath, await this.listFolder(filesPath + "/"));
+          let times = fileTimesOf(folderEntries.get(filesPath));
+          if (times.has(mainFile + ".md") || times.has(mainFile + ".jsonld")) {
+            filesPath += "/" + mainFile;
+            mdTime = times.get(mainFile + ".md") ?? 0;
+            jsonTime = times.get(mainFile + ".jsonld") ?? 0;
+          }
+        }
         let topic = parent.children.find(child => !this.paths.has(child) && fileName(child.name) == name);
         if (topic && Math.max(mdTime, jsonTime) <= topic.lastMod?.getTime()) {
-          this.paths.set(topic, path + name);
+          this.paths.set(topic, filesPath);
           this.positions.set(topic, parent.children.indexOf(topic));
           if (Math.min(mdTime, jsonTime) < topic.lastMod.getTime()) {
             outdated.add(topic);
@@ -86,14 +110,14 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
           continue;
         }
 
-        let json = jsonTime ? sanitize.json(await this.readFile(path + name + ".jsonld"), {}) : {};
+        let json = jsonTime ? sanitize.json(await this.readFile(filesPath + ".jsonld"), {}) : {};
         if (json["@id"]) {
           topic = account.topics.find(other => "urn:uuid:" + other.id == json["@id"]);
         }
         // We write both files with the same time, so a newer .md was edited by another app
         let fileTime = mdTime > jsonTime ? mdTime : sanitize.date(json.dateModified, null)?.getTime() ?? jsonTime;
         if (topic && fileTime <= topic.lastMod?.getTime()) {
-          this.paths.set(topic, path + name);
+          this.paths.set(topic, filesPath);
           this.positions.set(topic, sanitize.integer(json.position, -1));
           if (fileTime < topic.lastMod.getTime() || topic.parent != parent) {
             outdated.add(topic);
@@ -110,14 +134,14 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
         }
         topic.content.clear();
         if (mdTime) {
-          let markdown = await this.readFile(path + name + ".md");
+          let markdown = await this.readFile(filesPath + ".md");
           if (markdown.trim()) {
             let paragraph = new Paragraph(topic);
             paragraph.rawHTMLDangerous = convertMarkdownToHTML(markdown);
           }
         }
         topic.lastMod = new Date(fileTime || Date.now());
-        this.paths.set(topic, path + name);
+        this.paths.set(topic, filesPath);
         this.positions.set(topic, sanitize.integer(json.position, -1));
         if (!isNew) {
           if (topic.parent != parent) { // moved
@@ -145,7 +169,8 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
       if (!this.paths.has(child)) {
         outdated.add(child);
       }
-      await this.syncFolder(child, (this.paths.get(child) ?? this.newPath(child)) + "/", outdated);
+      let folder = folderOf(this.paths.get(child) ?? this.newPath(child));
+      await this.syncFolder(child, folder + "/", outdated, folderEntries.get(folder));
     }
   }
 
@@ -155,17 +180,25 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
     }
     let lock = await this.lock.lock();
     try {
-      let path = this.newPath(topic);
       let oldPath = this.paths.get(topic);
-      if (oldPath && oldPath != path) {
-        await this.move(oldPath, path);
-      }
+      await this.move(topic);
+      let path = this.newPath(topic);
       this.paths.set(topic, path);
       this.positions.set(topic, topic.parent.children.indexOf(topic));
       // The files get the time of the topic, so that `sync()` sees that they are the same
       let time = topic.lastMod ?? new Date();
       await this.writeFile(path + ".md", this.toMarkdown(topic), time);
       await this.writeFile(path + ".jsonld", JSON.stringify(this.toJSONLD(topic), null, 2) + "\n", time);
+      // The parent may have got its first sub-topic, and after a move, the old parent may have lost its last one
+      await this.move(topic.parent);
+      if (oldPath) {
+        let oldFolder = folderOf(oldPath);
+        let oldParentFolder = oldFolder.substring(0, oldFolder.lastIndexOf("/"));
+        let oldParent = [...this.paths.keys()].find(other => folderOf(this.paths.get(other)) == oldParentFolder);
+        if (oldParent) {
+          await this.move(oldParent);
+        }
+      }
     } finally {
       lock.release();
     }
@@ -178,15 +211,18 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
       if (!path) {
         return; // no files
       }
-      for (let extension of [".md", ".jsonld", ""]) {
-        await this.remove(path + extension);
+      let folder = folderOf(path);
+      for (let file of [path + ".md", path + ".jsonld", folder]) {
+        await this.remove(file);
       }
       for (let [other, otherPath] of this.paths) {
-        if (otherPath == path || otherPath.startsWith(path + "/")) {
+        if (otherPath == folder || otherPath.startsWith(folder + "/")) {
           this.paths.delete(other);
           this.positions.delete(other);
         }
       }
+      // The parent may have lost its last sub-topic
+      await this.move(topic.parent);
     } finally {
       lock.release();
     }
@@ -200,7 +236,7 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
 
   /** @param path relative to the folder of the account, like all paths here
    * @returns the files and folders, or none, if the folder doesn't exist yet */
-  protected abstract listFolder(path: string): Promise<{ name: string, isDirectory: boolean, lastMod: Date }[]>;
+  protected abstract listFolder(path: string): Promise<FileEntry[]>;
   protected abstract readFile(path: string): Promise<string>;
   /** Also creates the folders. The file gets `time` as its last modification. */
   protected abstract writeFile(path: string, content: string, time: Date): Promise<void>;
@@ -248,31 +284,74 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
     }
   }
 
-  /** @returns where the files of `topic` must be, after a rename or move */
+  /** @returns where the files of `topic` must be, after a rename or move, or when it got its first sub-topic or lost its last one */
   protected newPath(topic: Topic): string {
     let parent = topic.parent;
-    let parentPath = parent.parent ? (this.paths.get(parent) ?? this.newPath(parent)) + "/" : "";
-    let basePath = parentPath + fileName(topic.name);
+    let parentFolder = parent.parent ? folderOf(this.paths.get(parent) ?? this.newPath(parent)) + "/" : "";
+    let basePath = parentFolder + fileName(topic.name);
     let path = basePath;
-    // Also on file systems that ignore the case
-    for (let i = 2; parent.children.find(sibling => sibling != topic && this.paths.get(sibling)?.toLowerCase() == path.toLowerCase()); i++) {
+    // Also on file systems that ignore the case. `main` are the files of the parent.
+    for (let i = 2; path.toLowerCase() == (parentFolder + mainFile).toLowerCase() ||
+        parent.children.find(sibling => sibling != topic && this.paths.has(sibling) && folderOf(this.paths.get(sibling)).toLowerCase() == path.toLowerCase()); i++) {
       path = `${basePath} (${i})`;
     }
-    return path;
+    return topic.children.isEmpty ? path : path + "/" + mainFile;
   }
 
-  /** Renames or moves the files of the topic, and the folder with its sub-topics */
-  protected async move(oldPath: string, newPath: string): Promise<void> {
-    for (let extension of [".md", ".jsonld", ""]) {
-      await this.rename(oldPath + extension, newPath + extension);
+  /** Renames or moves the files of the topic and the folder with its sub-topics to `newPath()`.
+   * Also into the folder or out of it. */
+  protected async move(topic: Topic): Promise<void> {
+    let oldPath = this.paths.get(topic);
+    if (!oldPath) {
+      return; // no files yet, or the root topic
     }
-    for (let [topic, path] of this.paths) {
-      if (path.startsWith(oldPath + "/")) {
-        this.paths.set(topic, newPath + path.substring(oldPath.length));
+    let newPath = this.newPath(topic);
+    if (oldPath == newPath) {
+      return;
+    }
+    let oldFolder = folderOf(oldPath);
+    let newFolder = folderOf(newPath);
+    if (oldFolder != newFolder) {
+      await this.rename(oldFolder, newFolder);
+      for (let [other, path] of this.paths) {
+        if (path.startsWith(oldFolder + "/")) {
+          this.paths.set(other, newFolder + path.substring(oldFolder.length));
+        }
       }
     }
+    let path = isInFolder(oldPath) ? newFolder + "/" + mainFile : oldPath;
+    if (path != newPath) {
+      for (let extension of [".md", ".jsonld"]) {
+        await this.rename(path + extension, newPath + extension);
+      }
+    }
+    if (isInFolder(oldPath) && !isInFolder(newPath) && !(await this.listFolder(newFolder)).length) {
+      await this.remove(newFolder);
+    }
+    this.paths.set(topic, newPath);
   }
 }
+
+/** The files of a topic with sub-topics, in its folder, without extension */
+const mainFile = "main";
+
+/** Whether the files of the topic are in its folder, i.e. `main` */
+function isInFolder(path: string): boolean {
+  return path.endsWith("/" + mainFile);
+}
+
+/** @param path of the files of a topic
+ * @returns the folder of its sub-topics */
+function folderOf(path: string): string {
+  return isInFolder(path) ? path.slice(0, -mainFile.length - 1) : path;
+}
+
+/** @returns File name -> Last modified, in ms */
+function fileTimesOf(entries: FileEntry[]): Map<string, number> {
+  return new Map(entries.filter(entry => !entry.isDirectory).map(entry => [entry.name, sanitize.date(entry.lastMod).getTime()]));
+}
+
+type FileEntry = { name: string, isDirectory: boolean, lastMod: Date };
 
 /** Without the characters that file systems or other apps don't allow.
  * Without dots at the start, which would hide the file or go to the parent folder. */
