@@ -29,6 +29,9 @@
   </hbox>
 
   <hbox flex />
+  <hbox class="count font-small">
+    {$t`${$subDirs.length + $files.length} files`}
+  </hbox>
   <hbox class="buttons">
     <RoundButton
       onClick={refresh}
@@ -72,6 +75,9 @@
   import { t } from "../../../l10n/l10n";
 
   export let dir: Directory;
+
+  $: subDirs = dir.subDirs;
+  $: files = dir.files;
 
   let parentDirs: Directory[] = [];
   $: dir, getParentDirs()
@@ -145,6 +151,14 @@
     font-size: 120%;
     font-weight: bold;
     margin-inline-start: 20px;
+  }
+  /* When there's no room, cut at the end: "files" goes first, then the number */
+  .count {
+    opacity: 75%;
+    margin-inline-end: 16px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
   }
   .buttons {
     align-items: center;

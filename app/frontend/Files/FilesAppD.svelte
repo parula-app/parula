@@ -25,9 +25,6 @@
         {:else if view == "gallery"}
           <Gallery bind:files={listFiles} bind:dirs={listDirs} />
         {/if}
-        {#if $selectedFolder}
-          <FilesFooter dir={$selectedFolder} />
-        {/if}
       {/if}
     </vbox>
     <vbox class="right-side-pane" slot="right">
@@ -54,7 +51,6 @@
   import FilesList from "./FilesList/FilesList.svelte";
   import Gallery from "./Gallery/Gallery.svelte";
   import FilesHeader from "./MainPane/FilesHeader.svelte";
-  import FilesFooter from "./MainPane/FilesFooter.svelte";
   import WebAppRunner from "../WebApps/Runner/WebAppRunner.svelte";
   import FileViewer from "./FileViewer.svelte";
   import FileThinRightPane from "./RightSidePane/FileThinRightPane.svelte";
