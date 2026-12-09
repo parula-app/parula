@@ -18,6 +18,7 @@ import { base64ToUint8Array } from "../../../../../logic/util/blob";
 import { kAlice } from "./certificateChains";
 import { kClearSigned } from "./signedMessages";
 import { kRFC9936Key, kRFC9936Message, kCompositeDraftKey, kCompositeDraftMessage, kHackathonMessages } from "./postQuantumKEMMessages";
+import { kOwnP256 } from "./ownECKeys";
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import { p256 } from "@noble/curves/nist.js";
 import { describe, expect, test, beforeAll } from "vitest";
@@ -195,6 +196,21 @@ describe("A message that we send", () => {
     await useOurKey(carolKey, carolCertificate);
     expect(await receive(mime)).toBe(kText);
     await useOurKey(daveKey, daveCertificate);
+    expect(await receive(mime)).toBe(kText);
+  });
+
+  test("to recipients with ML-KEM and EC keys is EnvelopedData version 3, and each of them reads it", async () => {
+    let daveKey = kHackathonMessages.find(vector => vector.algorithm == "ML-KEM-768").key;
+    let daveCertificate = certificatePEMForKey(daveKey, "dave@example.com");
+    identity.encryptionPrivateKeys.replaceAll([await newRSAKey("bob@example.com")]);
+    let mime = await send(await SMIMEPublicKey.importPublicKey(daveCertificate), await SMIMEPublicKey.importPublicKey(kOwnP256));
+    let envelopedData = EnvelopedData.decode(cmsOf(mime)); // The EC recipient did not announce AES-GCM
+    expect(envelopedData.content.recipientInfos.map(recipientInfo => recipientInfo.type)).toEqual(["ori", "kari", "ktri"]);
+    expect(envelopedData.content.version).toBe(3n); // RFC 5652 section 6.1: the `ori` makes it 3, the `kari` alone would make it 2
+    expect(await receive(mime)).toBe(kText);
+    await useOurKey(daveKey, daveCertificate);
+    expect(await receive(mime)).toBe(kText);
+    identity.encryptionPrivateKeys.replaceAll([await SMIMEPrivateKey.importPrivateKey(kOwnP256)]);
     expect(await receive(mime)).toBe(kText);
   });
 
