@@ -17,6 +17,12 @@ export class EMailLink extends TopicLink {
     this.date = email.sent;
   }
 
+  /** Without <> and spaces, like `EMail.messageID` */
+  protected isValidTargetID(targetID: string): boolean {
+    return targetID.startsWith("mid:") && targetID.length > "mid:".length &&
+      !Array.from(targetID).some(char => char == " " || char == "<" || char == ">");
+  }
+
   async findTarget(): Promise<EMail | null> {
     this.target = await findMessageByID(this.targetID.substring("mid:".length)) ?? null;
     return this.target;

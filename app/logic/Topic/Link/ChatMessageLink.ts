@@ -1,6 +1,7 @@
 import { TopicLink, TopicLinkType } from "./TopicLink";
 import { ChatMessage } from "../../Chat/ChatMessage";
 import { appGlobal } from "../../app";
+import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /** The protocol, the ID of the chat room and the ID of the message.
  * The same for all members of the room. */
@@ -17,6 +18,15 @@ export class ChatMessageLink extends TopicLink {
     this.targetID = `chat:${room.account.protocol}/${encodeURIComponent(room.id)}/${encodeURIComponent(message.id)}`;
     this.name = message.text?.substring(0, 200);
     this.date = message.sent;
+  }
+
+  protected isValidTargetID(targetID: string): boolean {
+    let [protocol, roomID, messageID, ...more] = targetID.startsWith("chat:") ? targetID.substring("chat:".length).split("/") : [];
+    try {
+      return !!sanitize.alphanumdash(protocol, null) && !!decodeURIComponent(roomID ?? "") && !!decodeURIComponent(messageID ?? "") && !more.length;
+    } catch (ex) { // malformed % escapes
+      return false;
+    }
   }
 
   async findTarget(): Promise<ChatMessage | null> {

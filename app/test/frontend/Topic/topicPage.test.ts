@@ -47,8 +47,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("The page finds the subtopic that it is scrolled to, in the notes and in the sections", async () => {
-  let scrolledTopic: Topic | null = null;
+let scrolledTopic: Topic | null;
+/** happy-dom has no layout. The top of each element in the view. Elements not set here are further down. */
+let tops: Map<Element, number>;
+
+async function mountPage(): Promise<HTMLElement> {
+  scrolledTopic = null;
   let target = document.createElement("div");
   document.body.append(target);
   component = mount(TopicPage, {
@@ -60,45 +64,77 @@ test("The page finds the subtopic that it is scrolled to, in the notes and in th
     },
   });
   flushSync();
-  await waitFor(() => target.textContent.includes("Anna Project"));
-
-  // happy-dom has no layout. Elements not set here are further down.
-  let tops = new Map<Element, number>();
+  await waitFor(() => !!target.querySelector("[data-topic-id]"));
+  tops = new Map();
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     let top = tops.get(this) ?? 1000;
     return { top, bottom: top } as DOMRect;
   });
-  function heading(name: string): Element {
-    return [...target.querySelectorAll("[data-topic-id]")].find(heading => heading.textContent == name);
-  }
-  function scroll() {
-    target.querySelector(".scroll").dispatchEvent(new Event("scroll"));
-    flushSync();
-  }
+  return target;
+}
+
+function heading(target: HTMLElement, name: string): Element {
+  return [...target.querySelectorAll("[data-topic-id]")].find(heading => heading.textContent == name);
+}
+
+function scroll(target: HTMLElement) {
+  target.querySelector(".scroll").dispatchEvent(new Event("scroll"));
+  flushSync();
+}
+
+test("The page finds the subtopic that it is scrolled to, in the notes and in the sections", async () => {
+  let target = await mountPage();
+  await waitFor(() => target.textContent.includes("Anna Project"));
   tops.set(target.querySelector(".section-buttons"), 0);
   tops.set(target.querySelector(".content"), -500);
 
-  scroll();
+  scroll(target);
   expect(scrolledTopic).toBeNull();
 
-  tops.set(heading("Marketing"), -100);
-  tops.set(heading("Social"), 5);
-  scroll();
+  tops.set(heading(target, "Marketing"), -100);
+  tops.set(heading(target, "Social"), 5);
+  scroll(target);
   expect(scrolledTopic).toBe(social);
 
-  tops.set(heading("Social"), 200);
-  scroll();
+  tops.set(heading(target, "Social"), 200);
+  scroll(target);
   expect(scrolledTopic).toBe(marketing);
 
   // The People section starts with the contacts of the page's own topic
   let people = target.querySelectorAll(".section")[0];
   tops.set(people, 0);
-  scroll();
+  scroll(target);
   expect(scrolledTopic).toBeNull();
 
   [...people.querySelectorAll("button")].find(button => button.title.startsWith("Also show the subtopics")).click();
   await waitFor(() => !!people.querySelector(".subtopic"));
   tops.set(people.querySelector(".subtopic"), 5);
-  scroll();
+  scroll(target);
   expect(scrolledTopic).toBe(marketing);
+});
+
+test("Without items, and so without section buttons, the page finds the subtopic in the notes", async () => {
+  project.links.clear();
+  marketing.links.clear();
+  let target = await mountPage();
+  expect(target.querySelector(".section-buttons")).toBeNull();
+  tops.set(target.querySelector(".scroll"), 0);
+  tops.set(target.querySelector(".content"), -500);
+  tops.set(heading(target, "Marketing"), -100);
+  tops.set(heading(target, "Social"), 5);
+  scroll(target);
+  expect(scrolledTopic).toBe(social);
+});
+
+test("After a click on a section button, the page still finds the subtopic", async () => {
+  let target = await mountPage();
+  await waitFor(() => target.textContent.includes("Anna Project"));
+  tops.set(target.querySelector(".section-buttons"), 0);
+  tops.set(target.querySelector(".content"), -500);
+  [...target.querySelectorAll<HTMLButtonElement>(".section-buttons button")].find(button => button.textContent.includes("People")).click();
+  await waitFor(() => !!target.querySelector(".section-buttons .selected"));
+  tops.set(heading(target, "Marketing"), -100);
+  tops.set(heading(target, "Social"), 5);
+  scroll(target);
+  expect(scrolledTopic).toBe(social);
 });

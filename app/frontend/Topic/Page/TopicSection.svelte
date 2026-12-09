@@ -232,6 +232,10 @@
     align-items: center;
     gap: 4px;
   }
+  /* Not higher than the header, so that the content does not move when the subtopics switch appears */
+  .actions :global(.island button) {
+    padding: 2px 6px;
+  }
   @media (hover: hover) {
     .topic-section:not(:hover):not(:focus-within) .actions > :global(:not(.selected)) {
       visibility: hidden;

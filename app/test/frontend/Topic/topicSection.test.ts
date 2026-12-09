@@ -123,24 +123,29 @@ test("Without contacts, only a button to add contacts, also several at once", as
 });
 
 test("The trash menu of a contact: remove it from the topic, or delete it from the addressbook", async () => {
-  let target = mountContacts();
-  await waitFor(() => target.textContent.includes("Anna Project"));
+  let carl = newPerson("Carl Project", "carl@example.com");
+  await project.addLink(carl);
   let anna = project.links.first.target as Person;
-  let deleted = false;
-  anna.deleteIt = async () => { deleted = true; };
+  let deleted: string[] = [];
+  anna.deleteIt = async () => { deleted.push(anna.name); };
+  carl.deleteIt = async () => { deleted.push(carl.name); };
+  let target = mountContacts();
+  await waitFor(() => target.textContent.includes("Carl Project"));
   let menuItem = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".menuitem")].find(item => item.textContent.includes(label));
 
+  // Anna's card is the first
   button(target, "Remove").click();
   flushSync();
   menuItem("Delete contact from addressbook").click();
-  await waitFor(() => deleted);
-  expect(project.links.hasItems).toBe(true);
+  // Also removed from the topic, so that it does not stay as "not found"
+  await waitFor(() => !target.textContent.includes("Anna Project"));
+  expect(deleted).toEqual(["Anna Project"]);
+  expect(project.links.length).toBe(1);
+  expect(project.links.first.target).toBe(carl);
 
+  button(target, "Remove").click();
   flushSync();
-  if (!menuItem("Remove from topic")) {
-    button(target, "Remove").click();
-    flushSync();
-  }
   menuItem("Remove from topic").click();
   await waitFor(() => project.links.isEmpty);
+  expect(deleted).toEqual(["Anna Project"]);
 });

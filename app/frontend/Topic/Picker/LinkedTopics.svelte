@@ -6,6 +6,7 @@
       <hbox class="topic">
         <Button plain
           icon={TopicIcon}
+          iconSize="12px"
           label={link.topic.name}
           tooltip={$t`Open topic ${link.topic.name}`}
           onClick={() => openTopic(link.topic)}
@@ -49,7 +50,8 @@
     align-items: center;
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding-inline-end: 4px;
+    padding-block: 2px;
+    padding-inline-end: 2px;
   }
   .topic:hover {
     background-color: var(--hover-bg);
@@ -64,9 +66,6 @@
   }
   .topic:not(:hover) :global(.remove) {
     visibility: hidden;
-  }
-  .topic :global(.remove) {
-    margin-inline-start: 4px;
   }
   .topic :global(.remove:hover:not(.disabled)) {
     background-color: var(--selected-bg);

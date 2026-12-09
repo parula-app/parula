@@ -1,4 +1,6 @@
-<vbox class="topic-page-container" flex>
+<!-- Capture, because the inside stops some of them, e.g. `Scroll` the wheel -->
+<vbox class="topic-page-container" flex
+  on:wheel|capture={onUserInput} on:pointerdown|capture={onUserInput} on:keydown|capture={onUserInput}>
   <hbox class="toolbar">
     <HTMLEditorToolbar {editor} />
     <hbox class="buttons">
@@ -38,9 +40,9 @@
       </ButtonMenu>
     </hbox>
   </hbox>
-  <Scroll on:scroll={onScroll}>
+  <Scroll bind:this={scroll} on:scroll={onScroll}>
     <Paper>
-      <vbox class="topic-page" flex>
+      <vbox class="topic-page" flex bind:offsetHeight={pageHeight}>
         <hbox class="title">
           <input type="text" bind:value={topic.name}
             on:keydown={event => catchErrors(() => onKeyEnter(event, onTitleEnter))}/>
@@ -98,9 +100,16 @@
   </Scroll>
 </vbox>
 
+<script lang="ts" context="module">
+  import type { Topic } from "../../../logic/Topic/Topic";
+
+  /** Where the user was on the page of each topic, to come back there.
+   * Only at runtime. */
+  const scrollPositions = new WeakMap<Topic, number>();
+</script>
+
 <script lang="ts">
   import type { PageContent } from "../../../logic/Topic/PageContent";
-  import { Topic } from "../../../logic/Topic/Topic";
   import { toPageBlocks, applyPageBlocks, type PageBlock } from "../../../logic/Topic/PageBlock";
   import { TopicHeadingID } from "./TopicHeadingID";
   import { EmbeddedContent, type EmbeddedRenderer } from "../../Shared/Editor/EmbeddedContent";
@@ -162,6 +171,15 @@
   let sectionButtonsE: HTMLElement;
   /** The top one in the view */
   let currentSection = "notes";
+  /** From the section button, until the user scrolls himself.
+   * The last sections often cannot scroll up to the top. */
+  let clickedSection: string | null = null;
+  let scroll: Scroll;
+  let pageHeight: number;
+  /** The saved scroll position of the topic, until the user scrolls himself.
+   * Applied again while the sections load and the page grows. */
+  let restoreScrollTop: number | null = null;
+  $: pageHeight, restoreScroll();
 
   // Maps contentID (stable UUID) → live PageContent object for this editing session
   let contentRegistry = new Map<string, PageContent>();
@@ -188,6 +206,8 @@
   $: topic, reload();
   function reload() {
     scrolledTopic = null;
+    restoreScrollTop = scrollPositions.get(topic) ?? 0;
+    restoreScroll();
     contentRegistry.clear();
     pageHTML = blocksToHTML(toPageBlocks(topic, (content) => {
       let id = crypto.randomUUID();
@@ -218,6 +238,7 @@
 
   async function onSectionButton(section: string) {
     expanded[section] = true;
+    currentSection = clickedSection = section;
     await tick();
     sectionEs[section].scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -226,21 +247,41 @@
     expanded = Object.fromEntries(kSections.map(section => [section.type, !allExpanded]));
   }
 
-  function onScroll() {
-    if (!sections.length) {
-      return; // no section buttons
+  function restoreScroll() {
+    if (restoreScrollTop != null) {
+      scroll?.scrollTo(restoreScrollTop);
     }
-    // Some leeway for the `scroll-margin-block-start` of the sections
-    let top = sectionButtonsE.getBoundingClientRect().bottom + 10;
-    currentSection = ["notes", ...sections.map(section => section.type)]
-      .findLast(section => sectionEs[section]?.getBoundingClientRect().top <= top) ?? "notes";
-    let heading = [...sectionEs[currentSection].querySelectorAll<HTMLElement>("[data-topic-id]")]
+  }
+
+  function onUserInput() {
+    restoreScrollTop = null;
+    clickedSection = null;
+  }
+
+  function onScroll(event: UIEvent) {
+    let scrollE = event.target as HTMLElement;
+    if (restoreScrollTop == null) {
+      scrollPositions.set(topic, scrollE.scrollTop);
+    }
+    let all = ["notes", ...sections.map(section => section.type)];
+    // Under the section buttons, if there are any. Some leeway for the `scroll-margin-block-start` of the sections
+    let top = (sections.length ? sectionButtonsE.getBoundingClientRect().bottom : scrollE.getBoundingClientRect().top) + 10;
+    /** The section at the top of the view */
+    let topSection = all.findLast(section => sectionEs[section]?.getBoundingClientRect().top <= top) ?? "notes";
+    let heading = [...sectionEs[topSection].querySelectorAll<HTMLElement>("[data-topic-id]")]
       .findLast(heading => heading.getBoundingClientRect().top <= top);
     let scrolled = topic.descendants.find(each => each.id == heading?.dataset.topicId) ?? null;
     // Svelte counts every assignment of an object as a change, which would restart the graph's animation
     if (scrolled != scrolledTopic) {
       scrolledTopic = scrolled;
     }
+    if (!sections.length || clickedSection) {
+      return; // no section buttons, or the button decides
+    }
+    // At the end, the last section, because it often cannot scroll up to the top
+    currentSection = scrollE.scrollTop > 0 && scrollE.scrollTop + scrollE.clientHeight >= scrollE.scrollHeight - 1
+      ? all.at(-1)
+      : topSection;
   }
 
   async function onExport(mimeType: string) {
