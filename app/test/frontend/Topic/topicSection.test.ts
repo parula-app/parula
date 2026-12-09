@@ -103,3 +103,26 @@ test("Without contacts, only a button to add contacts, also several at once", as
   flushSync();
   expect(target.querySelectorAll(".new-person").length).toBe(2);
 });
+
+test("The trash menu of a contact: remove it from the topic, or delete it from the addressbook", async () => {
+  let target = mountContacts();
+  await waitFor(() => target.textContent.includes("Anna Project"));
+  let anna = project.links.first.target as Person;
+  let deleted = false;
+  anna.deleteIt = async () => { deleted = true; };
+  let menuItem = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".menuitem")].find(item => item.textContent.includes(label));
+
+  button(target, "Remove").click();
+  flushSync();
+  menuItem("Delete contact from addressbook").click();
+  await waitFor(() => deleted);
+  expect(project.links.hasItems).toBe(true);
+
+  flushSync();
+  if (!menuItem("Remove from topic")) {
+    button(target, "Remove").click();
+    flushSync();
+  }
+  menuItem("Remove from topic").click();
+  await waitFor(() => project.links.isEmpty);
+});
