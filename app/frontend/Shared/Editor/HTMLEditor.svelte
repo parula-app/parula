@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { Editor } from '@tiptap/core';
+  import { DOMSerializer } from '@tiptap/pm/model';
   import StarterKit from '@tiptap/starter-kit';
   import LinkFeature from '@tiptap/extension-link';
   import CodeWordFeature from '@tiptap/extension-code';
@@ -14,7 +15,6 @@
   import { ParagraphNewLine } from './ParagraphNewLine';
   import { TabIndent } from './TabIndent';
   import { TableKit } from '@tiptap/extension-table';
-  import { CompactTableCells } from './CompactTableCells';
   import { sanitizeHTMLForEditor } from '../../../logic/util/convertHTML';
   // import CodeBlockLowlightFeature from '@tiptap/extension-code-block-lowlight';
   // import { common as lowlightCommon, createLowlight } from 'lowlight'
@@ -72,7 +72,6 @@
         ParagraphNewLine,
         TabIndent,
         TableKit.configure({ table: { HTMLAttributes: { cellpadding: 4 } } }), // after `TabIndent`, so that Tab goes to the next cell
-        CompactTableCells,
         // CodeBlockLowlightFeature.configure({
         //  lowlight: createLowlight(lowlightCommon),
         // }),
@@ -85,7 +84,12 @@
         editor = editor;
       },
       onUpdate: ({ editor }) => {
-        html = lastHTML = editor.getHTML();
+        let body = document.createElement("div");
+        body.append(DOMSerializer.fromSchema(editor.schema).serializeFragment(editor.state.doc.content));
+        // Quirks mode ignores these margins, but in standards mode, e.g. in Gmail, each table row would be 3 lines high
+        body.querySelectorAll<HTMLElement>(":is(td, th) > :first-child").forEach(el => { el.style.marginTop = "0"; });
+        body.querySelectorAll<HTMLElement>(":is(td, th) > :last-child").forEach(el => { el.style.marginBottom = "0"; });
+        html = lastHTML = body.innerHTML;
         dispatchEvent("change", html);
       },
       editorProps: {
@@ -161,7 +165,7 @@
     overflow-x: auto;
   }
   /* Like in the recipient's mail: It has no doctype, so it's in quirks mode,
-     which ignores these margins in table cells. For the HTML that we send, see `CompactTableCells` */
+     which ignores these margins in table cells. `onUpdate` sets them to 0 in the HTML, for standards mode. */
   .html-editor :global(:is(td, th) > :first-child) {
     margin-top: 0;
   }

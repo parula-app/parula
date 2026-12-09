@@ -12,6 +12,8 @@ beforeAll(() => {
 });
 
 let component: Record<string, any> | null = null;
+/** What the editor gives out to `bind:html` */
+let outputHTML = "";
 
 afterEach(() => {
   if (component) {
@@ -24,7 +26,7 @@ afterEach(() => {
 function showEditor(html = "<p></p>"): Editor {
   let target = document.createElement("div");
   document.body.append(target);
-  component = mount(HTMLEditor, { target, props: { html } });
+  component = mount(HTMLEditor, { target, props: { html }, events: { change: (event: CustomEvent<string>) => outputHTML = event.detail } });
   flushSync();
   return (document.querySelector(".ProseMirror") as any).editor; // set by TipTap
 }
@@ -75,12 +77,13 @@ test("A table cell has no margin above its first and below its last paragraph", 
   editor.commands.insertTable();
   editor.commands.insertContent("<p>Anna</p><p>Bob</p>");
 
-  let paragraphs = getTable(editor).querySelector("th").querySelectorAll("p");
+  let doc = new DOMParser().parseFromString(outputHTML, "text/html");
+  let paragraphs = doc.querySelector("th").querySelectorAll("p");
   expect(paragraphs[0].style.marginTop).toBe("0px");
   expect(paragraphs[0].style.marginBottom).toBe("");
   expect(paragraphs[1].style.marginTop).toBe("");
   expect(paragraphs[1].style.marginBottom).toBe("0px");
-  expect(new DOMParser().parseFromString(editor.getHTML(), "text/html").querySelector("body > p")?.getAttribute("style")).toBe(null);
+  expect(doc.querySelector("body > p")?.getAttribute("style")).toBe(null);
 });
 
 test("Tab goes to the next cell", () => {
