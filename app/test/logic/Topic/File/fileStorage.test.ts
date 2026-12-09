@@ -28,7 +28,10 @@ beforeAll(() => {
   appGlobal.remoteApp = {
     getSQLiteDatabase: (filename: string) =>
       new InProcessSQLiteDatabase(path.join(tempDir, filename)),
-    getFilesDir: () => filesDir,
+    async getFilesDir() { // The backend creates it
+      await fs.mkdir(filesDir, { recursive: true });
+      return filesDir;
+    },
     fs,
     // The backend functions that `HarddriveAccount` uses, as in desktop/backend/backend.ts
     async readFile(filePath: string): Promise<Uint8Array> {
@@ -424,6 +427,20 @@ test("File names are not too long", async () => {
   for (let file of await fs.readdir(accountFolder(account))) {
     expect(Buffer.byteLength(file)).toBeLessThanOrEqual(255);
   }
+});
+
+test("The folder of the topics is made once, and found again at the next start", async () => {
+  let account = await newAccount();
+  await newTopic(root, "Project", "<p>The plan</p>");
+  let folder = account.contentStorage.first.folder;
+  expect(folder.name).toBe(account.id);
+  expect(folder.path).toBe(accountFolder(account) + "/");
+
+  await fs.writeFile(path.join(accountFolder(account), "Other file.txt"), "Stays");
+  let read = await readAgain();
+  expect((read.children.first.content.first as Paragraph).rawHTMLDangerous).toContain("The plan");
+  expect(appGlobal.topicAccounts.first.contentStorage.first.folder.path).toBe(folder.path);
+  expect(await fs.readFile(path.join(accountFolder(account), "Other file.txt"), "utf-8")).toBe("Stays");
 });
 
 test("Files only when the user wants them", async () => {
