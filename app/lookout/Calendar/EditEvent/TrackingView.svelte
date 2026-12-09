@@ -1,7 +1,7 @@
 <vbox flex class="tracking">
   <hbox class="summary">
     <InfoIcon size={16} />
-    <span>{summary}</span>
+    <span class="value">{summary}</span>
   </hbox>
   <vbox flex class="table-scroll">
     <table>
@@ -25,9 +25,9 @@
             <td>
               <hbox class="name">
                 <ParticipantConfirmIcon {participant} />
-                <span>{participant.name || participant.emailAddress}</span>
+                <span class="value">{participant.name || participant.emailAddress}</span>
                 {#if participant.name && participant.emailAddress}
-                  <span class="lo-secondary">{participant.emailAddress}</span>
+                  <span class="lo-secondary value">{participant.emailAddress}</span>
                 {/if}
               </hbox>
             </td>

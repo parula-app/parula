@@ -5,7 +5,7 @@
         <span class="dot" />
         <span>{$calendar?.name ?? ""}</span>
       </hbox>
-      <h2 class="title" class:muted={look.status == "declined" || look.status == "cancelled"}>{look.title}</h2>
+      <h2 class="title value" class:muted={look.status == "declined" || look.status == "cancelled"}>{look.title}</h2>
       {#if $event.calUID}
         <hbox class="topics">
           <AddToTopicButton target={event} placement="bottom-start" />

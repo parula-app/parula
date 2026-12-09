@@ -9,7 +9,8 @@ import { appGlobal } from "../../app";
 import { getFilesDir } from "../../util/backend-wrapper";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { dataError } from "../../util/error";
-import { assert, fileExtensionForMIMEType } from "../../util/util";
+import { assert } from "../../util/util";
+import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { ArrayColl, Collection } from "svelte-collections";
 import sql from "../../../../lib/rs-sqlite";
 

@@ -2,11 +2,10 @@
 import "../../frontend/Util/happyDOMForDOMPurify";
 import { convertHTMLToText, convertTextToHTML } from "../../../logic/util/convertHTML";
 import { FormatFlowedWriter } from "../../../logic/util/convert/FormatFlowedWriter";
-import { PlaintextEMailWriter } from "../../../logic/util/convert/PlaintextEMailWriter";
 import { expect, test } from "vitest";
 
 test("Plaintext has the conventions of plaintext emails", () => {
-  let text = FormatFlowedWriter.unwrap(convertHTMLToText([
+  let text = convertHTMLToText([
     "<h2>Plan</h2>",
     "<p>Some <strong>bold</strong>, <em>italic</em>, <u>underlined</u> and <s>struck</s> text, and <code>code</code>.</p>",
     "<p>See <a href=\"https://example.com/plan\">the <strong><em>plan</em></strong></a>, <a href=\"https://example.com/\">https://example.com/</a> and <a href=\"mailto:fred@example.com\">fred@example.com</a>.</p>",
@@ -14,7 +13,7 @@ test("Plaintext has the conventions of plaintext emails", () => {
     "<p>Fred wrote:</p><blockquote type=\"cite\"><p>Hi</p><blockquote type=\"cite\"><p>Hello</p></blockquote></blockquote>",
     "<p>1. *Not* Markdown_escaped [x]</p>",
     "<footer class=\"signature\"><p>Fred Miller</p><p>Example Inc.</p></footer>",
-  ].join("")));
+  ].join(""));
   expect(text).toContain("## Plan");
   expect(text).toContain("Some *bold*, /italic/, _underlined_ and ~~struck~~ text, and `code`.");
   expect(text).toContain("See the plan <https://example.com/plan>, https://example.com/ and fred@example.com.");
@@ -39,41 +38,57 @@ test("Plaintext of an HTML mail from elsewhere", () => {
 
 const kLong = "This sentence is long enough that a plaintext email has to wrap it, because format=flowed wants at most 78 characters per line.";
 
-test("Long lines are wrapped as format=flowed, and read back", () => {
+test("Plaintext has a line per paragraph, like the plaintext of the mails that we receive", () => {
+  expect(convertHTMLToText(`<p>${kLong}</p><p>Second</p>`)).toBe(kLong + "\n\nSecond");
+});
+
+test("Plaintext of other apps keeps its lines, also those with a space at the end", () => {
+  let doc = new DOMParser().parseFromString(convertTextToHTML("Hello \nall\n\n> Hi \n> there"), "text/html");
+  expect(doc.querySelector("p").innerHTML).toMatch(/^Hello\s*<br>\s*all$/);
+  expect(doc.querySelector("blockquote").innerHTML).toMatch(/Hi\s*<br>\s*there/);
+});
+
+test("format=flowed wraps long lines, with a space at the end", () => {
   let html = `<p>${kLong}</p><blockquote><p>${kLong}</p><blockquote><p>${kLong}</p></blockquote></blockquote>` +
     `<p>From here on</p><p>${"x".repeat(100)} end</p>`;
-  let text = convertHTMLToText(html);
+  let text = FormatFlowedWriter.write(convertHTMLToText(html));
   let lines = text.split("\n");
   for (let line of lines) {
     expect(line.length <= 78 || line.startsWith("x")).toBe(true);
   }
-  expect(lines.filter(line => line.endsWith(" ")).length).toBeGreaterThan(3);
-  expect(lines.filter(line => line.startsWith(">>")).length).toBeGreaterThan(1);
+  // A reader joins the lines that end with a space with the next line of the same quote level
+  expect(lines.slice(0, lines.indexOf("")).join("")).toBe(kLong);
+  expect(lines.filter(line => line.startsWith("> ")).map(line => line.substring(2)).join("")).toBe(kLong);
+  expect(lines.filter(line => line.startsWith(">> ")).map(line => line.substring(3)).join("")).toBe(kLong);
   expect(text).toContain("\n From here on\n");
-
-  let unwrapped = FormatFlowedWriter.unwrap(text);
-  expect(unwrapped.startsWith(kLong + "\n")).toBe(true);
-  expect(unwrapped).toContain("\n> " + kLong + "\n");
-  expect(unwrapped).toContain("\n>> " + kLong + "\n");
-  expect(unwrapped).toContain("\nFrom here on\n");
-  expect(unwrapped).toContain("x".repeat(100) + " end");
-
-  let doc = new DOMParser().parseFromString(convertTextToHTML(text), "text/html");
-  expect(doc.querySelector("blockquote blockquote").textContent.trim()).toBe(kLong);
+  expect(text).toContain("\n" + "x".repeat(100) + " \nend");
 });
 
-test("Plaintext without format=flowed wraps the long lines without space at the end", () => {
-  let text = new PlaintextEMailWriter().write(`<p>${kLong}</p><p>Second</p>`);
-  let lines = text.split("\n");
-  expect(lines.length).toBeGreaterThan(2);
-  for (let line of lines) {
-    expect(line.length).toBeLessThanOrEqual(72);
-    expect(line.endsWith(" ")).toBe(false);
-  }
-  expect(text.replaceAll("\n", " ")).toContain(kLong);
-  expect(text).toContain(".\n\nSecond"); // `<p>` ends with an empty line
+test("format=flowed: Only wrapped lines end with a space, also in the text of other apps", () => {
+  expect(FormatFlowedWriter.write("Hi \r\n-- \rFred \nMiller")).toBe("Hi\n-- \nFred\nMiller");
 });
 
-test("The signature separator doesn't flow", () => {
-  expect(FormatFlowedWriter.unwrap("Hi \n-- \nFred")).toBe("Hi \n-- \nFred");
+test("format=flowed: `> > text` is the text `> text` in a quote, as RFC 3676 4.5 says", () => {
+  let lines = FormatFlowedWriter.write(`> > ${kLong}`).split("\n");
+  expect(lines.length).toBeGreaterThan(1);
+  expect(lines.every(line => line.startsWith("> "))).toBe(true);
+  expect(lines.map(line => line.substring(2)).join("")).toBe("> " + kLong);
+});
+
+test("format=flowed: Very deep quotes stay one line", () => {
+  let line = ">".repeat(1000) + " " + "word ".repeat(1000).trim();
+  expect(FormatFlowedWriter.write(line)).toBe(line);
+});
+
+test("Plaintext: The URL of a link can't add lines, and texts with `$` stay as they are", () => {
+  let text = convertHTMLToText(`<p><a href="https://a.example/&#10;&#10;-- &#10;Fake">Pay $' now $$</a> and <a href="https://a.example/$&amp;">x</a></p>`);
+  expect(text).toBe("Pay $' now $$ <https://a.example/--%20Fake> and x <https://a.example/$&>");
+});
+
+test("Plaintext has no control characters", () => {
+  expect(convertHTMLToText("<pre>a&#27;[31mb&#11;c&#13;d</pre>")).toBe("```\na[31mbc\nd\n```");
+});
+
+test("format=flowed: Wrapping makes no line `-- `, which would start a signature", () => {
+  expect(FormatFlowedWriter.write("y".repeat(70) + " -- " + "x".repeat(90)).split("\n")).not.toContain("-- ");
 });

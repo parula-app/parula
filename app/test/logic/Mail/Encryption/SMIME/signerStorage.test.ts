@@ -2,13 +2,17 @@ import "../../../../../logic/app";
 import { setupTestFolder } from "../../SQL/setup";
 import { appGlobal } from "../../../../../logic/app";
 import { getPublicKeyByFingerprint } from "../../../../../logic/Mail/Encryption/KeyUtils";
+import { publicKeyFromJSON } from "../../../../../logic/Mail/Encryption/KeyFromJSON";
 import { SQLEMail } from "../../../../../logic/Mail/SQL/SQLEMail";
 import { Addressbook } from "../../../../../logic/Contacts/Addressbook";
+import { Person } from "../../../../../logic/Abstract/Person";
+import { findOrCreatePersonUID } from "../../../../../logic/Abstract/PersonUID";
 import { SMIMEPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
+import { SignedData, SMIMECapabilities } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import type { EMail } from "../../../../../logic/Mail/EMail";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import { kClearSigned } from "./signedMessages";
-import { expect, test, describe } from "vitest";
+import { expect, test, describe, vi } from "vitest";
 
 // The browser has this, but Node does not.
 globalThis.indexedDB ??= {
@@ -37,10 +41,10 @@ class TestMailStore {
   }
 }
 
-async function readAndSaveSignedMessage(folder: Folder, received = new Date()): Promise<EMail> {
+async function readAndSaveSignedMessage(folder: Folder, received = new Date(), mime = kClearSigned): Promise<EMail> {
   let email = folder.newEMail();
   email.received = received;
-  email.mime = new TextEncoder().encode(kClearSigned.replace(/\n/g, "\r\n"));
+  email.mime = new TextEncoder().encode(mime.replace(/\n/g, "\r\n"));
   await email.parseMIME();
   await SQLEMail.save(email);
   return email;
@@ -139,6 +143,74 @@ describe("The key that the mail viewer shows", () => {
     let fromDB = await reread(email);
     expect(fromDB.signedPublicKeyJSON).toBe(null); // the contact has it
     expect(await getPublicKeyByFingerprint(fromDB.signedPublicKeyFingerprint, fromDB)).toBe(alice.encryptionPublicKeys.last);
+  });
+});
+
+describe("The ciphers that the sender announced", () => {
+  test("are kept with his certificate, also in the message", async () => {
+    let { folder } = await setupTestFolder({ getCACertificates: async () => [] });
+    let signer = (await readAndSaveSignedMessage(folder)).signedPublicKey as SMIMEPublicKey;
+    // OpenSSL announces no AES-GCM, and we use none of the others than AES
+    expect(signer.contentCiphers).toEqual(["aes256cbc", "aes192cbc", "aes128cbc"]);
+    expect(signer.contentCiphersSigned).toEqual(new Date("2026-08-31T20:20:12Z"));
+
+    let fromJSON = publicKeyFromJSON(JSON.parse(JSON.stringify(signer.toJSON()))) as SMIMEPublicKey;
+    expect(fromJSON.contentCiphers).toEqual(signer.contentCiphers);
+    expect(fromJSON.contentCiphersSigned).toEqual(signer.contentCiphersSigned);
+  });
+
+  /** Alice is a contact, with her certificate of `kClearSigned`, and the ciphers that she announced in another mail */
+  async function aliceAsContact(contentCiphers: string[], signed: Date | null) {
+    let { folder } = await setupTestFolder({ getCACertificates: async () => [] });
+    let key = await SMIMEPublicKey.importPublicKey(((await readAndSaveSignedMessage(folder)).signedPublicKey as SMIMEPublicKey).certificate);
+    key.contentCiphers = contentCiphers;
+    key.contentCiphersSigned = signed;
+    let saved: Person[] = [];
+    let addressbook = new Addressbook();
+    addressbook.storage = { savePerson: async (person: Person) => { saved.push(person); } } as any;
+    let person = new Person(addressbook);
+    person.encryptionPublicKeys.add(key);
+    let alice = findOrCreatePersonUID("alice@example.com", "Alice");
+    alice.person = person;
+    return { folder, key, person, saved, alice };
+  }
+
+  test("replace those that the contact has from an older mail, and are saved with the contact", async () => {
+    let { folder, key, person, saved, alice } = await aliceAsContact(["aes256gcm"], new Date("2026-08-01T00:00:00Z"));
+    expect((await readAndSaveSignedMessage(folder)).from).toBe(alice);
+    expect(key.contentCiphers).toEqual(["aes256cbc", "aes192cbc", "aes128cbc"]);
+    expect(saved).toContain(person);
+  });
+
+  test("do not replace those that the contact has from a newer mail", async () => {
+    let { folder, key, alice } = await aliceAsContact(["aes256gcm"], new Date("2026-10-01T00:00:00Z"));
+    expect((await readAndSaveSignedMessage(folder)).from).toBe(alice);
+    expect(key.contentCiphers).toEqual(["aes256gcm"]);
+  });
+
+  test("are ignored, if somebody changed them", async () => {
+    let { folder, key, alice } = await aliceAsContact([], null);
+    let parts = kClearSigned.split("\n\n");
+    let signedData = SignedData.decodeFromBase64(parts[5].replace(/\n/g, ""));
+    signedData.content.signerInfos[0].signedAttrs.find(attr => attr.attrType == "smimeCapabilities").attrValue =
+      [SMIMECapabilities.encode([{ capabilityID: "aes256gcm" }])];
+    parts[5] = SignedData.encodeToBase64(signedData).match(/.{1,64}/g).join("\n");
+    let email = await readAndSaveSignedMessage(folder, new Date(), parts.join("\n\n"));
+    expect(email.from).toBe(alice);
+    expect(email.signedPublicKey).toBe(null);
+    expect(key.contentCiphers).toEqual([]);
+  });
+
+  test("are ignored, if the mail was signed in the future, RFC 8551 section 2.7.1", async () => {
+    let { folder } = await setupTestFolder({ getCACertificates: async () => [] });
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-01T00:00:00Z") });
+    try {
+      let signer = (await readAndSaveSignedMessage(folder)).signedPublicKey as SMIMEPublicKey;
+      expect(signer).toBeTruthy();
+      expect(signer.contentCiphers).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

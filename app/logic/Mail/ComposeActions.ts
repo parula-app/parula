@@ -51,7 +51,6 @@ export class ComposeActions {
     let original = this.email;
     let account = original.folder.account;
     let reply = account.newEMailFrom();
-    reply.compose.generateMessageID();
 
     let findFrom = new ArrayColl<PersonUID>();
     if (original.from?.emailAddress) {
@@ -63,6 +62,7 @@ export class ComposeActions {
     let from = MailIdentity.findIdentity(findFrom, account);
     reply.identity = from.identity;
     reply.from = from.personUID;
+    reply.compose.generateMessageID();
 
     reply.folder = original.folder?.specialFolder == SpecialFolder.Normal
       ? original.folder

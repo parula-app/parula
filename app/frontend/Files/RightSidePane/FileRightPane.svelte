@@ -56,7 +56,7 @@
 
     <Rename {file} />
 
-    <hbox class="file-properties font-small">
+    <hbox class="file-properties value font-small">
       <hbox class="lastMod">{getDateTimeString($file.lastMod)}</hbox>
       <hbox flex />
       <hbox class="size">{fileSize($file.size)}</hbox>

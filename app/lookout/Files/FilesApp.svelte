@@ -19,7 +19,7 @@
     if (event.defaultPrevented || !pageEl?.contains(target) && target != pageEl?.ownerDocument.body) {
       return;
     }
-    if (target?.closest?.("input, textarea, select, [contenteditable]") || event.ctrlKey || event.altKey) {
+    if (target?.closest?.("input, textarea, select, [contenteditable]") || event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
     if (event.key == "Escape" && $viewFile) {
