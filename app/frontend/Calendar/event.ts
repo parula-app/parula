@@ -8,13 +8,14 @@ import { gt } from "../../l10n/l10n";
 import { assert } from "../../logic/util/util";
 
 /** Creates a new event in the calendar, and opens it for editing. */
-export function createNewEvent(calendar: Calendar, startTime: Date, exact: boolean = true): void {
+export function createNewEvent(calendar: Calendar, startTime: Date, exact: boolean = true): Event {
   calendar ??= appGlobal.calendars.first;
   assert(calendar, gt`Please set up a calendar first`);
   selectedCalendar.set(calendar);
   let event = calendar.newEvent();
   setNewEventTime(event, exact, startTime);
   openEvent(event, true);
+  return event;
 }
 
 export function setNewEventTime(event: Event, exact: boolean = true, startTime: Date, endTime?: Date): void {

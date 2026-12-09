@@ -63,11 +63,9 @@
   .link {
     align-items: center;
   }
-  .link > :global(:first-child) {
+  .target {
     flex: 1;
     min-width: 0;
-  }
-  .target {
     align-items: center;
     gap: 8px;
     padding-block: 4px;

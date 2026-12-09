@@ -38,18 +38,55 @@
       </ButtonMenu>
     </hbox>
   </hbox>
-  <Scroll>
+  <Scroll on:scroll={onScroll}>
     <Paper>
       <vbox class="topic-page" flex>
         <hbox class="title">
           <input type="text" bind:value={topic.name}
             on:keydown={event => catchErrors(() => onKeyEnter(event, onTitleEnter))}/>
         </hbox>
-        <vbox class="content" flex>
+        <hbox class="section-buttons" bind:this={sectionButtonsE}>
+          <Button
+            label={$t`Notes`}
+            icon={NotesIcon}
+            iconSize="14px"
+            selected={currentSection == "notes"}
+            onClick={() => onSectionButton("notes")}
+            />
+          {#each sections as section (section.type)}
+            <Button
+              label={section.app.name}
+              icon={section.app.icon}
+              iconSize="14px"
+              selected={currentSection == section.type}
+              onClick={() => onSectionButton(section.type)}
+              />
+          {/each}
+          <Button
+            label={allExpanded ? $t`Collapse all` : $t`Expand all`}
+            icon={allExpanded ? CollapseAllIcon : ExpandAllIcon}
+            iconSize="14px"
+            classes="expand-all"
+            onClick={onExpandAll}
+            />
+        </hbox>
+        <vbox class="content" flex bind:this={sectionEs.notes}>
           <HTMLEditor bind:html={pageHTML} bind:editor {extraExtensions}
             on:change={onChange} />
         </vbox>
-        <TopicLinks {topic} />
+        {#each sections as section (section.type)}
+          <vbox class="section" bind:this={sectionEs[section.type]}>
+            <TopicSection {topic} type={section.type} app={section.app} bind:expanded={expanded[section.type]} />
+          </vbox>
+        {/each}
+        <hbox class="footer font-smallest value">
+          {#if $topic.lastMod}
+            <hbox>{$topic.lastModBy ? $t`Changed ${getDateTimeString($topic.lastMod)} by ${$topic.lastModBy}` : $t`Changed ${getDateTimeString($topic.lastMod)}`}</hbox>
+          {/if}
+          {#if $topic.created}
+            <hbox>{$topic.createdBy ? $t`Created ${getDateTimeString($topic.created)} by ${$topic.createdBy}` : $t`Created ${getDateTimeString($topic.created)}`}</hbox>
+          {/if}
+        </hbox>
       </vbox>
     </Paper>
   </Scroll>
@@ -64,28 +101,60 @@
   import HTMLEditor from "../../Shared/Editor/HTMLEditor.svelte";
   import HTMLEditorToolbar from "../../Shared/Editor/HTMLEditorToolbar.svelte";
   import ImageEdit from "./ImageEdit.svelte";
-  import TopicLinks from "./TopicLinks.svelte";
+  import TopicSection from "./TopicSection.svelte";
+  import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
+  import { contactsMustangApp } from "../../Contacts/ContactsMustangApp";
+  import { calendarMustangApp } from "../../Calendar/CalendarMustangApp";
+  import { filesMustangApp } from "../../Files/FilesMustangApp";
+  import { mailMustangApp } from "../../Mail/MailMustangApp";
+  import { chatMustangApp } from "../../Chat/ChatMustangApp";
   import Paper from "../../Shared/Paper.svelte";
   import Scroll from "../../Shared/Scroll.svelte";
   import ButtonMenu from "../../Shared/Menu/ButtonMenu.svelte";
   import MenuItem from "../../Shared/Menu/MenuItem.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
+  import Button from "../../Shared/Button.svelte";
+  import NotesIcon from "lucide-svelte/icons/notebook-text";
+  import ExpandAllIcon from "lucide-svelte/icons/chevron-down";
+  import CollapseAllIcon from "lucide-svelte/icons/chevron-up";
   import SaveIcon from "lucide-svelte/icons/save";
   import MenuIcon from "lucide-svelte/icons/ellipsis";
   import ExportIcon from "lucide-svelte/icons/file-down";
   import TrashIcon from "lucide-svelte/icons/trash-2";
   import { onKeyEnter, saveBlobAsFile } from "../../Util/util";
+  import { getDateTimeString } from "../../../logic/util/date";
   import { catchErrors } from "../../Util/error";
   import { gt, t } from "../../../l10n/l10n";
   import type { Editor } from "@tiptap/core";
   import { DOMSerializer } from "@tiptap/pm/model";
   import debounce from "lodash/debounce";
-  import { mount, unmount } from "svelte";
+  import { mount, tick, unmount } from "svelte";
 
   export let topic: Topic;
 
   let editor: Editor;
   let isMenuOpen = false;
+
+  /** In the order of the page */
+  const kSections = [
+    { type: TopicLinkType.Person, app: contactsMustangApp },
+    { type: TopicLinkType.Event, app: calendarMustangApp },
+    { type: TopicLinkType.File, app: filesMustangApp },
+    { type: TopicLinkType.EMail, app: mailMustangApp },
+    { type: TopicLinkType.ChatMessage, app: chatMustangApp },
+  ];
+  $: links = topic.links;
+  /** Those that this topic or its subtopics have. Contacts and events always, for their + button. */
+  $: sections = $links && kSections.filter(section =>
+    section.type == TopicLinkType.Person || section.type == TopicLinkType.Event ||
+    [topic, ...topic.descendants].some(each => each.links.contents.some(link => link.type == section.type)));
+  let expanded = Object.fromEntries(kSections.map(section => [section.type, true]));
+  $: allExpanded = sections.every(section => expanded[section.type]);
+  /** "notes" or the `TopicLinkType` of the section, for the scroll position */
+  let sectionEs: Record<string, HTMLElement> = {};
+  let sectionButtonsE: HTMLElement;
+  /** The top one in the view */
+  let currentSection = "notes";
 
   // Maps contentID (stable UUID) → live PageContent object for this editing session
   let contentRegistry = new Map<string, PageContent>();
@@ -137,6 +206,23 @@
 
   function escapeHTML(s: string): string {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  async function onSectionButton(section: string) {
+    expanded[section] = true;
+    await tick();
+    sectionEs[section].scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function onExpandAll() {
+    expanded = Object.fromEntries(kSections.map(section => [section.type, !allExpanded]));
+  }
+
+  function onScroll() {
+    // Some leeway for the `scroll-margin-block-start` of the sections
+    let top = sectionButtonsE.getBoundingClientRect().bottom + 10;
+    currentSection = ["notes", ...sections.map(section => section.type)]
+      .findLast(section => sectionEs[section]?.getBoundingClientRect().top <= top) ?? "notes";
   }
 
   async function onExport(mimeType: string) {
@@ -231,12 +317,44 @@
   }
   .title input {
     margin-block-start: 0px;
-    margin-block-end: 24px;
+    margin-block-end: 8px;
     margin-inline-end: 16px;
     font-size: 48px;
     font-weight: bold;
   }
+  .section-buttons {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    gap: 6px;
+    padding-block: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    background-color: var(--main-bg);
+    border-block-end: 1px solid var(--border);
+  }
+  .section-buttons :global(button) {
+    flex: none;
+    font-size: 12px;
+    padding: 2px 10px;
+  }
+  .section-buttons :global(.expand-all) {
+    margin-inline-start: auto;
+  }
   .content {
     min-height: 10em;
+  }
+  .section {
+    margin-block-start: 24px;
+  }
+  .content, .section {
+    scroll-margin-block-start: 40px;
+  }
+  .footer {
+    gap: 16px;
+    margin-block: 40px 12px;
+    padding-block-start: 12px;
+    border-block-start: 1px solid var(--border);
+    opacity: 70%;
   }
 </style>

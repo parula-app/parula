@@ -1,0 +1,88 @@
+// @vitest-environment happy-dom
+// app first, to resolve the import cycle around Abstract/Account.ts
+import { appGlobal } from "../../../logic/app";
+import { Person, ContactEntry } from "../../../logic/Abstract/Person";
+import { Addressbook } from "../../../logic/Contacts/Addressbook";
+import { TopicAccount } from "../../../logic/Topic/TopicAccount";
+import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
+import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
+import type { Topic } from "../../../logic/Topic/Topic";
+import TopicSection from "../../../frontend/Topic/Page/TopicSection.svelte";
+import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
+import { waitFor } from "../../logic/util/waitFor";
+import { flushSync, mount } from "svelte";
+import { beforeEach, expect, test } from "vitest";
+
+let project: Topic;
+
+function newPerson(name: string, emailAddress: string): Person {
+  let person = new Person();
+  person.name = name;
+  person.emailAddresses.add(new ContactEntry(emailAddress));
+  return person;
+}
+
+beforeEach(async () => {
+  appGlobal.topicAccounts.clear();
+  let account = new TopicAccount();
+  account.storage = { saveTopic: async () => {}, deleteTopic: async () => {} } as any;
+  let root = createRootTopic("Fred");
+  root.children.clear();
+  root.account = account;
+  account.topics.add(root);
+  appGlobal.topicAccounts.add(account);
+  project = await root.newChild("Project");
+  let marketing = await project.newChild("Marketing");
+  await project.addLink(newPerson("Anna Project", "anna@example.com"));
+  await marketing.addLink(newPerson("Bob Marketing", "bob@example.com"));
+});
+
+function mountContacts(): HTMLElement {
+  let target = document.createElement("div");
+  document.body.append(target);
+  mount(TopicSection, { target, props: { topic: project, type: TopicLinkType.Person, app: contactsMustangApp } });
+  flushSync();
+  return target;
+}
+
+function button(target: HTMLElement, label: string): HTMLButtonElement {
+  return [...target.querySelectorAll("button")].find(button => button.title.startsWith(label));
+}
+
+test("The contacts of the subtopics, with a header per subtopic, or in one list", async () => {
+  let target = mountContacts();
+  await waitFor(() => target.textContent.includes("Anna Project"));
+  expect(target.textContent).not.toContain("Bob Marketing");
+
+  button(target, "Also show the subtopics").click();
+  await waitFor(() => target.textContent.includes("Bob Marketing"));
+  expect(target.querySelector(".subtopic").textContent).toContain("Marketing");
+
+  button(target, "One list").click();
+  await waitFor(() => !target.querySelector(".subtopic"));
+  expect(target.textContent).toContain("Anna Project");
+  expect(target.textContent).toContain("Bob Marketing");
+});
+
+test("A new contact, filled in on the page, is in the address book and in the topic", async () => {
+  appGlobal.addressbooks.clear();
+  let addressbook = new Addressbook();
+  addressbook.storage = { savePerson: async () => {} } as any;
+  appGlobal.addressbooks.add(addressbook);
+  let target = mountContacts();
+
+  button(target, "New contact").click();
+  flushSync();
+  let inputs = target.querySelectorAll<HTMLInputElement>(".new-person input");
+  for (let [input, value] of [[inputs[0], "Carla New"], [inputs[2], "carla@example.com"]] as const) {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  flushSync();
+  button(target, "Save").click();
+  await waitFor(() => project.links.length == 2);
+  expect(addressbook.persons.first.name).toBe("Carla New");
+  expect(project.links.contents[1].targetID).toBe("mailto:carla@example.com");
+  await waitFor(() => !target.querySelector(".new-person"));
+  expect(target.textContent).toContain("Carla New");
+});
