@@ -1,4 +1,6 @@
-<vbox class="topic-page-container" flex>
+<!-- Capture, because the inside stops some of them, e.g. `Scroll` the wheel -->
+<vbox class="topic-page-container" flex
+  on:wheel|capture={onUserInput} on:pointerdown|capture={onUserInput} on:keydown|capture={onUserInput}>
   <hbox class="toolbar">
     <HTMLEditorToolbar {editor} />
     <hbox class="buttons">
@@ -160,6 +162,9 @@
   let sectionButtonsE: HTMLElement;
   /** The top one in the view */
   let currentSection = "notes";
+  /** From the section button, until the user scrolls himself.
+   * The last sections often cannot scroll up to the top. */
+  let clickedSection: string | null = null;
 
   // Maps contentID (stable UUID) → live PageContent object for this editing session
   let contentRegistry = new Map<string, PageContent>();
@@ -215,6 +220,7 @@
 
   async function onSectionButton(section: string) {
     expanded[section] = true;
+    currentSection = clickedSection = section;
     await tick();
     sectionEs[section].scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -223,14 +229,22 @@
     expanded = Object.fromEntries(kSections.map(section => [section.type, !allExpanded]));
   }
 
-  function onScroll() {
-    if (!sections.length) {
-      return; // no section buttons
+  function onUserInput() {
+    clickedSection = null;
+  }
+
+  function onScroll(event: UIEvent) {
+    let scrollE = event.target as HTMLElement;
+    if (!sections.length || clickedSection) {
+      return; // no section buttons, or the button decides
     }
+    let all = ["notes", ...sections.map(section => section.type)];
     // Some leeway for the `scroll-margin-block-start` of the sections
     let top = sectionButtonsE.getBoundingClientRect().bottom + 10;
-    currentSection = ["notes", ...sections.map(section => section.type)]
-      .findLast(section => sectionEs[section]?.getBoundingClientRect().top <= top) ?? "notes";
+    // At the end, the last section, because it often cannot scroll up to the top
+    currentSection = scrollE.scrollTop > 0 && scrollE.scrollTop + scrollE.clientHeight >= scrollE.scrollHeight - 1
+      ? all.at(-1)
+      : all.findLast(section => sectionEs[section]?.getBoundingClientRect().top <= top) ?? "notes";
   }
 
   async function onExport(mimeType: string) {
