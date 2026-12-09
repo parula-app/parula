@@ -29,13 +29,13 @@ export class SQLTopic {
         INSERT INTO topic (
           idStr, accountID, name, parentID,
           contentsJSON, propertiesJSON, linksJSON,
-          json, lastMod
+          lastMod, json
         ) VALUES (
           ${topic.id}, ${topic.account.dbID}, ${topic.name}, ${topic.parent?.dbID ?? null},
           ${SQLTopic.saveContents(topic)},
           ${SQLTopic.saveProperties(topic)},
           ${SQLTopic.saveLinks(topic)},
-          null, ${topic.lastMod?.getTime() ?? null}
+          ${topic.lastMod?.getTime() ?? null}, null
         )`);
       topic.dbID = insert.lastInsertRowid;
     } else {
@@ -48,8 +48,8 @@ export class SQLTopic {
           contentsJSON = ${SQLTopic.saveContents(topic)},
           propertiesJSON = ${SQLTopic.saveProperties(topic)},
           linksJSON = ${SQLTopic.saveLinks(topic)},
-          json = null,
-          lastMod = ${topic.lastMod?.getTime() ?? null}
+          lastMod = ${topic.lastMod?.getTime() ?? null},
+          json = null
         WHERE id = ${topic.dbID}
         `);
     }
@@ -62,7 +62,7 @@ export class SQLTopic {
       SELECT
         idStr, name, parentID,
         contentsJSON, propertiesJSON, linksJSON,
-        json, lastMod
+        lastMod, json
       FROM topic
       WHERE id = ${dbID}
       `) as any;
@@ -136,7 +136,7 @@ export class SQLTopic {
       SELECT
         id, idStr, name, parentID,
         contentsJSON, propertiesJSON, linksJSON,
-        json, lastMod
+        lastMod, json
       FROM topic
       WHERE accountID = ${topicAccount.dbID}
       `) as any[];
