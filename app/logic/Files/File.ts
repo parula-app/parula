@@ -78,6 +78,12 @@ export class File extends FileOrDirectory {
     throw new NotImplemented(`Upload of ${this.account?.protocol ?? ""} file not yet implemented`);
   }
 
+  /** Replaces the contents of the file, also on the server.
+   * @param lastMod When the contents were changed. Default: now, or the time of the server. */
+  async saveContents(contents: Blob, lastMod?: Date) {
+    throw new NotImplemented(`Saving ${this.account?.protocol ?? ""} file not yet implemented`);
+  }
+
   /** If the local file is newer than the server file,
    * upload it to the server.
    * @return We did an upload */

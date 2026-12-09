@@ -220,6 +220,23 @@ class Sanitize {
     return filename;
   }
 
+  /**
+   * The name of a file or folder from another system, e.g. a server, as it is, so that we find the file by that name.
+   * `filename()` is for the names of files that we create.
+   * Only a name with `/` or `\`, control characters or text direction marks, which could make a path elsewhere
+   * or show other text, goes through `filename()`. `.` and `..` aren't names.
+   */
+  basename(unchecked: string | null | undefined, fallback: string | null | Symbol = throwErrors): string {
+    let name = this.nonemptystring(unchecked, fallback);
+    if (name == "." || name == "..") {
+      return haveError("Not a file name", unchecked, fallback);
+    }
+    if (name && Array.from(name).some(char => char < " " || char == "\x7F" || "/\\\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069".includes(char))) {
+      return this.filename(name, fallback);
+    }
+    return name;
+  }
+
   /** Removes potentially dangerous parts of the directory name,
    * including "//" and ".."
    * @param allowRoot if true, allow the path to start with "/", otherwise strip it

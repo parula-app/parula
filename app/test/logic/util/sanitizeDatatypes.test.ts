@@ -141,3 +141,17 @@ test("Strip path separators from filenames, without Unicode regexp support", () 
     sanitize.regexpFilename = unicodeRegexp;
   }
 });
+
+test("A file name from a server stays as it is, unless it could be a path or show other text", () => {
+  for (let name of ["Q&A: plan (2)?.txt", "Ben's file", "Änderungen.md", "विपणन योजना.md", "My *notes* #1.txt"]) {
+    expect(sanitize.basename(name)).toBe(name);
+  }
+  expect(sanitize.basename("a/b.txt")).not.toContain("/");
+  expect(sanitize.basename("a\\b.txt")).not.toContain("\\");
+  expect(sanitize.basename("line\nbreak.txt")).not.toContain("\n");
+  expect(sanitize.basename("fake‮txt.exe")).not.toContain("‮");
+  for (let name of [".", "..", "", null]) {
+    expect(() => sanitize.basename(name)).toThrow();
+    expect(sanitize.basename(name, null)).toBeNull();
+  }
+});

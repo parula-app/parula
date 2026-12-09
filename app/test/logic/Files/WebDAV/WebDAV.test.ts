@@ -15,7 +15,7 @@ import * as webdavClient from "webdav";
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 const v2 = (webdavServer as any).v2;
 const USERNAME = "testuser";
@@ -312,4 +312,85 @@ test("Refresh uploads a downloaded file that was changed on disk", async () => {
   await root.uploadChangedFiles();
 
   expect(await verify.getFileContents("/edited.txt", { format: "text" })).toBe("Changed on disk\n");
+});
+
+async function namesOnServer(folder: string): Promise<string[]> {
+  return (await verify.getDirectoryContents(folder) as webdavClient.FileStat[]).map(stat => stat.basename);
+}
+
+test("Rename a folder on the server, with its contents", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Old folder name");
+  await verify.putFileContents("/Old folder name/inside.txt", "Inside\n");
+  await verify.createDirectory("/Old folder name/Nested");
+  await folder.listContents();
+  let inside = folder.files.find(f => f.name == "inside.txt");
+  let nested = folder.subDirs.find(d => d.name == "Nested");
+
+  await folder.rename("New folder name");
+
+  expect(await namesOnServer("/")).toContain("New folder name");
+  expect(await namesOnServer("/")).not.toContain("Old folder name");
+  expect(folder.path).toBe("/New folder name/");
+  expect(inside.path).toBe("/New folder name/inside.txt");
+  expect(nested.path).toBe("/New folder name/Nested/");
+  inside.contents = null;
+  await inside.download();
+  expect(await inside.contents.text()).toBe("Inside\n");
+});
+
+test("Move a folder into another folder on the server, with its contents, but don't overwrite", async () => {
+  let root = account.rootDirs.first;
+  let target = await root.createSubDirectory("Folder target");
+  let folder = await root.createSubDirectory("Moving folder");
+  await verify.putFileContents("/Moving folder/inside.txt", "Inside\n");
+  await folder.listContents();
+  let inside = folder.files.find(f => f.name == "inside.txt");
+
+  await target.moveFolderHere(folder);
+
+  expect(await namesOnServer("/")).not.toContain("Moving folder");
+  expect(await namesOnServer("/Folder target/Moving folder")).toEqual(["inside.txt"]);
+  expect(folder.parent).toBe(target);
+  expect(root.subDirs.contains(folder)).toBe(false);
+  expect(inside.path).toBe("/Folder target/Moving folder/inside.txt");
+
+  let other = await root.createSubDirectory("Moving folder");
+  await expect(target.moveFolderHere(other)).rejects.toThrow();
+  expect(await namesOnServer("/Folder target/Moving folder")).toEqual(["inside.txt"]);
+});
+
+test("Replace the contents of a file, and send the time of the change", async () => {
+  let root = account.rootDirs.first;
+  await verify.putFileContents("/replaced.txt", "Before\n");
+  await root.listContents();
+  let file = root.files.find(f => f.name == "replaced.txt");
+  let put = vi.spyOn(account.client, "putFileContents");
+  let lastMod = new Date("2025-03-04T05:06:07Z");
+
+  await file.saveContents(new Blob(["After\n"]), lastMod);
+  let headers = put.mock.calls[0][2].headers;
+  put.mockRestore();
+
+  expect(await verify.getFileContents("/replaced.txt", { format: "text" })).toBe("After\n");
+  expect(headers["X-OC-MTime"]).toBe(String(lastMod.getTime() / 1000));
+});
+
+test("Names as they are on the server, and only the local copy has a safe name", async () => {
+  let root = account.rootDirs.first;
+  let name = "Q&A: plan (2)?.txt";
+  await verify.putFileContents("/" + name, "Plan\n");
+  await verify.putFileContents("/fake‮txt.exe", "Program\n");
+  await root.listContents();
+  let file = root.files.find(f => f.name == name);
+  expect(file).toBeDefined();
+  expect(root.files.find(f => f.name.includes("‮"))).toBeUndefined();
+
+  await file.download();
+  expect(await file.contents.text()).toBe("Plan\n");
+  expect(path.basename(file.filepathLocal)).not.toMatch(/[:?]/);
+
+  let sub = root.subDirs.find(d => d.name == "subdir");
+  await sub.moveFilesHere(new ArrayColl([file]));
+  expect(await namesOnServer("/subdir")).toContain(name);
 });

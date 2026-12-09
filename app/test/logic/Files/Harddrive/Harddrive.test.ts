@@ -434,3 +434,48 @@ test("Refresh keeps the files, and shows the changes on disk", async () => {
   await changed.download();
   expect(await changed.contents.text()).toBe("After the change\n");
 });
+
+test("Replace the contents of a file, with the time of the change", async () => {
+  let dir = await folderWith("Replace", { "replaced.txt": "Before\n" });
+  let file = dir.files.find(f => f.name == "replaced.txt");
+  let lastMod = new Date("2025-03-04T05:06:07Z");
+
+  await file.saveContents(new Blob(["After\n"]), lastMod);
+
+  let filePath = path.join(docsDir, "Replace", "replaced.txt");
+  expect(await fs.readFile(filePath, "utf8")).toBe("After\n");
+  expect((await fs.stat(filePath)).mtime.getTime()).toBe(lastMod.getTime());
+  expect(await readText(file)).toBe("After\n");
+});
+
+test("Move a folder into another folder, with its contents", async () => {
+  let folder = await folderWith("Moving folder", { "inside.txt": "Inside\n" });
+  await folder.createSubDirectory("Nested");
+  let target = await folderWith("Folder target");
+  let inside = folder.files.find(f => f.name == "inside.txt");
+
+  await target.moveFolderHere(folder);
+
+  expect(await exists(path.join(docsDir, "Moving folder"))).toBe(false);
+  expect(await fs.readFile(path.join(docsDir, "Folder target", "Moving folder", "inside.txt"), "utf8")).toBe("Inside\n");
+  expect(await exists(path.join(docsDir, "Folder target", "Moving folder", "Nested"))).toBe(true);
+  expect(folder.parent).toBe(target);
+  expect(target.subDirs.contains(folder)).toBe(true);
+  expect(documents.subDirs.contains(folder)).toBe(false);
+  expect(await readText(inside)).toBe("Inside\n");
+});
+
+test("Move a folder doesn't overwrite a folder with the same name, and goes to another drive", async () => {
+  let folder = await folderWith("Same folder name", { "mine.txt": "Mine\n" });
+  let target = await folderWith("Folder clash target");
+  await target.createSubDirectory("Same folder name");
+  await expect(target.moveFolderHere(folder)).rejects.toThrow();
+  expect(await fs.readFile(path.join(docsDir, "Same folder name", "mine.txt"), "utf8")).toBe("Mine\n");
+
+  let farTarget = await folderWith("Folder on another drive");
+  failNextRenameWith = "EXDEV";
+  await farTarget.moveFolderHere(folder);
+  expect(failNextRenameWith).toBeNull();
+  expect(await exists(path.join(docsDir, "Same folder name"))).toBe(false);
+  expect(await fs.readFile(path.join(docsDir, "Folder on another drive", "Same folder name", "mine.txt"), "utf8")).toBe("Mine\n");
+});

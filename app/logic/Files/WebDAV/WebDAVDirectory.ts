@@ -97,7 +97,7 @@ export class WebDAVDirectory extends Directory {
   fromDAV(stat: FileStat) {
     let path = sanitize.nonemptystring(stat.filename);
     this.path = path.endsWith("/") ? path : path + "/";
-    this.name = sanitize.filename(stat.basename);
+    this.name = sanitize.basename(stat.basename);
     this.etag = sanitize.string(stat.etag, null);
     this.lastMod = sanitize.date(stat.lastmod, new Date());
   }
@@ -144,6 +144,34 @@ export class WebDAVDirectory extends Directory {
     await this.account.client.createDirectory(subDir.path);
     await this.listContents();
     return this.subDirs.find(dir => dir.path == subDir.path) ?? subDir;
+  }
+
+  protected async moveFolderOnServer(folder: WebDAVDirectory) {
+    let path = this.childPath(folder.name, true);
+    await this.account.login(false);
+    await this.account.client.moveFile(folder.path, path, { overwrite: false });
+    folder.setPath(path);
+  }
+
+  async renameOnServer(newName: string) {
+    if (!this.parent) {
+      return; // The root folder of the account
+    }
+    let path = this.parent.childPath(newName, true);
+    await this.account.login(false);
+    await this.account.client.moveFile(this.path, path, { overwrite: false });
+    this.setPath(path);
+  }
+
+  /** Also changes the paths of the contents, which contain our name */
+  setPath(path: string) {
+    this.path = path;
+    for (let file of this.files) {
+      file.setPath(this.childPath(file.name));
+    }
+    for (let dir of this.subDirs) {
+      dir.setPath(this.childPath(dir.name, true));
+    }
   }
 
   async deleteOnServer() {

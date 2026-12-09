@@ -112,6 +112,10 @@ export class HarddriveDirectory extends Directory {
     }
   }
 
+  protected async moveFolderOnServer(folder: HarddriveDirectory) {
+    await folder.move(this.childPath(folder.name, true));
+  }
+
   async renameOnServer(newName: string) {
     if (!this.parent) {
       return;
@@ -129,7 +133,16 @@ export class HarddriveDirectory extends Directory {
   /** Moves the folder on disk, and changes its path. Never overwrites. */
   async move(path: string) {
     await this.account.checkFree(path);
-    await appGlobal.remoteApp.fs.rename(this.path, path);
+    try {
+      await appGlobal.remoteApp.fs.rename(this.path, path);
+    } catch (ex) {
+      if (ex.code == "EXDEV") { // to another drive
+        await appGlobal.remoteApp.fs.cp(this.path, path, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+        await appGlobal.remoteApp.fs.rm(this.path, { recursive: true });
+      } else {
+        throw ex;
+      }
+    }
     this.setPath(path);
   }
 
