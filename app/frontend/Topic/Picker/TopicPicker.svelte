@@ -26,24 +26,30 @@
             {/each}
           {:else}
             {#if recentTopics.length}
-              <hbox class="section-label font-small">{$t`Recent`}</hbox>
+              <hbox class="section-label font-small"><hbox class="line short" /><span>{$t`Recent`}</span><hbox class="line" /></hbox>
               {#each recentTopics as topic (topic.id)}
                 <TopicPickerRow {topic} {...rowProps(topic, linkedTopics, selected, pinnedTopics)} />
               {/each}
             {/if}
             {#if pinnedTopics.length}
-              <hbox class="section-label font-small">{$t`Pinned`}</hbox>
+              <hbox class="section-label font-small"><hbox class="line short" /><span>{$t`Pinned`}</span><hbox class="line" /></hbox>
               {#each pinnedTopics as topic (topic.id)}
                 <TopicPickerRow {topic} {...rowProps(topic, linkedTopics, selected, pinnedTopics)} />
               {/each}
             {/if}
+            <!-- Like the rows of the topics -->
             <hbox class="all-topics">
-              <Button plain
-                label={$t`All topics`}
-                icon={allOpen ? ExpandedIcon : CollapsedIcon}
-                classes="all-topics-toggle"
-                onClick={() => { allOpen = !allOpen; }}
-                />
+              <hbox class="chevron">
+                <Button plain
+                  label={allOpen ? $t`Hide all topics` : $t`Show all topics`}
+                  icon={allOpen ? ExpandedIcon : CollapsedIcon}
+                  iconOnly
+                  onClick={() => { allOpen = !allOpen; }}
+                  />
+              </hbox>
+              <Clickable onClick={() => { allOpen = !allOpen; }}>
+                <hbox class="name">{$t`All topics`}</hbox>
+              </Clickable>
             </hbox>
             {#if allOpen}
               {#each rows as row (row.topic?.id ?? "new")}
@@ -100,7 +106,6 @@
   import type { Topic, LinkTarget } from "../../../logic/Topic/Topic";
   import { topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
   import { rootTopic } from "../../../logic/Topic/TopicAccounts";
-  import { notifications, Notification, NotificationSeverity, ButtonData } from "../../../logic/util/Notification";
   import { appGlobal } from "../../../logic/app";
   import TopicPickerRow from "./TopicPickerRow.svelte";
   import TopicGraph from "../Graph/TopicGraph.svelte";
@@ -109,6 +114,7 @@
   import Scroll from "../../Shared/Scroll.svelte";
   import SearchField from "../../Shared/SearchField.svelte";
   import Button from "../../Shared/Button.svelte";
+  import Clickable from "../../Shared/Clickable.svelte";
   import CollapsedIcon from "lucide-svelte/icons/chevron-right";
   import ExpandedIcon from "lucide-svelte/icons/chevron-down";
   import CloseIcon from "lucide-svelte/icons/x";
@@ -224,22 +230,11 @@
     await topic.addLink(target);
     recentSetting.value = [topic.id, ...recentSetting.value.filter(id => id != topic.id)].slice(0, 3);
     onClose();
-    let notification = new Notification(gt`Added to ${pathOf(topic.parent) + topic.name}`, NotificationSeverity.Info);
-    notification.buttons.add(new ButtonData(gt`Undo`, async () => {
-      notifications.remove(notification);
-      await removeLink(topic);
-    }));
-    notifications.add(notification);
-    setTimeout(() => notifications.remove(notification), 10000);
   }
 
   async function onRemove(topic: Topic) {
-    await removeLink(topic);
-    showUndo(gt`Removed from ${topic.name}`, () => topic.addLink(target));
-  }
-
-  async function removeLink(topic: Topic) {
     await topic.removeLink($links.find(link => link.topic == topic));
+    showUndo(gt`Removed from ${topic.name}`, () => topic.addLink(target));
   }
 
   function onPin(topic: Topic) {
@@ -354,8 +349,21 @@
     padding: 4px 4px 4px 12px;
   }
   .section-label {
-    margin: 12px 8px 2px 32px;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 8px 2px 0px;
+  }
+  .section-label span {
     opacity: 60%;
+  }
+  .section-label .line {
+    flex: 1;
+    height: 1px;
+    background-color: var(--border);
+  }
+  /* Up to the chevrons of the rows. The text starts where the names of the topics start. */
+  .section-label .line.short {
+    flex: 0 0 28px;
   }
   .all-topics {
     align-items: center;
@@ -363,8 +371,15 @@
     padding-block-start: 4px;
     border-block-start: 1px solid var(--border);
   }
-  .all-topics :global(.all-topics-toggle) {
-    font-weight: bold;
+  .all-topics .chevron {
+    width: 32px;
+    flex: none;
+    justify-content: center;
+  }
+  .all-topics .name {
+    flex: 1;
+    padding-inline: 4px;
+    cursor: pointer;
   }
   .new-topic {
     min-height: 32px;

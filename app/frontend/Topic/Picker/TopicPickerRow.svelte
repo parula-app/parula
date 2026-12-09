@@ -1,16 +1,17 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <hbox class="row" class:selected style="padding-inline-start: {depth * 20}px"
   on:contextmenu|preventDefault={event => contextMenu.onContextMenu(event)}>
-  {#if expanded == null}
-    <hbox class="no-chevron" />
-  {:else}
-    <Button plain
-      label={expanded ? $t`Hide the subtopics` : $t`Show the subtopics`}
-      icon={expanded ? ExpandedIcon : CollapsedIcon}
-      iconOnly
-      onClick={onToggle}
-      />
-  {/if}
+  <!-- The same width with and without the button, so that the names line up -->
+  <hbox class="chevron">
+    {#if expanded != null}
+      <Button plain
+        label={expanded ? $t`Hide the subtopics` : $t`Show the subtopics`}
+        icon={expanded ? ExpandedIcon : CollapsedIcon}
+        iconOnly
+        onClick={onToggle}
+        />
+    {/if}
+  </hbox>
   {#if isRenaming}
     <!-- svelte-ignore a11y_autofocus -->
     <input type="text" bind:value={newName} autofocus
@@ -135,9 +136,10 @@
     background-color: var(--selected-bg);
     color: var(--selected-fg);
   }
-  .no-chevron {
+  .chevron {
     width: 32px;
     flex: none;
+    justify-content: center;
   }
   .name {
     flex: 1;
