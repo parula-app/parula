@@ -1,4 +1,4 @@
-<Splitter name="mail.3pane.folders" initialRightRatio={4}>
+<Splitter name="mail.3pane.folders" initialRightRatio={4} hasLeft={showFolders}>
   <LeftPane {accounts} {folders}
     bind:selectedAccount bind:selectedFolder bind:selectedFolders bind:searchMessages
     bind:activeTab={$selectedSearchTab}
@@ -10,9 +10,11 @@
     <vbox flex class="message-list-pane" slot="first">
       <PaymentBar account={selectedAccount} showWhenNoAccount={false} />
       <AutoResponderBar account={selectedAccount} />
-      <FolderHeader folder={selectedFolder} {searchMessages} />
+      {#if showFolders}
+        <FolderHeader folder={selectedFolder} {searchMessages} />
+      {/if}
       <TableMessageList {messages} bind:selectedMessage bind:selectedMessages />
-      {#if !horizontal}
+      {#if !horizontal && showFolders}
         <FolderFooter folder={selectedFolder} bind:searchMessages />
       {/if}
     </vbox>
@@ -49,6 +51,8 @@
 
   export let horizontal: boolean = true;
   export let accounts: Collection<MailAccount>; /** in */
+  /** The folder list, and the header and footer of the folder */
+  export let showFolders = true;
   export let messages: ArrayColl<EMail>; /** in */
   export let folders: Collection<Folder>; /** in */
   export let searchMessages: ArrayColl<EMail> | null; /** out */

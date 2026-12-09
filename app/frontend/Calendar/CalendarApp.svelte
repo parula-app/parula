@@ -9,7 +9,7 @@
       hasRight={!appGlobal.isMobile}
       >
       <vbox flex class="main" slot="left" class:mobile={$appGlobal.isMobile}>
-        <MainView events={shownCalendarEvents} bind:start={$startDate} dateInterval={$dateIntervalSetting.value} {range}>
+        <MainView {events} bind:start={$startDate} dateInterval={$dateIntervalSetting.value} {range}>
           <hbox slot="top-left">
             {#if !$appGlobal.isMobile}
               <TitleBarLeft />
@@ -51,6 +51,18 @@
   import ShowEvent from "./DisplayEvent/ShowEvent.svelte";
   import Splitter from "../Shared/Splitter.svelte";
   import { getLocalStorage } from "../Util/LocalStorage";
+  import type { Event } from "../../logic/Calendar/Event";
+  import type { ArrayColl } from "svelte-collections";
+
+  /** Only these events, and their occurrences. From `GoToApp` on the topic page. */
+  export let topicEvents: ArrayColl<Event> | null = null;
+
+  $: events = topicEvents
+    ? shownCalendarEvents.filterObservable(event => topicEvents.contains(event.parentEvent ?? event))
+    : shownCalendarEvents;
+  $: if (topicEvents && !events.contains($selectedEvent)) {
+    $selectedEvent = null;
+  }
 
   $: if (!$selectedCalendar) { $selectedCalendar = appGlobal.calendars.first; }
 

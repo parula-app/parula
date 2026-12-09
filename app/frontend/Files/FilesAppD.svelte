@@ -1,4 +1,4 @@
-<Splitter name="files-list" initialRightRatio={4}>
+<Splitter name="files-list" initialRightRatio={4} hasLeft={!topicFiles}>
   <vbox class="left-pane" slot="left">
     <LeftPane bind:listFiles bind:listDirs bind:activeTab={$selectedLeftTab} />
   </vbox>
@@ -17,7 +17,7 @@
           <FileViewer file={$viewFile} />
         {/if}
       {:else if listFiles}
-        {#if $selectedFolder}
+        {#if $selectedFolder && !topicFiles}
           <FilesHeader dir={$selectedFolder} />
         {/if}
         {#if view == "table"}
@@ -57,14 +57,25 @@
   import FileRightPane from "./RightSidePane/FileRightPane.svelte";
   import DirectoryRightPane from "./RightSidePane/DirectoryRightPane.svelte";
   import Splitter from "../Shared/Splitter.svelte";
-  import type { Collection } from "svelte-collections";
+  import { ArrayColl, type Collection } from "svelte-collections";
   import { catchErrors } from "../Util/error";
+
+  /** Only these files, without the folders. From `GoToApp` on the topic page. */
+  export let topicFiles: ArrayColl<File> | null = null;
 
   /** The list of files to show on the right pane */
   let listFiles: Collection<File>;
   /** The list of folders to show on the right pane.
    * Must be in the same logical list (e.g. container) as `listFiles`. */
   let listDirs: Collection<Directory>;
+
+  $: if (topicFiles) {
+    listFiles = topicFiles;
+    listDirs = new ArrayColl<Directory>();
+  }
+  $: if (topicFiles && !topicFiles.contains($selectedFile as File)) {
+    $selectedFile = null;
+  }
 
   let viewSetting = getLocalStorage("files.view", "table");
   $: view = $viewSetting.value;

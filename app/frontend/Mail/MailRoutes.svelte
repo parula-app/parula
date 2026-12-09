@@ -28,7 +28,7 @@
   </Route>
 {:else}
   <Route path="/">
-    <MailApp />
+    <MailApp topicEMails={params.items} />
   </Route>
 {/if}
 

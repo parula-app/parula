@@ -1,4 +1,7 @@
 <vbox flex class="app-frame">
+  {#if params.onlyTopic}
+    <OnlyTopicBar topic={params.onlyTopic} />
+  {/if}
   <Route path="mail/*">
     <MailAppRoutes />
   </Route>
@@ -58,6 +61,7 @@
   import SetupRoutes from "../Setup/SetupRoutes.svelte";
   // #endif
   import OAuth2EmbeddedBrowser from "../Shared/Auth/OAuth2EmbeddedBrowser.svelte";
+  import OnlyTopicBar from "../Topic/OnlyTopicBar.svelte";
   import { getParams } from "./selectedApp";
   import { requiredParam } from "../Util/route";
   import { Route, useLocation } from "svelte-navigator";

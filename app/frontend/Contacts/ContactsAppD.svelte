@@ -33,6 +33,9 @@
   import type { ArrayColl, Collection } from "svelte-collections";
   import { onDestroy } from "svelte";
 
+  /** Only these contacts. From `GoToApp` on the topic page. */
+  export let topicPersons: ArrayColl<Person> | null = null;
+
   let selectedAddressbook: Addressbook | null = null; /** null = show all */
 
   $: $globalSearchTerm && showAll()
@@ -41,9 +44,12 @@
     // This must be above the `$: persons` statement, so that `persons` will be adapted and then the search happens
   }
 
-  $: persons = (selectedAddressbook?.persons ?? ($selectedWorkspace
+  $: persons = (topicPersons ?? selectedAddressbook?.persons ?? ($selectedWorkspace
     ? appGlobal.persons.filterObservable(p => p.addressbook.workspace == $selectedWorkspace)
     : appGlobal.persons)) as Collection<Person>;
+  $: if (topicPersons && !topicPersons.contains($selectedPerson)) {
+    $selectedPerson = null;
+  }
   let selectedPersons: ArrayColl<PersonOrGroup>;
 
   // The user goes to another app

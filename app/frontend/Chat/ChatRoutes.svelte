@@ -17,7 +17,7 @@
   </Route>
 {:else}
   <Route path="/">
-    <ChatAppD />
+    <ChatAppD topicMessages={params.items} />
   </Route>
 {/if}
 

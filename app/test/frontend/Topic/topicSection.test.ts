@@ -9,8 +9,10 @@ import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
 import type { Topic } from "../../../logic/Topic/Topic";
 import TopicSection from "../../../frontend/Topic/Page/TopicSection.svelte";
 import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
+import { getParams, history, selectedApp } from "../../../frontend/AppsBar/selectedApp";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount } from "svelte";
+import { get } from "svelte/store";
 import { beforeEach, expect, test } from "vitest";
 
 let project: Topic;
@@ -62,6 +64,22 @@ test("The contacts of the subtopics, with a header per subtopic, or in one list"
   await waitFor(() => !target.querySelector(".subtopic"));
   expect(target.textContent).toContain("Anna Project");
   expect(target.textContent).toContain("Bob Marketing");
+});
+
+test("The People app shows only the contacts of the topic, and those of the subtopics, if shown", async () => {
+  let target = mountContacts();
+  await waitFor(() => target.textContent.includes("Anna Project"));
+  button(target, "Show in People").click();
+  expect(get(selectedApp)).toBe(contactsMustangApp);
+  let params = getParams(history.location.state);
+  expect(params.onlyTopic).toBe(project);
+  expect(params.items.contents.map(person => person.name)).toEqual(["Anna Project"]);
+
+  button(target, "Also show the subtopics").click();
+  await waitFor(() => target.textContent.includes("Bob Marketing"));
+  button(target, "Show in People").click();
+  params = getParams(history.location.state);
+  expect(params.items.contents.map(person => person.name)).toEqual(["Anna Project", "Bob Marketing"]);
 });
 
 test("A new contact, filled in on the page, is in the address book and in the topic", async () => {

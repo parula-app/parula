@@ -1,4 +1,4 @@
-<Splitter name="mail.vertical.folders" initialRightRatio={4}>
+<Splitter name="mail.vertical.folders" initialRightRatio={4} hasLeft={showFolders}>
   <LeftPane {accounts} {folders}
     bind:selectedAccount bind:selectedFolder bind:selectedFolders bind:searchMessages
     bind:activeTab={$selectedSearchTab}
@@ -7,9 +7,13 @@
     <vbox flex class="message-list-pane" slot="left">
       <PaymentBar account={selectedAccount} showWhenNoAccount={false} />
       <AutoResponderBar account={selectedAccount} />
-      <FolderHeader folder={selectedFolder} {searchMessages} />
+      {#if showFolders}
+        <FolderHeader folder={selectedFolder} {searchMessages} />
+      {/if}
       <VerticalMessageList {messages} bind:selectedMessage bind:selectedMessages />
-      <FolderFooter folder={selectedFolder} bind:searchMessages />
+      {#if showFolders}
+        <FolderFooter folder={selectedFolder} bind:searchMessages />
+      {/if}
     </vbox>
     <vbox flex class="message-display-pane" slot="right">
       {#if selectedMessage}
@@ -42,6 +46,8 @@
   import type { ArrayColl, Collection } from 'svelte-collections';
 
   export let accounts: Collection<MailAccount>; /** in */
+  /** The folder list, and the header and footer of the folder */
+  export let showFolders = true;
   export let messages: ArrayColl<EMail>; /** in */
   export let folders: Collection<Folder>; /** in */
   export let searchMessages: ArrayColl<EMail> | null; /** out */
