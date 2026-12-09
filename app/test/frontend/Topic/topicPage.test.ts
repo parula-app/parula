@@ -125,3 +125,16 @@ test("Without items, and so without section buttons, the page finds the subtopic
   scroll(target);
   expect(scrolledTopic).toBe(social);
 });
+
+test("After a click on a section button, the page still finds the subtopic", async () => {
+  let target = await mountPage();
+  await waitFor(() => target.textContent.includes("Anna Project"));
+  tops.set(target.querySelector(".section-buttons"), 0);
+  tops.set(target.querySelector(".content"), -500);
+  [...target.querySelectorAll<HTMLButtonElement>(".section-buttons button")].find(button => button.textContent.includes("People")).click();
+  await waitFor(() => !!target.querySelector(".section-buttons .selected"));
+  tops.set(heading(target, "Marketing"), -100);
+  tops.set(heading(target, "Social"), 5);
+  scroll(target);
+  expect(scrolledTopic).toBe(social);
+});
