@@ -37,6 +37,7 @@
       {@const pos = $anim[node.id]}
       {#if pos}
         <g class="gc-node gc-{node.level}"
+          class:gc-scrolled={node.topic == scrolledTopic}
           transform="translate({Math.round(pos.x)},{Math.round(pos.y)})"
           style="cursor: {node.clickable ? 'pointer' : 'default'}; opacity: {pos.opacity}"
           on:click={() => node.clickable && catchErrors(() => onNodeClick(node))}
@@ -79,6 +80,8 @@
   import { catchErrors } from "../../Util/error";
 
   export let selectedTopic: Topic;
+  /** The subtopic that the page is scrolled to. It's highlighted, and `selectedTopic` stays in the center. */
+  export let scrolledTopic: Topic | null = null;
   /** Size of the circles and their labels, e.g. 0.8 for smaller ones */
   export let scale = 1;
   /** For the + button. By default, adds a sub-topic "new" and shows it. null: no + button. */
@@ -344,6 +347,38 @@
       });
     }
 
+    // The subtopic that the page is scrolled to: Below the dots, add the way to it, further outwards.
+    // Show it with its name, and inside the pane.
+    if (scrolledTopic && topic.descendants.includes(scrolledTopic)) {
+      let path: Topic[] = [];
+      for (let each = scrolledTopic; !positions[each.id]; each = each.parent) {
+        path.unshift(each);
+      }
+      for (let each of path) {
+        let parentPos = positions[each.parent.id];
+        let grandPos = positions[each.parent.parent.id];
+        let angle = Math.atan2(parentPos.y - grandPos.y, parentPos.x - grandPos.x);
+        addNode(each.id, parentPos.x + dotOrbit * Math.cos(angle), parentPos.y + dotOrbit * Math.sin(angle), dotRadius, {
+          id: each.id,
+          topic: each,
+          level: "l4",
+          fontSize: 0,
+          labelLines: [],
+          clickable: true,
+        });
+        lineList.push({ fromID: each.parent.id, toID: each.id, fromLevel: "l4" });
+      }
+      let node = nodeList.find(each => each.topic == scrolledTopic);
+      let pos = positions[scrolledTopic.id];
+      if (!node.labelLines.length) {
+        node.labelLines = wrapText(scrolledTopic.name, 7);
+        node.fontSize = 9 * scale;
+        pos.r = grandRadius * scale;
+      }
+      pos.x = Math.min(Math.max(pos.x, pos.r), width - pos.r);
+      pos.y = Math.min(Math.max(pos.y, pos.r), height - pos.r);
+    }
+
     return { nodes: nodeList, lines: lineList, positions };
   }
 
@@ -355,7 +390,7 @@
     }
   }
 
-  $: $selectedTopic, paneWidth, paneHeight, rebuildLayout();
+  $: $selectedTopic, scrolledTopic, paneWidth, paneHeight, rebuildLayout();
   function rebuildLayout() {
     let layout = buildLayout(selectedTopic ?? rootTopic, paneWidth, paneHeight);
     nodes = layout.nodes;
@@ -433,6 +468,9 @@
   .graph-container :global(.gc-line-l3) {
     stroke: var(--gc-c3);
   }
+  .graph-container :global(.gc-line-l4) {
+    stroke: var(--gc-c4);
+  }
 
   /* labels: sharp, spaced, no filter inheritance */
   .graph-container :global(.gc-label) {
@@ -503,6 +541,15 @@
   .graph-container :global(.gc-l4 .gc-ring) {
     stroke: var(--gc-c4);
     stroke-width: 0.25px;
+  }
+
+  /* the subtopic that the page is scrolled to */
+  .graph-container :global(.gc-scrolled .gc-fill) {
+    fill: var(--hover-bg);
+  }
+  .graph-container :global(.gc-scrolled .gc-ring) {
+    stroke: var(--gc-c0);
+    stroke-width: 2px;
   }
 
   /* add-child button */

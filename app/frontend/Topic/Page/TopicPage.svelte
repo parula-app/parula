@@ -137,6 +137,8 @@
   import { mount, tick, unmount } from "svelte";
 
   export let topic: Topic;
+  /** out: The subtopic whose heading is the last one above the top of the view, in the notes or in a section */
+  export let scrolledTopic: Topic | null = null;
 
   let editor: Editor;
   let isMenuOpen = false;
@@ -185,6 +187,7 @@
   let pageHTML: string;
   $: topic, reload();
   function reload() {
+    scrolledTopic = null;
     contentRegistry.clear();
     pageHTML = blocksToHTML(toPageBlocks(topic, (content) => {
       let id = crypto.randomUUID();
@@ -231,6 +234,13 @@
     let top = sectionButtonsE.getBoundingClientRect().bottom + 10;
     currentSection = ["notes", ...sections.map(section => section.type)]
       .findLast(section => sectionEs[section]?.getBoundingClientRect().top <= top) ?? "notes";
+    let heading = [...sectionEs[currentSection].querySelectorAll<HTMLElement>("[data-topic-id]")]
+      .findLast(heading => heading.getBoundingClientRect().top <= top);
+    let scrolled = topic.descendants.find(each => each.id == heading?.dataset.topicId) ?? null;
+    // Svelte counts every assignment of an object as a change, which would restart the graph's animation
+    if (scrolled != scrolledTopic) {
+      scrolledTopic = scrolled;
+    }
   }
 
   async function onExport(mimeType: string) {
