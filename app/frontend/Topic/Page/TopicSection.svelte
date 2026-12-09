@@ -1,13 +1,6 @@
 <!-- The contacts, events, files, emails or chat messages of the topic -->
 <vbox class="topic-section">
-  {#if !hasItems}
-    <!-- Only for contacts, for the first one -->
-    <ExpanderButtons>
-      {#key newPersons.length} <!-- The button comes back, for more contacts -->
-        <ExpanderButton label={app.name} icon={app.icon} on:expand={onNewPerson} />
-      {/key}
-    </ExpanderButtons>
-  {:else}
+  {#if hasItems}
     <hbox class="header">
       <Button plain
         label={app.name}
@@ -106,6 +99,14 @@
   {#each newPersons as person (person)}
     <NewPersonCard {person} {topic} onClose={() => { newPersons = newPersons.filter(other => other != person); }} />
   {/each}
+  {#if !hasItems}
+    <!-- Only for contacts, for the first one. Below the new contacts. -->
+    <ExpanderButtons>
+      {#key newPersons.length} <!-- The button comes back, for more contacts -->
+        <ExpanderButton label={app.name} icon={app.icon} on:expand={onNewPerson} />
+      {/key}
+    </ExpanderButtons>
+  {/if}
 </vbox>
 
 <script lang="ts">
@@ -152,8 +153,13 @@
   /** Also the links of the subtopics: with a header per subtopic, or all in one list */
   let subtopics: "" | "grouped" | "combined" = "";
   let eventFilter: "all" | "upcoming" | "past" = "all";
-  /** Not saved yet. The user may fill in several at once. */
+  /** Not saved yet. The user may fill in several at once. For `newPersonsTopic` only. */
   let newPersons: Person[] = [];
+  let newPersonsTopic = topic;
+  $: if (topic != newPersonsTopic) {
+    newPersons = [];
+    newPersonsTopic = topic;
+  }
   let groups: { topic: Topic, links: TopicLink[] }[] = [];
 
   $: links = topic.links;
