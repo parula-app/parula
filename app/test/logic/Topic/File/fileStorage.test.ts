@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import "../../../frontend/Util/happyDOMForDOMPurify"; // reading a `.md` file sanitizes its HTML
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
 import { Person } from "../../../../logic/Abstract/Person";
@@ -336,6 +337,64 @@ test("A newer .jsonld file wins, if its dateModified is newer", async () => {
   await writeLater(file, JSON.stringify(json));
   read = await readAgain();
   expect(read.children.first.name).toBe("New");
+});
+
+test("Broken and malicious files from other apps or users", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>Ours</p>");
+  await newTopic(project, "Task");
+  let folder = accountFolder(account);
+  let later = async (file: string, content: any) =>
+    await writeLater(path.join(folder, file), typeof content == "string" ? content : JSON.stringify(content));
+  await later("Script.md", "<script>alert(1)</script> <img src=x onerror=alert(2)> [link](javascript:alert(3))\n");
+  await later("Broken.jsonld", "{ broken");
+  await later("Null.jsonld", "null");
+  await later("Name.jsonld", { name: "<b>Bold</b>\nsecond line\u0000" + "x".repeat(5000) });
+  await later("Object name.jsonld", { name: { evil: true } });
+  await later("Properties.jsonld", { additionalProperty: [null, { value: 1 }, { name: {}, value: 2 }, { name: "ok", value: { a: 1 } }, { name: "color", value: "blue" }] });
+  await later("Bad ID.jsonld", { "@id": "urn:uuid:../../" + "a".repeat(30), name: "Bad ID" });
+  await later("Copy.jsonld", { "@id": "urn:uuid:" + project.id, name: "Copy" });
+  await later("Project/Loop.jsonld", { "@id": "urn:uuid:" + project.id, name: "Loop" });
+  await later("Future.jsonld", { name: "Future", dateModified: "9999-01-01T00:00:00Z" });
+  await later("Bad date.jsonld", { name: "Bad date", dateModified: "yesterday" });
+  await later("Control\u0001char.md", "Hidden\n");
+
+  let read = await readAgain();
+  let byName = (name: string) => read.children.find(topic => topic.name == name);
+  let script = (byName("Script").content.first as Paragraph).rawHTMLDangerous;
+  expect(script).not.toContain("<script");
+  expect(script).not.toContain("<img");
+  expect(script).not.toContain('href="javascript:');
+  expect(byName("Broken")).toBeDefined();
+  expect(byName("Null")).toBeDefined();
+  let name = read.children.find(topic => topic.name.startsWith("<b>Bold</b>")).name;
+  expect(name).not.toContain("\n");
+  expect(name).not.toContain("\u0000");
+  expect(name.length).toBeLessThanOrEqual(1000);
+  expect(byName("Object name")).toBeDefined();
+  expect(byName("Properties").properties.contents).toEqual([{ name: "color", value: "blue" }]);
+  expect(byName("Bad ID").id).not.toContain("..");
+  // Copies of the files get their own ID, also inside the topic itself
+  let readProject = read.children.find(topic => topic.id == project.id);
+  expect(readProject.name).toBe("Project");
+  expect(readProject.parent).toBe(read);
+  expect(byName("Copy").id).not.toBe(project.id);
+  expect(readProject.children.find(topic => topic.name == "Loop").id).not.toBe(project.id);
+  expect(byName("Future").lastMod.getTime()).toBeLessThan(Date.now() + 10000);
+  expect(byName("Bad date")).toBeDefined();
+  expect(read.children.find(topic => topic.name.includes("Hidden") || topic.name.startsWith("Control"))).toBeUndefined();
+  expect(new Set(appGlobal.topics.contents.map(topic => topic.id)).size).toBe(appGlobal.topics.length);
+
+  // The name is text in HTML
+  expect(read.children.find(topic => topic.name.startsWith("<b>Bold</b>")).toHTML()).not.toContain("<b>");
+});
+
+test("File names are not too long", async () => {
+  let account = await newAccount();
+  await newTopic(root, "漢字".repeat(100));
+  for (let file of await fs.readdir(accountFolder(account))) {
+    expect(Buffer.byteLength(file)).toBeLessThanOrEqual(255);
+  }
 });
 
 test("Files only when the user wants them", async () => {

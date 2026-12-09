@@ -7,6 +7,7 @@ import type { Event } from "../Calendar/Event";
 import type { File } from "../Files/File";
 import { convertHTMLToMarkdown } from "../util/convertHTML";
 import { fileExtensionForMIMEType } from "../Files/FileType/MIMETypes";
+import { escapeHTML } from "../Files/FileType/htmlHelper";
 import { Observable, notifyChangedProperty } from "../util/Observable";
 import { NotReached, assert } from "../util/util";
 import { gt } from "../../l10n/l10n";
@@ -58,7 +59,7 @@ export class Topic extends Observable {
 
   toHTML(level = 1): string {
     // Heading
-    let html = `<h${level}>${this.name}</h${level}>`;
+    let html = `<h${level}>${escapeHTML(this.name)}</h${level}>`;
 
     // Text body
     for (let content of this.content) {

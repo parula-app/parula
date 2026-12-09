@@ -1,7 +1,7 @@
 import { Topic } from "../Topic";
 import { Paragraph } from "../PageContent";
 import type { TopicAccount, TopicAccountStorage } from "../TopicAccount";
-import { convertHTMLToMarkdown, convertMarkdownToHTML } from "../../util/convertHTML";
+import { convertHTMLToMarkdown, convertMarkdownToHTML, sanitizeHTMLForEditor } from "../../util/convertHTML";
 import { Lock } from "../../util/flow/Lock";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../../l10n/l10n";
@@ -18,6 +18,7 @@ import { gt } from "../../../l10n/l10n";
  * - `Marketing/Social media.md` etc.: The sub-topics
  *
  * The folder of the account is the root topic, without files.
+ * The files may come from other apps, or from other users through a file server, so all that we read from them is untrusted.
  * `sync()` compares the files with the database. The more recent one wins:
  * First by the time of the files, so that we read only the files that changed, then by `dateModified` in the .jsonld file.
  *
@@ -71,7 +72,7 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
    * @param entries The files and folders in `path`, if already listed */
   protected async syncFolder(parent: Topic, path: string, outdated: Set<Topic>, entries?: FileEntry[]): Promise<void> {
     let account = parent.account;
-    entries ??= await this.listFolder(path);
+    entries = (entries ?? await this.listFolder(path)).filter(entry => isSafeFileName(entry.name));
     let fileTimes = fileTimesOf(entries);
     let folders = new Set(entries.filter(entry => entry.isDirectory).map(entry => entry.name));
     let names = new Set(folders);
@@ -110,12 +111,18 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
           continue;
         }
 
-        let json = jsonTime ? sanitize.json(await this.readFile(filesPath + ".jsonld"), {}) : {};
-        if (json["@id"]) {
-          topic = account.topics.find(other => "urn:uuid:" + other.id == json["@id"]);
+        let json = jsonTime ? sanitize.object(sanitize.json(await this.readFile(filesPath + ".jsonld"), {}), {}) as any : {};
+        let id = idFromJSONLD(json);
+        if (id) {
+          topic = account.topics.find(other => other.id == id);
         }
-        // We write both files with the same time, so a newer .md was edited by another app
-        let fileTime = mdTime > jsonTime ? mdTime : sanitize.date(json.dateModified, null)?.getTime() ?? jsonTime;
+        // A copy of the files, or the ID of the parent, which would make a loop: a new topic
+        if (topic && (this.paths.has(topic) || isSameOrAbove(topic, parent))) {
+          topic = null;
+        }
+        // We write both files with the same time, so a newer .md was edited by another app.
+        // `dateModified` can't be after the file was written.
+        let fileTime = mdTime > jsonTime ? mdTime : Math.min(sanitize.date(json.dateModified, null)?.getTime() ?? jsonTime, jsonTime);
         if (topic && fileTime <= topic.lastMod?.getTime()) {
           this.paths.set(topic, filesPath);
           this.positions.set(topic, sanitize.integer(json.position, -1));
@@ -137,7 +144,7 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
           let markdown = await this.readFile(filesPath + ".md");
           if (markdown.trim()) {
             let paragraph = new Paragraph(topic);
-            paragraph.rawHTMLDangerous = convertMarkdownToHTML(markdown);
+            paragraph.rawHTMLDangerous = sanitizeHTMLForEditor(convertMarkdownToHTML(markdown));
           }
         }
         topic.lastMod = new Date(fileTime || Date.now());
@@ -271,15 +278,17 @@ export abstract class FileTopicStorage implements TopicAccountStorage {
 
   /** @param fileName for a topic without a name, e.g. a `.md` file made by another app */
   protected fromJSONLD(topic: Topic, json: any, fileName: string) {
-    let id = sanitize.string(json["@id"], "");
-    if (id.startsWith("urn:uuid:")) {
-      topic.id = sanitize.alphanumdash(id.substring("urn:uuid:".length), topic.id);
+    let id = idFromJSONLD(json);
+    if (id && !topic.account.topics.find(other => other.id == id)) {
+      topic.id = id;
     }
-    topic.name = sanitize.label(json.name, fileName);
+    topic.name = textFromFile(json.name, fileName);
     topic.properties.clear();
     for (let property of Array.isArray(json.additionalProperty) ? json.additionalProperty : []) {
-      if (["string", "number", "boolean"].includes(typeof property?.value)) {
-        topic.properties.add({ name: sanitize.label(property.name), value: property.value });
+      let name = textFromFile(property?.name, null);
+      let value = typeof property?.value == "string" ? textFromFile(property.value, null) : property?.value;
+      if (name && ["string", "number", "boolean"].includes(typeof value)) {
+        topic.properties.add({ name, value });
       }
     }
   }
@@ -346,9 +355,41 @@ function folderOf(path: string): string {
   return isInFolder(path) ? path.slice(0, -mainFile.length - 1) : path;
 }
 
-/** @returns File name -> Last modified, in ms */
+/** @returns File name -> Last modified, in ms. Without a time, the file may have changed now. */
 function fileTimesOf(entries: FileEntry[]): Map<string, number> {
-  return new Map(entries.filter(entry => !entry.isDirectory).map(entry => [entry.name, sanitize.date(entry.lastMod).getTime()]));
+  return new Map(entries.filter(entry => !entry.isDirectory).map(entry => [entry.name, sanitize.date(entry.lastMod, null)?.getTime() ?? Date.now()]));
+}
+
+/** Whether a file or folder name can be part of a path: not hidden, not `..`, no `/` */
+function isSafeFileName(name: string): boolean {
+  return typeof name == "string" && !!name && name.length <= 255 && !name.startsWith(".") &&
+    !Array.from(name).some(char => char < " " || char == "\x7F" || char == "/" || char == "\\");
+}
+
+/** @returns the UUID in `@id`, or null */
+function idFromJSONLD(json: any): string | null {
+  let id = typeof json["@id"] == "string" && json["@id"].startsWith("urn:uuid:") ? json["@id"].substring("urn:uuid:".length) : null;
+  return id?.length == 36 ? sanitize.alphanumdash(id, null) : null;
+}
+
+/** Whether `topic` is `other` or above it */
+function isSameOrAbove(topic: Topic, other: Topic): boolean {
+  for (let above = other; above; above = above.parent) {
+    if (above == topic) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A name or value from a file, in one line and not too long
+ * @returns `fallback` for an empty string or another type */
+function textFromFile(value: any, fallback: string | null): string | null {
+  if (typeof value != "string") {
+    return fallback;
+  }
+  let text = Array.from(value).slice(0, 1000).map(char => char < " " || char == "\x7F" ? " " : char).join("").trim();
+  return text || fallback;
 }
 
 type FileEntry = { name: string, isDirectory: boolean, lastMod: Date };
@@ -356,7 +397,8 @@ type FileEntry = { name: string, isDirectory: boolean, lastMod: Date };
 /** Without the characters that file systems or other apps don't allow.
  * Without dots at the start, which would hide the file or go to the parent folder. */
 function fileName(topicName: string): string {
-  let name = sanitize.filename(topicName, "");
+  // Most file systems allow 255 bytes: 60 characters of up to 4 bytes, plus ` (2)` and the extension
+  let name = Array.from(sanitize.filename(topicName, "")).slice(0, 60).join("").trim();
   while (name.startsWith(".") || name.endsWith(".")) {
     name = name.startsWith(".") ? name.substring(1) : name.slice(0, -1);
   }
