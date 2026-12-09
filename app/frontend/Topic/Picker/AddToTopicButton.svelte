@@ -7,7 +7,7 @@
     onClick={() => { popupOpen = !popupOpen; }}
     />
 </hbox>
-<Popup bind:popupOpen popupAnchor={anchorEl} {placement} boundaryElSel="body">
+<Popup bind:popupOpen popupAnchor={anchorEl} {placement} boundaryElSel="body" topLayer>
   <TopicPicker {target} on:close={() => popupOpen = false} />
 </Popup>
 
@@ -16,7 +16,7 @@
   import TopicPicker from "./TopicPicker.svelte";
   import Popup from "../../Shared/Popup.svelte";
   import Button from "../../Shared/Button.svelte";
-  import TopicIcon from "lucide-svelte/icons/notebook-tabs";
+  import TopicIcon from "../TopicIcon.svelte";
   import type { Placement } from "@popperjs/core";
   import { t } from "../../../l10n/l10n";
 

@@ -1,6 +1,7 @@
 {#if popupOpen}
   <!-- svelte-ignore a11y-no-static-element-interactions -->
   <vbox class="popup"
+    popover={topLayer ? "manual" : null}
     on:close
     on:click={onClickInside} on:mousewheel={onClickInside}
     bind:this={popupEl}
@@ -40,6 +41,8 @@
    * in */
   export let boundaryElSel: string;
   export let autoClose: boolean = true;
+  /** Above all other content, also when a pane of the window would otherwise cover it, e.g. for a large popup */
+  export let topLayer = false;
 
   const appWindow = AppWindow.current();
 
@@ -97,6 +100,7 @@
   // Re-position popup when popup content changes
   let popupEl: HTMLDivElement;
   $: popupEl && createResizeObserver();
+  $: popupEl && topLayer && popupEl.showPopover();
   function createResizeObserver() {
     contentObserver?.disconnect();
     contentObserver = new ResizeObserver(async () => {
@@ -115,5 +119,10 @@
     border-radius: 5px;
     margin: 5px;
     box-shadow: 2.281px 1.14px 9.123px 0px rgba(var(--shadow-color), 10%);
+  }
+  .popup[popover] {
+    border: none;
+    overflow: visible;
+    color: inherit;
   }
 </style>

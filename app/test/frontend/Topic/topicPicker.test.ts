@@ -4,6 +4,7 @@ import { appGlobal } from "../../../logic/app";
 import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
+import { notifications } from "../../../logic/util/Notification";
 import type { Topic } from "../../../logic/Topic/Topic";
 import TopicPicker from "../../../frontend/Topic/Picker/TopicPicker.svelte";
 import { waitFor } from "../../logic/util/waitFor";
@@ -11,9 +12,13 @@ import { flushSync, mount } from "svelte";
 import { beforeEach, expect, test } from "vitest";
 
 let root: Topic;
+let project: Topic;
+let marketing: Topic;
 let person: Person;
 
 beforeEach(async () => {
+  localStorage.clear();
+  notifications.clear();
   appGlobal.topicAccounts.clear();
   let account = new TopicAccount();
   account.storage = { saveTopic: async () => {}, deleteTopic: async () => {} } as any;
@@ -22,25 +27,29 @@ beforeEach(async () => {
   root.account = account;
   account.topics.add(root);
   appGlobal.topicAccounts.add(account);
-  let project = await root.newChild("Project");
-  await project.newChild("Marketing");
+  project = await root.newChild("Project");
+  marketing = await project.newChild("Marketing");
   person = new Person();
   person.name = "Fred Test";
   person.emailAddresses.add(new ContactEntry("fred@example.com"));
 });
 
-function mountPicker(): HTMLElement {
+function mountPicker(): { target: HTMLElement, closed: () => boolean } {
   let target = document.createElement("div");
   document.body.append(target);
-  mount(TopicPicker, { target, props: { target: person } });
+  let isClosed = false;
+  mount(TopicPicker, { target, props: { target: person }, events: { close: () => { isClosed = true; } } });
   flushSync();
-  return target;
+  return { target, closed: () => isClosed };
 }
 
-function checkbox(target: HTMLElement, name: string): HTMLInputElement {
-  return [...target.querySelectorAll(".topic")]
-    .find(row => row.querySelector("label").textContent.trim() == name)
-    ?.querySelector("input");
+function row(target: HTMLElement, name: string): HTMLElement {
+  return [...target.querySelectorAll<HTMLElement>(".row")]
+    .find(row => row.querySelector(".name")?.textContent.trim().endsWith(name));
+}
+
+function button(target: HTMLElement, label: string): HTMLButtonElement {
+  return [...target.querySelectorAll("button")].find(button => button.title.startsWith(label));
 }
 
 function type(input: HTMLInputElement, text: string) {
@@ -49,44 +58,96 @@ function type(input: HTMLInputElement, text: string) {
   flushSync();
 }
 
-test("Click on a topic adds the contact to it, and again removes it", async () => {
-  let target = mountPicker();
-  let marketing = root.descendants.find(topic => topic.name == "Marketing");
-  checkbox(target, "Marketing").click();
-  await waitFor(() => marketing.links.hasItems);
-  expect(marketing.links.first.targetID).toBe("mailto:fred@example.com");
+function press(input: HTMLElement, key: string) {
+  input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
   flushSync();
-  expect(checkbox(target, "Marketing").checked).toBe(true);
-
-  checkbox(target, "Marketing").click();
-  await waitFor(() => marketing.links.isEmpty);
-});
-
-function button(target: HTMLElement, text: string): HTMLButtonElement {
-  return [...target.querySelectorAll("button")].find(button => button.textContent.includes(text));
 }
 
-test("Search, and create a new sub-topic", async () => {
-  let target = mountPicker();
-  let input = target.querySelector<HTMLInputElement>("input[type=search]");
-  type(input, "mark");
-  expect(checkbox(target, "Marketing")).toBeTruthy();
-  expect(checkbox(target, "Project")).toBeFalsy();
+test("Add on the row adds the contact to the topic, Undo and Remove remove it", async () => {
+  let { target, closed } = mountPicker();
+  type(target.querySelector("input[type=search]"), "mark");
+  expect(row(target, "Marketing").textContent).toContain("Project ›");
+  expect(row(target, "Project")).toBeUndefined();
 
-  type(input, "Release 45");
-  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-  button(target, "Release 45").click();
+  button(row(target, "Marketing"), "Add").click();
+  await waitFor(closed);
+  expect(marketing.links.first.targetID).toBe("mailto:fred@example.com");
+  expect(notifications.first.message).toContain("Marketing");
+  await notifications.first.buttons.first.onClick();
+  await waitFor(() => marketing.links.isEmpty);
+
+  ({ target } = mountPicker());
+  await marketing.addLink(person);
   flushSync();
-  expect(root.descendants.find(topic => topic.name == "Release 45")).toBeUndefined();
-  type(input, "proj");
-  button(target, "Project").click();
-  let project = root.children.find(topic => topic.name == "Project");
-  await waitFor(() => project.children.find(topic => topic.name == "Release 45")?.links.hasItems);
-  expect(root.children.find(topic => topic.name == "Release 45")).toBeUndefined();
+  button(target, "All topics").click();
+  flushSync();
+  button(row(target, "Project"), "Show the subtopics").click();
+  flushSync();
+  button(row(target, "Marketing"), "Remove").click();
+  await waitFor(() => {
+    flushSync();
+    return !!button(target, "Undo");
+  });
+  expect(marketing.links.isEmpty).toBe(true);
+  button(target, "Undo").click();
+  await waitFor(() => marketing.links.hasItems);
+});
+
+test("Search, Enter selects the topic, and the button adds to it", async () => {
+  let { target } = mountPicker();
+  let search = target.querySelector<HTMLInputElement>("input[type=search]");
+  expect(button(target, "Choose a topic").disabled).toBe(true);
+  type(search, "mark");
+  press(search, "Enter");
+  expect(row(target, "Marketing").classList).toContain("selected");
+  button(target, "Add to Marketing").click();
+  await waitFor(() => notifications.hasItems);
+  expect(marketing.links.hasItems).toBe(true);
+
+  ({ target } = mountPicker());
+  expect(target.querySelector(".section-label").textContent).toContain("Recent");
+  expect(row(target, "Marketing")).toBeTruthy();
+});
+
+test("A new sub-topic, named in the list. No new topics at the top.", async () => {
+  let { target } = mountPicker();
+  expect(button(target, "New")).toBeUndefined();
+  let projectRow = row(target, "Project");
+  projectRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  flushSync();
+  expect(document.body.textContent).not.toContain("New topic below");
+  [...document.querySelectorAll<HTMLButtonElement>(".menuitem")].find(item => item.textContent.includes("New subtopic")).click();
+  flushSync();
+  let input = target.querySelector<HTMLInputElement>(".new-topic input");
+  type(input, "Release 45");
+  press(input, "Enter");
+  await waitFor(() => {
+    flushSync();
+    return row(target, "Release 45")?.classList.contains("selected");
+  });
+  expect(project.children.find(topic => topic.name == "Release 45")).toBeTruthy();
+});
+
+test("Rename with a double-click", async () => {
+  let { target } = mountPicker();
+  row(target, "Project").querySelector(".clickable").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  flushSync();
+  let input = target.querySelector<HTMLInputElement>(".row input");
+  type(input, "Projects");
+  press(input, "Enter");
+  await waitFor(() => project.name == "Projects");
+});
+
+test("Pinned topics are at the top", () => {
+  let { target } = mountPicker();
+  button(row(target, "Project"), "Pin to the top").click();
+  flushSync();
+  expect(target.querySelector(".section-label").textContent).toContain("Pinned");
+  expect(target.querySelectorAll(".row")[0].textContent).toContain("Project");
 });
 
 test("Keys in the search field don't reach the shortcuts of the app", () => {
-  let target = mountPicker();
+  let { target } = mountPicker();
   let keys: string[] = [];
   target.addEventListener("keydown", event => keys.push(event.key));
   let input = target.querySelector<HTMLInputElement>("input[type=search]");
