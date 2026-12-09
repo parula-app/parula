@@ -122,6 +122,7 @@ export class OWAOffice365Notifications extends OWANotifications {
       },
       body: JSON.stringify(message) + OWAOffice365Notifications.kRecordSeparator,
     });
+    await response.arrayBuffer(); // Otherwise, the request stays open until garbage collection, which aborts it
     // 409: Our previous message is still being sent. The connection stays open.
     if (!response.ok && response.status != 409) {
       throw new Error(`notification send failed with HTTP ${response.status} ${response.statusText}`);

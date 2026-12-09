@@ -274,7 +274,7 @@ function serveOffice365(keepAlives: number[]): AbortSignal[] {
       streams.push(options.signal);
       return { ok: true, status: 200, body: office365Stream(keepAlives[streams.length - 1], options.signal) };
     }
-    return { ok: true, status: 200 }; // handshake, ping
+    return new Response(null, { status: 200 }); // handshake, ping
   }) as any;
   return streams;
 }

@@ -127,6 +127,8 @@ class TestServer {
   readonly rejectedRequests: string[] = [];
   /** The most event streams that were open at the same time */
   maxOpenStreams = 0;
+  /** Answers to the client's messages that the client didn't read */
+  unreadAnswers = 0;
   /** Called when the handshake of a connection is done */
   onHandshake = (_connection: TestConnection) => {};
 
@@ -159,7 +161,7 @@ class TestServer {
   async fetch(url: string, options: any): Promise<any> {
     if (options?.headers?.Authorization != this.account.authorizationHeader) {
       this.rejectedRequests.push(url);
-      return { ok: false, status: 401, statusText: "Unauthorized" };
+      return new Response(null, { status: 401, statusText: "Unauthorized" });
     }
     let hubURL = this.account.url + "notificationchannel";
     let { pathname, searchParams } = new URL(url);
@@ -185,7 +187,7 @@ class TestServer {
     expect(pathname).toBe(new URL(hubURL).pathname);
     let connection = this.connections.find(connection => connection.connectionToken == searchParams.get("id"));
     if (!connection || connection.closed) {
-      return { ok: false, status: 404, statusText: "Not Found" };
+      return new Response(null, { status: 404, statusText: "Not Found" });
     }
     if (options.method == "POST") {
       for (let record of options.body.split(kRecordSeparator).filter(Boolean)) {
@@ -194,7 +196,15 @@ class TestServer {
       if (connection.received.length == 1) {
         this.onHandshake(connection);
       }
-      return { ok: true, status: 200 };
+      this.unreadAnswers++;
+      return {
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => {
+          this.unreadAnswers--;
+          return new ArrayBuffer(0);
+        },
+      };
     }
     expect(options.headers.Accept).toBe("text/event-stream");
     let body = connection.openStream(options.signal);
@@ -277,6 +287,7 @@ test("OWA: Office 365: The notification channel stays open for hours, also when 
 
   expect(result.error).toBeNull();
   expect(server.rejectedRequests).toEqual([]);
+  expect(server.unreadAnswers).toBe(0);
   expect(server.connections.length).toBe(1);
   expect(server.connections[0].closed).toBeNull();
   expect(newMailNotifications(account).length).toBe(1);
