@@ -7,6 +7,15 @@
       classes="section-title"
       onClick={() => { expanded = !expanded; }}
       />
+    {#if type == TopicLinkType.Event}
+      <hbox class="event-filter">
+        <IslandSwitcher>
+          <Button label={$t`All`} onClick={() => { eventFilter = "all"; }} selected={eventFilter == "all"} />
+          <Button label={$t`Upcoming`} onClick={() => { eventFilter = "upcoming"; }} selected={eventFilter == "upcoming"} />
+          <Button label={$t`Past`} onClick={() => { eventFilter = "past"; }} selected={eventFilter == "past"} />
+        </IslandSwitcher>
+      </hbox>
+    {/if}
     <hbox class="actions">
       {#if type == TopicLinkType.ChatMessage}
         <IslandSwitcher>
@@ -64,15 +73,6 @@
     </hbox>
   </hbox>
   {#if expanded}
-    {#if type == TopicLinkType.Event && groups.length}
-      <hbox class="event-filter">
-        <IslandSwitcher>
-          <Button label={$t`All`} onClick={() => { eventFilter = "all"; }} selected={eventFilter == "all"} />
-          <Button label={$t`Upcoming`} onClick={() => { eventFilter = "upcoming"; }} selected={eventFilter == "upcoming"} />
-          <Button label={$t`Past`} onClick={() => { eventFilter = "past"; }} selected={eventFilter == "past"} />
-        </IslandSwitcher>
-      </hbox>
-    {/if}
     {#each groups as group (group.topic)}
       {@const found = group.links.filter(link => link.target)}
       {#if group.topic != topic}
@@ -204,7 +204,7 @@
     }
   }
   .event-filter {
-    margin-block-end: 8px;
+    margin-inline-start: 8px;
   }
   .event-filter :global(button) {
     font-size: 12px;

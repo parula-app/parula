@@ -52,9 +52,12 @@
     gap: 4px;
   }
   .chat-messages.list :global(.date-separator) {
-    margin: 4px 0;
+    margin: -1px 0px;
+    padding: 0px;
     width: auto;
     align-self: start;
+    font-size: 10px;
+    line-height: 1;
   }
   .message {
     align-items: center;

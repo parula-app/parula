@@ -45,9 +45,3 @@
     }
   }
 </script>
-
-<style>
-  .emails {
-    border: 1px solid var(--border);
-  }
-</style>

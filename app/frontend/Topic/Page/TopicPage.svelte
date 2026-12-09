@@ -66,6 +66,7 @@
             label={allExpanded ? $t`Collapse all` : $t`Expand all`}
             icon={allExpanded ? CollapseAllIcon : ExpandAllIcon}
             iconSize="14px"
+            iconOnly
             classes="expand-all"
             onClick={onExpandAll}
             />
@@ -327,7 +328,7 @@
     top: 0;
     z-index: 1;
     gap: 6px;
-    padding-block: 8px;
+    padding: 8px 4px;
     overflow-x: auto;
     scrollbar-width: none;
     background-color: var(--main-bg);
@@ -337,9 +338,11 @@
     flex: none;
     font-size: 12px;
     padding: 2px 10px;
+    border: none;
+    box-shadow: 0px 1px 3px rgba(var(--shadow-color), 20%);
   }
   .section-buttons :global(.expand-all) {
-    margin-inline-start: auto;
+    padding: 3px;
   }
   .content {
     min-height: 10em;

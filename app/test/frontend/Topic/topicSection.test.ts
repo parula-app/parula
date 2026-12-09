@@ -73,8 +73,7 @@ test("A new contact, filled in on the page, is in the address book and in the to
 
   button(target, "New contact").click();
   flushSync();
-  let inputs = target.querySelectorAll<HTMLInputElement>(".new-person input");
-  for (let [input, value] of [[inputs[0], "Carla New"], [inputs[2], "carla@example.com"]] as const) {
+  for (let [input, value] of [[target.querySelector<HTMLInputElement>(".new-person .name"), "Carla New"], [target.querySelector<HTMLInputElement>(".new-person input[type=email]"), "carla@example.com"]] as const) {
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }

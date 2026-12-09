@@ -4,12 +4,15 @@
     <vbox class="events" class:past={group.isPast}>
       {#each group.links as link (link)}
         {@const event = link.target as Event}
-        <hbox class="event" style="--calendar-color: {event.calendar?.color}">
+        <hbox class="event">
           <Clickable onClick={() => openEvent(event, false)}>
             <hbox class="row">
-              <vbox class="day">
+              <vbox class="day" style="--event-color: {event.color ?? event.calendar?.color}">
+                <hbox class="date">{dateString(event.startTime, group.isPast)}</hbox>
                 <hbox class="font-smallest">{event.startTime.toLocaleDateString(getDateTimeLocale(), { weekday: "short" })}</hbox>
-                <hbox class="date">{event.startTime.toLocaleDateString(getDateTimeLocale(), { day: "numeric", month: "short" })}</hbox>
+                {#if event.startTime.getFullYear() != new Date().getFullYear()}
+                  <hbox class="font-smallest">{event.startTime.getFullYear()}</hbox>
+                {/if}
               </vbox>
               <span class="time">{event.allDay ? $t`All day` : getTimeString(event.startTime)}</span>
               <span class="title">{event.title}</span>
@@ -57,6 +60,13 @@
     { label: $t`Past`, links: filter == "upcoming" ? [] : past, isPast: true },
   ];
 
+  /** Upcoming events this month without the month */
+  function dateString(date: Date, isPast: boolean): string {
+    let now = new Date();
+    let thisMonth = date.getMonth() == now.getMonth() && date.getFullYear() == now.getFullYear();
+    return date.toLocaleDateString(getDateTimeLocale(), { day: "numeric", month: thisMonth && !isPast ? undefined : "short" });
+  }
+
   function participantsSummary(event: Event): string {
     let participants = event.participants.contents;
     return participants.length > 2
@@ -82,7 +92,6 @@
   .event {
     align-items: center;
     border-radius: 6px;
-    border-inline-start: 4px solid var(--calendar-color, var(--selected-bg));
     background-color: var(--leftbar-bg);
   }
   .event:hover {
@@ -92,19 +101,28 @@
   .row {
     flex: 1;
     min-width: 0;
-    align-items: center;
+    align-items: baseline;
     gap: 12px;
-    padding: 6px 10px;
   }
   .day {
     width: 56px;
     flex: none;
+    align-self: stretch;
+    align-items: center;
+    padding-block: 6px;
+    border-radius: 6px 0px 0px 6px;
+    background-color: var(--event-color, var(--selected-bg));
+    color: lch(from var(--event-color, var(--selected-bg)) calc((49.44 - l) * infinity) 0 0);
   }
   .date, .time {
     font-weight: bold;
   }
   .time {
     flex: none;
+  }
+  /* The same as the date in `.day`, so that the time is on the line of the date */
+  .time, .title, .participants {
+    padding-block: 6px;
   }
   .title, .participants {
     min-width: 0;
