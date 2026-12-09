@@ -9,6 +9,7 @@ import type { TopicAccount } from "../../../../logic/Topic/TopicAccount";
 import { createRootTopic, newTopicAccountForProtocol, readTopicAccounts, setContentStorage } from "../../../../logic/Topic/TopicAccounts";
 import { getDatabase } from "../../../../logic/Topic/SQL/SQLDatabase";
 import { myHarddrive } from "../../../../logic/Files/Harddrive/HarddriveAccount";
+import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { InProcessSQLiteDatabase } from "../../util/inProcessSQLite";
 import sql from "../../../../../lib/rs-sqlite";
 import * as fs from "node:fs/promises";
@@ -277,6 +278,28 @@ test("Topics with the same name, or with characters that files can't have", asyn
   await deleteFromDatabase(account);
   let read = await readAgain();
   expect(read.children.contents.map(topic => topic.name)).toEqual(["Same", "same", "../../Escape: a/b", ".."]);
+});
+
+test("Topic names with characters that file names can't have", async () => {
+  let account = await newAccount();
+  let names = ["Ben's topic", "Q&A (2026)", "QA 2026", "विपणन योजना", "แผนการตลาด", "🚀 Launch", "🚀", "CON", "a."];
+  for (let [i, name] of names.entries()) {
+    let topic = await newTopic(root, name, `<p>Page ${i}</p>`);
+    await newTopic(topic, name + " (part 2)");
+  }
+  let files = await fs.readdir(accountFolder(account), { recursive: true });
+  expect(files.length).toBe(names.length * 5); // the folder with `main.md`, `main.jsonld` and the 2 files of the sub-topic
+  for (let file of files.flatMap(file => file.split(path.sep))) {
+    expect(sanitize.filename(file, null)).toBe(file);
+  }
+
+  await deleteFromDatabase(account);
+  let read = await readAgain();
+  expect(read.children.contents.map(topic => topic.name)).toEqual(names);
+  for (let [i, topic] of read.children.contents.entries()) {
+    expect((topic.content.first as Paragraph).rawHTMLDangerous).toContain(`Page ${i}`);
+    expect(topic.children.first.name).toBe(topic.name + " (part 2)");
+  }
 });
 
 test("A .md file made by another app is a topic", async () => {

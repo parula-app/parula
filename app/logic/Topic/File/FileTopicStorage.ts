@@ -380,7 +380,7 @@ export class FileTopicStorage implements TopicAccountStorage {
     // Also on file systems that ignore the case. `main` are the files of the parent.
     for (let i = 2; path.toLowerCase() == (parentFolder + mainFile).toLowerCase() ||
         parent.children.find(sibling => sibling != topic && this.paths.has(sibling) && folderOf(this.paths.get(sibling)).toLowerCase() == path.toLowerCase()); i++) {
-      path = `${basePath} (${i})`;
+      path = `${basePath} ${i}`;
     }
     return topic.children.isEmpty ? path : path + "/" + mainFile;
   }
@@ -489,13 +489,13 @@ function textFromFile(value: any, fallback: string | null): string | null {
   return text || fallback;
 }
 
-/** Without the characters that file systems or other apps don't allow.
- * Without dots at the start, which would hide the file or go to the parent folder. */
+/** Only with what `sanitize.filename()` keeps, because the Files classes refuse other names, e.g. `HarddriveDirectory.checkChildName()`.
+ * Without dots at the start or end, which would hide the file or go to the parent folder. */
 function fileName(topicName: string): string {
-  // Most file systems allow 255 bytes: 60 characters of up to 4 bytes, plus ` (2)` and the extension
+  // Most file systems allow 255 bytes: 60 characters of up to 4 bytes, plus ` 2` and the extension
   let name = Array.from(sanitize.filename(topicName, "")).slice(0, 60).join("").trim();
   while (name.startsWith(".") || name.endsWith(".")) {
-    name = name.startsWith(".") ? name.substring(1) : name.slice(0, -1);
+    name = (name.startsWith(".") ? name.substring(1) : name.slice(0, -1)).trim();
   }
-  return name || gt`Topic`;
+  return (name && sanitize.filename(name, null)) || sanitize.filename(gt`Topic`, "Topic");
 }
