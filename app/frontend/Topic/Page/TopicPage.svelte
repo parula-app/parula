@@ -40,9 +40,9 @@
       </ButtonMenu>
     </hbox>
   </hbox>
-  <Scroll on:scroll={onScroll}>
+  <Scroll bind:this={scroll} on:scroll={onScroll}>
     <Paper>
-      <vbox class="topic-page" flex>
+      <vbox class="topic-page" flex bind:offsetHeight={pageHeight}>
         <hbox class="title">
           <input type="text" bind:value={topic.name}
             on:keydown={event => catchErrors(() => onKeyEnter(event, onTitleEnter))}/>
@@ -100,9 +100,16 @@
   </Scroll>
 </vbox>
 
+<script lang="ts" context="module">
+  import type { Topic } from "../../../logic/Topic/Topic";
+
+  /** Where the user was on the page of each topic, to come back there.
+   * Only at runtime. */
+  const scrollPositions = new WeakMap<Topic, number>();
+</script>
+
 <script lang="ts">
   import type { PageContent } from "../../../logic/Topic/PageContent";
-  import { Topic } from "../../../logic/Topic/Topic";
   import { toPageBlocks, applyPageBlocks, type PageBlock } from "../../../logic/Topic/PageBlock";
   import { TopicHeadingID } from "./TopicHeadingID";
   import { EmbeddedContent, type EmbeddedRenderer } from "../../Shared/Editor/EmbeddedContent";
@@ -165,6 +172,12 @@
   /** From the section button, until the user scrolls himself.
    * The last sections often cannot scroll up to the top. */
   let clickedSection: string | null = null;
+  let scroll: Scroll;
+  let pageHeight: number;
+  /** The saved scroll position of the topic, until the user scrolls himself.
+   * Applied again while the sections load and the page grows. */
+  let restoreScrollTop: number | null = null;
+  $: pageHeight, restoreScroll();
 
   // Maps contentID (stable UUID) → live PageContent object for this editing session
   let contentRegistry = new Map<string, PageContent>();
@@ -190,6 +203,8 @@
   let pageHTML: string;
   $: topic, reload();
   function reload() {
+    restoreScrollTop = scrollPositions.get(topic) ?? 0;
+    restoreScroll();
     contentRegistry.clear();
     pageHTML = blocksToHTML(toPageBlocks(topic, (content) => {
       let id = crypto.randomUUID();
@@ -229,12 +244,22 @@
     expanded = Object.fromEntries(kSections.map(section => [section.type, !allExpanded]));
   }
 
+  function restoreScroll() {
+    if (restoreScrollTop != null) {
+      scroll?.scrollTo(restoreScrollTop);
+    }
+  }
+
   function onUserInput() {
+    restoreScrollTop = null;
     clickedSection = null;
   }
 
   function onScroll(event: UIEvent) {
     let scrollE = event.target as HTMLElement;
+    if (restoreScrollTop == null) {
+      scrollPositions.set(topic, scrollE.scrollTop);
+    }
     if (!sections.length || clickedSection) {
       return; // no section buttons, or the button decides
     }
