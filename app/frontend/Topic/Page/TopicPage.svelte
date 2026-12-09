@@ -226,12 +226,11 @@
     expanded = Object.fromEntries(kSections.map(section => [section.type, !allExpanded]));
   }
 
-  function onScroll() {
-    if (!sections.length) {
-      return; // no section buttons
-    }
-    // Some leeway for the `scroll-margin-block-start` of the sections
-    let top = sectionButtonsE.getBoundingClientRect().bottom + 10;
+  function onScroll(event: Event) {
+    // Under the section buttons, if there are any. Some leeway for the `scroll-margin-block-start` of the sections
+    let top = (sections.length
+      ? sectionButtonsE.getBoundingClientRect().bottom
+      : (event.target as HTMLElement).getBoundingClientRect().top) + 10;
     currentSection = ["notes", ...sections.map(section => section.type)]
       .findLast(section => sectionEs[section]?.getBoundingClientRect().top <= top) ?? "notes";
     let heading = [...sectionEs[currentSection].querySelectorAll<HTMLElement>("[data-topic-id]")]
