@@ -1,6 +1,6 @@
 <hbox class="add-to-topic" bind:this={anchorEl}>
   <Button plain
-    icon={TopicIcon}
+    {icon}
     {iconSize}
     iconOnly
     label={$t`Add to topic`}
@@ -22,9 +22,11 @@
 
   /** The email, contact etc. to add to a topic */
   export let target: LinkTarget;
+  export let icon: ConstructorOfATypedSvelteComponent = TopicIcon;
   export let iconSize = "16px";
   export let placement: Placement = "bottom-end";
+  /** in/out */
+  export let popupOpen = false;
 
   let anchorEl: HTMLElement;
-  let popupOpen = false;
 </script>
