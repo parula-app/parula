@@ -8,7 +8,7 @@
 </SplitterBidirectional>
 
 <script lang="ts">
-  import type { Event } from "../../logic/Calendar/Event";
+  import type { CalEvent } from "../../logic/Calendar/Event";
   import type { Collection } from "svelte-collections";
   import { selectedDate } from "./selected";
   import { CalendarRange } from "./CalendarRange";
@@ -20,7 +20,7 @@
   export let start: Date;
   /** The days of the day view */
   export let range: CalendarRange;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
 
   $: monthRange = new CalendarRange("month", start);
 </script>

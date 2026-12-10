@@ -13,7 +13,7 @@
             <InfoIcon size={16} />
           {/if}
         </span>
-        <span class="text">{message.text}</span>
+        <span class="text value">{message.text}</span>
       </hbox>
     {/each}
   </vbox>

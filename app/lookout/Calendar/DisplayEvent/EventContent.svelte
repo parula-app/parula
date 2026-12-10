@@ -1,18 +1,18 @@
 <div class="event status-{status}"
   class:past={$event.endTime <= $now}
   class:selected={$selectedEvent == event}
-  style="--event-color: {$event.color ?? $calendar?.color ?? "var(--lo-accent)"}">
+  style="--event-color: {$event.tags.first?.color ?? $event.color ?? $calendar?.color ?? "var(--lo-accent)"}">
   <div class="bar" />
   <slot />
 </div>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { EventLook } from "./EventLook";
   import { now } from "../selected";
   import { selectedEvent } from "../../../frontend/Calendar/selected";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: calendar = $event.calendar;
   $: status = new EventLook($event).status;

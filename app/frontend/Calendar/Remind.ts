@@ -1,4 +1,4 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import { openEvent } from "./open";
 import { bringAppToFront } from "../AppsBar/selectedApp";
 import { appGlobal } from "../../logic/app";
@@ -21,7 +21,7 @@ const kMaxDelayMS = k1HourMS;
  * Created only once: The condition must not depend on the current time, and
  * creating the collection again while it tells us about a change would
  * make it tell us about the same change again, endlessly. */
-let eventsWithAlarms: Collection<Event>;
+let eventsWithAlarms: Collection<CalEvent>;
 let isListening = false;
 let timeout: NodeJS.Timeout | null = null;
 /** Alarms before this time have already been shown to the user, or happened before app start */
@@ -84,7 +84,7 @@ async function showReminder() {
   }
 }
 
-async function openEventInApp(event: Event) {
+async function openEventInApp(event: CalEvent) {
   try {
     openEvent(event, false);
     bringAppToFront();
@@ -97,10 +97,10 @@ async function openEventInApp(event: Event) {
 let waitForNextReminderDebounce = new Debounce(1);
 
 /** Watches when an event gets or loses its alarm, and when the alarm time changes */
-class EventsWithAlarmsObserver extends CollectionObserver<Event> {
-  protected unsubscribeEvents = new Map<Event, () => void>();
+class EventsWithAlarmsObserver extends CollectionObserver<CalEvent> {
+  protected unsubscribeEvents = new Map<CalEvent, () => void>();
 
-  added(events: Event[]) {
+  added(events: CalEvent[]) {
     for (let event of events) {
       // The collection tells us only whether the event has an alarm, not when the alarm time changes
       this.unsubscribeEvents.set(event, event.subscribe(() => this.changed()));
@@ -108,7 +108,7 @@ class EventsWithAlarmsObserver extends CollectionObserver<Event> {
     this.changed();
   }
 
-  removed(events: Event[]) {
+  removed(events: CalEvent[]) {
     for (let event of events) {
       this.unsubscribeEvents.get(event)?.();
       this.unsubscribeEvents.delete(event);

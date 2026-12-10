@@ -33,6 +33,8 @@ export function owaResolveNamesRequest(searchTerm: string): OWARequest {
     __type: "ResolveNamesRequest:#Exchange",
     UnresolvedEntry: searchTerm,
     ReturnFullContactData: true,
+    // Only the directory has S/MIME certificates
+    SearchScope: "ActiveDirectory",
     // The S/MIME certificates are not in the default property set
     ContactDataShape: "AllProperties",
   });

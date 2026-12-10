@@ -1,5 +1,9 @@
 import { TopicAccount } from './TopicAccount';
 import { SQLTopicStorage } from './SQL/SQLTopicStorage';
+import { FileTopicStorage } from './File/FileTopicStorage';
+import type { Directory } from '../Files/Directory';
+import { myHarddrive } from '../Files/Harddrive/HarddriveAccount';
+import { getFilesDir } from '../util/backend-wrapper';
 import { DummyTopicStorage } from './SQL/DummyTopicStorage';
 import { appGlobal } from '../app';
 import { NotReached, assert } from '../util/util';
@@ -30,9 +34,34 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
   if (topicAccounts.isEmpty) {
     topicAccounts.add(await createLocalTopicAccount());
   }
+  for (let account of topicAccounts) {
+    try {
+      await setContentStorage(account);
+    } catch (ex) {
+      account.errorCallback(ex);
+    }
+  }
   return topicAccounts;
 }
 // #endif
+
+/** Adds or removes the files on this computer, as `account.saveAsLocalFiles` says, and syncs them with the database */
+export async function setContentStorage(account: TopicAccount) {
+  let local = account.contentStorage.find(storage => storage.folder.account == myHarddrive);
+  if (account.saveAsLocalFiles && !local) {
+    local = new FileTopicStorage(await localTopicsFolder(account));
+    account.contentStorage.add(local);
+    await local.sync(account);
+  } else if (!account.saveAsLocalFiles && local) {
+    account.contentStorage.remove(local);
+  }
+}
+
+/** `topics/<account ID>/` in the files folder of the app, e.g. `~/.parula/`, in My computer */
+async function localTopicsFolder(account: TopicAccount): Promise<Directory> {
+  let path = `${await getFilesDir()}/topics/${account.id}/`;
+  return await myHarddrive.getFileOrDirectory(path, true) as Directory;
+}
 
 export async function createLocalTopicAccount(): Promise<TopicAccount> {
   console.log("Creating local topic storage");

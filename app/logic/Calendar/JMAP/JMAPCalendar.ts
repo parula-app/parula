@@ -1,5 +1,5 @@
 import { Calendar, CalendarShareCombinedPermissions } from "../Calendar";
-import type { Event } from "../Event";
+import type { CalEvent } from "../Event";
 import { JMAPEvent } from "./JMAPEvent";
 import type { TJMAPCalendar, TJMAPCalendarRights } from "./TJMAPCalendar";
 import type { TJMAPCalendarEvent } from "./TJSCalendar";
@@ -316,14 +316,14 @@ export class JMAPCalendar extends Calendar {
     return { newEvents, updatedEvents };
   }
 
-  protected async saveEvents(events: Collection<Event>) {
+  protected async saveEvents(events: Collection<CalEvent>) {
     for (let event of events) {
       await event.saveLocally();
     }
   }
 
   protected async updateRecurrenceOverrides(events: Collection<JMAPEvent>) {
-    let exceptions = new ArrayColl<Event>();
+    let exceptions = new ArrayColl<CalEvent>();
     for (let event of events) {
       event.updateRecurrenceOverrides(exceptions);
     }

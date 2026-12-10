@@ -4,13 +4,12 @@
       {onSave} {onDelete} {onEditRecurrence} {onSelectAttendees}
       onCheckNames={() => eventForm?.checkNames()}
       onRefreshAvailability={() => schedulingAssistant?.refreshAvailability()}
-      onEditSignatures={() => isSignaturesOpen = true}
       bind:showEmojis bind:isSchedulingSelected bind:isTrackingSelected />
   {/key}
   <vbox flex class="form-card lo-card">
     <hbox class="title-row">
       <h1>
-        <span class="title">{$event.title || $t`Untitled *=> Placeholder for an event without a title`}</span>
+        <span class="title value">{$event.title || $t`Untitled *=> Placeholder for an event without a title`}</span>
         <span class="kind">– {kindLabel}</span>
       </h1>
       <hbox class="calendar-name lo-secondary" title={$t`Calendar`}>
@@ -20,6 +19,12 @@
       <hbox flex />
       {#if showsEditor}
         <UndoRedoButtons {editor} />
+      {/if}
+      {#if appWindow.isMainWindow}
+        <button class="pop-out" title={$t`Open in a separate window`} aria-label={$t`Open in a separate window`}
+          on:click={() => catchErrors(() => flow.popOut())}>
+          <PopOutIcon size={16} />
+        </button>
       {/if}
       <button class="close" title={$t`Close`} aria-label={$t`Close`} on:click={onCloseRequest}>
         <CloseIcon size={18} />
@@ -59,13 +64,10 @@
   <SelectNamesDialog title={$t`Select Attendees and Resources`} persons={attendeesPicks} label={$t`Required *=> Attendees who must attend the meeting`}
     on:ok={() => flow.setAttendees(attendeesPicks.contents)} on:close={() => attendeesPicks = null} />
 {/if}
-{#if isSignaturesOpen}
-  <SignaturesDialog identity={event.calendar?.inviteAs} on:close={() => isSignaturesOpen = false} />
-{/if}
 <EditorToolDialogs {editor} bind:openedTool />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { PersonUID } from "../../../logic/Abstract/PersonUID";
   import { UserError } from "../../../logic/util/util";
   import { EventEditFlow, type SeriesChoice } from "./EventEditFlow";
@@ -80,24 +82,26 @@
   import SaveChangesDialog from "./SaveChangesDialog.svelte";
   import SchedulingAssistant from "./SchedulingAssistant.svelte";
   import SelectNamesDialog from "../../Mail/Composer/SelectNamesDialog.svelte";
-  import SignaturesDialog from "../../Mail/Composer/SignaturesDialog.svelte";
   import { EditorTool } from "../../Shared/Editor/EditorTool";
   import EditorToolDialogs from "../../Shared/Editor/EditorToolDialogs.svelte";
   import UndoRedoButtons from "../../Shared/Editor/UndoRedoButtons.svelte";
   import { shownCalendarEvents } from "../../../frontend/Calendar/selected";
   import { catchErrors } from "../../../frontend/Util/error";
   import { getOSName } from "../../../frontend/Util/util";
+  import { AppWindow } from "../../../frontend/MainWindow/AppWindow";
   import CloseIcon from "lucide-svelte/icons/x";
+  import PopOutIcon from "lucide-svelte/icons/square-arrow-out-up-right";
   import type { Editor } from "@tiptap/core";
   import { onMount } from "svelte";
   import { ArrayColl } from "svelte-collections";
-  import { openComposer } from "../../../frontend/Mail/open";
+  import { MessageActions } from "../../Mail/MessageActions";
   import { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   event.startEditing();
+  const appWindow = AppWindow.current();
   const flow = new EventEditFlow(event);
   const timeEditor = new EventTimeEditor(event);
   const schedulingLabel = $t`Scheduling Assistant`;
@@ -109,7 +113,6 @@
   let isSchedulingSelected = false;
   let isTrackingSelected = false;
   let isRecurrenceOpen = false;
-  let isSignaturesOpen = false;
   let showSaveChanges = false;
   let eventForm: EventForm;
   let schedulingAssistant: SchedulingAssistant;
@@ -226,7 +229,7 @@
   }
 
   async function onKey(keyEvent: KeyboardEvent) {
-    if (keyEvent.defaultPrevented || isRecurrenceOpen || showSaveChanges || seriesChoice || attendeesPicks || openedTool || isSignaturesOpen) {
+    if (keyEvent.defaultPrevented || isRecurrenceOpen || showSaveChanges || seriesChoice || attendeesPicks || openedTool) {
       return;
     }
     let key = keyEvent.key.toLowerCase();
@@ -245,8 +248,8 @@
         return;
       }
     }
-    // Ctrl+
-    if (keyEvent.ctrlKey && !keyEvent.altKey) {
+    // Ctrl+ (or Cmd+)
+    if ((keyEvent.ctrlKey || keyEvent.metaKey) && !keyEvent.altKey) {
       if (key == "g" && !isIncoming) {
         keyEvent.preventDefault();
         keyEvent.stopPropagation();
@@ -260,7 +263,7 @@
       } else if (key == "f" && flow.isSaved) {
         keyEvent.preventDefault();
         keyEvent.stopPropagation();
-        openComposer(await IncomingInvitation.forwardEventByMail(event));
+        MessageActions.writeMail(await IncomingInvitation.forwardEventByMail(event));
         return;
       }
     }
@@ -343,6 +346,7 @@
     height: 10px;
     border-radius: 50%;
   }
+  .pop-out,
   .close {
     display: flex;
     align-items: center;
@@ -354,6 +358,9 @@
     background: none;
     color: var(--lo-fg-secondary);
     cursor: pointer;
+  }
+  .pop-out:hover {
+    background-color: var(--lo-hover-bg);
   }
   .close:hover {
     background-color: var(--lo-danger);

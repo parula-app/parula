@@ -1,5 +1,6 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
+import type { TaggableObject } from "../../logic/Abstract/Tag";
 import type { CalendarPropertiesTab } from "./CalendarPropertiesDialog.svelte";
 import { shownCalendars } from "../../frontend/Calendar/selected";
 import { k1MinuteMS } from "../../logic/util/date";
@@ -43,9 +44,9 @@ export const calendarSearchOptions = AppWindow.perWindow(() => writable<Calendar
   organizerEMail: null,
 }));
 
-export const listedEvents: Collection<Event> = AppWindow.perWindow(appWindow =>
+export const listedEvents: Collection<CalEvent> = AppWindow.perWindow(appWindow =>
   mergeColls(appWindow.uiState(shownCalendars).map(calendar => calendar.events)).filterObservable(event => EventTable.isListed(event)));
-export const allListedEvents: Collection<Event> =
+export const allListedEvents: Collection<CalEvent> =
   mergeColls(appGlobal.calendars.map(calendar => calendar.events)).filterObservable(event => EventTable.isListed(event));
 
 export interface SlotSelection {
@@ -56,7 +57,7 @@ export interface SlotSelection {
 }
 
 export interface EventPeek {
-  event: Event;
+  event: CalEvent;
   anchor: HTMLElement;
 }
 
@@ -67,6 +68,7 @@ export const inlineTitle = AppWindow.perWindow(() => writable<string | null>(nul
 export const isGoToDateOpen = AppWindow.perWindow(() => writable(false));
 export const openCalendarProperties = AppWindow.perWindow(() => writable<{ calendar: Calendar, tab: CalendarPropertiesTab } | null>(null));
 export const openSharedCalendar = AppWindow.perWindow(() => writable<{ fromAddressBook: boolean } | null>(null));
+export const openColorCategories = AppWindow.perWindow(() => writable<TaggableObject[] | null>(null));
 // <copied from="../../frontend/Calendar/CurrentTimeMarker.svelte">
 export const now = readable(new Date(), set => {
   let timeout: ReturnType<typeof setTimeout>;

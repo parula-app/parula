@@ -6,9 +6,9 @@
       <div class="message">{$t`Checking...`}</div>
     {:then}
       {#if license.isSoonExpiring}
-        <div>{$t`Your license expires in ${license.daysLeft} days, on ${getDateString(license.expiresOn)}`}</div>
+        <div class="value">{$t`Your license expires in ${license.daysLeft} days, on ${getDateString(license.expiresOn)}`}</div>
       {:else if license.isExpired}
-        <div>{$t`Your license has expired on ${getDateString(license.expiresOn)}`}</div>
+        <div class="value">{$t`Your license has expired on ${getDateString(license.expiresOn)}`}</div>
       {:else if license.valid && !wasValid}
         <HaveLicense bind:license paidJustNow />
       {:else if license.valid}

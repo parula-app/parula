@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { RulesTestAccount } from "./RulesTestAccount";
-import { FilterRuleAction } from "../../../../logic/Mail/FilterRules/FilterRuleAction";
+import { FilterRuleAction, LocalFilterRule } from "../../../../logic/Mail/FilterRules/FilterRuleAction";
+import { GraphFilterRule } from "../../../../logic/Mail/Graph/GraphFilterRule";
 import { FilterMoment } from "../../../../logic/Mail/FilterRules/FilterMoments";
 import { getTagByName } from "../../../../logic/Abstract/Tag";
 import { RuleWizardModel, RuleWizardPage } from "../../../Mail/Rules/RuleWizardModel";
@@ -179,4 +180,18 @@ test("Picking a value checks the item", () => {
   model.rule.criteria.sizeMin = 10 * 1024;
   model.valueChanged(model.item("size"));
   expect(model.isChecked(model.item("size"))).toBe(true);
+});
+
+test("For a rule that the mail server runs, the conditions and actions that the server can't run say why", () => {
+  let account = RulesTestAccount.create("a", ["Inbox"]);
+  let model = RuleWizardModel.forRule(new GraphFilterRule(account, null));
+  for (let id of ["sent-by-me", "unread", "not-flagged", "folder", "date", "flag", "mark-unread", "junk"]) { // Graph can't check dates
+    expect(model.item(id).cannotRunOnServer(model.rule), id).toContain("mail server");
+  }
+  for (let id of ["from", "words", "flagged", "attachment", "move", "assign-category", "delete", "mark-read"]) {
+    expect(model.item(id).cannotRunOnServer(model.rule), id).toBe(null);
+  }
+
+  let local = RuleWizardModel.forRule(new LocalFilterRule(account));
+  expect(local.item("sent-by-me").cannotRunOnServer(local.rule)).toBe(null);
 });

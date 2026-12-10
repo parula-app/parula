@@ -16,7 +16,7 @@ import { Calendar } from './Calendar/Calendar';
 import { Participant as CalendarParticipant } from './Calendar/Participant';
 import { InvitationResponse } from './Calendar/Invitation/InvitationStatus';
 import { Addressbook } from './Contacts/Addressbook';
-import { Event } from './Calendar/Event';
+import { CalEvent } from './Calendar/Event';
 import { EMail } from './Mail/EMail';
 import { ComposeActions } from './Mail/ComposeActions';
 import { MailIdentity } from './Mail/MailIdentity';
@@ -331,7 +331,7 @@ class FakeEMail extends EMail {
     }
   }
   get compose() {
-    return new FakeComposeActions(this);
+    return this._compose ??= new FakeComposeActions(this);
   }
   async download() {}
 }
@@ -472,7 +472,7 @@ export class FakeCalendar extends Calendar {
 
 
 
-class FakeEvent extends Event {
+class FakeEvent extends CalEvent {
   declare calendar: FakeCalendar;
   constructor(calendar: FakeCalendar, parentEvent?: FakeEvent) {
     super(calendar, parentEvent);
