@@ -834,15 +834,17 @@ async function listDirectoryContents(dirPath: string, withStats = true, includeH
     let file = {} as FileStat;
     file.name = entry.name;
     file.path = path.join(entry.parentPath, entry.name);
-    if (entry.isDirectory()) {
+    // A symlink as its target, a broken one as a file
+    let type = entry.isSymbolicLink() ? await fsPromises.stat(file.path).catch(() => entry) : entry;
+    if (type.isDirectory()) {
       file.isDirectory = true;
-    } else if (entry.isFile()) {
+    } else if (type.isFile() || type.isSymbolicLink()) {
       file.isDirectory = false;
     } else {
       continue;
     }
     if (withStats) {
-      let stat = await fsPromises.stat(file.path);
+      let stat = await fsPromises.stat(file.path).catch(() => fsPromises.lstat(file.path)); // lstat: broken symlink
       file.size = stat.size;
       file.lastMod = stat.mtime;
     }
