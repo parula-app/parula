@@ -9,6 +9,7 @@ import { DummyTopicStorage } from './SQL/DummyTopicStorage';
 import { sharedTopics } from './Import/SharedTopics';
 import { appGlobal } from '../app';
 import { NotReached, assert } from '../util/util';
+import { Cancelled } from '../util/flow/Abortable';
 import { gt } from '../../l10n/l10n';
 import type { Collection } from 'svelte-collections';
 import { Topic } from './Topic';
@@ -54,12 +55,13 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
 
 /** Adds or removes the files on this computer and on the Files account, as `account.saveAsLocalFiles`
  * and `account.filesAccountID` say, and syncs them with the database. Also the folders of the topics that the user shares.
- * Another Files account gets all topics, so this copies them there. The old one keeps its files.
+ * Another Files account gets all topics, so this copies those that it doesn't have yet. The old one keeps its files.
  * @param onProgress While writing the topics on the Files account: `done` of `total` topics
+ * @param abort Stops copying the topics to another Files account, with `Cancelled`. The old one stays in use then.
  * @throws if the Files account can't be reached, or if some topics could not be written there */
-export async function setContentStorage(account: TopicAccount, onProgress?: (done: number, total: number) => void) {
+export async function setContentStorage(account: TopicAccount, onProgress?: (done: number, total: number) => void, abort?: AbortController) {
   await setLocalStorage(account);
-  await setServerStorage(account, onProgress);
+  await setServerStorage(account, onProgress, abort);
   await setPublishedStorage(account);
 }
 
@@ -92,20 +94,29 @@ async function setLocalStorage(account: TopicAccount) {
   }
 }
 
-/** Adds, removes or replaces the files on the Files account, as `account.filesAccountID` says, and syncs them with the database */
-async function setServerStorage(account: TopicAccount, onProgress?: (done: number, total: number) => void) {
+/** Adds, removes or replaces the files on the Files account, as `account.filesAccountID` says, and syncs them with the database.
+ * While copying the topics to another Files account, the old one stays in use, so that a cancel loses nothing. */
+async function setServerStorage(account: TopicAccount, onProgress?: (done: number, total: number) => void, abort?: AbortController) {
   let filesAccount = account.filesAccount;
-  let server = account.contentStorage.find(storage => storage.folder.account != myHarddrive && !storage.branch);
-  if (server && server.folder.account != filesAccount) {
-    account.contentStorage.remove(server);
-    server = null;
-  }
-  if (!filesAccount || server) {
+  let old = account.contentStorage.find(storage => storage.folder.account != myHarddrive && !storage.branch);
+  if (old?.folder.account == filesAccount) {
     return;
   }
-  server = new FileTopicStorage(await serverTopicsFolder(filesAccount));
-  account.contentStorage.add(server);
-  await server.sync(account, onProgress);
+  if (!filesAccount) {
+    account.contentStorage.remove(old);
+    return;
+  }
+  let server: FileTopicStorage | null = null;
+  try {
+    server = new FileTopicStorage(await serverTopicsFolder(filesAccount));
+    account.contentStorage.add(server);
+    await server.sync(account, onProgress, abort);
+  } catch (ex) {
+    // After an error, the new one stays, and the next sync writes what's missing
+    account.contentStorage.remove(ex instanceof Cancelled ? server : old);
+    throw ex;
+  }
+  account.contentStorage.remove(old);
   // The topics that the server had newer, e.g. from another device
   for (let other of account.contentStorage.contents) {
     if (other != server) {

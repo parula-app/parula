@@ -21,6 +21,7 @@ import { createRootTopic, newTopicAccountForProtocol, readTopicAccounts, setCont
 import { WebDAVAccount } from "../../../../logic/Files/WebDAV/WebDAVAccount";
 import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
 import { myHarddrive } from "../../../../logic/Files/Harddrive/HarddriveAccount";
+import { Cancelled } from "../../../../logic/util/flow/Abortable";
 import { InProcessSQLiteDatabase } from "../../util/inProcessSQLite";
 import * as webdavServer from "webdav-server";
 import * as webdavClient from "webdav";
@@ -33,13 +34,15 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 const v2 = (webdavServer as any).v2;
 let server: any;
 let serverURL: string;
+/** The files of the server on the disk */
+let serverDir: string;
 /** Checks the files on the server, without our classes */
 let verify: webdavClient.WebDAVClient;
 
 beforeAll(async () => {
   let tempDir = mkdtempSync(path.join(tmpdir(), "topic-server-test-"));
-  let serverDir = path.join(tempDir, "server");
-  for (let i = 1; i <= 12; i++) { // one or two per test, because the files stay on the server
+  serverDir = path.join(tempDir, "server");
+  for (let i = 1; i <= 15; i++) { // one or two per test, because the files stay on the server
     await fs.mkdir(path.join(serverDir, "cloud" + i), { recursive: true });
   }
   appGlobal.me = new Person();
@@ -272,6 +275,84 @@ test("Sync between devices: Changes and new topics of another device come in, an
   await syncContentStorage(account);
   expect(account.topics.length).toBe(count);
   expect(root.children.contents.map(topic => topic.name)).toEqual(["Shared plan"]);
+});
+
+test("A Files account that already has the topics: only the changed ones are written, by name, time and size in the listing", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  await newTopic(project, "Task", "<p>Do it</p>");
+  let other = await newTopic(root, "Other", "<p>Later</p>");
+  let cloud = newFilesAccount("cloud13");
+  await cloud.login(false);
+  let uploads: string[] = [];
+  let downloads: string[] = [];
+  let realPut = cloud.client.putFileContents.bind(cloud.client);
+  vi.spyOn(cloud.client, "putFileContents").mockImplementation(async (filePath: string, data: any, options?: any) => {
+    uploads.push(filePath);
+    let result = await realPut(filePath, data, options);
+    // Like Nextcloud: the file gets the time of `X-OC-MTime`, in seconds
+    let time = new Date(Number(options.headers["X-OC-MTime"]) * 1000);
+    await fs.utimes(path.join(serverDir, "cloud13", filePath), time, time);
+    return result;
+  });
+  let realGet = cloud.client.getFileContents.bind(cloud.client);
+  vi.spyOn(cloud.client, "getFileContents").mockImplementation(async (filePath: string, options?: any) => {
+    downloads.push(filePath);
+    return await realGet(filePath, options);
+  });
+  account.filesAccountID = cloud.id;
+  await setContentStorage(account);
+  expect(uploads.length).toBeGreaterThan(0);
+
+  // Back to this computer only, a change there, and then again to the Files account
+  account.filesAccountID = null;
+  await setContentStorage(account);
+  (other.content.first as Paragraph).rawHTMLDangerous = "<p>Changed</p>";
+  await other.save();
+  uploads.length = 0;
+  downloads.length = 0;
+  account.filesAccountID = cloud.id;
+  await setContentStorage(account);
+  expect(uploads.length).toBeGreaterThan(0);
+  for (let upload of uploads) {
+    expect(upload).toContain("Other.");
+  }
+  expect(downloads).toEqual([]);
+  expect(await onServer("/cloud13/Topics/Other.md")).toContain("Changed");
+});
+
+test("Cancel while copying the topics to another Files account: the old one stays in use with all topics, and a new try copies the rest", async () => {
+  let account = await newAccount();
+  for (let i = 1; i <= 5; i++) {
+    await newTopic(root, "Topic " + i, `<p>Text ${i}</p>`);
+  }
+  account.filesAccountID = newFilesAccount("cloud14").id;
+  await setContentStorage(account);
+  let old = account.contentStorage.first;
+
+  let cloud = newFilesAccount("cloud15");
+  account.filesAccountID = cloud.id;
+  let abort = new AbortController();
+  let onProgress = (done: number) => {
+    if (done == 2) {
+      abort.abort();
+    }
+  };
+  await expect(setContentStorage(account, onProgress, abort)).rejects.toBeInstanceOf(Cancelled);
+  expect(account.contentStorage.contents).toEqual([old]);
+  expect(await namesOnServer("/cloud15/Topics")).not.toContain("Topic 5.md");
+
+  // The Settings set the old Files account again, and it stays in use
+  account.filesAccountID = old.folder.account.id;
+  await setContentStorage(account);
+  expect(account.contentStorage.contents).toEqual([old]);
+  await newTopic(root, "After the cancel", "<p>Still here</p>");
+  expect(await onServer("/cloud14/Topics/After the cancel.md")).toContain("Still here");
+  expect(await namesOnServer("/cloud14/Topics")).toContain("Topic 5.md");
+
+  account.filesAccountID = cloud.id;
+  await setContentStorage(account);
+  expect(await namesOnServer("/cloud15/Topics")).toEqual(await namesOnServer("/cloud14/Topics"));
 });
 
 test("Other storages of single topics stay when the Files account of the topics changes", async () => {

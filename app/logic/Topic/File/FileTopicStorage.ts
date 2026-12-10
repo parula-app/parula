@@ -10,6 +10,7 @@ import { Directory } from "../../Files/Directory";
 import type { File } from "../../Files/File";
 import { convertHTMLToMarkdown, convertMarkdownToHTML, sanitizeHTMLForEditor } from "../../util/convertHTML";
 import { Lock } from "../../util/flow/Lock";
+import { Cancelled } from "../../util/flow/Abortable";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../../l10n/l10n";
 import { ArrayColl } from "svelte-collections";
@@ -116,8 +117,9 @@ export class FileTopicStorage implements TopicAccountStorage {
   /** Reads the topics that changed in the files into the database, and writes the files of the topics
    * that changed in the app. Also when the user turns on these files, and again later, e.g. for the changes of other devices.
    * @param onProgress While writing the files: `done` of `total` topics
+   * @param abort Stops writing the files, with `Cancelled`
    * @throws after writing all others, if some topics could not be written */
-  async sync(account: TopicAccount, onProgress?: (done: number, total: number) => void): Promise<void> {
+  async sync(account: TopicAccount, onProgress?: (done: number, total: number) => void, abort?: AbortController): Promise<void> {
     let outdated = new Set<Topic>();
     let lock = await this.lock.lock();
     try {
@@ -146,6 +148,9 @@ export class FileTopicStorage implements TopicAccountStorage {
     let error: Error | null = null;
     let done = 0;
     for (let topic of outdated) {
+      if (abort?.signal.aborted) {
+        throw new Cancelled("Cancelled");
+      }
       try {
         await this.writeFiles(topic);
       } catch (ex) {
@@ -238,7 +243,7 @@ export class FileTopicStorage implements TopicAccountStorage {
     if (topic && Math.max(mdTime, jsonTime) <= topic.lastMod?.getTime()) {
       this.paths.set(topic, filesPath);
       this.positions.set(topic, parent.children.indexOf(topic));
-      if (Math.min(hasNotes ? mdTime : jsonTime, jsonTime) < topic.lastMod.getTime()) {
+      if (Math.min(hasNotes ? mdTime : jsonTime, jsonTime) < topic.lastMod.getTime() && !this.hasSameFiles(topic, md, jsonld)) {
         outdated.add(topic);
       }
       return topic;
@@ -325,7 +330,7 @@ export class FileTopicStorage implements TopicAccountStorage {
       if (this.parts.includes(TopicPart.Notes)) {
         await this.writeFile(path + ".md", this.toMarkdown(topic), time);
       }
-      await this.writeFile(path + ".jsonld", JSON.stringify(this.toJSONLD(topic), null, 2) + "\n", time);
+      await this.writeFile(path + ".jsonld", this.toJSONLDText(topic), time);
       // The parent may have got its first sub-topic, and after a move, the old parent may have lost its last one
       await this.move(topic.parent);
       if (oldPath) {
@@ -467,6 +472,18 @@ export class FileTopicStorage implements TopicAccountStorage {
       .join("");
     let markdown = convertHTMLToMarkdown(html);
     return markdown ? markdown + "\n" : "";
+  }
+
+  /** Whether the listing has the files as we would write them, by size and time in seconds (as on WebDAV), e.g. uploaded before */
+  protected hasSameFiles(topic: Topic, md: File | undefined, jsonld: File | undefined): boolean {
+    let seconds = (time: number) => Math.floor(time / 1000);
+    let isSame = (file: File | undefined, content: string) => !!file && file.size == new Blob([content]).size &&
+      seconds(lastModOf(file)) == seconds(topic.lastMod.getTime());
+    return (!this.parts.includes(TopicPart.Notes) || isSame(md, this.toMarkdown(topic))) && isSame(jsonld, this.toJSONLDText(topic));
+  }
+
+  protected toJSONLDText(topic: Topic): string {
+    return JSON.stringify(this.toJSONLD(topic), null, 2) + "\n";
   }
 
   protected toJSONLD(topic: Topic): any {
