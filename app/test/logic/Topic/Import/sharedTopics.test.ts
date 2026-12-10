@@ -12,6 +12,7 @@ import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage
 import { Directory } from "../../../../logic/Files/Directory";
 import { SharedTopics } from "../../../../logic/Topic/Import/SharedTopics";
 import { TopicImport } from "../../../../logic/Topic/Import/TopicImport";
+import { FileTopicStorage } from "../../../../logic/Topic/File/FileTopicStorage";
 import { Topic } from "../../../../logic/Topic/Topic";
 import { TopicAccount } from "../../../../logic/Topic/TopicAccount";
 import { setContentStorage, syncContentStorage } from "../../../../logic/Topic/TopicAccounts";
@@ -504,4 +505,127 @@ test("A hostile placements file changes nothing", async () => {
     expect(a.topicAccount.imports.first.topic.parent.name).toBe("Alice");
     expect(({} as any).polluted).toBeUndefined();
   }
+});
+
+/** The folder on the server, listed, as the Files app shows it */
+async function filesFolder(folder: string): Promise<Directory> {
+  let dir = await nextcloud.findDirectoryByPath("/" + folder + "/");
+  await dir.listContents();
+  return dir;
+}
+
+test("A topic folder in the Files app, which the server doesn't list as shared, goes where the user chose it, read-only", async () => {
+  await topicFolder("Bob/Launch", "Product launch");
+  await subTopic("Bob/Launch", "Press kit");
+  let sharedTopics = new SharedTopics();
+  let work = await rootOf().newChild("Work");
+  let dir = await filesFolder("Bob/Launch");
+  expect(FileTopicStorage.isTopicFolder(dir)).toBe(true);
+  expect(FileTopicStorage.isTopicFolder(await filesFolder("Bob"))).toBe(false);
+  expect(sharedTopics.topicOfFolder(dir)).toBeNull();
+
+  let topic = await sharedTopics.importFolder(dir, work);
+  expect(topic.parent).toBe(work);
+  expect(topic.name).toBe("Product launch");
+  expect(names(topic.children.contents)).toEqual(["Press kit"]);
+  expect(sharedTopics.topicOfFolder(dir)).toBe(topic);
+  let imp = TopicImport.of(topic);
+  expect(imp.readonly).toBe(true);
+  expect(await sharedTopics.importFolder(dir, rootOf())).toBe(topic);
+  expect(account.imports.length).toBe(1);
+
+  // The server doesn't list it, but it stays, and it syncs
+  await subTopic("Bob/Launch", "Website");
+  await sharedTopics.refresh();
+  expect(imp.isShared).toBe(true);
+  expect(names(topic.children.contents)).toEqual(["Press kit", "Website"]);
+
+  // After the start of the app
+  let restored = TopicImport.fromConfigJSON(imp.toConfigJSON(), account);
+  expect(restored.share.id).toBeNull();
+  expect(restored.topicID).toBe(topic.id);
+
+  // Removed, and added again
+  await topic.deleteIt();
+  expect(sharedTopics.topicOfFolder(dir)).toBeNull();
+  let again = await sharedTopics.importFolder(dir, work);
+  expect(again.parent).toBe(work);
+  expect(account.imports.contents).toEqual([imp]);
+  expect(imp.removed).toBe(false);
+
+  // Deleted on the server
+  await fs.rm(path.join(serverDir, "Bob", "Launch"), { recursive: true });
+  await sharedTopics.refresh();
+  expect(imp.isShared).toBe(false);
+  expect(again.parent).toBe(work);
+});
+
+test("A hostile topic folder in the Files app can't change our topics, and isn't written", async () => {
+  let sharedTopics = new SharedTopics();
+  let work = await rootOf().newChild("Work");
+  let plan = await work.newChild("Plan");
+  // Too big, not JSON, no UUID
+  await fs.mkdir(path.join(serverDir, "Huge"));
+  await fs.writeFile(path.join(serverDir, "Huge", "main.jsonld"), JSON.stringify({ "@id": "urn:uuid:" + crypto.randomUUID(), name: "x".repeat(2000000) }));
+  await fs.mkdir(path.join(serverDir, "NotJSON"));
+  await fs.writeFile(path.join(serverDir, "NotJSON", "main.jsonld"), "<script>alert(1)</script>");
+  await topicFolder("NoUUID", "No UUID", { "@id": "../../etc" });
+  for (let folder of ["Huge", "NotJSON", "NoUUID"]) {
+    await expect(sharedTopics.importFolder(await filesFolder(folder), work), folder).rejects.toThrow();
+  }
+  expect(account.imports.isEmpty).toBe(true);
+  expect(names(work.children.contents)).toEqual(["Plan"]);
+
+  // The IDs of our topics, hostile names
+  await topicFolder("Evil", "Evil\x00\n<img src=x onerror=alert(1)> ", { "@id": "urn:uuid:" + work.id });
+  await fs.writeFile(path.join(serverDir, "Evil", "Stolen.jsonld"), JSON.stringify({ "@id": "urn:uuid:" + plan.id, name: "Stolen" }));
+  for (let name of ["CON", "COM3", "$(touch pwned) `id`", "y".repeat(250)]) {
+    await fs.writeFile(path.join(serverDir, "Evil", name + ".md"), "Text\n");
+  }
+  let dir = await filesFolder("Evil");
+  // As a server could send it, if a Files account didn't sanitize it
+  dir.name = "../../C:\\CON $(id) `x`\x00";
+  let topic = await sharedTopics.importFolder(dir, work);
+  let imp = TopicImport.of(topic);
+  for (let bad of ["/", "\\", "$", "`", "\x00"]) {
+    expect(imp.share.name).not.toContain(bad);
+  }
+  expect(topic.id).not.toBe(work.id);
+  expect(topic.name).not.toContain("\x00");
+  expect(topic.name).not.toContain("\n");
+  expect(work.parent).toBe(rootOf());
+  expect(plan.parent).toBe(work);
+  expect(plan.name).toBe("Plan");
+  expect(topic.descendants).not.toContain(plan);
+  expect(account.topics.contents.filter(other => other.id == plan.id)).toEqual([plan]);
+
+  // Read-only: Our changes don't go into the folder
+  let before = (await fs.readdir(path.join(serverDir, "Evil"))).sort();
+  let main = await fs.readFile(path.join(serverDir, "Evil", "main.jsonld"), "utf8");
+  topic.name = "Changed";
+  await topic.save();
+  await topic.newChild("New");
+  await topic.children.first.deleteIt();
+  expect((await fs.readdir(path.join(serverDir, "Evil"))).sort()).toEqual(before);
+  expect(await fs.readFile(path.join(serverDir, "Evil", "main.jsonld"), "utf8")).toBe(main);
+
+  // Not into a topic that another user shared, where its files would go into the folder of the other user
+  await topicFolder("Other", "Other");
+  await expect(sharedTopics.importFolder(await filesFolder("Other"), topic)).rejects.toThrow();
+  expect(account.imports.length).toBe(1);
+});
+
+test("A folder of our own topics on the Files account is our topic, not a new one", async () => {
+  account.filesAccountID = nextcloud.id;
+  await setContentStorage(account);
+  let work = await rootOf().newChild("Work");
+  await work.newChild("Plan");
+  let sharedTopics = new SharedTopics();
+  let dir = await filesFolder("Topics/Work");
+  expect(FileTopicStorage.isTopicFolder(dir)).toBe(true);
+
+  expect(sharedTopics.topicOfFolder(dir)).toBe(work);
+  expect(await sharedTopics.importFolder(dir, rootOf())).toBe(work);
+  expect(account.imports.isEmpty).toBe(true);
+  expect(sharedTopics.topicOfFolder(await filesFolder("Topics"))).toBeNull();
 });

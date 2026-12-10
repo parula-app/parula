@@ -6,7 +6,8 @@ import type { Sharee } from "./Share";
  * All values come from the server. */
 export class ReceivedShare {
   readonly account: FileSharingAccount;
-  /** The server's ID of the share. Only for requests to the server and as key. */
+  /** The server's ID of the share. Only for requests to the server and as key.
+   * null: The server doesn't list it, and the user added the folder in the Files app @see `SharedTopics.importFolder()` */
   id: string;
   /** The server's path of the shared folder or file among our files, verbatim: only for requests to the server and as lookup key, never for a local path */
   path: string;
