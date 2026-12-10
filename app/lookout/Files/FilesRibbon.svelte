@@ -84,7 +84,7 @@
             {/each}
           </RibbonMenuButton>
         {/if}
-        <AddToTopicRibbonButton target={file} disabled={!file && $t`Select a file first`} />
+        <AddToTopicRibbonButton target={selected} disabled={!selected && $t`Select a file or folder first`} />
         <RibbonButton label={$t`Delete`} icon={DeleteIcon}
           onClick={deleteSelected}
           disabled={!selected && $t`Select a file or folder first`}
