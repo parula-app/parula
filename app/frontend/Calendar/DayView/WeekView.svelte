@@ -19,7 +19,7 @@
 <NewEventMenu bind:this={newEventMenu} />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { CalendarRange } from "../CalendarRange";
   import { getToday } from "../../../logic/util/date";
   import DayViewGrid from "./DayViewGrid.svelte";
@@ -32,7 +32,7 @@
 
   export let start: Date;
   export let range: CalendarRange;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   /* Number of hours visible at the same time. Larger range reduces size per hour.
    * Other hours are available on scroll. */
   export let showHours = 10;

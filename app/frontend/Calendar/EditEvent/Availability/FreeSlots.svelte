@@ -80,7 +80,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../../logic/Calendar/Event";
   import type { Participant } from "../../../../logic/Calendar/Participant";
   import type { FreeBusy, FreeBusySlot } from "../../../../logic/Calendar/FreeBusy";
   import AvailabilityLoader from "./AvailabilityLoader.svelte";
@@ -99,7 +99,7 @@
 
   /** The meeting. "Use this time" moves it.
    * in/out */
-  export let event: Event;
+  export let event: CalEvent;
   /** How many hours fit at least into the visible height.
    * A higher view shows more hours. */
   export let showHours = 5;

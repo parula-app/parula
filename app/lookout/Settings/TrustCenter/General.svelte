@@ -12,30 +12,36 @@
             <span class="hint">{$t`You don't have a Digital ID for ${identity.emailAddress} yet. Import one or get a new one below.`}</span>
           {/if}
           {#if key}
-            <span>{$t`Issued to *=> Owner of the Digital ID`}</span>
-            <span class="value">{key.userIDs.contents.join(", ") || "-"}</span>
-            <span>{$t`Issued by *=> Certificate authority that certified the Digital ID`}</span>
-            <span class="value">{key.caName || $t`Not certified by a certification authority`}</span>
-            <span>{$t`Valid to *=> Date until which the Digital ID is valid`}</span>
-            <span class="value">{key.expires ? getDateString(key.expires) : $t`No end date`}</span>
-            <span>{$t`Verification code`}</span>
-            <span class="value code">{key.fingerprintDisplay}</span>
-            {#if key instanceof SMIMEPrivateKey}
-              <span>{$t`Certificate`}</span>
-              <vbox class="status">
-                {#await statusAsync then status}
-                  <span class="value">{keyStatusText(status)}</span>
-                  {#if needsCertificate(status)}
-                    <hbox class="buttons">
-                      <DialogButton label={$t`Request Certificate…`} onClick={() => { isRequestOpen = true; }} />
-                      <DialogButton label={$t`Add Certificate…`} onClick={onAddCertificate} />
-                    </hbox>
-                  {/if}
-                {:catch ex}
-                  <span class="value error">{ex?.message ?? ex}</span>
-                {/await}
-              </vbox>
-            {/if}
+            {#each keyParts as keyPart}
+              {#if keyParts.length > 1}
+                <span class="key-part">{keyPart == key ? $t`Signing certificate` : $t`Encryption certificate`}</span>
+                <span class="value">{keyPart.cipher}</span>
+              {/if}
+              <span>{$t`Issued to *=> Owner of the Digital ID`}</span>
+              <span class="value">{keyPart.userIDs.contents.join(", ") || "-"}</span>
+              <span>{$t`Issued by *=> Certificate authority that certified the Digital ID`}</span>
+              <span class="value">{keyPart.caName || $t`Not certified by a certification authority`}</span>
+              <span>{$t`Valid to *=> Date until which the Digital ID is valid`}</span>
+              <span class="value">{keyPart.expires ? getDateString(keyPart.expires) : $t`No end date`}</span>
+              <span>{$t`Verification code`}</span>
+              <span class="value code">{keyPart.fingerprintDisplay}</span>
+              {#if keyPart instanceof SMIMEPrivateKey}
+                <span>{$t`Certificate`}</span>
+                <vbox class="status">
+                  {#await keyPart.keyStatus() then status}
+                    <span class="value">{keyStatusText(status)}</span>
+                    {#if needsCertificate(status)}
+                      <hbox class="buttons">
+                        <DialogButton label={$t`Request Certificate…`} onClick={() => { requestKey = keyPart; }} />
+                        <DialogButton label={$t`Add Certificate…`} onClick={() => onAddCertificate(keyPart)} />
+                      </hbox>
+                    {/if}
+                  {:catch ex}
+                    <span class="value error">{ex?.message ?? ex}</span>
+                  {/await}
+                </vbox>
+              {/if}
+            {/each}
           {/if}
         </grid>
         <Checkbox label={$t`Encrypt contents and attachments for outgoing messages`}
@@ -91,9 +97,9 @@
   <GetDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
     on:close={() => { isGetOpen = false; }} />
 {/if}
-{#if isRequestOpen && key instanceof SMIMEPrivateKey}
-  <GetDigitalIDDialog {identity} {identities} {key} on:change={event => onKeysChanged(event.detail)}
-    on:close={() => { isRequestOpen = false; }} />
+{#if requestKey}
+  <GetDigitalIDDialog {identity} {identities} key={requestKey} on:change={event => onKeysChanged(event.detail)}
+    on:close={() => { requestKey = null; }} />
 {/if}
 <FileSelector bind:this={fileSelector} {acceptFileTypes} />
 
@@ -144,7 +150,7 @@
   let exportContent: ExportDigitalID;
   let exportDisabled: string | false = false;
   let isGetOpen = false;
-  let isRequestOpen = false;
+  let requestKey: SMIMEPrivateKey | null = null;
 
   $: identityOptions = identities.map(listed => ({ value: listed, label: identityLabel(listed) }));
   $: privateKeys = identity?.encryptionPrivateKeys;
@@ -159,7 +165,7 @@
   $: noKeyReason = !identity ? null
     : key ? $t`Your Digital ID for ${identity.emailAddress} is waiting for its certificate. Request or add it above.`
     : $t`You don't have a Digital ID for ${identity.emailAddress} yet. Import one or get a new one below.`;
-  $: statusAsync = key instanceof SMIMEPrivateKey ? key.keyStatus() : Promise.resolve(null);
+  $: keyParts = $key?.keyParts ?? [key];
 
   function reload() {
     if (key && identity?.encryptionPrivateKeys.contains(key)) {
@@ -207,13 +213,12 @@
     reload();
   }
 
-  async function onAddCertificate() {
+  async function onAddCertificate(keyPart: SMIMEPrivateKey) {
     let file = await fileSelector.selectFile();
-    if (!file || !(key instanceof SMIMEPrivateKey)) {
+    if (!file) {
       return;
     }
-    await addCertificateFile(identity, key, file);
-    statusAsync = key.keyStatus();
+    await addCertificateFile(identity, keyPart, file);
     key = key;
   }
 </script>
@@ -236,6 +241,9 @@
   }
   .status {
     gap: 8px;
+  }
+  .key-part {
+    font-weight: bold;
   }
   .buttons {
     gap: 8px;

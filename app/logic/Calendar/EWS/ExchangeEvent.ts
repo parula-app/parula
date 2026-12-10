@@ -1,7 +1,7 @@
-import { Event } from "../Event";
+import { CalEvent } from "../Event";
 import type { ExchangeMailAccount } from "../../Mail/EWS/ExchangeMailAccount";
 
-export class ExchangeEvent extends Event {
+export class ExchangeEvent extends CalEvent {
   /** The time zone in which the server sent the times of this all-day event.
    * `setAllDayTimeToLocalMidnight()` clears `timezone`, but occurrence dates
    * that the server sends still need the same conversion as the event times. */
@@ -45,8 +45,9 @@ export class ExchangeEvent extends Event {
   async prepareSaveToServer(): Promise<void> {
     await super.prepareSaveToServer();
     let account = this.calendar.mainAccount as ExchangeMailAccount;
+    let mailboxTags = account.tagsOfMailbox(this.calendar);
     for (let tag of this.tags) {
-      account.tags.add(tag)
+      mailboxTags.add(tag)
         .catch(account.errorCallback);
     }
   }

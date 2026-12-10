@@ -1,5 +1,7 @@
 import { PGPPublicKey, type OpenPGPModule } from "./PGPPublicKey";
 import type { PrivateKey } from "../PrivateKey";
+import type { PublicKey } from "../PublicKey";
+import type { MailIdentity } from "../../MailIdentity";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { notifyChangedProperty } from "../../../util/Observable";
 import { assert } from "../../../util/util";
@@ -49,6 +51,14 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
     return key;
   }
 
+  get keyParts(): (PublicKey & PrivateKey)[] {
+    return [this];
+  }
+
+  addToIdentity(identity: MailIdentity) {
+    identity.encryptionPrivateKeys.add(this);
+  }
+
   publicKey(): PGPPublicKey {
     let publicKey = new PGPPublicKey();
     publicKey.fromJSON(this.toJSON());
@@ -57,6 +67,30 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
 
   privateKeyAsFile(): File {
     return this.keyAsFile(this.privateKeyArmored, "application/pgp-secret-keys", "SecretKey", "asc");
+  }
+
+  /** Adds an ML-KEM-768+X25519 encryption subkey, like new keys have, if the key has none.
+   * Apps that know ML-KEM-768+X25519 then encrypt to it, so apps that don't know it can't
+   * read these mails, even with this secret key.
+   * The caller saves the identity. */
+  async addPostQuantumSubkey() {
+    if (await this.hasPostQuantumSubkey()) {
+      return;
+    }
+    const openPGP = await import("openpgp");
+    // A v4 key gets a v4 subkey. RFC 9980 section 3.5
+    let openpgpKey = await this.openPGPPrivateKey(openPGP);
+    let key = await openpgpKey.addSubkey({ type: "pqc" });
+    let privateKey = this.passphrase
+      ? await openPGP.encryptKey({ privateKey: key, passphrase: this.passphrase })
+      : key;
+    this.privateKeyArmored = privateKey.armor();
+    this._openPGPPrivateKey = key;
+    this._openPGPPublicKey = key.toPublic();
+    this.publicKeyArmored = this._openPGPPublicKey.armor();
+    this.cipher += ", ML-KEM-768+X25519";
+    this.didBackup = false; // The earlier backup lacks the new subkey, so it can't read the mails to it
+    this.notifyObservers();
   }
 
   /** Generates a new private key from scratch.

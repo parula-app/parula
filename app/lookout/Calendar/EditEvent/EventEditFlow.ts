@@ -1,4 +1,4 @@
-import { type Event, RecurrenceCase } from "../../../logic/Calendar/Event";
+import { type CalEvent, RecurrenceCase } from "../../../logic/Calendar/Event";
 import type { RecurrenceRule } from "../../../logic/Calendar/RecurrenceRule";
 import { Participant } from "../../../logic/Calendar/Participant";
 import type { PersonUID } from "../../../logic/Abstract/PersonUID";
@@ -17,18 +17,18 @@ import { gt } from "../../../l10n/l10n";
 export type SeriesChoice = "occurrence" | "following" | "series";
 
 export class EventEditFlow {
-  readonly event: Event;
+  readonly event: CalEvent;
   pattern: RecurrencePattern;
   protected onClosed: () => void;
   protected readonly appWindow = AppWindow.current();
 
-  constructor(event: Event, onClosed: () => void = () => goBack()) {
+  constructor(event: CalEvent, onClosed: () => void = () => goBack()) {
     this.event = event;
     this.onClosed = onClosed;
     this.pattern = RecurrencePattern.fromEvent(event);
   }
 
-  get master(): Event {
+  get master(): CalEvent {
     return this.event.parentEvent ?? this.event;
   }
 
@@ -174,7 +174,7 @@ export class EventEditFlow {
     this.close();
   }
 
-  async saveEvent(event: Event) {
+  async saveEvent(event: CalEvent) {
     if (!event.calendar.events.contains(event)) {
       event.calendar.events.add(event);
     }
@@ -242,12 +242,12 @@ export class EventEditFlow {
     EventEditFlow.moveRecurrence(master, rule, EventEditFlow.daysBetween(ruleStart, master.startTime));
   }
 
-  protected static moveRecurrence(master: Event, rule: RecurrenceRule, dayShift: number) {
+  protected static moveRecurrence(master: CalEvent, rule: RecurrenceRule, dayShift: number) {
     let { frequency, interval, week, weekdays } = rule;
     master.newRecurrenceRule(frequency, interval, week, weekdays?.map(weekday => (weekday + dayShift % 7 + 7) % 7));
   }
 
-  protected applySeriesTimesTo(remainder: Event) {
+  protected applySeriesTimesTo(remainder: CalEvent) {
     let series = this.event.parentEvent;
     let before = series.unedited;
     if (!before) {
@@ -378,7 +378,7 @@ export class EventEditFlow {
   }
 
   // <copied from="../../../frontend/Calendar/EditEvent/ParticipantsBox.svelte" onAddPerson()>
-  static addParticipant(event: Event, person: PersonUID) {
+  static addParticipant(event: CalEvent, person: PersonUID) {
     let participant = new Participant(person.emailAddress, person.name, InvitationResponse.Unknown);
     participant.person = person.findPerson(); // GAL entry is in no cached address book
     event.participants.add(participant);

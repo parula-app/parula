@@ -97,6 +97,33 @@ test("Strip path separators from filenames", () => {
   expect(sanitize.filename("Ünïcödé Ñame.pdf")).toBe("Ünïcödé Ñame.pdf");
 });
 
+test("Filenames keep the characters that are safe on all file systems and in URLs", () => {
+  for (let name of ["Ben's notes.txt", "Report (final).pdf", "Invoice 12, copy.pdf", "Tom & Jerry.mp4", "Done!.txt"]) {
+    expect(sanitize.filename(name)).toBe(name);
+  }
+});
+
+test("Filenames lose the characters that are not safe everywhere", () => {
+  for (let char of ["~", "$", "`", "#", "%", "[", "]", "{", "}", "^", ";", "=", "+", "@", "<", ">", ":", "\"", "/", "\\", "|", "?", "*", "\0", "\n", "\u202E"]) {
+    let filename = sanitize.filename(`a${char}b.txt`);
+    expect(filename, char).not.toContain(char);
+    expect(filename, char).toContain("b.txt");
+  }
+});
+
+test("Filenames keep combining marks, e.g. of Hindi, Thai or decomposed accents", () => {
+  // "New Folder" in bn, fa, hi, ta, th and tlh
+  for (let name of ["নতুন ফোল্ডার", "پوشهٔ جدید", "नया फ़ोल्डर", "புதிய கோப்புறை", "โฟลเดอร์ใหม่", "ngaSwI' chu'", "Cafe\u0301.txt"]) {
+    expect(sanitize.filename(name)).toBe(name);
+  }
+});
+
+test("An empty filename gives the fallback", () => {
+  expect(sanitize.filename("", null)).toBeNull();
+  expect(sanitize.filename(null, "file")).toBe("file");
+  expect(() => sanitize.filename("")).toThrow();
+});
+
 test("Strip path separators from filenames, without Unicode regexp support", () => {
   // node.js mobile has no `\p{Letter}` and throws
   let unicodeRegexp = sanitize.regexpFilename;
@@ -109,6 +136,7 @@ test("Strip path separators from filenames, without Unicode regexp support", () 
     expect(sanitize.filename("invoice.pdf")).toBe("invoice.pdf");
     expect(sanitize.filename("../../../home/u/.bashrc")).toBe("......homeu.bashrc");
     expect(sanitize.filename("a/b/c.txt")).toBe("abc.txt");
+    expect(sanitize.filename("Ben's notes (1).txt")).toBe("Ben's notes (1).txt");
   } finally {
     sanitize.regexpFilename = unicodeRegexp;
   }

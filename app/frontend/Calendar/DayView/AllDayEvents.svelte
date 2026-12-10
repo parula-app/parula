@@ -8,14 +8,14 @@
 </grid>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { layoutDayRow } from "../MonthView/WeekRow";
   import AllDayEvent from "./AllDayEvent.svelte";
   import type { Collection } from "svelte-collections";
   import { derived } from "svelte/store";
 
   export let days: Date[];
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   export let maxHeight: number;
 
   $: layout = derived([...$events.contents], allDayEvents => layoutDayRow(allDayEvents, days));

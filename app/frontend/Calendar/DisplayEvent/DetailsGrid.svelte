@@ -28,7 +28,7 @@
 </grid>
 
 <script lang="ts">
-  import { RecurrenceCase, type Event } from "../../../logic/Calendar/Event";
+  import { RecurrenceCase, type CalEvent } from "../../../logic/Calendar/Event";
   import { ruleAsLabel } from "../../../logic/Calendar/RecurrenceRule";
   import ClockIcon from "lucide-svelte/icons/clock-8";
   import LocationIcon from "lucide-svelte/icons/map-pin";
@@ -38,7 +38,7 @@
   import OnlineMeetingDisplay from "./OnlineMeetingDisplay.svelte";
   import ParticipantsDisplay from "./ParticipantsDisplay.svelte";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: participants = event.participants;
 </script>

@@ -75,6 +75,7 @@ export class ActiveSyncGAL extends ExchangeGAL {
         return await new SMIMEDirectory(this.account.url).readCertificates(emailAddress, ensureArray(recipient.Certificates.Certificate), this.errorCallback);
       }
     } catch (ex) {
+      this.encryptionKeyLookups.delete(emailAddress); // ask again next time, e.g. once the VPN is up
       this.errorCallback(ex);
     }
     return new ArrayColl<PublicKey>();
