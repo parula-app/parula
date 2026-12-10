@@ -1,4 +1,4 @@
-<!-- A new contact, which the user fills in here. Saving adds it to the address book and to the topic. -->
+<!-- A new contact, which the user fills in here. Saving adds it to the address book. -->
 <vbox class="new-person">
   <input type="text" bind:value={person.name} placeholder={$t`First name Last name`} class="name" bind:this={nameE} />
   <hbox class="two-fields">
@@ -37,7 +37,6 @@
 
 <script lang="ts">
   import { ContactEntry, type Person } from "../../../logic/Abstract/Person";
-  import type { Topic } from "../../../logic/Topic/Topic";
   import Button from "../../Shared/Button.svelte";
   import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
   import ExpanderButton from "../../Shared/ExpanderButton.svelte";
@@ -46,12 +45,13 @@
   import StreetIcon from "lucide-svelte/icons/house";
   import WebsiteIcon from "lucide-svelte/icons/globe";
   import { t } from "../../../l10n/l10n";
-  import { onMount } from "svelte";
+  import { createEventDispatcher, onMount } from "svelte";
 
   /** New, not saved yet */
   export let person: Person;
-  export let topic: Topic;
   export let onClose: () => void;
+
+  const dispatch = createEventDispatcher<{ save: Person }>();
 
   let emailAddress = "";
   let phoneNumber = "";
@@ -79,7 +79,7 @@
       person.urls.add(new ContactEntry(url, "work"));
     }
     await person.save();
-    await topic.addLink(person);
+    dispatch("save", person);
     onClose();
   }
 </script>
