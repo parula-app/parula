@@ -202,6 +202,28 @@ test("WebDAV: A topic moves into its folder, to another topic, and is deleted", 
   expect(await namesOnServer(folder)).toEqual(["Project.jsonld", "Project.md"]);
 });
 
+test("WebDAV: A topic that moves out of its folder doesn't replace the files of its parent", async () => {
+  let account = await newAccount();
+  let merger = await newTopic(root, "Merger", "<p>The deal</p>");
+  let plan = await newTopic(merger, "Plan", "<p>The steps</p>");
+  let step = await newTopic(plan, "Step");
+  let folder = `/${account.id}/Merger/`;
+
+  await step.deleteIt();
+  expect(await namesOnServer(folder)).toEqual(["Plan.jsonld", "Plan.md", "main.jsonld", "main.md"]);
+  expect(await onServer(folder + "Plan.md")).toContain("The steps");
+  expect(await onServer(folder + "main.md")).toContain("The deal");
+  expect(await onServer(folder + "main.jsonld")).toContain(merger.id);
+
+  // And into it again, with a sub-topic that has its name
+  await newTopic(plan, "Plan", "<p>Same name</p>");
+  expect(await namesOnServer(folder)).toEqual(["Plan", "main.jsonld", "main.md"]);
+  expect(await namesOnServer(folder + "Plan")).toEqual(["Plan.jsonld", "Plan.md", "main.jsonld", "main.md"]);
+  expect(await onServer(folder + "Plan/main.md")).toContain("The steps");
+  expect(await onServer(folder + "Plan/Plan.md")).toContain("Same name");
+  expect(await onServer(folder + "main.md")).toContain("The deal");
+});
+
 test("WebDAV: Unchanged files are not read into the database again", async () => {
   let account = await newAccount();
   let project = await newTopic(root, "Project", "<p>The plan</p>");
