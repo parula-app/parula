@@ -130,6 +130,9 @@
     margin: 10px 12px 10px 16px;
     align-items: center;
   }
+  .persons-toolbar :global(.island) {
+    margin-inline-end: 8px;
+  }
   .dropdown {
     margin-block: auto; /* v-center */
     margin-inline-start: 4px;

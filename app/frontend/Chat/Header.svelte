@@ -184,6 +184,9 @@
     margin: 10px 12px 10px 16px;
     align-items: center;
   }
+  .persons-toolbar :global(.island) {
+    margin-inline-end: 8px;
+  }
   .dialog {
     margin: 32px 32px;
   }
