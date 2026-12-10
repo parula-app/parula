@@ -19,7 +19,6 @@
   {/if}
   {#if $selectedChatView == ChatView.Topic}
     <TopicDropDown bind:selectedTopic={$selectedTopic} />
-    <TopicLinkTargets type={TopicLinkType.ChatMessage} bind:targets={topicMessages} />
   {:else}
     <AccountSelectorRound bind:selectedAccount {accounts} iconDefault={ChatIcon} />
     <hbox flex />
@@ -113,12 +112,8 @@
   import type { ChatAccount } from "../../logic/Chat/ChatAccount";
   import type { PersonUID } from "../../logic/Abstract/PersonUID";
   import { ChatView, selectedChatView } from "./selected";
-  import type { ChatRoom } from "../../logic/Chat/ChatRoom";
-  import type { ChatMessage } from "../../logic/Chat/ChatMessage";
-  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
   import { selectedTopic } from "../Topic/selected";
   import TopicDropDown from "../Topic/TopicDropDown.svelte";
-  import TopicLinkTargets from "../Topic/TopicLinkTargets.svelte";
   import TopicIcon from "../Topic/TopicIcon.svelte";
   import { hasTopicApp } from "../Topic/TopicMustangApp";
   import IslandSwitcher from "../Shared/IslandSwitcher.svelte";
@@ -133,19 +128,15 @@
   import LoginIcon from "lucide-svelte/icons/key-round";
   import OpenIcon from "lucide-svelte/icons/circle-arrow-right";
   import XIcon from "lucide-svelte/icons/x";
-  import { ArrayColl, Collection } from "svelte-collections";
+  import { Collection } from "svelte-collections";
   import { t } from "../../l10n/l10n";
   import AccountDropDown from "../Shared/AccountDropDown.svelte";
   import { appGlobal } from "../../logic/app";
 
   export let accounts: Collection<ChatAccount>;
   export let selectedAccount: ChatAccount;
-  /** out */
-  export let topicRooms: ArrayColl<ChatRoom>;
 
   $: if (!$hasTopicApp && $selectedChatView == ChatView.Topic) { $selectedChatView = ChatView.Accounts; }
-  let topicMessages = new ArrayColl<ChatMessage>();
-  $: topicRooms = new ArrayColl([...new Set(topicMessages.contents.map(message => message.room))]);
 
   let isButtonMenuOpen = false;
   let dialogOpenPerson = false;

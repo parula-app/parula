@@ -1,6 +1,6 @@
 <Splitter name="persons-list" initialRightRatio={4}>
   <vbox flex class="left-pane" slot="left">
-    <PersonsToolbar {persons} bind:selectedAddressbook bind:topicPersons />
+    <PersonsToolbar {persons} bind:selectedAddressbook />
     <PersonsActionToolbar bind:selectedAddressbook {selectedPersons} />
     <PersonsList {persons} bind:selected={$selectedPerson} searchTerm={$globalSearchTerm} bind:selectedPersons />
     <GlobalSearchBar />
@@ -20,6 +20,8 @@
   import type { PersonOrGroup } from "./Person/PersonOrGroup";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
   import { ContactsView, newPerson, selectedContactsView, selectedPerson } from "./Person/Selected";
+  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
+  import { selectedTopic } from "../Topic/selected";
   import { discardNewPerson } from "./open";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -41,12 +43,10 @@
     // This must be above the `$: persons` statement, so that `persons` will be adapted and then the search happens
   }
 
-  $: persons = ($selectedContactsView == ContactsView.Topic ? topicPersons : selectedAddressbook?.persons ?? ($selectedWorkspace
+  $: persons = ($selectedContactsView == ContactsView.Topic ? $selectedTopic?.linkTargetsObservable(TopicLinkType.Person) ?? new ArrayColl() : selectedAddressbook?.persons ?? ($selectedWorkspace
     ? appGlobal.persons.filterObservable(p => p.addressbook.workspace == $selectedWorkspace)
     : appGlobal.persons)) as Collection<Person>;
   let selectedPersons: ArrayColl<PersonOrGroup>;
-
-  let topicPersons = new ArrayColl<Person>();
 
   // The user goes to another app
   onDestroy(() => {

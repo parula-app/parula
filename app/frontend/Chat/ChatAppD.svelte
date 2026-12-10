@@ -1,6 +1,6 @@
 <Splitter name="persons-list" initialRightRatio={4}>
   <vbox class="left-pane" slot="left">
-    <Header bind:selectedAccount={$selectedAccount} {accounts} bind:topicRooms />
+    <Header bind:selectedAccount={$selectedAccount} {accounts} />
     <RoomList {rooms} bind:selectedRoom={$selectedRoom} />
     <GlobalSearchBar />
   </vbox>
@@ -33,6 +33,8 @@
   import { ChatMessage } from "../../logic/Chat/ChatMessage";
   import { ChatRoomEvent } from "../../logic/Chat/RoomEvent";
   import { ChatView, selectedAccount, selectedChatView, selectedRoom } from "./selected";
+  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
+  import { selectedTopic } from "../Topic/selected";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { selectedPerson } from "../Contacts/Person/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -49,13 +51,11 @@
   import { ArrayColl, mergeColls } from "svelte-collections";
 
   $: accounts = appGlobal.chatAccounts.filterObservable(acc => acc.workspace == $selectedWorkspace || !$selectedWorkspace);
-  $: rooms = $selectedChatView == ChatView.Topic ? topicRooms
+  $: rooms = $selectedChatView == ChatView.Topic ? ($selectedTopic?.linkTargetsObservable(TopicLinkType.ChatMessage) ?? new ArrayColl()).map(message => (message as ChatMessage).room).unique()
     : $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
   $: messages = $globalSearchTerm
     ? $selectedRoom?.messages.filterObservable(msg => msg.text?.toLowerCase().includes($globalSearchTerm))
     : $selectedRoom?.messages;
-
-  let topicRooms = new ArrayColl<ChatRoom>();
 
   $: $selectedRoom && catchErrors(loadMessages)
   async function loadMessages() {
