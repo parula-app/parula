@@ -158,6 +158,8 @@
     flex: none;
     align-self: stretch;
     align-items: center;
+    /* For dates that wrap, e.g. "19. / Sept." */
+    text-align: center;
     padding-block: 6px;
     border-radius: 6px 0px 0px 6px;
     background-color: var(--event-color, var(--selected-bg));

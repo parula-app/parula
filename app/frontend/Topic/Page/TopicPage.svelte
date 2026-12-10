@@ -333,4 +333,11 @@
   .content {
     scroll-margin-block-start: 40px;
   }
+
+  /* Only the line below the title, like in Parula, not the box of the Lookout inputs */
+  :global(.lookout-window) .title input {
+    border-width: 0 0 1px;
+    border-radius: 0;
+    padding-inline: 2px;
+  }
 </style>
