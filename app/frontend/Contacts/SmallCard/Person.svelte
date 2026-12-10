@@ -6,12 +6,12 @@
       {#if person.company}
         <hbox class="company">{person.company}</hbox>
       {/if}
-      {#if person.emailAddresses.hasItems}
-        <hbox class="entry"><MailIcon size="12px" /><span>{person.emailAddresses.first.value}</span></hbox>
-      {/if}
-      {#if person.phoneNumbers.hasItems}
-        <hbox class="entry"><PhoneIcon size="12px" /><span>{person.phoneNumbers.first.value}</span></hbox>
-      {/if}
+      {#each person.emailAddresses.each as entry}
+        <hbox class="entry"><MailIcon size="12px" /><span>{entry.value}</span></hbox>
+      {/each}
+      {#each person.phoneNumbers.each as entry}
+        <hbox class="entry"><PhoneIcon size="12px" /><span>{entry.value}</span></hbox>
+      {/each}
     </vbox>
   </Clickable>
   <hbox class="top-right">
