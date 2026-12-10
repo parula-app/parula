@@ -9,10 +9,11 @@ import { Person } from "../../../../../logic/Abstract/Person";
 import { findOrCreatePersonUID } from "../../../../../logic/Abstract/PersonUID";
 import { SMIMEPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { SignedData, SMIMECapabilities } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
-import type { EMail } from "../../../../../logic/Mail/EMail";
+import { EMail } from "../../../../../logic/Mail/EMail";
+import { allAccountsAccount } from "../../../../../logic/Mail/AccountsList/ShowAccounts";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import { kClearSigned } from "./signedMessages";
-import { expect, test, describe, vi } from "vitest";
+import { afterEach, expect, test, describe, vi } from "vitest";
 
 // The browser has this, but Node does not.
 globalThis.indexedDB ??= {
@@ -147,6 +148,10 @@ describe("The key that the mail viewer shows", () => {
 });
 
 describe("The ciphers that the sender announced", () => {
+  afterEach(() => {
+    appGlobal.emailAccounts.clear();
+  });
+
   test("are kept with his certificate, also in the message", async () => {
     let { folder } = await setupTestFolder({ getCACertificates: async () => [] });
     let signer = (await readAndSaveSignedMessage(folder)).signedPublicKey as SMIMEPublicKey;
@@ -162,6 +167,7 @@ describe("The ciphers that the sender announced", () => {
   /** Alice is a contact, with her certificate of `kClearSigned`, and the ciphers that she announced in another mail */
   async function aliceAsContact(contentCiphers: string[], signed: Date | null) {
     let { folder } = await setupTestFolder({ getCACertificates: async () => [] });
+    appGlobal.emailAccounts.add(folder.account);
     let key = await SMIMEPublicKey.importPublicKey(((await readAndSaveSignedMessage(folder)).signedPublicKey as SMIMEPublicKey).certificate);
     key.contentCiphers = contentCiphers;
     key.contentCiphersSigned = signed;
@@ -180,6 +186,17 @@ describe("The ciphers that the sender announced", () => {
     expect((await readAndSaveSignedMessage(folder)).from).toBe(alice);
     expect(key.contentCiphers).toEqual(["aes256cbc", "aes192cbc", "aes128cbc"]);
     expect(saved).toContain(person);
+  });
+
+  test("are not saved from a mail that is not in my accounts, e.g. a shared or opened file", async () => {
+    let { key, saved, alice } = await aliceAsContact(["aes256gcm"], new Date("2026-08-01T00:00:00Z"));
+    let email = new EMail(allAccountsAccount.inbox);
+    email.mime = new TextEncoder().encode(kClearSigned.replace(/\n/g, "\r\n"));
+    await email.parseMIME();
+    expect(email.from).toBe(alice);
+    expect(email.signedPublicKey).toBeTruthy();
+    expect(key.contentCiphers).toEqual(["aes256gcm"]);
+    expect(saved).not.toContain(alice.person);
   });
 
   test("do not replace those that the contact has from a newer mail", async () => {
