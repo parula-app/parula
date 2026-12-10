@@ -152,8 +152,9 @@
   $: showOnlineMeeting = $event.isOnline;
   $: showDescription = !!$event.descriptionHTML;
   $: showAttachments = $attachments.hasItems;
-  $: showTags = event.tags.hasItems; // On Event change, but keep section after removing last tag
-  $: showTopics = topicLinksTo(event).hasItems; // Like the tags
+  $: tags = event.tags;
+  $: showTags = $tags.hasItems; // Back to the [+ Tags] expander after removing the last tag
+  $: showTopics = topicLinksTo(event).hasItems; // On Event change, but keep section after removing the last topic
   let isTopicPickerOpen = false;
 
   let width: number;

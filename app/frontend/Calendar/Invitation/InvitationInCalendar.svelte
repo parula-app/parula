@@ -68,7 +68,8 @@
   export let event: CalEvent;
 
   $: attachments = $event.attachments;
-  $: showTags = event.tags.hasItems; // On Event change, but keep section after removing last tag
+  $: tags = event.tags;
+  $: showTags = $tags.hasItems; // Back to the [+ Tags] expander after removing the last tag
   $: topicLinks = topicLinksTo(event);
   $: showTopics = $topicLinks.hasItems || isTopicPickerOpen; // Back to the [+ Topic] expander, when the picker closes without a topic
   let isTopicPickerOpen = false;
