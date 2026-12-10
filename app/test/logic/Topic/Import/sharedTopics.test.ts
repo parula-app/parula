@@ -295,6 +295,10 @@ test("Moves topics, but not into or out of a topic that another user shared", as
 
   await expect(plan.moveTo(budget)).rejects.toThrow();
   await expect(budget.moveTo(work)).rejects.toThrow();
+  expect(budget.canMove).toBe(false);
+  expect(marketing.canMove).toBe(true);
+  expect(plan.canMove).toBe(true);
+  expect(rootOf().canMove).toBe(false);
   await expect(work.moveTo(plan)).rejects.toThrow();
   await expect(work.moveTo(work)).rejects.toThrow();
   expect(budget.parent).toBe(marketing);

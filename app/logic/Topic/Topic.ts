@@ -186,6 +186,12 @@ export class Topic extends Observable {
     this.notifyObservers("content");
   }
 
+  /** Not the root topic, nor the sub-topics in a topic that another user shared with us */
+  get canMove(): boolean {
+    let imp = TopicImport.of(this);
+    return !!this.parent && (!imp || imp.topic == this);
+  }
+
   /** Makes it the last sub-topic of `parent`, with its sub-topics */
   async moveTo(parent: Topic): Promise<void> {
     assert(parent.account == this.account, "A topic can move only within its account");
@@ -194,7 +200,7 @@ export class Topic extends Observable {
     }
     let imp = this.account.imports.find(imp => imp.topic == this);
     // Else, its files would go into the folder that another user shared, or out of it
-    assert(imp ? !TopicImport.of(parent) : TopicImport.of(this.parent) == TopicImport.of(parent),
+    assert(this.canMove && !TopicImport.of(parent),
       gt`A topic cannot move into or out of a topic that another user shared with you`);
     let oldParent = this.parent;
     let index = oldParent.children.indexOf(this);

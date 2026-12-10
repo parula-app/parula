@@ -48,10 +48,12 @@
           tooltip={$t`Save this topic as an HTML file`}
           icon={ExportIcon}
           onClick={() => onExport("text/html")} />
-        <MenuItem
-          label={$t`Move to another topic…`}
-          icon={MoveIcon}
-          onClick={() => isMoving = true} />
+        {#if topic.canMove}
+          <MenuItem
+            label={$t`Move to another topic…`}
+            icon={MoveIcon}
+            onClick={() => isMoving = true} />
+        {/if}
         {#if imp?.topic == topic}
           <MenuItem
             label={$t`Remove from my topics`}
