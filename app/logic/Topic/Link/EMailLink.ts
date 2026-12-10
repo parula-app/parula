@@ -23,6 +23,13 @@ export class EMailLink extends TopicLink {
       !Array.from(targetID).some(char => char == " " || char == "<" || char == ">");
   }
 
+  /** The MIME source */
+  protected async content() {
+    let email = this.target ?? await this.findTarget();
+    await email?.loadMIME();
+    return email?.mime ? { contents: new Blob([new Uint8Array(email.mime)]), extension: "eml" } : null;
+  }
+
   async findTarget(): Promise<EMail | null> {
     this.target = await findMessageByID(this.targetID.substring("mid:".length)) ?? null;
     return this.target;

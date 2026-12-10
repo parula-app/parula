@@ -29,6 +29,12 @@ export class ChatMessageLink extends TopicLink {
     }
   }
 
+  /** Text: who sent it, when, and the text of the message */
+  protected async content() {
+    let message = this.target ?? await this.findTarget();
+    return message ? { contents: new Blob([`${message.from?.name ?? message.from?.emailAddress ?? ""}, ${message.sent?.toISOString() ?? ""}\n\n${message.text}\n`]), extension: "txt" } : null;
+  }
+
   async findTarget(): Promise<ChatMessage | null> {
     let [protocol, roomID, messageID] = this.targetID.substring("chat:".length).split("/");
     for (let account of appGlobal.chatAccounts.filterOnce(account => account.protocol == protocol)) {

@@ -1,6 +1,7 @@
 import type { Topic } from "./Topic";
 import type { FileTopicStorage } from "./File/FileTopicStorage";
 import type { FileSharingAccount } from "../Files/FileSharingAccount";
+import { PublishedBranch } from "./Share/TopicShare";
 import { TopicImport } from "./Import/TopicImport";
 import { Account } from "../Abstract/Account";
 import { appGlobal } from "../app";
@@ -21,6 +22,9 @@ export class TopicAccount extends Account {
    * null = only on this computer. @see `setContentStorage()` */
   @notifyChangedProperty
   filesAccountID: string | null = null;
+
+  /** The topics that the user shares with other people, each in a folder on a Files account. @see `shareTopic()` */
+  readonly publishedBranches = new ArrayColl<PublishedBranch>();
 
   readonly topics = new ArrayColl<Topic>();
   /** Topics that other users shared with us, which the user added to these topics */
@@ -46,6 +50,9 @@ export class TopicAccount extends Account {
     super.fromConfigJSON(json);
     this.saveAsLocalFiles = sanitize.boolean(json.saveAsLocalFiles, true);
     this.filesAccountID = sanitize.alphanumdash(json.filesAccountID, null);
+    this.publishedBranches.replaceAll(sanitize.array(json.publishedBranches, [])
+      .map(published => PublishedBranch.fromConfigJSON(published, this))
+      .filter(published => published));
     this.imports.replaceAll(sanitize.array(json.imports, []).map(importJSON => {
       try {
         return TopicImport.fromConfigJSON(importJSON);
@@ -59,6 +66,7 @@ export class TopicAccount extends Account {
     let json = super.toConfigJSON();
     json.saveAsLocalFiles = this.saveAsLocalFiles;
     json.filesAccountID = this.filesAccountID;
+    json.publishedBranches = this.publishedBranches.contents.map(published => published.toConfigJSON());
     json.imports = this.imports.contents.map(imp => imp.toConfigJSON());
     return json;
   }
