@@ -263,7 +263,8 @@ export class TopicImport extends Observable {
     }
     let json = sanitize.json(await file.contents.text(), null);
     for (let [id, placement] of Object.entries(json && typeof json == "object" && !Array.isArray(json) ? json : {})) {
-      if (isUUID(id) && (isUUID(placement) || placement == kRemoved || placement == kKept)) {
+      // "root" is the ID of the root topic @see `createRootTopic()`
+      if (isUUID(id) && (isUUID(placement) || placement == "root" || placement == kRemoved || placement == kKept)) {
         placements.set(id, placement as string);
       }
     }

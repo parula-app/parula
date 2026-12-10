@@ -199,6 +199,26 @@ test("Rename and move a topic, with its sub-topics", async () => {
   expect(read.children.find(topic => topic.id == project.id).children.isEmpty).toBe(true);
 });
 
+test("Move a topic directly under the root topic, with its sub-topics", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  let task = await newTopic(project, "Task", "<p>Do it</p>");
+  await newTopic(task, "Step", "<p>First</p>");
+
+  await task.moveTo(root);
+  expect(task.parent).toBe(root);
+  expect(project.children.isEmpty).toBe(true);
+  let folder = accountFolder(account);
+  expect(await fs.readdir(folder)).toEqual(expect.arrayContaining(["Project.md", "Task"]));
+  expect(await fs.readdir(folder)).not.toContain("Project");
+  expect(await fs.readFile(path.join(folder, "Task", "main.md"), "utf-8")).toContain("Do it");
+  expect(await fs.readFile(path.join(folder, "Task", "Step.md"), "utf-8")).toContain("First");
+
+  let read = await readAgain();
+  expect(read.children.contents.map(topic => topic.name)).toEqual(["Project", "Task"]);
+  expect(read.children.find(topic => topic.id == task.id).children.first.name).toBe("Step");
+});
+
 test("A topic moves into its folder with its first sub-topic, and out of it with its last one", async () => {
   let account = await newAccount();
   let project = await newTopic(root, "Project", "<p>The plan</p>");

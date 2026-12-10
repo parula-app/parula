@@ -38,7 +38,7 @@
               {/each}
             {/if}
             <!-- Like the rows of the topics -->
-            <hbox class="all-topics">
+            <hbox class="all-topics" class:selected={selected == rootTopic}>
               <hbox class="chevron">
                 <Button plain
                   label={allOpen ? $t`Hide all topics` : $t`Show all topics`}
@@ -47,7 +47,8 @@
                   onClick={() => { allOpen = !allOpen; }}
                   />
               </hbox>
-              <Clickable onClick={() => { allOpen = !allOpen; }}>
+              <!-- When moving, the root topic is a target, too -->
+              <Clickable onClick={() => moving ? onSelect(rootTopic) : allOpen = !allOpen}>
                 <hbox class="name">{$t`All topics`}</hbox>
               </Clickable>
             </hbox>
@@ -77,7 +78,7 @@
       <vbox class="graph" slot="right">
         <!-- No new topics at the top, only sub-topics -->
         <TopicGraph bind:selectedTopic={selected} scale={0.8}
-          onAdd={selected ? async parent => onNewTopic(parent, parent.children.length) : null} />
+          onAdd={selected?.parent ? async parent => onNewTopic(parent, parent.children.length) : null} />
       </vbox>
     </Splitter>
   </hbox>
@@ -85,7 +86,7 @@
     {#if onChoose && selected?.children.some(child => child.name == (moving?.name ?? name) && child != moving)}
       <hbox class="same-name font-small">
         <InfoIcon size="16px" />
-        {$t`${selected.name} already has a topic called ${moving?.name ?? name}.`}
+        {$t`${selectedName} already has a topic called ${moving?.name ?? name}.`}
         {#if !moving || TopicImport.of(moving)}
           {$t`The shared one shows next to it.`}
         {/if}
@@ -104,7 +105,7 @@
       />
     {#if onChoose}
       <Button
-        label={isChoosing ? (moving ? $t`Moving…` : $t`Adding…`) : !selected ? $t`Choose a topic` : moving ? $t`Move under ${selected.name}` : $t`Add under ${selected.name}`}
+        label={isChoosing ? (moving ? $t`Moving…` : $t`Adding…`) : !selected ? $t`Choose a topic` : moving ? $t`Move under ${selectedName}` : $t`Add under ${selected.name}`}
         classes="filled"
         disabled={!selected || !isOffered(selected) || isChoosing}
         onClick={() => onAdd(selected)}
@@ -185,6 +186,8 @@
     selected = $topics.find(topic => topic.id == recentSetting.value[0] && isShown(topic)) ?? null;
   }
   let isChoosing = false;
+  /** "All topics" for the root topic */
+  $: selectedName = selected == rootTopic ? gt`All topics` : selected?.name;
 
   /** Whether the user can add to this topic: Not to topics that others shared read-only.
    * With `onChoose`: not into topics that others shared, and not into the moved topic itself. */
@@ -284,7 +287,9 @@
     } else {
       await topic.addLink(target);
     }
-    recentSetting.value = [topic.id, ...recentSetting.value.filter(id => id != topic.id)].slice(0, 3);
+    if (topic != rootTopic) { // It has no row
+      recentSetting.value = [topic.id, ...recentSetting.value.filter(id => id != topic.id)].slice(0, 3);
+    }
     onClose();
   }
 
@@ -427,6 +432,10 @@
     margin-block-start: 8px;
     padding-block-start: 4px;
     border-block-start: 1px solid var(--border);
+  }
+  .all-topics.selected {
+    background-color: var(--selected-bg);
+    color: var(--selected-fg);
   }
   .all-topics .chevron {
     width: 32px;

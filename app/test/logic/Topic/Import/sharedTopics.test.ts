@@ -100,6 +100,7 @@ function newTopicAccount(): TopicAccount {
   account.storage = { saveAccount: async () => {}, deleteAccount: async () => {}, saveTopic: async () => {}, deleteTopic: async () => {} };
   account.saveAsLocalFiles = false;
   let root = new Topic();
+  root.id = "root"; // like `createRootTopic()`
   root.name = "Fred";
   root.account = account;
   account.topics.add(root);
@@ -461,12 +462,20 @@ test("All devices of the user have the shared topic in the same place, and no co
   expect(names(workB.children.contents)).toEqual(["Marketing"]);
   expect(names(workB.children.first.children.contents)).toEqual(["Budget"]);
 
+  // Directly under the root topic
+  await onDevice(a);
+  await a.topicAccount.imports.first.topic.moveTo(rootOf(a.topicAccount));
+  await onDevice(b);
+  await b.sharedTopics.refresh();
+  expect(names(rootB.children.contents)).toContain("Marketing");
+  expect(workB.children.isEmpty).toBe(true);
+
   // Removed on device A
   await onDevice(a);
   await a.topicAccount.imports.first.topic.deleteIt();
   await onDevice(b);
   await b.sharedTopics.refresh();
-  expect(workB.children.isEmpty).toBe(true);
+  expect(names(rootB.children.contents)).not.toContain("Marketing");
   expect(b.topicAccount.imports.first.removed).toBe(true);
 });
 
