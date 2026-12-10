@@ -172,6 +172,10 @@ export class HarddriveDirectory extends Directory {
     }
   }
 
+  get disableShareURL(): false | string {
+    return gt`Files on your computer have no web address`;
+  }
+
   async deleteIt() {
     if (this.account.rootDirs.find(root => root.path.startsWith(this.path))) {
       throw new UserError(gt`You cannot delete ${this.name}`);

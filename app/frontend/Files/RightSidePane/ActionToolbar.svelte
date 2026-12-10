@@ -4,13 +4,13 @@
       onClick={onCopyLink}
       icon={LinkIcon}
       classes=""
-      disabled={isOnHarddrive && $t`Files on your computer have no link`}
+      disabled={file.disableShareURL}
       />
     <RoundButton
       onClick={onShare}
       icon={ShareIcon}
       classes=""
-      disabled={$t`Not yet implemented`}
+      disabled={file.disableShare}
       />
     <RoundButton
       onClick={onOpenMoveMenu}
@@ -44,7 +44,6 @@
 <script lang="ts">
   import type { FileOrDirectory } from "../../../logic/Files/FileOrDirectory";
   import { Directory } from "../../../logic/Files/Directory";
-  import { myHarddrive } from "../../../logic/Files/Harddrive/HarddriveAccount";
   import { selectedFile, selectedFolder } from "../selected";
   import Toolbar from "../../Shared/Toolbar/Toolbar.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
@@ -60,8 +59,6 @@
   import { t } from "../../../l10n/l10n";
 
   export let file: FileOrDirectory;
-
-  $: isOnHarddrive = (file instanceof Directory ? file.account : file.parent?.account) == myHarddrive;
 
   let isTopicPickerOpen = false;
   let topicAnchor: HTMLElement;

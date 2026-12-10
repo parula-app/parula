@@ -2,6 +2,7 @@ import type { Directory } from "./Directory";
 import type { Tag, TaggableObject } from "../Abstract/Tag";
 import { Observable, notifyChangedProperty } from "../util/Observable";
 import { AbstractFunction, NotImplemented, assert } from "../util/util";
+import { gt } from "../../l10n/l10n";
 import { SetColl } from "svelte-collections";
 
 export class FileOrDirectory extends Observable implements TaggableObject {
@@ -75,5 +76,15 @@ export class FileOrDirectory extends Observable implements TaggableObject {
   /** Creates a read-only URL that allows anybody to read the document */
   async shareLink(): Promise<string> {
     throw new NotImplemented();
+  }
+
+  /** @return false, if `shareLink()` is possible. If not, a string with the reason why it's not possible. */
+  get disableShareURL(): false | string {
+    return false;
+  }
+
+  /** @return false, if sharing with other people is possible. If not, a string with the reason why it's not possible. */
+  get disableShare(): false | string {
+    return gt`Not yet implemented`;
   }
 }
