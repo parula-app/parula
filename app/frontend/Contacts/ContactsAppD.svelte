@@ -19,7 +19,10 @@
   import { Person } from "../../logic/Abstract/Person";
   import type { PersonOrGroup } from "./Person/PersonOrGroup";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
-  import { newPerson, selectedPerson } from "./Person/Selected";
+  import { newPerson, selectedPerson, isTopicView } from "./Person/Selected";
+  import type { Topic } from "../../logic/Topic/Topic";
+  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
+  import { selectedTopic, showSubtopics } from "../Topic/selected";
   import { discardNewPerson } from "./open";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -30,7 +33,8 @@
   import PersonsActionToolbar from "./PersonsActionToolbar.svelte";
   import Scroll from "../Shared/Scroll.svelte";
   import Splitter from "../Shared/Splitter.svelte";
-  import type { ArrayColl, Collection } from "svelte-collections";
+  import { catchErrors } from "../Util/error";
+  import { ArrayColl, type Collection } from "svelte-collections";
   import { onDestroy } from "svelte";
 
   let selectedAddressbook: Addressbook | null = null; /** null = show all */
@@ -41,10 +45,22 @@
     // This must be above the `$: persons` statement, so that `persons` will be adapted and then the search happens
   }
 
-  $: persons = (selectedAddressbook?.persons ?? ($selectedWorkspace
+  $: persons = ($isTopicView ? topicPersons : selectedAddressbook?.persons ?? ($selectedWorkspace
     ? appGlobal.persons.filterObservable(p => p.addressbook.workspace == $selectedWorkspace)
     : appGlobal.persons)) as Collection<Person>;
   let selectedPersons: ArrayColl<PersonOrGroup>;
+
+  let topicPersons = new ArrayColl<Person>();
+  $: topicLinks = $selectedTopic?.links;
+  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.Person]));
+  /** @param withSubtopics Also the contacts of the subtopics, like the topic page */
+  async function showTopic(topic: Topic | null, withSubtopics: boolean) {
+    let persons = topic ? await topic.linkTargets(TopicLinkType.Person, withSubtopics) : new ArrayColl();
+    if (topic != $selectedTopic) { // User already chose another topic
+      return;
+    }
+    topicPersons = persons as ArrayColl<Person>;
+  }
 
   // The user goes to another app
   onDestroy(() => {

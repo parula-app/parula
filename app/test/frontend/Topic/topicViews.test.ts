@@ -16,6 +16,10 @@ import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
 import { selectedLeftTab } from "../../../frontend/Files/selected";
 import { FilesView } from "../../../frontend/Files/LeftPane/PaneViewSwitcher.svelte";
 import FilesAppD from "../../../frontend/Files/FilesAppD.svelte";
+import { Person, ContactEntry } from "../../../logic/Abstract/Person";
+import { Addressbook } from "../../../logic/Contacts/Addressbook";
+import { isTopicView as isContactsTopicView } from "../../../frontend/Contacts/Person/Selected";
+import ContactsAppD from "../../../frontend/Contacts/ContactsAppD.svelte";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
@@ -145,5 +149,37 @@ test("Files: The topic view shows the files and folders of the selected topic", 
   } finally {
     appGlobal.fileSharingAccounts.remove(account);
     appGlobal.remoteApp = {} as any;
+  }
+});
+
+test("Contacts: The topic view shows the contacts of the selected topic", async () => {
+  let addressbook = new Addressbook();
+  appGlobal.addressbooks.add(addressbook);
+  for (let name of ["Anna Project", "Bob Marketing", "Carla Other"]) {
+    let person = addressbook.newPerson();
+    person.name = name;
+    person.emailAddresses.add(new ContactEntry(name.split(" ")[0].toLowerCase() + "@example.com"));
+    addressbook.persons.add(person);
+  }
+  try {
+    await project.addLink(addressbook.persons.find(person => person.name == "Anna Project"));
+    await marketing.addLink(addressbook.persons.find(person => person.name == "Bob Marketing"));
+    let target = mountApp(ContactsAppD);
+    expect(target.querySelector(".left-pane").textContent).toContain("Carla Other");
+
+    isContactsTopicView.set(true);
+    selectedTopic.set(project);
+    await waitFor(() => !target.querySelector(".left-pane").textContent.includes("Carla Other"));
+    expect(target.querySelector(".left-pane").textContent).toContain("Anna Project");
+    expect(target.querySelector(".left-pane").textContent).not.toContain("Bob Marketing");
+
+    showSubtopics.set({ [TopicLinkType.Person]: "grouped" });
+    await waitFor(() => target.querySelector(".left-pane").textContent.includes("Bob Marketing"));
+
+    isContactsTopicView.set(false);
+    flushSync();
+    expect(target.querySelector(".left-pane").textContent).toContain("Carla Other");
+  } finally {
+    appGlobal.addressbooks.remove(addressbook);
   }
 });

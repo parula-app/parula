@@ -1,13 +1,35 @@
 <hbox class="persons-toolbar window-drag">
+  {#if !appGlobal.isMobile} <!-- `PersonsM` has no topic view -->
+    <IslandSwitcher>
+      <Button
+        label={$t`Address books`}
+        icon={AddressbookIcon}
+        iconOnly
+        onClick={() => $isTopicView = false}
+        selected={!$isTopicView}
+        />
+      <Button
+        label={$t`Topic`}
+        icon={TopicIcon}
+        iconOnly
+        onClick={() => $isTopicView = true}
+        selected={$isTopicView}
+        />
+    </IslandSwitcher>
+  {/if}
   <vbox class="dropdown">
-    <AccountDropDown
-      bind:selectedAccount={selectedAddressbook}
-      accounts={appGlobal.addressbooks}
-      showAllOption={true}
-      filterByWorkspace={true}
-      icon={AddressbookIcon}
-      iconSize="20px"
-      />
+    {#if $isTopicView}
+      <TopicDropDown bind:selectedTopic={$selectedTopic} />
+    {:else}
+      <AccountDropDown
+        bind:selectedAccount={selectedAddressbook}
+        accounts={appGlobal.addressbooks}
+        showAllOption={true}
+        filterByWorkspace={true}
+        icon={AddressbookIcon}
+        iconSize="20px"
+        />
+    {/if}
   </vbox>
   <hbox flex />
   <hbox class="buttons">
@@ -43,12 +65,16 @@
 
 <script lang="ts">
   import type { Person } from "../../logic/Abstract/Person";
-  import { newPerson, selectedPerson } from "./Person/Selected";
+  import { newPerson, selectedPerson, isTopicView } from "./Person/Selected";
+  import { selectedTopic } from "../Topic/selected";
   import { discardNewPerson } from "./open";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
   import { appGlobal } from "../../logic/app";
   import PersonLine from "./Person/PersonLine.svelte";
   import AccountDropDown from "../Shared/AccountDropDown.svelte";
+  import TopicDropDown from "../Topic/TopicDropDown.svelte";
+  import TopicIcon from "../Topic/TopicIcon.svelte";
+  import IslandSwitcher from "../Shared/IslandSwitcher.svelte";
   import RoundButton from "../Shared/RoundButton.svelte";
   import Button from "../Shared/Button.svelte";
   import NewContactIcon from "lucide-svelte/icons/plus";
@@ -97,6 +123,10 @@
   .dropdown {
     margin-block: auto; /* v-center */
     margin-inline-start: 4px;
+    min-width: 0; /* A long name gets cut, not the buttons at the right */
+  }
+  .dropdown :global(select) {
+    min-width: 0;
   }
   .dropdown :global(.icon) {
     margin-inline-end: 4px;
