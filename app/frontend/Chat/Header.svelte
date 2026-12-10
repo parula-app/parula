@@ -22,8 +22,8 @@
     <TopicLinkTargets type={TopicLinkType.ChatMessage} bind:targets={topicMessages} />
   {:else}
     <AccountSelectorRound bind:selectedAccount {accounts} iconDefault={ChatIcon} />
+    <hbox flex />
   {/if}
-  <hbox flex />
   <hbox class="buttons">
     {#if !$selectedAccount?.isLoggedIn}
       <RoundButton

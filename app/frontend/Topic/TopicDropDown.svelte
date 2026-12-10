@@ -26,7 +26,7 @@
     background-color: transparent;
     overflow-x: hidden;
     text-overflow: ellipsis;
-    min-width: 0;
-    max-width: 12em;
+    flex: 1 0 0;
+    width: 0; /* Also when the pane is narrow, the buttons at the right stay visible */
   }
 </style>

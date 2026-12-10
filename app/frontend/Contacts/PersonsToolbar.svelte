@@ -17,11 +17,11 @@
         />
     </IslandSwitcher>
   {/if}
-  <vbox class="dropdown">
-    {#if $selectedContactsView == ContactsView.Topic}
-      <TopicDropDown bind:selectedTopic={$selectedTopic} />
-      <TopicLinkTargets type={TopicLinkType.Person} bind:targets={topicPersons} />
-    {:else}
+  {#if $selectedContactsView == ContactsView.Topic}
+    <TopicDropDown bind:selectedTopic={$selectedTopic} />
+    <TopicLinkTargets type={TopicLinkType.Person} bind:targets={topicPersons} />
+  {:else}
+    <vbox class="dropdown">
       <AccountDropDown
         bind:selectedAccount={selectedAddressbook}
         accounts={appGlobal.addressbooks}
@@ -30,9 +30,9 @@
         icon={AddressbookIcon}
         iconSize="20px"
         />
-    {/if}
-  </vbox>
-  <hbox flex />
+    </vbox>
+    <hbox flex />
+  {/if}
   <hbox class="buttons">
     {#if $selectedContactsView != ContactsView.Topic} <!-- It syncs the address book of the dropdown -->
       <RoundButton
