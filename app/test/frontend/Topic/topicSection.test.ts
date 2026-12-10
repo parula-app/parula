@@ -11,7 +11,7 @@ import type { Topic } from "../../../logic/Topic/Topic";
 import TopicPersons from "../../../frontend/Topic/Link/TopicPersons.svelte";
 import TopicFiles from "../../../frontend/Topic/Link/TopicFiles.svelte";
 import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
-import { isTopicView } from "../../../frontend/Contacts/Person/Selected";
+import { ContactsView, selectedContactsView } from "../../../frontend/Contacts/Person/Selected";
 import { selectedTopic } from "../../../frontend/Topic/selected";
 import { selectedApp } from "../../../frontend/AppsBar/selectedApp";
 import { waitFor } from "../../logic/util/waitFor";
@@ -75,9 +75,9 @@ test("Show in People opens the topic view of the People app, with the topic sele
   await waitFor(() => target.textContent.includes("Anna Project"));
   button(target, "Show in People").click();
   expect(get(selectedApp)).toBe(contactsMustangApp);
-  expect(get(isTopicView)).toBe(true);
+  expect(get(selectedContactsView)).toBe(ContactsView.Topic);
   expect(get(selectedTopic)).toBe(project);
-  isTopicView.set(false);
+  selectedContactsView.set(ContactsView.Addressbooks);
 });
 
 test("A new contact, filled in on the page, is in the address book and in the topic", async () => {

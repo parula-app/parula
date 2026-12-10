@@ -5,20 +5,20 @@
         label={$t`Address books`}
         icon={AddressbookIcon}
         iconOnly
-        onClick={() => $isTopicView = false}
-        selected={!$isTopicView}
+        onClick={() => $selectedContactsView = ContactsView.Addressbooks}
+        selected={$selectedContactsView == ContactsView.Addressbooks}
         />
       <Button
         label={$t`Topic`}
         icon={TopicIcon}
         iconOnly
-        onClick={() => $isTopicView = true}
-        selected={$isTopicView}
+        onClick={() => $selectedContactsView = ContactsView.Topic}
+        selected={$selectedContactsView == ContactsView.Topic}
         />
     </IslandSwitcher>
   {/if}
   <vbox class="dropdown">
-    {#if $isTopicView}
+    {#if $selectedContactsView == ContactsView.Topic}
       <TopicDropDown bind:selectedTopic={$selectedTopic} />
     {:else}
       <AccountDropDown
@@ -65,7 +65,7 @@
 
 <script lang="ts">
   import type { Person } from "../../logic/Abstract/Person";
-  import { newPerson, selectedPerson, isTopicView } from "./Person/Selected";
+  import { ContactsView, newPerson, selectedContactsView, selectedPerson } from "./Person/Selected";
   import { selectedTopic } from "../Topic/selected";
   import { discardNewPerson } from "./open";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";

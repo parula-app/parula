@@ -17,12 +17,12 @@ import FilesAppD from "../../../frontend/Files/FilesAppD.svelte";
 import { filesMustangApp } from "../../../frontend/Files/FilesMustangApp";
 import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
-import { isTopicView as isContactsTopicView } from "../../../frontend/Contacts/Person/Selected";
+import { ContactsView, selectedContactsView } from "../../../frontend/Contacts/Person/Selected";
 import ContactsAppD from "../../../frontend/Contacts/ContactsAppD.svelte";
 import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
 import { ChatAccount } from "../../../logic/Chat/ChatAccount";
 import { ChatMessage } from "../../../logic/Chat/ChatMessage";
-import { isTopicView as isChatTopicView, selectedAccount as selectedChatAccount } from "../../../frontend/Chat/selected";
+import { ChatView, selectedChatView, selectedAccount as selectedChatAccount } from "../../../frontend/Chat/selected";
 import ChatAppD from "../../../frontend/Chat/ChatAppD.svelte";
 import { chatMustangApp } from "../../../frontend/Chat/ChatMustangApp";
 import { Calendar } from "../../../logic/Calendar/Calendar";
@@ -175,7 +175,7 @@ test("Contacts: The topic view shows the contacts of the selected topic and its 
     expect(target.querySelector(".left-pane").textContent).toContain("Anna Project");
     expect(target.querySelector(".left-pane").textContent).toContain("Bob Marketing");
 
-    isContactsTopicView.set(false);
+    selectedContactsView.set(ContactsView.Addressbooks);
     flushSync();
     expect(target.querySelector(".left-pane").textContent).toContain("Carla Other");
   } finally {
@@ -214,7 +214,7 @@ test("Chat: The topic view lists the chats with messages of the selected topic a
     expect(target.querySelector(".left-pane").textContent).toContain("Bob");
   } finally {
     appGlobal.chatAccounts.remove(account);
-    isChatTopicView.set(false);
+    selectedChatView.set(ChatView.Accounts);
     selectedChatAccount.set(null); // The chat `Header` selects an account, which outlives the test
   }
 });

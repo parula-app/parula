@@ -1,5 +1,5 @@
 import { MustangApp } from "../AppsBar/MustangApp";
-import { isTopicView } from "./Person/Selected";
+import { ContactsView, selectedContactsView } from "./Person/Selected";
 import { AppWindow } from "../MainWindow/AppWindow";
 import type { Topic } from "../../logic/Topic/Topic";
 import contactsIcon from '../asset/icon/appBar/contacts.svg?raw';
@@ -12,7 +12,7 @@ export class ContactsMustangApp extends MustangApp {
   appURL = "/contacts";
 
   showTopic(topic: Topic) {
-    AppWindow.current().mainWindow.uiState(isTopicView).set(true);
+    AppWindow.current().mainWindow.uiState(selectedContactsView).set(ContactsView.Topic);
     super.showTopic(topic);
   }
 }

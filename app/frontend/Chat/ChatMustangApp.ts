@@ -1,5 +1,5 @@
 import { MustangApp } from "../AppsBar/MustangApp";
-import { isTopicView } from "./selected";
+import { ChatView, selectedChatView } from "./selected";
 import { AppWindow } from "../MainWindow/AppWindow";
 import type { Topic } from "../../logic/Topic/Topic";
 import chatIcon from '../asset/icon/appBar/chat.svg?raw';
@@ -12,7 +12,7 @@ export class ChatMustangApp extends MustangApp {
   appURL = "/chat";
 
   showTopic(topic: Topic) {
-    AppWindow.current().mainWindow.uiState(isTopicView).set(true);
+    AppWindow.current().mainWindow.uiState(selectedChatView).set(ChatView.Topic);
     super.showTopic(topic);
   }
 }

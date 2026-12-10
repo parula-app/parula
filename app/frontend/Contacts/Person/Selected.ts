@@ -7,8 +7,12 @@ export const selectedPerson = AppWindow.perWindow(() => writable<Person>(null));
 export const selectedContactEntry = AppWindow.perWindow(() => writable<ContactEntry>(null));
 
 export const newPerson = AppWindow.perWindow(() => writable<Person>(null));
-/** Shows the contacts of the selected topic instead of an addressbook */
-export const isTopicView = AppWindow.perWindow(() => writable(false));
+export enum ContactsView {
+  Addressbooks,
+  /** Shows the contacts of the selected topic */
+  Topic,
+}
+export const selectedContactsView = AppWindow.perWindow(() => writable<ContactsView>(ContactsView.Addressbooks));
 export const lastPersons = new ArrayColl<Person>();
 /*selectedPerson.subscribe(person => {
   lastPersons.remove(person);

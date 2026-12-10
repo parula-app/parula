@@ -32,7 +32,7 @@
   import { ChatPersonUID } from "../../logic/Chat/ChatPersonUID";
   import { ChatMessage } from "../../logic/Chat/ChatMessage";
   import { ChatRoomEvent } from "../../logic/Chat/RoomEvent";
-  import { selectedAccount, selectedRoom, isTopicView } from "./selected";
+  import { ChatView, selectedAccount, selectedChatView, selectedRoom } from "./selected";
   import type { Topic } from "../../logic/Topic/Topic";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
   import { selectedTopic } from "../Topic/selected";
@@ -52,7 +52,7 @@
   import { ArrayColl, mergeColls } from "svelte-collections";
 
   $: accounts = appGlobal.chatAccounts.filterObservable(acc => acc.workspace == $selectedWorkspace || !$selectedWorkspace);
-  $: rooms = $isTopicView ? topicRooms
+  $: rooms = $selectedChatView == ChatView.Topic ? topicRooms
     : $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
   $: messages = $globalSearchTerm
     ? $selectedRoom?.messages.filterObservable(msg => msg.text?.toLowerCase().includes($globalSearchTerm))
@@ -60,7 +60,7 @@
 
   let topicRooms = new ArrayColl<ChatRoom>();
   $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic));
+  $: $topicLinks, $selectedChatView == ChatView.Topic && catchErrors(() => showTopic($selectedTopic));
   /** The chats with messages of the topic and its subtopics */
   async function showTopic(topic: Topic | null) {
     let found = topic ? await topic.linkTargets(TopicLinkType.ChatMessage) : new ArrayColl();

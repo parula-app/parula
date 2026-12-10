@@ -5,19 +5,19 @@
         label={$t`Accounts`}
         icon={ChatIcon}
         iconOnly
-        onClick={() => $isTopicView = false}
-        selected={!$isTopicView}
+        onClick={() => $selectedChatView = ChatView.Accounts}
+        selected={$selectedChatView == ChatView.Accounts}
         />
       <Button
         label={$t`Topic`}
         icon={TopicIcon}
         iconOnly
-        onClick={() => $isTopicView = true}
-        selected={$isTopicView}
+        onClick={() => $selectedChatView = ChatView.Topic}
+        selected={$selectedChatView == ChatView.Topic}
         />
     </IslandSwitcher>
   {/if}
-  {#if $isTopicView}
+  {#if $selectedChatView == ChatView.Topic}
     <TopicDropDown bind:selectedTopic={$selectedTopic} />
   {:else}
     <AccountSelectorRound bind:selectedAccount {accounts} iconDefault={ChatIcon} />
@@ -111,7 +111,7 @@
 <script lang="ts">
   import type { ChatAccount } from "../../logic/Chat/ChatAccount";
   import type { PersonUID } from "../../logic/Abstract/PersonUID";
-  import { isTopicView } from "./selected";
+  import { ChatView, selectedChatView } from "./selected";
   import { selectedTopic } from "../Topic/selected";
   import TopicDropDown from "../Topic/TopicDropDown.svelte";
   import TopicIcon from "../Topic/TopicIcon.svelte";

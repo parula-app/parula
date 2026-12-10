@@ -19,7 +19,7 @@
   import { Person } from "../../logic/Abstract/Person";
   import type { PersonOrGroup } from "./Person/PersonOrGroup";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
-  import { newPerson, selectedPerson, isTopicView } from "./Person/Selected";
+  import { ContactsView, newPerson, selectedContactsView, selectedPerson } from "./Person/Selected";
   import type { Topic } from "../../logic/Topic/Topic";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
   import { selectedTopic } from "../Topic/selected";
@@ -45,14 +45,14 @@
     // This must be above the `$: persons` statement, so that `persons` will be adapted and then the search happens
   }
 
-  $: persons = ($isTopicView ? topicPersons : selectedAddressbook?.persons ?? ($selectedWorkspace
+  $: persons = ($selectedContactsView == ContactsView.Topic ? topicPersons : selectedAddressbook?.persons ?? ($selectedWorkspace
     ? appGlobal.persons.filterObservable(p => p.addressbook.workspace == $selectedWorkspace)
     : appGlobal.persons)) as Collection<Person>;
   let selectedPersons: ArrayColl<PersonOrGroup>;
 
   let topicPersons = new ArrayColl<Person>();
   $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic));
+  $: $topicLinks, $selectedContactsView == ContactsView.Topic && catchErrors(() => showTopic($selectedTopic));
   /** The contacts of the topic and its subtopics */
   async function showTopic(topic: Topic | null) {
     let found = topic ? await topic.linkTargets(TopicLinkType.Person) : new ArrayColl();
