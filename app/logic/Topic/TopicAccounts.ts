@@ -6,6 +6,7 @@ import type { FileSharingAccount } from '../Files/FileSharingAccount';
 import { myHarddrive } from '../Files/Harddrive/HarddriveAccount';
 import { getFilesDir } from '../util/backend-wrapper';
 import { DummyTopicStorage } from './SQL/DummyTopicStorage';
+import { sharedTopics } from './Import/SharedTopics';
 import { appGlobal } from '../app';
 import { NotReached, assert } from '../util/util';
 import { gt } from '../../l10n/l10n';
@@ -45,6 +46,7 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
     setContentStorage(account)
       .catch(account.errorCallback);
   }
+  sharedTopics.start(topicAccounts);
   return topicAccounts;
 }
 // #endif

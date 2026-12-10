@@ -185,6 +185,8 @@ export class Topic extends Observable {
 
   /** Also deletes the sub-topics */
   async deleteIt() {
+    // A topic that another user shared with us stays on the server
+    await this.account.imports.find(imp => imp.topic == this)?.disconnect();
     // From the last, so that the others keep their position
     for (let child of this.children.contents.toReversed()) {
       await child.deleteIt();
