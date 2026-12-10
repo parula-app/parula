@@ -31,6 +31,7 @@ beforeAll(async () => {
     getSQLiteDatabase: (filename: string) =>
       new InProcessSQLiteDatabase(path.join(tempDir, filename)),
     getFilesDir: async () => tempDir, // for `deleteLocally()`
+    path: { join: path.join },
     OWA: {},
   } as any;
 

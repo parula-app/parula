@@ -53,36 +53,46 @@ export async function setDefaultDigitalID(identity: MailIdentity, key: DigitalID
   await identity.account.save();
 }
 
-export async function importDigitalID(identity: MailIdentity, file: File, passphrase: string, name: string): Promise<DigitalID> {
-  // <copied from="../../../frontend/Settings/Mail/Account/EncryptionImport.svelte" onImportFile()>
-  let fileContent = await readPrivateKeyFile(file, passphrase);
-  let key = await importPrivateKey(fileContent, passphrase);
-  let existing = getMyPrivateKeys(identity).find(existing => existing.id == key.id);
-  if (!existing) {
-    key.addToIdentity(identity);
-  } else if (existing instanceof SMIMEPrivateKey) {
-    // Re-import of the same key, possibly with new certificates in the file
-    await existing.addCertificates(fileContent);
+/** @returns the Digital IDs in the file, i.e. its keys, but not a separate key for encryption, which is part of its Digital ID */
+export async function importDigitalID(identity: MailIdentity, file: File, passphrase: string, name: string): Promise<DigitalID[]> {
+  let imported: DigitalID[] = [];
+  // <copied from="../../../frontend/Settings/Mail/Account/EncryptionImport.svelte" importFile()>
+  for (let fileContent of await readPrivateKeyFile(file, passphrase)) {
+    let key = await importPrivateKey(fileContent, passphrase);
+    let existing = getMyPrivateKeys(identity).find(existing => existing.id == key.id);
+    if (!existing) {
+      key.addToIdentity(identity);
+    } else if (existing instanceof SMIMEPrivateKey) {
+      // Re-import of the same key, possibly with new certificates in the file
+      await existing.addCertificates(fileContent);
+    }
+    // </copied>
+    imported.push(existing ?? key);
   }
-  // </copied>
-  let imported = existing ?? key;
+  let digitalIDs = imported.filter(key => identity.encryptionPrivateKeys.contains(key));
   if (name.trim()) {
-    imported.name = name.trim();
+    for (let key of digitalIDs) {
+      key.name = name.trim();
+    }
   }
   await identity.account.save();
-  return imported;
+  return digitalIDs;
 }
 
 export async function exportDigitalID(identity: MailIdentity, key: DigitalID, withPrivateKey: boolean) {
   if (!withPrivateKey) {
     // <copied from="../../../frontend/Settings/Mail/Account/EncryptionKey.svelte" onExportPublic()>
-    await saveBlobAsFile(key.publicKeyAsFile());
+    for (let keyPart of key.keyParts) {
+      await saveBlobAsFile(keyPart.publicKeyAsFile());
+    }
     // </copied>
     return;
   }
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionKey.svelte" onExportPrivate(), onExportPrivateDone()>
-  await saveBlobAsFile(key.privateKeyAsFile());
-  key.didBackup = true;
+  await saveBlobAsFile(await key.privateKeyAsFile());
+  for (let keyPart of key.keyParts) {
+    keyPart.didBackup = true;
+  }
   await identity.account.save();
   // </copied>
 }
@@ -108,10 +118,14 @@ export async function createOpenPGPKey(identity: MailIdentity, postQuantumSignat
   return key;
 }
 
-export async function createSMIMEKey(identity: MailIdentity): Promise<SMIMEPrivateKey> {
+/** @param kemAlgorithm Post-quantum: the ML-KEM key, which hangs off the ML-DSA key as its `encryptionKey` */
+export async function createSMIMEKey(identity: MailIdentity, algorithm?: string, kemAlgorithm?: string): Promise<SMIMEPrivateKey> {
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionSMIMESteps.svelte" onCreateKey()>
   assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
-  let key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress);
+  let key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, algorithm);
+  if (kemAlgorithm) {
+    key.encryptionKey = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, kemAlgorithm);
+  }
   identity.encryptionPrivateKeys.add(key);
   await identity.account.save();
   // </copied>

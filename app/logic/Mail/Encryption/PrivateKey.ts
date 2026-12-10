@@ -15,7 +15,8 @@ export interface PrivateKey {
   /** User wishes to send encrypted emails whenever possible */
   encryptByDefault: boolean;
 
-  privateKeyAsFile(): File;
+  /** With the secret key, for a backup or for another app. Opening it needs our `passphrase`, if we have one. */
+  privateKeyAsFile(): Promise<File>;
 
   /** A copy without the secret key, with our name and trust, e.g. for where a public key is shown or saved. See #1916 */
   publicKey(): PublicKey;

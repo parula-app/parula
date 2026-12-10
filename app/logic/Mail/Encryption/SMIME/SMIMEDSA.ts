@@ -7,7 +7,7 @@ import { p256, p384, p521 } from "@noble/curves/nist.js";
 import { brainpoolP256r1, brainpoolP384r1 } from "@noble/curves/misc.js";
 import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { concatBytes, randomBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 
 /**
  * The post-quantum signature algorithms that we verify and sign with, by the name of their OID:
@@ -54,6 +54,7 @@ interface TradAlgorithm {
     sign(message: Uint8Array, secretKey: Uint8Array, opts?: object): Uint8Array;
     verify(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array, opts?: object): boolean;
     lengths: { publicKey?: number, publicKeyUncompressed?: number };
+    utils: { randomSecretKey(): Uint8Array };
   };
   oid?: string;
 }
@@ -136,6 +137,25 @@ export function dsaPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
     : trad.name == "EdDSA" ? trad.curve.getPublicKey(tradSK)
     : RSAPublicKey.encode(RSAPrivateKey.decode(tradSK));
   return concatBytes(mldsa.keygen(privateKeyInfo.privateKey.subarray(0, 32)).publicKey, tradPK);
+}
+
+/**
+ * Makes a new private key. Both parts of a composite key are new, RFC 10073 section 3.1.
+ * @returns the key as PKCS#8: ML-DSA as its seed (RFC 9881 section 6), composite as the ML-DSA seed followed by the ECDSA or EdDSA key (RFC 10073 section 4.2)
+ */
+export function dsaGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
+  let { trad } = SignatureKeyAlgorithm[algorithm];
+  let seed = randomBytes(32);
+  let privateKey: Uint8Array;
+  if (!trad) {
+    privateKey = MLPrivateKey.encode({ type: "seed", value: seed });
+  } else {
+    assert(trad.curve, "Composite keys with RSA are not supported");
+    let tradSK = trad.curve.utils.randomSecretKey();
+    // Without the public key, RFC 10073 section 4
+    privateKey = concatBytes(seed, trad.name == "ECDSA" ? ECPrivateKey.encode({ version: 1n, privateKey: tradSK, parameters: Oid.encode(trad.oid) }) : tradSK);
+  }
+  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm, parameters: undefined }, privateKey }) as Uint8Array<ArrayBuffer>;
 }
 
 /** M' of RFC 10073 section 2.2, with the empty context */

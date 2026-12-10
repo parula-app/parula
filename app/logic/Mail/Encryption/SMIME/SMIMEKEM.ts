@@ -113,6 +113,25 @@ export function kemPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
   return concatBytes(mlkem.keygen(privateKeyInfo.privateKey.subarray(0, 64)).publicKey, tradPK);
 }
 
+/**
+ * Makes a new private key. Both parts of a composite key are new, composite draft section 3.1.
+ * @returns the key as PKCS#8: ML-KEM as its seed (RFC 9935 section 6), composite as the ML-KEM seed followed by the ECDH key (composite draft section 4.2)
+ */
+export function kemGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
+  let { trad, curve } = KEMAlgorithm[algorithm];
+  let seed = randomBytes(64);
+  let privateKey: Uint8Array;
+  if (!trad) {
+    privateKey = MLPrivateKey.encode({ type: "seed", value: seed });
+  } else {
+    assert(typeof trad != "number", "Composite keys with RSA are not supported");
+    let tradSK = trad.utils.randomSecretKey();
+    // Without the public key, composite draft section 4
+    privateKey = concatBytes(seed, curve ? ECPrivateKey.encode({ version: 1n, privateKey: tradSK, parameters: Oid.encode(curve) }) : tradSK);
+  }
+  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm, parameters: undefined }, privateKey }) as Uint8Array<ArrayBuffer>;
+}
+
 /** The expanded ML-KEM private key from any of the forms of RFC 9935 section 6, checked as its section 8 requires */
 function mlkemSecretKey(mlkem: typeof ml_kem768, privateKey: Uint8Array): Uint8Array {
   let { type, value } = MLPrivateKey.decode(privateKey);

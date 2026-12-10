@@ -72,9 +72,9 @@ export class WebDAVFile extends File {
     await this.saveContentsOnServer(this.contents);
   }
 
-  async saveContents(contents: Blob) {
+  async saveContents(contents: Blob, lastMod?: Date) {
     await this.saveContentsLocally(contents);
-    await this.saveContentsOnServer(contents);
+    await this.saveContentsOnServer(contents, lastMod);
   }
 
   async saveContentsLocally(contents: Blob) {
@@ -83,12 +83,16 @@ export class WebDAVFile extends File {
     await this.saveAsLocalFile();
   }
 
-  async saveContentsOnServer(contents: Blob) {
+  /** @param lastMod Honored by ownCloud, Nextcloud, openCloud, SabreDAV. Other servers take the time of the upload. */
+  async saveContentsOnServer(contents: Blob, lastMod?: Date) {
     await this.account.login(false);
     let bytes = Buffer.from(await contents.arrayBuffer()); // Buffer needed for JPC
     let headers: Record<string, string> = {};
     if (this.etag) {
       headers["If-Match"] = this.etag;
+    }
+    if (lastMod) {
+      headers["X-OC-MTime"] = Math.floor(lastMod.getTime() / 1000).toString();
     }
     await this.account.client.putFileContents(this.path, bytes, {
       overwrite: true,
@@ -139,10 +143,14 @@ export class WebDAVFile extends File {
   async renameOnServer(newName: string) {
     let renamedPath = this.parent.childPath(newName);
     await this.account.login(false);
-    await this.account.client.moveFile(this.path, renamedPath);
-    this.path = renamedPath;
-    this.serverURL = sanitize.url(new URL(this.path, this.account.url).href, null);
+    await this.account.client.moveFile(this.path, renamedPath, { overwrite: false });
+    this.setPath(renamedPath);
     await this.parent.listContents();
+  }
+
+  setPath(path: string) {
+    this.path = path;
+    this.serverURL = sanitize.url(new URL(this.path, this.account.url).href, null);
   }
 
   async deleteOnServer() {

@@ -12,17 +12,16 @@
       />
   </hbox>
   <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
-  <TopicLinkTargets type={TopicLinkType.Event} bind:targets={topicEvents} />
 </vbox>
 
 <script lang="ts">
   import type { CalEvent } from "../../logic/Calendar/Event";
+  import type { LinkTarget } from "../../logic/Topic/Topic";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
   import { CalendarView, selectedCalendarView } from "./selected";
   import { selectedTopic } from "../Topic/selected";
   import { appGlobal } from "../../logic/app";
   import TopicGraphOrTOC from "../Topic/Graph/TopicGraphOrTOC.svelte";
-  import TopicLinkTargets from "../Topic/TopicLinkTargets.svelte";
   import TopicIcon from "../Topic/TopicIcon.svelte";
   import EventFilterSwitcher, { EventFilter } from "../Topic/Link/EventFilterSwitcher.svelte";
   import RoundButton from "../Shared/RoundButton.svelte";
@@ -33,11 +32,11 @@
   export let events: Collection<CalEvent>;
 
   let filter = EventFilter.All;
-  let topicEvents = new ArrayColl<CalEvent>();
-  $: events = occurrences(topicEvents, filter);
+  $: topicEvents = $selectedTopic?.linkTargetsObservable(TopicLinkType.Event) ?? new ArrayColl<CalEvent>();
+  $: events = occurrences($topicEvents, filter);
 
   /** Also in the calendars that the user switched off */
-  function occurrences(topicEvents: ArrayColl<CalEvent>, filter: EventFilter): Collection<CalEvent> {
+  function occurrences(topicEvents: Collection<LinkTarget>, filter: EventFilter): Collection<CalEvent> {
     let all = appGlobal.calendarEvents.filterObservable(event => topicEvents.contains(event.parentEvent ?? event));
     if (filter == EventFilter.Upcoming) {
       return all.filterObservable(event => event.isUpcoming());

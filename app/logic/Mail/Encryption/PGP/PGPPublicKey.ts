@@ -1,4 +1,5 @@
 import { PublicKey } from "../PublicKey";
+import { removeExpiredRotatingSubkeys } from "./AutoCryptV2";
 import { EncryptionSystem, TrustLevel } from "../enums";
 import { assert } from "../../../util/util";
 import type OpenPGP from "openpgp";
@@ -37,8 +38,8 @@ export class PGPPublicKey extends PublicKey {
   static async importPublicKey(armoredPublicKey: string): Promise<PGPPublicKey> {
     const openPGP = await import("openpgp");
     let key = new PGPPublicKey();
-    key.publicKeyArmored = armoredPublicKey;
     let pgp = await openPGP.readKey({ armoredKey: armoredPublicKey });
+    key.publicKeyArmored = await removeExpiredRotatingSubkeys(pgp) ? pgp.armor() : armoredPublicKey;
     await key.readFromOpenPGPKey(pgp);
     return key;
   }

@@ -11,6 +11,8 @@ import { JMAPAddressbook } from "../../Contacts/JMAP/JMAPAddressbook";
 import { JMAPCalendar } from "../../Calendar/JMAP/JMAPCalendar";
 import { newAddressbookForProtocol } from "../../Contacts/AccountsList/Addressbooks";
 import { newCalendarForProtocol } from "../../Calendar/AccountsList/Calendars";
+import { JMAPFileAccount } from "../../Files/JMAP/JMAPFileAccount";
+import { newFileSharingAccountForProtocol } from "../../Files/AccountsList/FileSharingAccounts";
 import { TJMAPObjectTypes, type TJMAPAPIErrorResponse, type TJMAPAPIRequest, type TJMAPAPIResponse, type TJMAPChangeResponse, type TJMAPGetResponse, type TJMAPMethodResponse, type TJMAPObjectType, type TJMAPPrincipal, type TJMAPSession, type TJMAPSessionAccount, type TJMAPShareNotification, type TJMAPUpload } from "./TJMAPGeneric";
 import type { TJMAPFolder, TJMAPIdentity } from "./TJMAPMail";
 import type { TJMAPCalendar } from "../../Calendar/JMAP/TJMAPCalendar";
@@ -31,7 +33,7 @@ import { RunOnce } from "../../util/flow/RunOnce";
 import { Throttle } from "../../util/flow/Throttle";
 import { Timeout } from "../../util/flow/Timeout";
 import { LoopGuard } from "../../util/flow/LoopGuard";
-import { waitUntilOnline, isNetworkError, isTransientError, HTTPError } from "../../util/netUtil";
+import { waitUntilOnline, isNetworkError, isTransientError, retryOnTransientError, HTTPError } from "../../util/netUtil";
 import { assert } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
 import { ArrayColl, Collection, MapColl, SetColl } from "svelte-collections";
@@ -95,6 +97,7 @@ export class JMAPAccount extends MailAccount {
     }
     if (this.isDependentAccount) {
       await (this.mainAccount as JMAPAccount).ensureLoggedIn();
+      this.session = (this.mainAccount as JMAPAccount).session; // also before our `syncOnStartup()`
       return;
     }
     if (this.isLoggedIn) {
@@ -118,7 +121,11 @@ export class JMAPAccount extends MailAccount {
         if (this.haveSubmission) {
           await this.listIdentities();
         }
-        if (this.haveMail) {
+        // <compat for="Stalwart" reason="Lists all capabilities for an account shared with us, also when they shared only files. Then `Mailbox/get` is forbidden.">
+        let haveMail = this.haveMail && (!this.isDependentAccount ||
+          !!await this.makeSingleCallForSharedAccount("Mailbox/get", { accountId: this.accountID, ids: [] }));
+        // </compat>
+        if (haveMail) {
           await super.syncOnStartup();
           let inbox = this.inbox as JMAPFolder;
           assert(inbox, "Inbox not found");
@@ -133,6 +140,9 @@ export class JMAPAccount extends MailAccount {
         }
         if (this.haveCalendar) {
           await this.listCalendars();
+        }
+        if (this.haveFiles) {
+          await this.addFileSharingAccount();
         }
         if (!this.isDependentAccount && this.haveSharing) {
           await this.addNewlySharedAccounts(); // Shared while we were not running
@@ -205,6 +215,9 @@ export class JMAPAccount extends MailAccount {
   }
   get haveCalendar(): boolean {
     return !!this.accountCapabilities["urn:ietf:params:jmap:calendars"];
+  }
+  get haveFiles(): boolean {
+    return !!this.accountCapabilities["urn:ietf:params:jmap:filenode"];
   }
   get haveSharing(): boolean {
     return this.hasCapability("urn:ietf:params:jmap:principals");
@@ -298,7 +311,8 @@ export class JMAPAccount extends MailAccount {
     await this.ensureLoggedIn();
     const kOurCapabilities = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission",
       "urn:ietf:params:jmap:contacts", "urn:ietf:params:jmap:calendars", "urn:ietf:params:jmap:principals",
-      "urn:ietf:params:jmap:vacationresponse", "urn:ietf:params:jmap:sieve", "urn:ietf:params:jmap:blob"];
+      "urn:ietf:params:jmap:vacationresponse", "urn:ietf:params:jmap:sieve", "urn:ietf:params:jmap:blob",
+      "urn:ietf:params:jmap:filenode", "urn:ietf:params:jmap:conditional"];
     let using = kOurCapabilities.filter(capability => this.hasCapability(capability));
     let requestJSON: TJMAPAPIRequest = {
       using: using,
@@ -472,6 +486,21 @@ export class JMAPAccount extends MailAccount {
     let blobId = uploadResponse.blobId;
     console.log("Uploaded message to", url, "and got blobID", blobId);
     return uploadResponse;
+  }
+
+  async downloadBlob(blobID: string, name: string, mimeType: string): Promise<Blob> {
+    let url = this.session.downloadUrl
+      .replace("{accountId}", encodeURIComponent(this.accountID))
+      .replace("{blobId}", encodeURIComponent(blobID))
+      .replace("{name}", encodeURIComponent(name))
+      .replace("{type}", encodeURIComponent(mimeType));
+    return await retryOnTransientError(() => this.httpGet(url, {
+      headers: {
+        "Accept": mimeType,
+        "Content-Type": undefined, // override
+      },
+      result: "blob",
+    }));
   }
 
   /** Updates the folders that changed on the server, e.g. their counts.
@@ -777,6 +806,10 @@ export class JMAPAccount extends MailAccount {
     if (type == "ShareNotification") {
       await this.addNewlySharedAccounts();
     }
+    if (type == "FileNode") {
+      let files = this.dependentAccounts().find(account => account instanceof JMAPFileAccount) as JMAPFileAccount;
+      await files?.fetchChanges();
+    }
   }
 
   /** Starts push mail
@@ -793,6 +826,9 @@ export class JMAPAccount extends MailAccount {
     }
     if (this.haveSharing) {
       types.push("ShareNotification");
+    }
+    if (this.haveFiles) {
+      types.push("FileNode");
     }
     const kPingSeconds = 60;
     url = url
@@ -923,6 +959,26 @@ export class JMAPAccount extends MailAccount {
     }
   }
 
+  /** Our files, or the files that another user shared with us */
+  protected async addFileSharingAccount() {
+    if (this.dependentAccounts().find(account => account instanceof JMAPFileAccount)) {
+      return;
+    }
+    if (this.isDependentAccount) {
+      let response = await this.makeSingleCallForSharedAccount("FileNode/query", {
+        accountId: this.accountID,
+        limit: 1,
+      });
+      if (!response?.ids?.length) {
+        return; // They did not share any files with us
+      }
+    }
+    let files = newFileSharingAccountForProtocol("files-jmap") as JMAPFileAccount;
+    files.initFromMainAccount(this);
+    appGlobal.fileSharingAccounts.add(files);
+    await files.save();
+  }
+
   /** Takes over changes of our calendars, e.g. a new name, and removes
    * those that were deleted on the server or are no longer shared with us. */
   protected async updateCalendars(serverCalendars: TJMAPCalendar[]) {
@@ -1042,6 +1098,9 @@ export class JMAPAccount extends MailAccount {
     }
     if (this.haveCalendar) {
       await this.listCalendars();
+    }
+    if (this.haveFiles) {
+      await this.addFileSharingAccount();
     }
     await this.startupDependentAccounts();
   }
@@ -1186,7 +1245,7 @@ export class JMAPAccount extends MailAccount {
 
   /** The account that holds the `Principal` objects, i.e. the other users.
    * @see <https://www.rfc-editor.org/rfc/rfc9670.html#section-1.5.2> */
-  protected get principalsAccountID(): string {
+  get principalsAccountID(): string {
     let accountID = this.accountCapabilities["urn:ietf:params:jmap:principals:owner"]?.accountIdForPrincipal;
     // <compat for="Stalwart, Cyrus" reason="Neither sends `principals:owner` in the session: Stalwart has it only inside `Principal.accounts`, and Cyrus implements the older draft, which has no such capability">
     accountID ??= this.session.primaryAccounts["urn:ietf:params:jmap:principals"];

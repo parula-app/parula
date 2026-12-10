@@ -44,7 +44,7 @@
     </MultiStep>
     <ErrorMessageInline ex={error} />
   {:else if showCreateSMIME}
-    <EncryptionSMIMESteps {identity} onDone={onClose} />
+    <EncryptionSMIMESteps {identity} postQuantum={postQuantumSignatures} onDone={onClose} />
   {:else}
     <hbox class="import">
       <hbox class="label">{$t`Import from`}</hbox>
@@ -180,17 +180,19 @@
   }
 
   async function importFile(passphrase: string) {
-    let fileContent = await readPrivateKeyFile(file, passphrase);
-    let key = await importPrivateKey(fileContent, passphrase);
-    let existing = getMyPrivateKeys(identity).find(existing => existing.id == key.id);
-    if (!existing) {
-      key.addToIdentity(identity);
-    } else if (existing instanceof SMIMEPrivateKey) {
-      // Re-import of the same key, possibly with new certificates in the file
-      await existing.addCertificates(fileContent);
-    }
-    if (key.obsolete) {
-      showObsolete = true;
+    // E.g. our S/MIME key for signing and the one for encryption, which `addToIdentity()` pairs
+    for (let fileContent of await readPrivateKeyFile(file, passphrase)) {
+      let key = await importPrivateKey(fileContent, passphrase);
+      let existing = getMyPrivateKeys(identity).find(existing => existing.id == key.id);
+      if (!existing) {
+        key.addToIdentity(identity);
+      } else if (existing instanceof SMIMEPrivateKey) {
+        // Re-import of the same key, possibly with new certificates in the file
+        await existing.addCertificates(fileContent);
+      }
+      if (key.obsolete) {
+        showObsolete = true;
+      }
     }
     onClose();
     await identity.account.save();

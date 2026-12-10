@@ -66,6 +66,7 @@ const oids = {
   "1.2.840.113549.1.9.16.3.29": "hkdfWithSHA384",
   "1.2.840.113549.1.9.16.3.30": "hkdfWithSHA512",
   "1.2.840.113549.1.9.16.13.3": "oriKEM",
+  "1.2.840.113549.1.9.21": "localKeyId",
   "1.2.840.113549.1.9.22.1": "x509Certificate",
   "1.2.840.113549.1.12.1.1": "pbeWithSHAAnd128BitRC4",
   "1.2.840.113549.1.12.1.2": "pbeWithSHAAnd40BitRC4",
@@ -84,6 +85,7 @@ const oids = {
   "1.2.840.113549.2.10": "hmacWithSHA384",
   "1.2.840.113549.2.11": "hmacWithSHA512",
   "1.2.840.113549.3.7": "desEDE3CBC",
+  "1.3.6.1.4.1.22112.2.1": "statementOfPossession",
   "1.3.6.1.5.5.7.1.1": "authorityInfoAccess",
   "1.3.6.1.5.5.7.3.4": "emailProtection",
   "1.3.6.1.5.5.7.6.37": "MLDSA44-RSA2048-PSS-SHA256",
@@ -804,6 +806,14 @@ export const CertificationRequest = define("CertificationRequest", function() {
   );
 });
 
+/** In a certificate request for a KEM key: the signer, which has a certificate, states that it has the private key. RFC 9883 section 3 */
+export const PrivateKeyPossessionStatement = define("PrivateKeyPossessionStatement", function() {
+  this.seq().obj(
+    this.key("signer").use(IssuerAndSerialNumber),
+    this.key("cert").optional().use(Certificate),
+  );
+});
+
 /* PKCS#12, RFC 7292 */
 
 /** The contents of a .p12 or .pfx file: private keys and certificates,
@@ -845,7 +855,7 @@ const SafeBag = define("SafeBag", function() {
   this.seq().obj(
     this.key("bagId").objid(oids),
     this.key("bagValue").explicit(0).any(),
-    // Only names and IDs, which we do not need
+    // Names and IDs, e.g. the `localKeyId` that links a key and its certificate, as an `Attribute` each
     this.key("bagAttributes").optional().setof(Any),
   );
 });

@@ -10,15 +10,17 @@ import { SMIMEPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIME
 import { PKCS12 } from "../../../../../logic/Mail/Encryption/SMIME/PKCS12";
 import { decryptAuthEnveloped } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDecrypt";
 import { kemPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEKEM";
+import { dsaVerify } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDSA";
 import { getPublicKeyForPersonUID } from "../../../../../logic/Mail/Encryption/KeyUtils";
 import { CannotReadMail } from "../../../../../logic/Mail/EMailProcessor";
-import { Any, AuthEnvelopedData, Certificate, ContentInfo, EnvelopedData, KEMRecipientInfo, KeyUsage, MLPrivateKey, Null, OctetString, PrivateKeyInfo, SubjectAlternativeName, SubjectPublicKeyInfo } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
+import { Any, AuthEnvelopedData, Certificate, CertificationRequest, CertificationRequestInfo, ContentInfo, EnvelopedData, ExtKeyUsage, Extensions, KEMRecipientInfo, KeyUsage, MLPrivateKey, Null, OctetString, PrivateKeyInfo, PrivateKeyPossessionStatement, SubjectAlternativeName, SubjectPublicKeyInfo } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import { base64ToUint8Array } from "../../../../../logic/util/blob";
 import { kAlice } from "./certificateChains";
 import { kClearSigned } from "./signedMessages";
-import { kRFC9936Key, kRFC9936Message, kCompositeDraftKey, kCompositeDraftMessage, kHackathonMessages } from "./postQuantumKEMMessages";
+import { kRFC9936Key, kRFC9936Message, kCompositeDraftKey, kCompositeDraftMessage, kHackathonMessages, kRFC9883SignatureCertificate, kRFC9883Request } from "./postQuantumKEMMessages";
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { p256 } from "@noble/curves/nist.js";
 import { describe, expect, test, beforeAll } from "vitest";
 
@@ -93,7 +95,8 @@ describe("Our ML-KEM private key", () => {
       Any.decodePEM(kAlice, { label: "CERTIFICATE" }),
       Certificate.encode(certificateFor(mlkemPublicKeyInfo(publicKey), "bob@example.com")),
     ];
-    let key = await SMIMEPrivateKey.importPrivateKey(await p12.toPEM());
+    let [pem] = await p12.toPEMs();
+    let key = await SMIMEPrivateKey.importPrivateKey(pem);
     expect(key.userIDs.contents).toEqual(["bob@example.com"]);
   });
 });
@@ -278,6 +281,20 @@ describe("A message that we send", () => {
     expect(await receive(mime)).toBe(kText);
   });
 
+  test.each(kNewKEMKeys)("to our new %s key, with a certificate for its request, we read again", async (kem) => {
+    let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kem);
+    identity.encryptionPrivateKeys.replaceAll([await newRSAKey("bob@example.com"), key]);
+    let request = CertificationRequest.decodePEM(await (await key.generateCSRFile(null, identity)).text(), { label: "CERTIFICATE REQUEST" });
+    await key.addCertificate(certificateFor(request.certificationRequestInfo.subjectPublicKeyInfo, "bob@example.com"));
+    // As the identity stores it
+    let storedKey = new SMIMEPrivateKey();
+    storedKey.fromPrivateJSON(key.toPrivateJSON());
+    identity.encryptionPrivateKeys.replaceAll([storedKey]);
+    let mime = await send(alice);
+    expect(KEMRecipientInfo.decode(EnvelopedData.decode(cmsOf(mime)).content.recipientInfos[1].value.oriValue).kem.algorithm).toBe(kem);
+    expect(await receive(mime)).toBe(kText);
+  });
+
   test("that was changed is not decrypted", async () => {
     await useOurKey(kHackathonMessages[4].key);
     let mime = await send();
@@ -291,6 +308,130 @@ describe("A message that we send", () => {
     expect(await receive(headers + "\r\n\r\n" + Buffer.from(AuthEnvelopedData.encode(cms)).toString("base64") + "\r\n") ?? "").not.toContain("Köln");
     expect(errors.map(ex => ex.message)).toEqual(["Could not decrypt this message"]);
   });
+});
+
+describe("The certificate request for our new post-quantum key", () => {
+  let rsaKey: SMIMEPrivateKey;
+  let mldsaKey: SMIMEPrivateKey;
+
+  beforeAll(async () => {
+    rsaKey = await newRSAKey("bob@example.com");
+    mldsaKey = await mldsaKeyWithCertificate("bob@example.com");
+  });
+
+  test.each(kNewKEMKeys)("for %s has its key and the subject of our signing certificate, not of the form, and asks only for keyEncipherment", async (kem) => {
+    let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kem);
+    expect(key.isKEM).toBe(true);
+    let { certificationRequestInfo: info } = await requestFor(key, rsaKey);
+    expect(info.subjectPublicKeyInfo.algorithmIdentifier.algorithm).toBe(kem);
+    expect(await key.matches(info.subjectPublicKeyInfo)).toBe(true);
+    expect(info.subject).toEqual(rsaKey.decodedCertificate.tbsCertificate.subject); // RFC 9883 section 4
+    let extensions = Extensions.decode(info.attributes.find(attr => attr.attrType == "extensionRequest").attrValue[0]);
+    function extension(id: string): Uint8Array {
+      return extensions.find(ext => ext.extnID == id).extnValue;
+    }
+    expect(SubjectAlternativeName.decode(extension("subjectAlternativeName"))).toContainEqual({ type: "rfc822Name", value: "bob@example.com" });
+    expect(KeyUsage.decode(extension("keyUsage")).data).toEqual(Uint8Array.of(0b00100000)); // only keyEncipherment, RFC 9935 section 4
+    expect(ExtKeyUsage.decode(extension("extKeyUsage"))).toContain("emailProtection");
+  });
+
+  test("for our RSA key has its key and the name of the form, without the statement, and it signed it", async () => {
+    let request = await requestFor(rsaKey, mldsaKey);
+    let info = request.certificationRequestInfo;
+    expect(await rsaKey.matches(info.subjectPublicKeyInfo)).toBe(true);
+    expect(info.subject).toContainEqual({ type: "CN", value: { type: "utf8str", value: "Robert" } });
+    expect(info.attributes.map(attr => attr.attrType)).toEqual(["extensionRequest"]);
+    expect(await rsaKey.verify(request.signature.data, CertificationRequestInfo.encode(info), request.signatureAlgorithm)).toBe(true);
+  });
+
+  test.each(["RSA", "ML-DSA-65"])("signed by our %s key has the statement of possession with its certificate, and the signature verifies", async (signer) => {
+    let signingKey = signer == "RSA" ? rsaKey : mldsaKey;
+    let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kNewKEMKeys[0]);
+    let request = await requestFor(key, signingKey);
+    let info = request.certificationRequestInfo;
+    // DER order of the SET OF, as in RFC 9883 appendix B
+    expect(info.attributes.map(attr => attr.attrType)).toEqual(["extensionRequest", "statementOfPossession"]);
+    let statement = PrivateKeyPossessionStatement.decode(info.attributes[1].attrValue[0]);
+    let { tbsCertificate } = signingKey.decodedCertificate;
+    expect(statement.signer).toEqual({ issuer: tbsCertificate.issuer, serialNumber: tbsCertificate.serialNumber });
+    expect(Certificate.encode(statement.cert)).toEqual(Certificate.encode(signingKey.decodedCertificate));
+    // As X.509 checks signatures
+    expect(await signingKey.verify(request.signature.data, CertificationRequestInfo.encode(info), request.signatureAlgorithm)).toBe(true);
+  });
+
+  test.each(kNewDSAKeys)("for our new %s key has its key and the name of the form, asks only for digitalSignature, and the key signed it", async (dsa) => {
+    let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", dsa);
+    expect(key.isKEM).toBe(false);
+    let request = await requestFor(key, rsaKey);
+    let info = request.certificationRequestInfo;
+    expect(info.subjectPublicKeyInfo.algorithmIdentifier).toEqual({ algorithm: dsa, parameters: undefined });
+    expect(await key.matches(info.subjectPublicKeyInfo)).toBe(true);
+    expect(info.subject).toContainEqual({ type: "CN", value: { type: "utf8str", value: "Robert" } });
+    let extensions = Extensions.decode(info.attributes[0].attrValue[0]);
+    expect(SubjectAlternativeName.decode(extensions.find(ext => ext.extnID == "subjectAlternativeName").extnValue)).toEqual([{ type: "rfc822Name", value: "robert@example.com" }]);
+    expect(KeyUsage.decode(extensions.find(ext => ext.extnID == "keyUsage").extnValue)).toEqual({ unused: 7, data: Uint8Array.of(0b10000000) }); // RFC 9881 section 5, RFC 10073 section 5.2
+    // As the CA checks it, with the key in the request. RFC 9881 section 2, RFC 10073 section 3.3
+    expect(request.signatureAlgorithm).toEqual({ algorithm: dsa, parameters: undefined });
+    let der = CertificationRequestInfo.encode(info);
+    expect(await dsaVerify(info.subjectPublicKeyInfo, request.signature.data, der)).toBe(true);
+    der[der.length - 1] ^= 1;
+    expect(await dsaVerify(info.subjectPublicKeyInfo, request.signature.data, der)).toBe(false);
+  });
+
+  test.each(kNewDSAKeys.map((dsa, i) => [dsa, kNewKEMKeys[i]]))("for our new %s and %s keys: the ML-KEM request needs the certificate of the ML-DSA key that it hangs off, and is then signed by that, also when we have a newer ML-DSA key", async (dsa, kem) => {
+    let identity = new MailIdentity(null);
+    let signingKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", dsa);
+    let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kem);
+    signingKey.encryptionKey = key;
+    identity.encryptionPrivateKeys.addAll([signingKey, mldsaKey]);
+    await expect(key.generateCSRFile(null, identity)).rejects.toThrow();
+    let signingRequest = await requestFor(signingKey, rsaKey);
+    expect(await signingKey.addCertificate(certificateFor(signingRequest.certificationRequestInfo.subjectPublicKeyInfo, "bob@example.com", 0x80))).toBe(true);
+    signingKey.created = new Date(mldsaKey.created.getTime() - 365 * 24 * 3600 * 1000);
+    let request = CertificationRequest.decodePEM(await (await key.generateCSRFile(null, identity)).text(), { label: "CERTIFICATE REQUEST" });
+    let info = request.certificationRequestInfo;
+    expect(await key.matches(info.subjectPublicKeyInfo)).toBe(true);
+    let statement = PrivateKeyPossessionStatement.decode(info.attributes[1].attrValue[0]);
+    expect(Certificate.encode(statement.cert)).toEqual(Certificate.encode(signingKey.decodedCertificate));
+    expect(request.signatureAlgorithm).toEqual({ algorithm: dsa, parameters: undefined });
+    expect(await signingKey.verify(request.signature.data, CertificationRequestInfo.encode(info), request.signatureAlgorithm)).toBe(true);
+  });
+
+  test("for a key on its own, is signed by our newest ML-DSA key rather than RSA, and needs a signing key with a certificate", async () => {
+    let identity = new MailIdentity(null);
+    let key = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kNewKEMKeys[0]);
+    identity.encryptionPrivateKeys.add(key);
+    identity.encryptionPrivateKeys.add(await SMIMEPrivateKey.importPrivateKey(Any.encodePEM(new Uint8Array(await crypto.subtle.exportKey("pkcs8", (await newRSAKeyPair()).privateKey)), { label: "PRIVATE KEY" })));
+    expect(() => key.requestSigningKey(identity)).toThrow();
+    identity.encryptionPrivateKeys.add(rsaKey);
+    expect(key.requestSigningKey(identity)).toBe(rsaKey);
+    let olderMLDSAKey = await mldsaKeyWithCertificate("bob@example.com");
+    olderMLDSAKey.created = new Date(mldsaKey.created.getTime() - 365 * 24 * 3600 * 1000);
+    identity.encryptionPrivateKeys.add(olderMLDSAKey);
+    expect(key.requestSigningKey(identity)).toBe(olderMLDSAKey); // RFC 9883 section 6
+    identity.encryptionPrivateKeys.add(mldsaKey);
+    expect(key.requestSigningKey(identity)).toBe(mldsaKey);
+  });
+
+  test("has the structure of the example of RFC 9883 appendix B", () => {
+    let der = Any.decodePEM(kRFC9883Request, { label: "CERTIFICATE REQUEST" });
+    let request = CertificationRequest.decode(der);
+    expect(CertificationRequest.encode(request)).toEqual(der);
+    let info = request.certificationRequestInfo;
+    expect(info.attributes.map(attr => attr.attrType)).toEqual(["extensionRequest", "statementOfPossession"]);
+    let statement = PrivateKeyPossessionStatement.decode(info.attributes[1].attrValue[0]);
+    let certificate = Certificate.decodePEM(kRFC9883SignatureCertificate, { label: "CERTIFICATE" });
+    expect(statement.signer).toEqual({ issuer: certificate.tbsCertificate.issuer, serialNumber: certificate.tbsCertificate.serialNumber });
+    expect(Certificate.encode(statement.cert)).toEqual(Any.decodePEM(kRFC9883SignatureCertificate, { label: "CERTIFICATE" }));
+  });
+
+  /** As the user saves it, with the name and email address of the form */
+  async function requestFor(key: SMIMEPrivateKey, signingKey: SMIMEPrivateKey) {
+    let identity = new MailIdentity(null);
+    identity.encryptionPrivateKeys.addAll([signingKey, key]);
+    let file = await key.generateCSRFile({ CN: "Robert", E: "robert@example.com" }, identity);
+    return CertificationRequest.decodePEM(await file.text(), { label: "CERTIFICATE REQUEST" });
+  }
 });
 
 describe("A recipient", () => {
@@ -432,6 +573,18 @@ function certificateFor(publicKey: SubjectPublicKeyInfo, emailAddress: string, k
   };
 }
 
+async function newRSAKeyPair(): Promise<CryptoKeyPair> {
+  return await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: Uint8Array.of(1, 0, 1), hash: "SHA-256" }, true, ["sign", "verify"]);
+}
+
+/** Our ML-DSA-65 key, with a certificate for signing */
+async function mldsaKeyWithCertificate(emailAddress: string): Promise<SMIMEPrivateKey> {
+  let seed = crypto.getRandomValues(new Uint8Array(32));
+  let privateKeyInfo = { version: 0n, privateKeyAlgorithm: { algorithm: "mlDsa65", parameters: undefined }, privateKey: MLPrivateKey.encode({ type: "seed", value: seed }) };
+  let certificate = certificateFor({ algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0, data: ml_dsa65.keygen(seed).publicKey } }, emailAddress, 0x80); // digitalSignature
+  return await SMIMEPrivateKey.importPrivateKey(Any.encodePEM(PrivateKeyInfo.encode(privateKeyInfo) as Uint8Array<ArrayBuffer>, { label: "PRIVATE KEY" }) + "\n" + pemOf(certificate));
+}
+
 function pemOf(certificate: Certificate): string {
   return Certificate.encodePEM(certificate, { label: "CERTIFICATE" });
 }
@@ -444,6 +597,10 @@ function pem(pkcs8: string): string {
 function cmsOf(sendRawMIME: string): Uint8Array {
   return new Uint8Array(Buffer.from(sendRawMIME.split("\r\n\r\n")[1], "base64"));
 }
+
+/** The keys that the user can create, combined with ECDH or ECDSA (recommended), or only ML-KEM or ML-DSA */
+const kNewKEMKeys = ["MLKEM768-ECDH-P384-SHA3-256", "mlKem768"];
+const kNewDSAKeys = ["MLDSA65-ECDSA-P384-SHA512", "mlDsa65"];
 
 const kText = "Grüße aus Köln!";
 

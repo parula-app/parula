@@ -101,12 +101,7 @@
       {#if showSecretPassphrase}
         <vbox class="passphrase">
           <hbox>{$t`You will need the following password when using that secret key file:`}</hbox>
-          {#each keyParts.filter(keyPart => keyPart.passphrase) as keyPart}
-            {#if keyParts.length > 1}
-              <hbox>{keyPart == key ? $t`Signing certificate` : $t`Encryption certificate`}</hbox>
-            {/if}
-            <hbox class="value">{keyPart.passphrase}</hbox>
-          {/each}
+          <hbox class="value">{key.passphrase}</hbox>
           <hbox>{$t`Would you like to save this password as file as well?`}</hbox>
           <hbox class="buttons">
             <Button label={$t`Yes`} onClick={onExportPrivatePassphrase} />
@@ -150,21 +145,17 @@
 
   let showSecretPassphrase = false;
   async function onExportPrivate() {
-    for (let keyPart of keyParts) {
-      await saveBlobAsFile(keyPart.privateKeyAsFile());
-    }
-    if (keyParts.some(keyPart => keyPart.passphrase)) {
+    await saveBlobAsFile(await key.privateKeyAsFile());
+    if (key.passphrase) {
       showSecretPassphrase = true;
     } else {
       await onExportPrivateDone();
     }
   }
   async function onExportPrivatePassphrase() {
-    for (let keyPart of keyParts.filter(keyPart => keyPart.passphrase)) {
-      let passwordFilename = keyPart.keyFilename("SecretPassword", "txt");
-      let passwordFile = new File([keyPart.passphrase + "\n"], passwordFilename, { type: "text/plain" });
-      await saveBlobAsFile(passwordFile);
-    }
+    let passwordFilename = key.keyFilename("SecretPassword", "txt");
+    let passwordFile = new File([key.passphrase + "\n"], passwordFilename, { type: "text/plain" });
+    await saveBlobAsFile(passwordFile);
     await onExportPrivateDone();
   }
   async function onExportPrivateDone() {

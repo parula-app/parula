@@ -150,6 +150,7 @@ export const fileExtensions = {
   "pem": "application/x-pem-file",
   "key": "application/pkcs8",
   "csr": "application/pkcs10",
+  "p12": "application/x-pkcs12",
   "zip": "application/zip",
   "gz": "application/gzip",
   "tar": "application/x-tar",

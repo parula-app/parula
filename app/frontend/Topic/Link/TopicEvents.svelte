@@ -25,14 +25,16 @@
                 <span class="participants font-small">{participantsSummary(event)}</span>
               </hbox>
             </Clickable>
-            <Button plain
-              label={$t`Remove from topic`}
-              icon={RemoveIcon}
-              iconOnly
-              iconSize="12px"
-              classes="remove"
-              onClick={() => link.topic.removeLink(link)}
-              />
+            {#if !TopicImport.of(link.topic)?.readonly}
+              <Button plain
+                label={$t`Remove from topic`}
+                icon={RemoveIcon}
+                iconOnly
+                iconSize="12px"
+                classes="remove"
+                onClick={() => link.topic.removeLink(link)}
+                />
+            {/if}
           </hbox>
         {/each}
       </vbox>
@@ -54,6 +56,7 @@
   import Clickable from "../../Shared/Clickable.svelte";
   import Button from "../../Shared/Button.svelte";
   import RemoveIcon from "lucide-svelte/icons/x";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import { getTimeString } from "../../../logic/util/date";
   import { showError } from "../../Util/error";
   import { getDateTimeLocale, gt, t } from "../../../l10n/l10n";

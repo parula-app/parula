@@ -5,6 +5,7 @@ import { CreateMIME } from "../../SMTP/CreateMIME";
 import { PGPPublicKey } from "./PGPPublicKey";
 import { PGPPrivateKey } from "./PGPPrivateKey";
 import { sendAutoCryptHeader } from "./AutoCrypt";
+import { autoCryptV2EncryptionKeyID } from "./AutoCryptV2";
 import { splitMIMEHeaders, kLineBreak, newBoundary } from "../MIME";
 import { NotReached, assert } from "../../../util/util";
 import { gt } from "../../../../l10n/l10n";
@@ -45,6 +46,7 @@ export class PGPSend {
         message: message,
         signingKeys: privateOpenPGPKey,
         encryptionKeys: recipientOpenPGPKeys,
+        encryptionKeyIDs: await Promise.all(recipientOpenPGPKeys.map(key => autoCryptV2EncryptionKeyID(key))),
       });
       result.sendRawMIME = PGPSend.createMIMEForEncrypted(mail, headers, encrypted, privateKey);
     } else if (mail.shouldSign) {
