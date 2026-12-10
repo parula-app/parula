@@ -46,7 +46,7 @@
     : appGlobal.persons)) as Collection<Person>;
   let selectedPersons: ArrayColl<PersonOrGroup>;
 
-  let topicPersons: Collection<Person>;
+  let topicPersons: ArrayColl<Person>;
 
   // The user goes to another app
   onDestroy(() => {
