@@ -1,7 +1,7 @@
 <vbox class="chat-messages {view}">
   {#each sortedLinks as link, i (link)}
-    {@const message = link.target as ChatMessage}
-    {@const previousMessage = sortedLinks[i - 1]?.target as ChatMessage}
+    {@const message = link.target}
+    {@const previousMessage = sortedLinks[i - 1]?.target}
     <DateSeparator {message} {previousMessage} />
     {#if view == "conversation"}
       <Message {message} {previousMessage} hideHeaderFollowup={true} />
@@ -28,8 +28,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { TopicLink } from "../../../logic/Topic/Link/TopicLink";
-  import type { ChatMessage } from "../../../logic/Chat/ChatMessage";
+  import type { ChatMessageLink } from "../../../logic/Topic/Link/ChatMessageLink";
   import { openChatRoomFromOtherApp } from "../../Chat/open";
   import DateSeparator from "../../Chat/MessageView/DateSeparator.svelte";
   import Message from "../../Chat/MessageView/Message.svelte";
@@ -40,11 +39,11 @@
   import { t } from "../../../l10n/l10n";
 
   /** Links to chat messages that we found */
-  export let links: TopicLink[];
+  export let links: ChatMessageLink[];
   /** "list": a line per message. "conversation": speech bubbles, as in the Chat app. */
   export let view: string;
 
-  $: sortedLinks = links.toSorted((a, b) => (a.target as ChatMessage).sent.getTime() - (b.target as ChatMessage).sent.getTime());
+  $: sortedLinks = links.toSorted((a, b) => a.target.sent.getTime() - b.target.sent.getTime());
 </script>
 
 <style>

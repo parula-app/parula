@@ -41,7 +41,7 @@
   import Button from "../../Shared/Button.svelte";
   import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
   import ExpanderButton from "../../Shared/ExpanderButton.svelte";
-  import StreetAddressEdit from "../../Contacts/PersonPage/StreetAddressEdit.svelte";
+  import StreetAddressEdit from "../PersonPage/StreetAddressEdit.svelte";
   import DepartmentIcon from "lucide-svelte/icons/building-2";
   import StreetIcon from "lucide-svelte/icons/house";
   import WebsiteIcon from "lucide-svelte/icons/globe";

@@ -49,44 +49,13 @@
         </hbox>
         <!-- Only for the sections that have items. Not "Notes" alone. -->
         {#if sections.length}
-          <hbox class="section-buttons" bind:this={sectionButtonsE}>
-            <Button
-              label={$t`Notes`}
-              icon={NotesIcon}
-              iconSize="14px"
-              selected={currentSection == "notes"}
-              onClick={() => onSectionButton("notes")}
-              />
-            {#each sections as section (section.type)}
-              <Button
-                label={section.app.name}
-                icon={section.app.icon}
-                iconSize="14px"
-                selected={currentSection == section.type}
-                onClick={() => onSectionButton(section.type)}
-                />
-            {/each}
-            <Button
-              label={allExpanded ? $t`Collapse all` : $t`Expand all`}
-              icon={allExpanded ? CollapseAllIcon : ExpandAllIcon}
-              iconSize="14px"
-              iconOnly
-              classes="expand-all"
-              onClick={onExpandAll}
-              />
-          </hbox>
+          <TopicSectionButtons {sections} {currentSection} {onSectionButton} bind:expanded bind:sectionButtonsE />
         {/if}
         <vbox class="content" flex bind:this={sectionEs.notes}>
           <HTMLEditor bind:html={pageHTML} bind:editor {extraExtensions}
             on:change={onChange} />
         </vbox>
-        <!-- Contacts also without items, for the button to add the first -->
-        {#each kSections.filter(section => sections.includes(section) || section.type == TopicLinkType.Person) as section (section.type)}
-          <vbox class="section" bind:this={sectionEs[section.type]}>
-            <TopicSection {topic} type={section.type} app={section.app} hasItems={sections.includes(section)}
-              bind:expanded={expanded[section.type]} />
-          </vbox>
-        {/each}
+        <TopicSections {topic} {sections} bind:expanded bind:sectionEs />
         <hbox class="footer font-smallest value">
           {#if $topic.lastMod}
             <hbox>{$topic.lastModBy ? $t`Changed ${getDateTimeString($topic.lastMod)} by ${$topic.lastModBy}` : $t`Changed ${getDateTimeString($topic.lastMod)}`}</hbox>
@@ -103,9 +72,9 @@
 <script lang="ts" context="module">
   import type { Topic } from "../../../logic/Topic/Topic";
 
-  /** Where the user was on the page of each topic, to come back there.
-   * Only at runtime. */
-  const scrollPositions = new WeakMap<Topic, number>();
+  /** The last open topic, and where the user was on its page, to come back there. Only at runtime. */
+  let lastTopic: Topic | null = null;
+  let lastScrollTop = 0;
 </script>
 
 <script lang="ts">
@@ -116,22 +85,13 @@
   import HTMLEditor from "../../Shared/Editor/HTMLEditor.svelte";
   import HTMLEditorToolbar from "../../Shared/Editor/HTMLEditorToolbar.svelte";
   import ImageEdit from "./ImageEdit.svelte";
-  import TopicSection from "./TopicSection.svelte";
-  import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
-  import { contactsMustangApp } from "../../Contacts/ContactsMustangApp";
-  import { calendarMustangApp } from "../../Calendar/CalendarMustangApp";
-  import { filesMustangApp } from "../../Files/FilesMustangApp";
-  import { mailMustangApp } from "../../Mail/MailMustangApp";
-  import { chatMustangApp } from "../../Chat/ChatMustangApp";
+  import TopicSections, { kSections } from "./TopicSections.svelte";
+  import TopicSectionButtons from "./TopicSectionButtons.svelte";
   import Paper from "../../Shared/Paper.svelte";
   import Scroll from "../../Shared/Scroll.svelte";
   import ButtonMenu from "../../Shared/Menu/ButtonMenu.svelte";
   import MenuItem from "../../Shared/Menu/MenuItem.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
-  import Button from "../../Shared/Button.svelte";
-  import NotesIcon from "lucide-svelte/icons/notebook-text";
-  import ExpandAllIcon from "lucide-svelte/icons/chevron-down";
-  import CollapseAllIcon from "lucide-svelte/icons/chevron-up";
   import SaveIcon from "lucide-svelte/icons/save";
   import MenuIcon from "lucide-svelte/icons/ellipsis";
   import ExportIcon from "lucide-svelte/icons/file-down";
@@ -152,20 +112,11 @@
   let editor: Editor;
   let isMenuOpen = false;
 
-  /** In the order of the page */
-  const kSections = [
-    { type: TopicLinkType.Person, app: contactsMustangApp },
-    { type: TopicLinkType.Event, app: calendarMustangApp },
-    { type: TopicLinkType.File, app: filesMustangApp },
-    { type: TopicLinkType.EMail, app: mailMustangApp },
-    { type: TopicLinkType.ChatMessage, app: chatMustangApp },
-  ];
   $: links = topic.links;
   /** Those that this topic or its subtopics have items for */
   $: sections = $links && kSections.filter(section =>
     [topic, ...topic.descendants].some(each => each.links.contents.some(link => link.isInSection(section.type))));
   let expanded = Object.fromEntries(kSections.map(section => [section.type, true]));
-  $: allExpanded = sections.every(section => expanded[section.type]);
   /** "notes" or the `TopicLinkType` of the section, for the scroll position */
   let sectionEs: Record<string, HTMLElement> = {};
   let sectionButtonsE: HTMLElement;
@@ -206,7 +157,11 @@
   $: topic, reload();
   function reload() {
     scrolledTopic = null;
-    restoreScrollTop = scrollPositions.get(topic) ?? 0;
+    if (topic != lastTopic) {
+      lastTopic = topic;
+      lastScrollTop = 0;
+    }
+    restoreScrollTop = lastScrollTop;
     restoreScroll();
     contentRegistry.clear();
     pageHTML = blocksToHTML(toPageBlocks(topic, (content) => {
@@ -243,10 +198,6 @@
     sectionEs[section].scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function onExpandAll() {
-    expanded = Object.fromEntries(kSections.map(section => [section.type, !allExpanded]));
-  }
-
   function restoreScroll() {
     if (restoreScrollTop != null) {
       scroll?.scrollTo(restoreScrollTop);
@@ -261,7 +212,7 @@
   function onScroll(event: UIEvent) {
     let scrollE = event.target as HTMLElement;
     if (restoreScrollTop == null) {
-      scrollPositions.set(topic, scrollE.scrollTop);
+      lastScrollTop = scrollE.scrollTop;
     }
     let all = ["notes", ...sections.map(section => section.type)];
     // Under the section buttons, if there are any. Some leeway for the `scroll-margin-block-start` of the sections
@@ -376,31 +327,9 @@
   }
   .title input {
     margin-block-start: 0px;
-    margin-block-end: 8px;
     margin-inline-end: 16px;
     font-size: 48px;
     font-weight: bold;
-  }
-  .section-buttons {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    gap: 6px;
-    padding: 8px 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    background-color: var(--main-bg);
-    border-block-end: 1px solid var(--border);
-  }
-  .section-buttons :global(button) {
-    flex: none;
-    font-size: 12px;
-    padding: 2px 10px;
-    border: none;
-    box-shadow: 0px 1px 3px rgba(var(--shadow-color), 20%);
-  }
-  .section-buttons :global(.expand-all) {
-    padding: 3px;
   }
   /* Grow with the text, so that the sections come after it, and the section buttons stay at the top */
   .content {
@@ -412,10 +341,7 @@
     height: auto;
     min-height: 100%;
   }
-  .section {
-    margin-block-start: 24px;
-  }
-  .content, .section {
+  .content {
     scroll-margin-block-start: 40px;
   }
   .footer {
@@ -423,6 +349,9 @@
     margin-block: 40px 12px;
     padding-block-start: 12px;
     border-block-start: 1px solid var(--border);
+  }
+  /* The texts only, so that the line is the same as above the sections */
+  .footer > hbox {
     opacity: 70%;
   }
 </style>

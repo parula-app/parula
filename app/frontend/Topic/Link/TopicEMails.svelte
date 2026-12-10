@@ -15,7 +15,7 @@
 {/if}
 
 <script lang="ts">
-  import type { TopicLink } from "../../../logic/Topic/Link/TopicLink";
+  import type { EMailLink } from "../../../logic/Topic/Link/EMailLink";
   import type { EMail } from "../../../logic/Mail/EMail";
   import { openEMailMessage } from "../../Mail/open";
   import VerticalMessageList from "../../Mail/Vertical/VerticalMessageList.svelte";
@@ -26,12 +26,12 @@
   import { tick } from "svelte";
 
   /** Links to emails that we found */
-  export let links: TopicLink[];
+  export let links: EMailLink[];
 
   const mailViewSetting = getLocalStorage("mail.view", "vertical");
   $: mailView = $mailViewSetting.value;
 
-  $: emails = new ArrayColl<EMail>(links.map(link => link.target as EMail));
+  $: emails = new ArrayColl<EMail>(links.map(link => link.target));
   let selectedMessage: EMail;
   let selectedMessages = new ArrayColl<EMail>();
 

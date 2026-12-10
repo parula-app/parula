@@ -3,7 +3,7 @@
     <hbox class="label font-smallest">{group.label}</hbox>
     <vbox class="events" class:past={group.isPast}>
       {#each group.links as link (link)}
-        {@const event = link.target as CalEvent}
+        {@const event = link.target}
         <hbox class="event">
           <Clickable onClick={() => openEvent(event, false)}>
             <hbox class="row">
@@ -34,7 +34,7 @@
 {/each}
 
 <script lang="ts">
-  import type { TopicLink } from "../../../logic/Topic/Link/TopicLink";
+  import type { EventLink } from "../../../logic/Topic/Link/EventLink";
   import type { CalEvent } from "../../../logic/Calendar/Event";
   import { openEvent } from "../../Calendar/open";
   import Clickable from "../../Shared/Clickable.svelte";
@@ -44,17 +44,17 @@
   import { getDateTimeLocale, gt, t } from "../../../l10n/l10n";
 
   /** Links to events that we found */
-  export let links: TopicLink[];
+  export let links: EventLink[];
   export let filter: "all" | "upcoming" | "past";
 
   /** Ongoing events count as upcoming. The next one first. */
   $: upcoming = links
-    .filter(link => (link.target as CalEvent).endTime.getTime() >= Date.now())
-    .sort((a, b) => (a.target as CalEvent).startTime.getTime() - (b.target as CalEvent).startTime.getTime());
+    .filter(link => link.target.endTime.getTime() >= Date.now())
+    .sort((a, b) => a.target.startTime.getTime() - b.target.startTime.getTime());
   /** The last one first */
   $: past = links
     .filter(link => !upcoming.includes(link))
-    .sort((a, b) => (b.target as CalEvent).startTime.getTime() - (a.target as CalEvent).startTime.getTime());
+    .sort((a, b) => b.target.startTime.getTime() - a.target.startTime.getTime());
   $: groups = [
     { label: $t`Upcoming`, links: filter == "past" ? [] : upcoming, isPast: false },
     { label: $t`Past`, links: filter == "upcoming" ? [] : past, isPast: true },
