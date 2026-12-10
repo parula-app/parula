@@ -265,7 +265,7 @@ test("Calendar: The topic view lists all, upcoming or past events of the selecte
     expect(target.querySelector(".list-view").textContent).toContain("Retro");
     expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");
 
-    let filterButton = (label: string) => [...target.querySelectorAll<HTMLButtonElement>(".event-filter button")].find(button => button.textContent.trim() == label);
+    let filterButton = (label: string) => [...target.querySelectorAll<HTMLButtonElement>(".topic-pane .event-filter-switcher button")].find(button => button.textContent.trim() == label);
     filterButton("Upcoming").click();
     flushSync();
     expect(target.querySelector(".list-view").textContent).toContain("Kick-off");
@@ -301,9 +301,16 @@ test("Without the Topic app, the apps show no topic switch and leave the topic v
     expect(get(selectedSearchTab)).toBe(SearchView.Folder);
     expect(target.querySelector('.folder-pane .island button[title="Topic"]')).toBeNull();
     expect(target.querySelector('.folder-pane .island button[title="Persons"]')).not.toBeNull();
+    unmount(app);
+
+    selectedCalendarView.set(CalendarView.Topic);
+    target = mountApp(CalendarApp);
+    expect(get(selectedCalendarView)).toBe(CalendarView.Calendars);
+    expect(target.querySelector(".topic-pane")).toBeNull();
   } finally {
     mustangApps.add(topicMustangApp);
     selectedContactsView.set(ContactsView.Addressbooks);
     selectedSearchTab.set(SearchView.Folder);
+    selectedCalendarView.set(CalendarView.Calendars);
   }
 });
