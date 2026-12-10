@@ -8,7 +8,7 @@ import { PKCS12 } from "./PKCS12";
 import { decrypt, padFF } from "./SMIMERSAES";
 import { KEMAlgorithm, kemDecapsulate, kemEncapsulate, kemPublicKey } from "./SMIMEKEM";
 import { SignatureKeyAlgorithm, dsaPublicKey, dsaSign, dsaVerify } from "./SMIMEDSA";
-import { namesCertificate, isOfKey } from "./SMIMEVerify";
+import { identifiesCertificate, isOfKey } from "./SMIMEVerify";
 import { CannotReadMail } from "../../EMailProcessor";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { notifyChangedProperty } from "../../../util/Observable";
@@ -55,7 +55,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
 
   /** @param rid as decoded from a `KeyTransRecipientInfo` or `KEMRecipientInfo` of the message */
   isRecipient(rid: any): boolean {
-    return !!this.certificate && namesCertificate(rid, this.decodedCertificate);
+    return !!this.certificate && identifiesCertificate(rid, this.decodedCertificate);
   }
 
   /** Decrypts our private key with our passphrase */

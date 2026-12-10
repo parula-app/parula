@@ -37,7 +37,7 @@
             onClick={onAddPostQuantum}
             />
         </hbox>
-        <div class="note">{$t`Apps that know ML-KEM will then use it to encrypt mails to you. Apps without ML-KEM that use the same secret key can't read those mails.`}</div>
+        <div class="note">{$t`Apps that know ML-KEM will then use it to encrypt mails to you. Apps without ML-KEM can't read those mails.`}</div>
       </vbox>
     </hbox>
   {/if}
@@ -66,7 +66,7 @@
             />
         </hbox>
       {:else if keyStatus == KeyStatus.SelfSignedRoot}
-        <hbox>{$t`WARNING This private key uses a self-signed root certificate.`}</hbox>
+        <hbox>{$t`Warning: This private key uses a self-signed root certificate.`}</hbox>
       {:else if keyStatus == KeyStatus.Valid}
         <hbox>{$t`This private key has a valid certificate.`}</hbox>
       {:else if keyStatus == KeyStatus.Expired}
