@@ -194,6 +194,7 @@ class Sanitize {
 
   /** Removes potentially dangerous parts of the file name, e.g.
    * \ / : " ? * | ~ $ # %
+   * and refuses names that are no normal file, e.g. `..` and `NUL.txt`.
    * See <https://kizu514.com/blog/forbidden-file-names-on-windows-10/>
    * but there are many others. */
   filename(unchecked: string | null | undefined, fallback: string | null | Symbol = throwErrors): string {
@@ -202,36 +203,53 @@ class Sanitize {
       return filename;
     }
     try {
-      filename = filename.replace(this.regexpFilename, "").trim();
+      filename = filename.replace(this.regexpFilename, "");
     } catch (ex) { // node.js mobile: No Unicode regexp support
       if (!ex.message?.includes("Invalid regular expression")) {
         throw ex;
       }
-      filename = filename.replace(this.regexpFilename_ASCII, "").trim();
+      filename = filename.replace(this.regexpFilename_ASCII, "");
+    }
+    // File systems allow 255 bytes, and callers add e.g. ` 2` or `.eml`. The extension decides how the OS opens the file.
+    const kMaxBytes = 200;
+    let encoder = new TextEncoder();
+    if (encoder.encode(filename).length > kMaxBytes) {
+      let dot = filename.lastIndexOf(".");
+      let ext = dot > 0 && filename.length - dot <= 20 ? filename.substring(dot) : "";
+      let chars = Array.from(filename.substring(0, filename.length - ext.length)).slice(0, kMaxBytes);
+      while (encoder.encode(chars.join("") + ext).length > kMaxBytes) {
+        chars.pop();
+      }
+      filename = chars.join("") + ext;
+    }
+    // Windows drops dots and spaces at the end, so `evil.exe.` would be `evil.exe` on disk. `.` and `..` become empty.
+    filename = filename.trim();
+    while (filename.endsWith(".")) {
+      filename = filename.slice(0, -1).trimEnd();
     }
     if (!filename) {
       return haveError("Filename cannot have only punctuation and control characters", unchecked, fallback);
     }
-    const kDeviceNames = ['NUL', 'AUX', 'PRN', 'CON', 'COM', 'LPT', 'COM1', 'LPT1', 'COM2', 'LPT2'];
-    if (filename.length < 5 && kDeviceNames.includes(filename)) {
+    // Windows opens the device instead of a file, also with an extension, e.g. `nul.txt`
+    let device = filename.split(".")[0].trim().toUpperCase();
+    if (["CON", "PRN", "AUX", "NUL", "COM", "LPT"].includes(device) ||
+        ["COM", "LPT"].includes(device.substring(0, 3)) && device.length == 4 && "0123456789¹²³".includes(device[3])) {
       return haveError("Filename cannot be a Windows device name", unchecked, fallback);
     }
     // TODO Unix `/dev/`, `/proc/`, `/sys/` etc.
     return filename;
   }
 
-  /** Removes potentially dangerous parts of the directory name,
-   * including "//" and ".."
+  /** Removes potentially dangerous parts of the directory path, e.g. `..`, with `filename()` for each folder
    * @param allowRoot if true, allow the path to start with "/", otherwise strip it
    */
   dirname(unchecked: string | null | undefined, allowRoot = false, fallback: string | null | Symbol = throwErrors): string {
-    let dirname = this.filename(unchecked.replaceAll("/", "𓆏"), fallback).replaceAll("𓆏", "/");
-    dirname = dirname.replaceAll("..", ".-.");
-    dirname = dirname.replaceAll("//", "/");
-    if (!allowRoot && dirname.startsWith("/")) {
-      dirname = dirname.substring(1);
+    let dirname = this.nonemptystring(unchecked, fallback);
+    if (!dirname) {
+      return dirname;
     }
-    return dirname;
+    let names = dirname.split("/").map(name => this.filename(name, null)).filter(name => name);
+    return (allowRoot && dirname.startsWith("/") ? "/" : "") + names.join("/");
   }
 
   /**
