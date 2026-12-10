@@ -1,6 +1,5 @@
 <vbox class="island">
   <IslandSwitcher faint={false}>
-    {#if $isDemo}
     <Button
       label={$t`My computer`}
       icon={ComputerIcon}
@@ -9,7 +8,6 @@
       onClick={() => active = FilesView.Harddrive}
       selected={active == FilesView.Harddrive}
       />
-    {/if}
     <Button
       label={$t`Cloud storage`}
       icon={CloudIcon}
