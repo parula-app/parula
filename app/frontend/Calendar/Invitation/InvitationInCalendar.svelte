@@ -95,7 +95,7 @@
   }
   .tags {
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 12px; /* between Tags list and Topic expander button */
   }
   .cancelled-text,
   .moved-text {
