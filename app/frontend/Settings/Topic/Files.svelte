@@ -10,7 +10,7 @@
         filterByWorkspace={false}
         icon={filesAccount ? CloudIcon : MonitorIcon}
         disabled={!!progress || $filesAccounts.isEmpty}
-        on:select={() => catchErrors(onStore)}
+        on:select={() => catchErrors(onSelect)}
         />
     </hbox>
     {#if filesAccount && !progress}
@@ -28,7 +28,16 @@
       <hbox class="hint font-small">{$t`Only this computer has your topics. To have them on all your devices, choose one of your Files accounts.`}</hbox>
     {/if}
   </grid>
-  {#if progress}
+  {#if confirmCopy && filesAccount}
+    <StatusMessage status="info" message={$t`Copy your topics to ${filesAccount.name}?`}>
+      <InfoIcon slot="icon" />
+      <hbox flex />
+      <hbox class="buttons">
+        <Button label={$t`Copy`} icon={CloudIcon} onClick={onStore} />
+        <Button label={$t`Cancel`} onClick={onCancelSelection} />
+      </hbox>
+    </StatusMessage>
+  {:else if progress}
     <vbox class="progress">
       <hbox class="font-small">
         <hbox flex>{$t`Copying the topics to ${filesAccount.name}…`}</hbox>
@@ -36,14 +45,17 @@
           {$t`${progress.done} of ${progress.total} topics`}
         {/if}
       </hbox>
-      <ProgressBar value={progress.done} max={progress.total} />
+      <hbox class="bar">
+        <ProgressBar value={progress.done} max={progress.total} />
+        <Button label={$t`Cancel`} onClick={() => abort.abort()} />
+      </hbox>
     </vbox>
   {:else if error}
     <StatusMessage status="error"
       message={$t`Could not copy the topics to ${filesAccount?.name}: ${error.message}. Your topics are safe on this computer.`}>
       <ErrorIcon slot="icon" />
       <hbox flex />
-      <hbox class="try-again">
+      <hbox class="buttons">
         <Button label={$t`Try again`} icon={TryAgainIcon} onClick={() => copy(null)} />
       </hbox>
     </StatusMessage>
@@ -86,6 +98,7 @@
   import ErrorIcon from "lucide-svelte/icons/triangle-alert";
   import CheckIcon from "lucide-svelte/icons/circle-check";
   import InfoIcon from "lucide-svelte/icons/info";
+  import { Cancelled } from "../../../logic/util/flow/Abortable";
   import { catchErrors } from "../../Util/error";
   import { gt, t } from "../../../l10n/l10n";
 
@@ -94,15 +107,33 @@
   const filesAccounts = topicFilesAccounts();
   /** null = on this computer only */
   let filesAccount: FileSharingAccount | null;
+  /** The user chose a Files account, and we ask before we copy the topics there */
+  let confirmCopy = false;
   /** While copying the topics to `filesAccount` */
   let progress: { done: number, total: number } | null = null;
+  /** Cancels the copy */
+  let abort: AbortController;
   let error: Error | null = null;
   /** What happened, after the change */
   let message: string | null = null;
 
   $: filesAccount = $account.filesAccount;
 
+  /** Copying the topics to a Files account takes a while, so the user confirms it first */
+  async function onSelect() {
+    confirmCopy = !!filesAccount;
+    if (!confirmCopy) {
+      await onStore();
+    }
+  }
+
+  function onCancelSelection() {
+    confirmCopy = false;
+    filesAccount = account.filesAccount;
+  }
+
   async function onStore() {
+    confirmCopy = false;
     let oldAccount = account.filesAccount;
     account.filesAccountID = filesAccount?.id ?? null;
     await account.save();
@@ -114,10 +145,18 @@
   async function copy(oldAccount: FileSharingAccount | null) {
     progress = filesAccount ? { done: 0, total: 0 } : null;
     error = message = null;
+    abort = new AbortController();
     let before = account.topics.length;
     try {
-      await setContentStorage(account, (done, total) => progress = { done, total });
+      await setContentStorage(account, (done, total) => progress = { done, total }, abort);
     } catch (ex) {
+      if (ex instanceof Cancelled) {
+        // The topics stay where they were
+        account.filesAccountID = oldAccount?.id ?? null;
+        await account.save();
+        filesAccount = oldAccount;
+        return;
+      }
       console.error(ex);
       error = ex;
       return;
@@ -174,9 +213,17 @@
     gap: 4px;
     margin-block-end: 12px;
   }
-  .try-again {
+  .bar {
+    align-items: center;
+    gap: 12px;
+  }
+  .bar :global(.progress-bar) {
+    flex: 1;
+  }
+  .buttons {
     flex: none;
     align-items: center;
+    gap: 8px;
     white-space: nowrap;
     margin-inline-start: 12px;
   }
