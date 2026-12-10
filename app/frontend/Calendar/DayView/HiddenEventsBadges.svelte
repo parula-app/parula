@@ -26,16 +26,16 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import UpIcon from "lucide-svelte/icons/chevron-up";
   import DownIcon from "lucide-svelte/icons/chevron-down";
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
   import { createEventDispatcher } from "svelte";
 
   /** The events that are scrolled out of view, above, sorted by start time */
-  export let above: Event[];
+  export let above: CalEvent[];
   /** The events that are scrolled out of view, below, sorted by start time */
-  export let below: Event[];
+  export let below: CalEvent[];
 
   /** What the badges show, and where a click on them should scroll to */
   $: firstAbove = above[0];
@@ -43,7 +43,7 @@
 
   const dispatch = createEventDispatcher<{ scrollup: void, scrolldown: void }>();
 
-  function startTime(event: Event): string {
+  function startTime(event: CalEvent): string {
     return event.startTime.toLocaleTimeString(getDateTimeLocale(), { hour: "numeric", minute: "2-digit" });
   }
 </script>

@@ -20,7 +20,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { CalendarRange } from "../../../frontend/Calendar/CalendarRange";
   import { getWeekNumber } from "../../../logic/util/date";
   import WeekRow from "./WeekRow.svelte";
@@ -29,17 +29,17 @@
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
 
   export let range: CalendarRange;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
 
   const weekNumbersSetting = getLocalStorage<boolean>("lookout.calendar.weekNumbers", false);
   $: showWeekNumbers = $weekNumbersSetting.value;
 
   let width = 1000;
 
-  let inRange: Collection<Event>;
-  let inRangeFrom: Collection<Event>;
+  let inRange: Collection<CalEvent>;
+  let inRangeFrom: Collection<CalEvent>;
   $: filterEvents(events);
-  function filterEvents(source: Collection<Event>) {
+  function filterEvents(source: Collection<CalEvent>) {
     if (source != inRangeFrom) {
       inRangeFrom = source;
       inRange = source.filterObservable(isInRange);
@@ -50,7 +50,7 @@
     inRange.replaceAll(events.contents.filter(isInRange));
   }
 
-  function isInRange(event: Event): boolean {
+  function isInRange(event: CalEvent): boolean {
     return event.startTime < range.end && event.endTime > range.start;
   }
 </script>

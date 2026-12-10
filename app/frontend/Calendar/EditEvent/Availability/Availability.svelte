@@ -78,14 +78,14 @@
 {/if}
 
 <script lang="ts" context="module">
-  import type { Event } from "../../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../../logic/Calendar/Event";
   import type { SMLData } from "../../../../logic/Mail/SML/SMLData";
 
   type AvailabilityView = "free" | "participants" | "poll";
 
   /** "Enlarge" in the sidebar opens the event in the full window,
    * in a new dialog, which takes over the view and the poll */
-  let handover: { event: Event, view: AvailabilityView, poll: SMLData | null } | null = null;
+  let handover: { event: CalEvent, view: AvailabilityView, poll: SMLData | null } | null = null;
 </script>
 
 <script lang="ts">
@@ -111,7 +111,7 @@
   import { tick } from "svelte";
   import { t } from "../../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   /** Whether the availability is shown, or only the view switcher
    * in/out */
   export let expanded = false;

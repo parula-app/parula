@@ -1,11 +1,11 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../logic/app";
-import { Event } from "../../../logic/Calendar/Event";
+import { CalEvent } from "../../../logic/Calendar/Event";
 import { DateNavigatorMonth } from "../../../frontend/Calendar/DateNavigatorMonth";
 import { expect, test } from "vitest";
 
-function newEvent(start: Date, end: Date, allDay = false): Event {
-  let event = new Event();
+function newEvent(start: Date, end: Date, allDay = false): CalEvent {
+  let event = new CalEvent();
   event.startTime = start;
   event.endTime = end;
   event.allDay = allDay;

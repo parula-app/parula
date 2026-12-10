@@ -33,7 +33,7 @@
 </ContextMenu>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { EventTable } from "./EventTable";
   import { EventTableColumn } from "./EventTable";
   import { EventLook } from "../DisplayEvent/EventLook";
@@ -46,7 +46,7 @@
   import EventMenu from "../DisplayEvent/EventMenu.svelte";
   import { getDateTimeLocale } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let columns: EventTableColumn[];
 
   let contextMenu: ContextMenu;
