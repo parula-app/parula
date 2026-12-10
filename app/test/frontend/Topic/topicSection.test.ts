@@ -5,6 +5,8 @@ import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
 import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
 import { filesMustangApp } from "../../../frontend/Files/FilesMustangApp";
+import { selectedFile } from "../../../frontend/Files/selected";
+import FilesAppD from "../../../frontend/Files/FilesAppD.svelte";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
 import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
@@ -174,6 +176,53 @@ test("The Files section has the folders and files of the topic", async () => {
     flushSync();
     await waitFor(() => target.textContent.includes("Floor plans"));
     expect(target.textContent).toContain("Offer");
+  } finally {
+    appGlobal.fileSharingAccounts.remove(account);
+  }
+});
+
+test("The Files app shows the folders and files of the topic, and keeps a file in such a folder selected", async () => {
+  let account = new WebDAVAccount();
+  account.url = "https://cloud.example.com/remote.php/dav/files/fred/";
+  let root = account.newDirectory("Files");
+  root.path = "/";
+  account.rootDirs.add(root);
+  let plans = root.newDirectory("Floor plans");
+  plans.listContents = async () => {};
+  root.subDirs.add(plans);
+  let groundFloor = plans.newFile("Ground floor.pdf");
+  plans.files.add(groundFloor);
+  let offer = root.newFile("Offer.pdf");
+  let invoice = root.newFile("Invoice.pdf");
+  for (let file of [groundFloor, offer, invoice]) {
+    file.size = 1000;
+  }
+  root.files.addAll([offer, invoice]);
+  appGlobal.fileSharingAccounts.add(account);
+  appGlobal.remoteApp = { getIconForFileType: async () => null, getIconForLocalFile: async () => null } as any;
+  try {
+    await project.addLink(plans);
+    await project.addLink(offer);
+    let section = document.createElement("div");
+    document.body.append(section);
+    mount(TopicSection, { target: section, props: { topic: project, type: TopicLinkType.File, app: filesMustangApp } });
+    flushSync();
+    await waitFor(() => section.textContent.includes("Floor plans"));
+    button(section, "Show in Files").click();
+
+    selectedFile.set(invoice);
+    let target = document.createElement("div");
+    document.body.append(target);
+    mount(FilesAppD, { target, props: { topicFiles: getParams(history.location.state).items } });
+    flushSync();
+    expect(target.textContent).toContain("Floor plans");
+    expect(target.textContent).toContain("Offer");
+    expect(target.textContent).not.toContain("Invoice");
+    expect(get(selectedFile)).toBeNull();
+
+    selectedFile.set(groundFloor);
+    flushSync();
+    expect(get(selectedFile)).toBe(groundFloor);
   } finally {
     appGlobal.fileSharingAccounts.remove(account);
   }

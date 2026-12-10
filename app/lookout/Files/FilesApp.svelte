@@ -24,7 +24,7 @@
   let pageEl: HTMLElement;
 
   $: location = useLocation();
-  /** Only the files of a topic, after `GoToApp` on the topic page. Not the selected folder. */
+  /** Only the files and folders of a topic, after `GoToApp` on the topic page. Not the selected folder. */
   $: topicFiles = getParams($location?.state).items;
   $: subDirs = $selectedFolder?.subDirs;
   $: files = $selectedFolder?.files;

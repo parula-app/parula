@@ -151,7 +151,7 @@ export class Topic extends Observable {
   linkTargets(type: TopicLinkType, withSubtopics: boolean): ArrayColl<LinkTarget> {
     let topics = withSubtopics ? [this, ...this.descendants] : [this];
     return new ArrayColl([...new Set(topics.flatMap(topic => topic.links.contents
-      .filter(link => link.type == type && link.target)
+      .filter(link => link.isInSection(type) && link.target)
       .map(link => link.target)))]);
   }
 

@@ -44,6 +44,7 @@
 <script lang="ts">
   import { File } from "../../logic/Files/File";
   import { Directory } from "../../logic/Files/Directory";
+  import type { FileOrDirectory } from "../../logic/Files/FileOrDirectory";
   import { getLocalStorage } from "../Util/LocalStorage";
   import { selectedFile, selectedFolder, selectedLeftTab, viewFile, fileViewer, isRightSidebarExpanded } from "./selected";
   import { onDropFile, onDragOverFile } from "./drag";
@@ -60,8 +61,8 @@
   import { ArrayColl, type Collection } from "svelte-collections";
   import { catchErrors } from "../Util/error";
 
-  /** Only these files, without the folders. From `GoToApp` on the topic page. */
-  export let topicFiles: ArrayColl<File> | null = null;
+  /** Only these files and folders. From `GoToApp` on the topic page. */
+  export let topicFiles: ArrayColl<FileOrDirectory> | null = null;
 
   /** The list of files to show on the right pane */
   let listFiles: Collection<File>;
@@ -70,11 +71,16 @@
   let listDirs: Collection<Directory>;
 
   $: if (topicFiles) {
-    listFiles = topicFiles;
-    listDirs = new ArrayColl<Directory>();
+    listFiles = new ArrayColl(topicFiles.contents.filter(item => item instanceof File));
+    listDirs = new ArrayColl(topicFiles.contents.filter(item => item instanceof Directory));
   }
-  $: if (topicFiles && !topicFiles.contains($selectedFile as File)) {
+  $: if (topicFiles && !isInTopic($selectedFile)) {
     $selectedFile = null;
+  }
+
+  /** In the topic, or in one of its folders */
+  function isInTopic(item: FileOrDirectory): boolean {
+    return topicFiles.contains(item) || !!item?.parent && isInTopic(item.parent);
   }
 
   let viewSetting = getLocalStorage("files.view", "table");
