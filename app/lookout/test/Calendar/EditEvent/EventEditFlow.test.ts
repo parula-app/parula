@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import "../../../../logic/app"; // first, to resolve the import cycle around Abstract/Account.ts
 import { Calendar } from "../../../../logic/Calendar/Calendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { Participant } from "../../../../logic/Calendar/Participant";
 import { PersonUID } from "../../../../logic/Abstract/PersonUID";
 import { InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
@@ -36,7 +36,7 @@ function newCalendar(): Calendar {
   return calendar;
 }
 
-function newEvent(calendar = newCalendar(), start = new Date(2026, 9, 15, 10, 0)): Event {
+function newEvent(calendar = newCalendar(), start = new Date(2026, 9, 15, 10, 0)): CalEvent {
   let event = calendar.newEvent();
   event.title = "Planning";
   event.startTime = start;
@@ -111,7 +111,7 @@ class EventsOwnWindow extends AppWindow {
 }
 
 /** `acting` is what `AppWindow.current()` returns first, so the flow belongs to `appWindow` */
-function newFlowIn(appWindow: AppWindow, event: Event, onClosed: () => void): EventEditFlow {
+function newFlowIn(appWindow: AppWindow, event: CalEvent, onClosed: () => void): EventEditFlow {
   AppWindow["acting"] = appWindow;
   try {
     return new EventEditFlow(event, onClosed);
@@ -180,7 +180,7 @@ test("A changed series end allows to save the series, from an occurrence", async
   expect(master.startTime).toEqual(new Date(2026, 9, 15, 10, 0));
 });
 
-async function savedWeeklySeries(): Promise<Event> {
+async function savedWeeklySeries(): Promise<CalEvent> {
   let calendar = newCalendar();
   let master = newEvent(calendar); // Thursday
   master.location = "Room 1";
@@ -221,7 +221,7 @@ test("A later time and another day of an occurrence, for the entire series, move
   expect(master.recurrenceRule.weekdays.sort()).toEqual([2, 5]);
 });
 
-async function savedSeries(start: Date, frequency: Frequency, allDay = false): Promise<Event> {
+async function savedSeries(start: Date, frequency: Frequency, allDay = false): Promise<CalEvent> {
   let calendar = newCalendar();
   let master = newEvent(calendar, start);
   if (allDay) {
@@ -234,7 +234,7 @@ async function savedSeries(start: Date, frequency: Frequency, allDay = false): P
   return master;
 }
 
-function occurrenceOn(master: Event, day: Date): Event {
+function occurrenceOn(master: CalEvent, day: Date): CalEvent {
   let occurrence = master.instances.contents.find(instance => instance.startTime.toDateString() == day.toDateString());
   occurrence.startEditing();
   return occurrence;

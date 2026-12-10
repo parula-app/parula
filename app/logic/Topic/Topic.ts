@@ -5,8 +5,8 @@ import { newTopicLinkForTarget } from "./Link/TopicLinks";
 import type { Person } from "../Abstract/Person";
 import type { Group } from "../Abstract/Group";
 import type { Message } from "../Abstract/Message";
-import type { Event } from "../Calendar/Event";
-import type { File } from "../Files/File";
+import type { CalEvent } from "../Calendar/Event";
+import type { FileOrDirectory } from "../Files/FileOrDirectory";
 import { convertHTMLToMarkdown } from "../util/convertHTML";
 import { fileExtensionForMIMEType } from "../Files/FileType/MIMETypes";
 import { escapeHTML } from "../Files/FileType/htmlHelper";
@@ -117,7 +117,7 @@ export class Topic extends Observable {
     return topic;
   }
 
-  /** Links an email, contact, event, chat message or file to this topic */
+  /** Links an email, contact, event, chat message, file or folder to this topic */
   async addLink(target: LinkTarget): Promise<void> {
     let link = newTopicLinkForTarget(this, target);
     if (!link.targetID) {
@@ -190,7 +190,7 @@ export class Topic extends Observable {
   }
 }
 
-export type LinkTarget = Topic | Person | Group | Message | Event | File;
+export type LinkTarget = Topic | Person | Group | Message | CalEvent | FileOrDirectory;
 
 export type LinkType = string;
 

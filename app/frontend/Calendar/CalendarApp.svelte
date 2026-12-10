@@ -51,11 +51,11 @@
   import ShowEvent from "./DisplayEvent/ShowEvent.svelte";
   import Splitter from "../Shared/Splitter.svelte";
   import { getLocalStorage } from "../Util/LocalStorage";
-  import type { Event } from "../../logic/Calendar/Event";
+  import type { CalEvent } from "../../logic/Calendar/Event";
   import type { ArrayColl } from "svelte-collections";
 
   /** Only these events, and their occurrences. From `GoToApp` on the topic page. */
-  export let topicEvents: ArrayColl<Event> | null = null;
+  export let topicEvents: ArrayColl<CalEvent> | null = null;
 
   $: events = topicEvents
     ? shownCalendarEvents.filterObservable(event => topicEvents.contains(event.parentEvent ?? event))

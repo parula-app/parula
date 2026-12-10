@@ -107,7 +107,7 @@
 </vbox>
 
 <script lang="ts">
-  import { RecurrenceCase, type Event } from "../../../logic/Calendar/Event";
+  import { RecurrenceCase, type CalEvent } from "../../../logic/Calendar/Event";
   import { CalendarEventMustangApp, calendarMustangApp } from "../CalendarMustangApp";
   import { selectedEvent } from "../selected";
   import { openApp, selectedApp, goBack } from "../../AppsBar/selectedApp";
@@ -128,7 +128,7 @@
   import PopOutIcon from "lucide-svelte/icons/square-arrow-out-up-right";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   const appWindow = AppWindow.current();
   $: isFullWindow = $selectedApp instanceof CalendarEventMustangApp;

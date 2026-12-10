@@ -5,7 +5,7 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../../l10n/l10n";
 
 /**
- * A link from a topic to an email, contact, event, chat message or file.
+ * A link from a topic to an email, contact, event, chat message, file or folder.
  * In the JSON-LD of the topic, it's in `mentions`.
  *
  * The ID of the target is the same for all users, so that a shared topic works for everybody:
@@ -94,4 +94,6 @@ export enum TopicLinkType {
   Event = "Event",
   ChatMessage = "Message",
   File = "DigitalDocument",
+  /** schema.org has no folder type. A folder is a collection of files. */
+  Folder = "Collection",
 }

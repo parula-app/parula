@@ -55,7 +55,7 @@
 <NewEventCalendarMenu bind:this={newEventMenu} />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { CalendarRange } from "../../../frontend/Calendar/CalendarRange";
   import { WeekRowLayout } from "../../../frontend/Calendar/MonthView/WeekRow";
   import { CalendarActions } from "../CalendarActions";
@@ -74,7 +74,7 @@
   export let days: Date[];
   export let weekIndex: number;
   export let range: CalendarRange;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
 
   const dispatch = createEventDispatcher<{ slotmenu: { slots: SlotSelection, mouseEvent: MouseEvent }, openday: Date }>();
   const kHeaderHeight = 24;
@@ -96,7 +96,7 @@
     weekEvents.replaceAll(events.contents.filter(isInWeek));
   }
 
-  function isInWeek(event: Event): boolean {
+  function isInWeek(event: CalEvent): boolean {
     return event.startTime < weekEnd && event.endTime > weekStart;
   }
   $: layout = derived([...$weekEvents.contents], eventsInWeek => new WeekRowLayout(eventsInWeek, days, rows));

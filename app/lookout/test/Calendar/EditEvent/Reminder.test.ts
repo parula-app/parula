@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import "../../../../logic/app"; // first, to resolve the import cycle around Abstract/Account.ts
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { reminderMinutesBefore, setReminderMinutesBefore, reminderChoicesWith, reminderMinutesLabel } from "../../../Calendar/EditEvent/Reminder";
 import { expect, test } from "vitest";
 
-function newEvent(): Event {
-  let event = new Event();
+function newEvent(): CalEvent {
+  let event = new CalEvent();
   event.startTime = new Date(2026, 9, 15, 10, 0);
   event.endTime = new Date(2026, 9, 15, 11, 0);
   return event;

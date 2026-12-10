@@ -67,7 +67,7 @@
 <EditorToolDialogs {editor} bind:openedTool />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { PersonUID } from "../../../logic/Abstract/PersonUID";
   import { UserError } from "../../../logic/util/util";
   import { EventEditFlow, type SeriesChoice } from "./EventEditFlow";
@@ -98,7 +98,7 @@
   import { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   event.startEditing();
   const appWindow = AppWindow.current();

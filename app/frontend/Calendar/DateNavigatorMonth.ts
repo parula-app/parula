@@ -1,4 +1,4 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import { getWeekStart } from "../../logic/util/date";
 
 export class DateNavigatorMonth {
@@ -50,7 +50,7 @@ export class DateNavigatorMonth {
     return new Date(lastDay.getFullYear(), lastDay.getMonth(), lastDay.getDate() + 1);
   }
 
-  daysWithEvents(events: Iterable<Event>): Set<string> {
+  daysWithEvents(events: Iterable<CalEvent>): Set<string> {
     let first = this.start;
     let end = this.end;
     let keys = new Set<string>();

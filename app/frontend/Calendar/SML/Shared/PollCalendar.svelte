@@ -19,7 +19,7 @@
 </vbox>
 
 <script lang="ts">
-  import { Event } from "../../../../logic/Calendar/Event";
+  import { CalEvent } from "../../../../logic/Calendar/Event";
   import { getToday } from "../../../../logic/util/date";
   import { appGlobal } from "../../../../logic/app";
   import DayViewGrid from "../../DayView/DayViewGrid.svelte";
@@ -38,7 +38,7 @@
   $: range = new CalendarRange(showDays == 7 ? "week" : "day", showDate, showDays);
 
   $: optionsAsEvents = $options.map(start => {
-    let event = new Event();
+    let event = new CalEvent();
     event.startTime = start;
     event.durationMinutes = duration;
     return event;

@@ -19,7 +19,7 @@
 <script lang="ts">
   import { TopicLinkType, type TopicLink } from "../../../logic/Topic/Link/TopicLink";
   import { Person } from "../../../logic/Abstract/Person";
-  import { Event } from "../../../logic/Calendar/Event";
+  import { CalEvent } from "../../../logic/Calendar/Event";
   import { ChatMessage } from "../../../logic/Chat/ChatMessage";
   import { openPersonFromOtherApp } from "../../Contacts/open";
   import { openEvent } from "../../Calendar/open";
@@ -31,6 +31,7 @@
   import ChatIcon from "lucide-svelte/icons/message-circle";
   import EMailIcon from "lucide-svelte/icons/mail";
   import FileIcon from "lucide-svelte/icons/file";
+  import FolderIcon from "lucide-svelte/icons/folder";
   import RemoveIcon from "lucide-svelte/icons/x";
   import { getDateTimeString } from "../../../logic/util/date";
   import { t } from "../../../l10n/l10n";
@@ -44,6 +45,7 @@
     [TopicLinkType.ChatMessage]: ChatIcon,
     [TopicLinkType.EMail]: EMailIcon,
     [TopicLinkType.File]: FileIcon,
+    [TopicLinkType.Folder]: FolderIcon,
   };
   $: icon = kIcons[link.type];
 
@@ -51,7 +53,7 @@
     let target = link.target;
     if (target instanceof Person) {
       openPersonFromOtherApp(target);
-    } else if (target instanceof Event) {
+    } else if (target instanceof CalEvent) {
       openEvent(target, false);
     } else if (target instanceof ChatMessage) {
       openChatRoomFromOtherApp(target.room);

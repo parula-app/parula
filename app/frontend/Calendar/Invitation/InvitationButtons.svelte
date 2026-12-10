@@ -126,7 +126,7 @@
 </hbox>
 
 <script lang="ts">
-  import { Event } from "../../../logic/Calendar/Event";
+  import { CalEvent } from "../../../logic/Calendar/Event";
   import { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
   import { InvitationResponse, type InvitationResponseInMessage } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import type { EMail } from "../../../logic/Mail/EMail";
@@ -146,12 +146,12 @@
   import { t } from "../../../l10n/l10n";
 
   export let myParticipation: InvitationResponse = InvitationResponse.NoResponseReceived;
-  export let invitation: IncomingInvitation | Event;
+  export let invitation: IncomingInvitation | CalEvent;
 
   async function respond(response: InvitationResponseInMessage, sendReply = true) {
     //console.log("respond", invitation)
     myParticipation = response;
-    if (invitation instanceof Event) {
+    if (invitation instanceof CalEvent) {
       await invitation.respondToInvitation(response, sendReply);
       // Exchange responds and then drops the declined occurrence, so don't save it back
     } else if (invitation instanceof IncomingInvitation) {
@@ -179,13 +179,13 @@
 
   async function onOpenInCalendar() {
     //console.log("open in cal", invitation);
-    let calEvent: Event
+    let calEvent: CalEvent
     if (invitation instanceof IncomingInvitation) {
       calEvent = invitation.calEvent();
       if (!calEvent) {
         return;
       }
-    } else if (invitation instanceof Event) {
+    } else if (invitation instanceof CalEvent) {
       calEvent = invitation;
     } else {
       throw new NotReached();
@@ -197,7 +197,7 @@
     let mail: EMail;
     if (invitation instanceof IncomingInvitation) {
       mail = invitation.message.compose.replyToAuthor();
-    } else if (invitation instanceof Event) {
+    } else if (invitation instanceof CalEvent) {
       mail = IncomingInvitation.replyToEventByMail(invitation, false);
     }
     openComposer(mail);
@@ -207,7 +207,7 @@
     let mail: EMail;
     if (invitation instanceof IncomingInvitation) {
       mail = invitation.message.compose.replyAll();
-    } else if (invitation instanceof Event) {
+    } else if (invitation instanceof CalEvent) {
       mail = IncomingInvitation.replyToEventByMail(invitation, true);
     }
     openComposer(mail);
@@ -217,7 +217,7 @@
     let mail: EMail;
     if (invitation instanceof IncomingInvitation) {
       mail = await invitation.message.compose.forward();
-    } else if (invitation instanceof Event) {
+    } else if (invitation instanceof CalEvent) {
       mail = await IncomingInvitation.forwardEventByMail(invitation);
     }
     openComposer(mail);

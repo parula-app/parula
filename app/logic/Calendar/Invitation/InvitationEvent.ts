@@ -1,11 +1,11 @@
-import { Event } from "../Event";
+import { CalEvent } from "../Event";
 import { NotReached } from "../../util/util";
 
 /** This is the event information included in an invitation email.
  * This event is not in any calendar. To put the event in a calendar, you need
  * to call calendar.newEvent()` to create a protocol-specific calendar event
  * implementation and then clone into info from here into that calendar event. */
-export class InvitationEvent extends Event {
+export class InvitationEvent extends CalEvent {
   get isEditable(): boolean {
     return false;
   }

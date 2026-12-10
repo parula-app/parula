@@ -122,7 +122,7 @@
 </Dialog>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { EventEditFlow } from "./EventEditFlow";
   import { EventTimeEditor } from "./EventTimeEditor";
   import { RecurrencePattern, type MonthlyMode } from "./RecurrencePattern";
@@ -141,7 +141,7 @@
   import { createEventDispatcher } from "svelte";
   import { getDateTimeLocale, plural, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let flow: EventEditFlow;
   export let timeEditor: EventTimeEditor;
 
