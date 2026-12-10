@@ -125,7 +125,6 @@
   import ButtonMenu from "../../Shared/Menu/ButtonMenu.svelte";
   import MenuItem from "../../Shared/Menu/MenuItem.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
-  import Popup from "../../Shared/Popup.svelte";
   import SharePopup from "../Share/SharePopup.svelte";
   import ShareIcon from "../../Shared/ShareIcon.svelte";
   import { publishedBranch } from "../../../logic/Topic/Share/TopicShare";
