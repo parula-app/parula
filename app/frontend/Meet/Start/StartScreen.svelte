@@ -113,14 +113,16 @@
 {#if $appGlobal.isMobile}
   <StartBarM {selectedAccount} />
 {/if}
+<GlobalSearchBar compact />
 
 <script lang="ts">
+  import GlobalSearchBar from "../../MainWindow/GlobalSearchBar.svelte";
   import { startAdHocMeeting, callSelected, joinByURL, startFakeMeeting, testIncoming, createMustangMeetAccountIfPossible } from "./start";
   import { PhoneAccount } from "../../../logic/Meet/PhoneAccount";
   import { selectedPerson } from "../../Contacts/Person/Selected";
   import { meetMustangApp } from "../MeetMustangApp";
   import { selectedApp } from "../../AppsBar/selectedApp";
-  import { Event } from "../../../logic/Calendar/Event";
+  import { CalEvent } from "../../../logic/Calendar/Event";
   import { Calendar } from "../../../logic/Calendar/Calendar";
   import { openEvent } from "../../Calendar/open";
   import { setNewEventTime } from "../../Calendar/event";
@@ -164,7 +166,7 @@
     await joinByURL(conferenceURL);
   }
 
-  async function joinMeetingEvent(meeting: Event) {
+  async function joinMeetingEvent(meeting: CalEvent) {
     assert(meeting?.onlineMeetingURL, $t`Not an online meeting, or no join URL known`);
     await joinByURL(meeting.onlineMeetingURL);
   }

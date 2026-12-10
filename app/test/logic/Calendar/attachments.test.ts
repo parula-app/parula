@@ -1,7 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { Participant } from "../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { SQLCalendar } from "../../../logic/Calendar/SQL/SQLCalendar";
@@ -61,7 +61,7 @@ beforeAll(async () => {
   appGlobal.calendars.add(calendar);
 });
 
-function newTestEvent(title: string): Event {
+function newTestEvent(title: string): CalEvent {
   let event = calendar.newEvent();
   event.title = title;
   event.startTime = new Date("2026-07-14T10:00:00Z");
@@ -153,7 +153,12 @@ async function newInvitationEMail(): Promise<EMail> {
   organizerEvent.attachments.clear();
   let ics = await getICal(organizerEvent, "REQUEST");
 
-  let email = { attachments: new ArrayColl<Attachment>(), hasHTML: false } as any as EMail;
+  let email = {
+    attachments: new ArrayColl<Attachment>(),
+    hasHTML: false,
+    // Without calendars, so that nothing updates a calendar event
+    folder: { account: { calendarsAvailable: new ArrayColl() } },
+  } as any as EMail;
   let invitation = new Attachment();
   invitation.filename = "invite.ics";
   invitation.mimeType = "text/calendar";

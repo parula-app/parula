@@ -1,4 +1,4 @@
-import type { Event } from "../Event";
+import type { CalEvent } from "../Event";
 import { InvitationResponse, ParticipationStatus, type iCalMethod } from "../Invitation/InvitationStatus";
 import { VTimezone } from "./VTimezone";
 import { myTimezone } from "../../util/date";
@@ -7,7 +7,7 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { assert } from "../../util/util";
 import type { Collection } from "svelte-collections";
 
-export async function getICal(event: Event, method?: iCalMethod): Promise<string | null> {
+export async function getICal(event: CalEvent, method?: iCalMethod): Promise<string | null> {
   assert(event, "Need event");
   /* We have to special-case RRULE as it contains ";"s
    * which must not be escaped as normal text values would */
@@ -32,7 +32,7 @@ export async function getICal(event: Event, method?: iCalMethod): Promise<string
  * uses. Outlook and Exchange do not understand the `TZID` names and would
  * otherwise show the event at the wrong time, RFC 5545 3.6.5.
  */
-function addVTimezones(lines: (string | string[])[], event: Event): void {
+function addVTimezones(lines: (string | string[])[], event: CalEvent): void {
   let timezones = new Set([event, ...event.exceptions]
     .filter(occurrence => !occurrence.allDay)
     .map(timezoneOf)
@@ -43,15 +43,18 @@ function addVTimezones(lines: (string | string[])[], event: Event): void {
 }
 
 /** The timezone in which the times of the event are meant */
-function timezoneOf(event: Event): string {
+function timezoneOf(event: CalEvent): string {
   return event.timezone || myTimezone();
 }
 
 /** @param method (Optional) The invitation action, only if this iCal is sent as an invitation email */
-async function addVEvent(lines: (string | string[])[], event: Event, method?: iCalMethod): Promise<void> {
+async function addVEvent(lines: (string | string[])[], event: CalEvent, method?: iCalMethod): Promise<void> {
   lines.push(["BEGIN", "VEVENT"]);
   lines.push(["DTSTAMP", utc2ical(new Date())]);
   lines.push(["UID", event.calUID]);
+  if (event.sequence) {
+    lines.push(["SEQUENCE", String(event.sequence)]);
+  }
   if (event.title) {
     lines.push(["SUMMARY", event.title]);
   }
@@ -139,6 +142,11 @@ async function addVEvent(lines: (string | string[])[], event: Event, method?: iC
     }
   }
   if (!method) {
+    // The tags are the user's own, not for the attendees.
+    // One line per tag, the general rule of RFC 5545 3.1.1, so that `escaped()` keeps a comma in a name.
+    for (let tag of event.tags) {
+      lines.push(["CATEGORIES", tag.name]);
+    }
     await addAttachments(lines, event);
   } // else: Invitations send the files as email attachments @see OutgoingInvitation.addAttachments()
   lines.push(["END", "VEVENT"]);
@@ -146,7 +154,7 @@ async function addVEvent(lines: (string | string[])[], event: Event, method?: iC
 
 /** Inline attachments, RFC 5545 3.8.1.1.
  * `FILENAME` is RFC 8607, `X-FILENAME` is what Outlook writes. */
-async function addAttachments(lines: (string | string[])[], event: Event): Promise<void> {
+async function addAttachments(lines: (string | string[])[], event: CalEvent): Promise<void> {
   if (event.attachments.isEmpty) {
     return;
   }
@@ -169,7 +177,7 @@ async function addAttachments(lines: (string | string[])[], event: Event): Promi
  *    The name will be name filesystem-safe.
  * @returns iCal file contents, as UTF8 text file
  */
-export async function eventsToICalFile(events: Collection<Event>, filenameWithoutExt: string): Promise<File> {
+export async function eventsToICalFile(events: Collection<CalEvent>, filenameWithoutExt: string): Promise<File> {
   let fileContents = "";
   for (let event of events) {
     // TODO Don't wrap *each* `VEVENT` with `VCALENDAR`, but all with a single one

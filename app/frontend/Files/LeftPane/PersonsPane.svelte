@@ -2,7 +2,11 @@
   {#await filterPersons()}
     <hbox class="progress">{$t`Searching...`}</hbox>
   {:then}
-  <PersonsList {persons} bind:selected={$selectedPerson} />
+  <PersonsList {persons} bind:selected={$selectedPerson}>
+    <hbox class="email" slot="second-row" let:person>
+      {person instanceof Person ? person.emailAddresses.sortBy(entry => entry.preference).first?.value ?? "" : ""}
+    </hbox>
+  </PersonsList>
   {:catch ex}
     <ErrorMessageInline {ex} />
   {/await}
@@ -13,7 +17,7 @@
   import { Directory } from "../../../logic/Files/Directory";
   import { Person } from "../../../logic/Abstract/Person";
   import { PersonUID } from "../../../logic/Abstract/PersonUID";
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { newSearchEMail } from "../../../logic/Mail/Store/setStorage";
   import { appGlobal } from "../../../logic/app";
   import { selectedPerson } from "../../Contacts/Person/Selected";
@@ -70,7 +74,7 @@
   }
 
   /** Meeting attachments are sorted by the organizer of the meeting */
-  function eventsWithAttachments(): Collection<Event> {
+  function eventsWithAttachments(): Collection<CalEvent> {
     return appGlobal.calendars.flatMap(calendar => calendar.events)
       .filterOnce(event => event.attachments.hasItems);
   }
@@ -119,6 +123,24 @@
 <style>
   .persons-file-pane {
     margin-block-start: 8px;
+  }
+  .email {
+    display: none;
+  }
+  :global(.lookout-window) .persons-file-pane {
+    min-height: 0;
+    overflow: hidden;
+    background-color: var(--lo-pane-bg);
+    border-radius: var(--lo-radius);
+    box-shadow: var(--lo-shadow-card);
+  }
+  :global(.lookout-window) .email {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--lo-fg-secondary);
+    font-size: var(--lo-font-size-small);
   }
   .progress {
     align-self: center;

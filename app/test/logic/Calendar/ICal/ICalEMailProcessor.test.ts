@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { appGlobal } from "../../../../logic/app.ts"; // defeats circular import
-import type { Event } from "../../../../logic/Calendar/Event.ts";
+import type { CalEvent } from "../../../../logic/Calendar/Event.ts";
 import type { EMail } from "../../../../logic/Mail/EMail.ts";
 import { ICalEMailProcessor } from "../../../../logic/Calendar/ICal/ICalEMailProcessor";
 import { Attachment } from "../../../../logic/Abstract/Attachment";
@@ -10,7 +10,7 @@ import * as fs from "node:fs/promises";
 // Not using JSONEvent because it's really hard to use
 // in a test especially when testing for malformed events
 // and it's also broken at time of writing anyway
-function toJSON(event: Event) {
+function toJSON(event: CalEvent) {
   return {
     title: event.title,
     startTime: event.startTime?.toJSON(),
@@ -39,8 +39,10 @@ test.each(testFiles)("Parse %s", async name => {
   invitation.content = new File([calendar], invitation.filename, { type: invitation.mimeType });
   const email: EMail = {
     attachments: new ArrayColl([invitation]),
+    // Without calendars, so that nothing updates a calendar event
+    folder: { account: { calendarsAvailable: new ArrayColl() } },
   };
   await processor.process(email, null);
   expect(email.invitationMessage).toEqual(invitationMessage);
-  expect(toJSON(email.event as Event)).toEqual(event);
+  expect(toJSON(email.event as CalEvent)).toEqual(event);
 });

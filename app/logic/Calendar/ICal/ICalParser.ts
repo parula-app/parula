@@ -10,6 +10,8 @@ export class ICalEntry {
   name: string;
   value: string;
   values: string[];
+  /** The values of a property that has several, separated by commas, e.g. `CATEGORIES`, RFC 5545 3.1.1 */
+  listValues: string[];
   line: string;
   constructor(line: string) {
     this.line = line;
@@ -23,11 +25,13 @@ export class ICalEntry {
     }
     this.value = unescaped(line.slice(1));
     this.values = line.match(/(^:|;)(\\?.)*?(?=;|$)/g)?.map(value => unescaped(value.slice(1))) ?? [];
+    this.listValues = line.match(/(^:|,)(\\?.)*?(?=,|$)/g)?.map(value => unescaped(value.slice(1))) ?? [];
   }
 }
 
 export class ICalContainer {
   entries: Record<string, ICalEntry[]> = Object.create(null);
+  containers: Record<string, ICalContainer[]> = Object.create(null);
   parent: ICalContainer | ICalParser;
   constructor(parent: ICalContainer | ICalParser) {
     this.parent = parent;
@@ -44,12 +48,12 @@ export class ICalParser {
       i++;
       if (/^BEGIN:([-\w]+)$/i.test(line)) {
         let name = RegExp.$1.toLowerCase();
-        current = new ICalContainer(current);
-        this.containers[name] = append(this.containers[name], current);
+        let container = new ICalContainer(current);
+        current.containers[name] = append(current.containers[name], container);
+        current = container;
       } else if (/^END:([-\w]+)$/i.test(line)) {
         let name = RegExp.$1.toLowerCase();
-        assert(this.containers[name] && this.containers[name].at(-1) == current, gt`END without matching BEGIN` + gt`. Line ${i}: ${line}`);
-        assert(current instanceof ICalContainer, "END without BEGIN");
+        assert(current instanceof ICalContainer && current.parent.containers[name]?.at(-1) == current, gt`END without matching BEGIN` + gt`. Line ${i}: ${line}`);
         current = current.parent;
       } else {
         assert(current instanceof ICalContainer, gt`Item outside container` + gt`. Line ${i}: ${line}`);

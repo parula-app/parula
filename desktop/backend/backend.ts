@@ -3,14 +3,16 @@ import { HTTPConnection, type HTTPConnectionOptions } from './HTTPConnection';
 import { NetSession } from './NetSession';
 import JPCWebSocket from '../../lib/jpc-ws';
 import * as OWA from './owa';
-import { appName, production } from '../../app/logic/build';
+import { dataAppName, production } from '../../app/logic/build';
 import { WebContents } from './WebContents';
+import { SecondaryBrowserWindow } from './SecondaryBrowserWindow';
 import { Observable, notifyChangedProperty } from '../../lib/util/Observable';
+import { sanitize } from '../../lib/util/sanitizeDatatypes';
 import { ImapFlow } from 'imapflow';
-import { Database } from "@radically-straightforward/sqlite"; // formerly @leafac/sqlite
+import { Database, type Query } from "@radically-straightforward/sqlite"; // formerly @leafac/sqlite
 import Zip from "adm-zip";
 import ky from 'ky';
-import { shell, nativeTheme, Notification, Tray, nativeImage, app, BrowserWindow, webContents, Menu, MenuItemConstructorOptions, clipboard, NativeImage, session, desktopCapturer, type DesktopCapturerSource, autoUpdater, systemPreferences, powerMonitor } from "electron";
+import { shell, nativeTheme, Notification, Tray, nativeImage, app, BrowserWindow, webContents, Menu, MenuItemConstructorOptions, clipboard, NativeImage, session, desktopCapturer, type DesktopCapturerSource, autoUpdater, systemPreferences, powerMonitor, dialog, type FileFilter } from "electron";
 import electronUpdater, { type UpdateCheckResult } from 'electron-updater';
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
@@ -65,12 +67,15 @@ async function createSharedAppObject() {
     minimizeMainWindow,
     unminimizeMainWindow,
     maximizeMainWindow,
+    openBrowserWindow,
+    newSecondaryBrowserWindow,
     addEventListenerWebContents,
     getWebContents,
     writeTextToClipboard,
     openExternalURL,
     openFileInNativeApp,
     showFileInFolder,
+    startDrag,
     startupArgs,
     computerOn,
     isDefaultApp,
@@ -80,6 +85,7 @@ async function createSharedAppObject() {
     restartApp,
     checkForUpdate,
     installUpdate,
+    canInstallUpdate,
     setTheme,
     openMenu,
     getConfigDir,
@@ -105,6 +111,7 @@ async function createSharedAppObject() {
     getCACertificates,
     readFile,
     writeFile,
+    askWhereToSaveFile,
     deleteFile,
     statFile,
     getIconForLocalFile,
@@ -125,17 +132,28 @@ function createType3MessageFromType2Message(WWWAuthenticate, username, password)
   return createType3Message(decodeType2Message(WWWAuthenticate), username, password);
 }
 
-async function readFile(path: string): Promise<ArrayBufferLike> {
+async function readFile(path: string): Promise<Uint8Array> {
   let fileHandle = await fsPromises.open(path, "r");
-  let { buffer } = await fileHandle.readFile();
+  let contents = await fileHandle.readFile();
   await fileHandle.close();
-  return buffer;
+  return new Uint8Array(contents.buffer, contents.byteOffset, contents.length);
 }
 async function writeFile(path: string, permissions: number, contents: Uint8Array): Promise<void> {
   await fsPromises.rm(path, { force: true });
   let fileHandle = await fsPromises.open(path, "w", permissions);
   await fileHandle.write(contents);
   await fileHandle.close();
+}
+/** For `saveBlobAsFile()` in `app/frontend/Util/util.ts`
+ * @param filename Proposed to the user
+ * @param filters File types that the user can choose. The first one is selected.
+ * @returns The path that the user chose. null, if the user cancelled. */
+async function askWhereToSaveFile(filename: string, filters: FileFilter[]): Promise<string | null> {
+  let result = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow() ?? mainWindow, {
+    defaultPath: sanitize.filename(filename, "file"), // no directory from a mail
+    filters,
+  });
+  return result.canceled ? null : result.filePath;
 }
 async function deleteFile(path: string): Promise<void> {
   await fsPromises.unlink(path);
@@ -210,7 +228,9 @@ function kyCreate(defaultOptions) {
           // let json = await resultKy.json();
           return await kyFetch[resultType]();
         } catch (ex) {
-          throw new HTTPFetchError(ex);
+          let error = new HTTPFetchError(ex);
+          error.responseBody = await ex.response?.text().catch(() => undefined);
+          throw error;
         }
       } else {
         return kyFetch;
@@ -230,6 +250,8 @@ export class HTTPFetchError extends Error {
   hostname: string;
   /** `Retry-After`, in seconds, when the server rate-limited us */
   retryAfterSeconds: number;
+  /** The body of the server's error response, e.g. its error message as JSON */
+  responseBody: string;
 
   constructor(ex: Error) {
     super(ex?.message ?? ex + "");
@@ -383,6 +405,7 @@ const checkForUpdateRunOnce = new RunOnce<boolean>();
 async function checkForUpdate(): Promise<boolean> {
   if (updateState.haveUpdate) return true;
   return await checkForUpdateRunOnce.runOnce(async () => {
+    autoUpdater.autoDownload = await canInstallUpdate();
     updateState.update = await ignoreMissingUpdateConfig(autoUpdater.checkForUpdates());
     return updateState.haveUpdate;
   });
@@ -391,9 +414,21 @@ async function checkForUpdate(): Promise<boolean> {
 export async function checkForUpdateAndNotify(): Promise<boolean> {
   if (updateState.haveUpdate) return true;
   return await checkForUpdateRunOnce.runOnce(async () => {
+    autoUpdater.autoDownload = await canInstallUpdate();
     updateState.update = await ignoreMissingUpdateConfig(autoUpdater.checkForUpdatesAndNotify());
     return updateState.haveUpdate;
   });
+}
+
+/** The setup.exe updates only installations that it made itself, not MSI ones #2014 */
+async function canInstallUpdate(): Promise<boolean> {
+  return process.platform != "win32" || await isNSISInstaller();
+}
+
+/** Whether the setup.exe installed this app: It puts its uninstaller next to the .exe */
+async function isNSISInstaller(): Promise<boolean> {
+  let files = await fsPromises.readdir(path.dirname(process.execPath));
+  return files.some(file => file.startsWith("Uninstall ") && file.endsWith(".exe"));
 }
 
 /** Builds without a publish configuration ship no `app-update.yml`.
@@ -409,11 +444,16 @@ async function ignoreMissingUpdateConfig(check: Promise<UpdateCheckResult | null
   }
 }
 
-export async function installUpdate() {
+/** @returns false, if the user needs to install the update, e.g. the new MSI, see canInstallUpdate() */
+export async function installUpdate(): Promise<boolean> {
+  if (!autoUpdater.autoDownload) {
+    return false;
+  }
   if (!await updateState.updateDownloaded()) {
     throw new Error("No update downloaded");
   }
   autoUpdater.quitAndInstall(true, true);
+  return true;
 }
 
 function setTheme(theme: "system" | "light" | "dark") {
@@ -424,12 +464,15 @@ function setTheme(theme: "system" | "light" | "dark") {
 }
 
 async function openExternalURL(url: string) {
+  // <copied to="../../app/logic/util/os-integration.ts">
   let scheme = new URL(url).protocol; // throws on a malformed URL
 
   /** Schemes that we let the OS open. A mail fully controls the URL of its links,
    * and `shell.openExternal()` starts whichever app the OS registered for the scheme.
    * E.g. `file:` runs a `.desktop` file or an `.exe`, and `ms-msdt:` and `search-ms:`
-   * are remote code execution on Windows. */
+   * are remote code execution on Windows.
+   * A page can't get around this by going to such a URL itself:
+   * `isPermissionAllowed()` in `desktop/src/main/index.ts` denies it `openExternal`. */
   const kAllowedURLSchemes = [
     "https:",
     "http:",
@@ -441,6 +484,7 @@ async function openExternalURL(url: string) {
   if (!kAllowedURLSchemes.includes(scheme)) {
     throw new Error(`Refusing to open a ${scheme} URL in an OS app`);
   }
+  // </copied>
 
   await shell.openExternal(url);
 }
@@ -475,6 +519,22 @@ class StartupArgs extends Observable {
 }
 export const startupArgs = new StartupArgs();
 
+// <copied to="../../app/test/logic/util/httpPool.test.ts">
+/** The server closed our idle keep-alive connections while the computer slept, but we
+ * don't know that yet, and the next request on one of them would fail with "fetch failed".
+ * Chromium closes them when the computer wakes up, Node's `fetch()` doesn't.
+ * Requests that are still running finish on the old connections. */
+function closeIdleHTTPConnections(): void {
+  const kGlobalDispatcher = Symbol.for("undici.globalDispatcher.1"); // Shared by `fetch()` and the `undici` package
+  let dispatcher = (globalThis as any)[kGlobalDispatcher];
+  if (!dispatcher) {
+    return;
+  }
+  (globalThis as any)[kGlobalDispatcher] = new dispatcher.constructor();
+  dispatcher.close().catch(console.error);
+}
+// </copied>
+
 /** Tells the UI whether the computer is awake or in sleep mode.
  * The UI subscribes to it via `computerOn` in app/logic/util/backend-wrapper.ts */
 export class DesktopComputerOn extends Observable {
@@ -483,7 +543,10 @@ export class DesktopComputerOn extends Observable {
 
   start(): void {
     powerMonitor.on("suspend", () => this.isSleeping = true);
-    powerMonitor.on("resume", () => this.isSleeping = false);
+    powerMonitor.on("resume", () => {
+      closeIdleHTTPConnections();
+      this.isSleeping = false;
+    });
   }
 }
 const computerOn = new DesktopComputerOn();
@@ -501,6 +564,11 @@ function setAsDefaultApp(protocol: string) {
 
 function showFileInFolder(filePath: string) {
   shell.showItemInFolder(filePath);
+}
+
+async function startDrag(filePath: string) {
+  let icon = await app.getFileIcon(filePath);
+  mainWindow.webContents.startDrag({ file: filePath, icon });
 }
 
 async function askForMediaAccess(mediaType: string) {
@@ -557,13 +625,21 @@ function createIMAPFlowConnection(...args): ImapFlow {
 
 function getSQLiteDatabase(filename: string, options: any, buffer?: Uint8Array): Database {
   let safeOptions = { readonly: !!options?.readonly }; // `nativeBinding` in it would `require()` any file as native code
-  if (buffer) {
-    return new Database(Buffer.from(buffer), safeOptions);
-  }
-  if (!filename.startsWith("/")) {
+  if (!buffer && !filename.startsWith("/")) {
     filename = path.join(getConfigDir(), filename);
   }
-  return new Database(filename, safeOptions);
+  let db = new Database(buffer ? Buffer.from(buffer) : filename, safeOptions);
+  // Lets the frontend run several statements with one call over JPC,
+  // each with its values as bound parameters.
+  // Not as a subclass of `Database`: JPC would then miss the functions of `Database`,
+  // because its parent class has the same name.
+  return Object.assign(db, {
+    runMultiple(queries: Query[]) {
+      for (let query of queries) {
+        db.run(query);
+      }
+    },
+  });
 }
 
 async function sendMailNodemailer(transport, mail) {
@@ -611,6 +687,17 @@ let mainWindow: BrowserWindow;
 
 export function setMainWindow(mainWin: BrowserWindow) {
   mainWindow = mainWin;
+  // The main window holds the JS context for all windows, so close all secondary windows as well
+  mainWindow.on("closed", () => {
+    for (let win of BrowserWindow.getAllWindows()) {
+      win.close();
+    }
+  });
+}
+
+/** The frontend calls this before it opens a secondary window. @see `SecondaryBrowserWindow` */
+function newSecondaryBrowserWindow(): SecondaryBrowserWindow {
+  return new SecondaryBrowserWindow();
 }
 
 function minimizeMainWindow() {
@@ -625,15 +712,76 @@ function maximizeMainWindow() {
   mainWindow.maximize();
 }
 
-function addEventListenerWebContents(webContentsID: number, webviewEvent: string, eventHandler: (event: Event) => void) {
+/**
+ * The OAuth2 login window of `OAuth2Window.ts`.
+ * Not the window of `window.open()`: Electron gives that the cookies of our app,
+ * and its login page an `opener`, through which it could navigate our app window.
+ * Instead, a window with the cookies of the account, like `<webview partition>` in `Browser.svelte`.
+ * @param sessionID `Account.webSessionID`
+ * @param onNavigate Called with each URL that the window loads. It's in the frontend.
+ * @param onClosed Called when the window closed, also when the user closed it. It's in the frontend.
+ * @param autofill Script to execute on every did-stop-loading event.
+ * @returns Closes the window
+ */
+async function openBrowserWindow(url: string, sessionID: string, onNavigate: (url: string) => Promise<void>, onClosed: () => Promise<void>, autofill?: string): () => void {
+  url = sanitize.url(url, undefined, ["https"]);
+  sessionID = sanitize.alphanumdash(sessionID);
+  let browserWindow = new BrowserWindow({
+    center: true,
+    webPreferences: {
+      partition: "persist:" + sessionID,
+      sandbox: true,
+    },
+  });
+  browserWindow.on('closed', () => {
+    onClosed()
+      .catch(console.error);
+  });
+  browserWindow.webContents.on('did-navigate', (_event, url) => {
+    onNavigate(url)
+      .catch(console.error);
+  });
+  if (autofill) {
+    browserWindow.webContents.on('did-stop-loading', () => {
+      browserWindow.webContents.executeJavaScript(autofill)
+        .catch(console.error);
+    });
+  }
+  try {
+    await browserWindow.loadURL(url);
+  } catch (ex) {
+    browserWindow.close();
+    throw ex;
+  }
+  return () => {
+    if (!browserWindow.isDestroyed()) {
+      browserWindow.close();
+    }
+  };
+}
+
+/**
+ * @param eventHandler Called for each event. It's in the frontend.
+ * @param errorCallback Gets the errors of `eventHandler`, e.g. `showError()` in the frontend
+ */
+function addEventListenerWebContents(webContentsID: number, webviewEvent: string, eventHandler: (event: Event) => Promise<void> | void, errorCallback: (ex: Error) => Promise<void> | void) {
   const win = webContents.fromId(webContentsID);
   if (!win) {
     // race?
     console.error(`WebContents ID ${webContentsID} not found`);
     return;
   }
-  win.on(webviewEvent as any, (_: any, event: Event) => {
-    eventHandler(event);
+  win.on(webviewEvent as any, async (_: any, event: Event) => {
+    try {
+      await eventHandler(event);
+    } catch (ex) {
+      ex.stack = ex.backendStack ?? ex.stack;
+      try {
+        await errorCallback(ex);
+      } catch (ex2) {
+        console.error(ex);
+      }
+    }
   });
 }
 
@@ -754,7 +902,7 @@ function directory(type: string): string {
   return app.getPath(type as any);
 }
 
-const kAppDir = production ? appName : appName + "Dev"; // e.g. "Mustang" or "Parula" or "MustangDev"
+const kAppDir = production ? dataAppName : dataAppName + "Dev"; // e.g. "Mustang" or "Parula" or "MustangDev"
 
 /**
  * Get the user config directory on disk.

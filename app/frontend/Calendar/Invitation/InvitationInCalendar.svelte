@@ -3,6 +3,21 @@
   <vbox class="content">
     <InvitationDisplay {event} />
 
+    <hbox class="tags">
+      <ExpanderButton bind:expanded={showTags} label={$t`Tags`} icon={TagIcon} />
+      {#if showTags}
+        <TagSelector tags={availableTags} selectedTags={event.tags} object={event} />
+      {/if}
+      <!-- Opens the topic picker right away, like in `EditEvent` -->
+      <ExpanderButton bind:expanded={showTopics} label={$t`Topic`} icon={TopicIcon} on:expand={() => { isTopicPickerOpen = true; }} />
+    </hbox>
+    {#if showTopics}
+      <hbox class="topics">
+        <LinkedTopics target={event} />
+        <AddToTopicButton target={event} icon={AddIcon} bind:popupOpen={isTopicPickerOpen} />
+      </hbox>
+    {/if}
+
     {#if $attachments.hasItems}
       <vbox class="attachments">
         <Attachments {attachments} />
@@ -14,6 +29,11 @@
         {$t`This meeting has been cancelled by the organizer. You may delete it.`}
       </hbox>
     {:else}
+      {#if $event.isMoved}
+        <hbox class="moved-text">
+          {$t`The organizer changed the time or place of this meeting. Please respond again.`}
+        </hbox>
+      {/if}
       <InvitationButtons invitation={event} myParticipation={$event.myParticipation} />
     {/if}
   </vbox>
@@ -25,20 +45,32 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
+  import { availableTags } from "../../../logic/Abstract/Tag";
+  import { topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
   import InvitationDisplay from "./InvitationDisplay.svelte";
   import InvitationButtons from "./InvitationButtons.svelte";
   import Attachments from "../../Mail/Message/AttachmentsUI.svelte";
   import DialogHeader from "../DisplayEvent/DialogHeader.svelte";
+  import TagSelector from "../../Shared/Tag/TagSelector.svelte";
+  import AddToTopicButton from "../../Topic/Picker/AddToTopicButton.svelte";
+  import LinkedTopics from "../../Topic/Picker/LinkedTopics.svelte";
+  import ExpanderButton from "../../Shared/ExpanderButton.svelte";
+  import TagIcon from "lucide-svelte/icons/tag";
+  import TopicIcon from "../../Topic/TopicIcon.svelte";
+  import AddIcon from "lucide-svelte/icons/plus";
   import WebView from "../../Shared/WebView.svelte";
   import Paper from "../../Shared/Paper.svelte";
   import cssContent from "../../Mail/Message/content.css?inline";
   import cssBody from "../../Mail/Message/content-body.css?inline";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: attachments = $event.attachments;
+  $: showTags = event.tags.hasItems; // On Event change, but keep section after removing last tag
+  $: showTopics = topicLinksTo(event).hasItems; // Like the tags
+  let isTopicPickerOpen = false;
 
   let headHTML = `<style>\n${cssBody}\n${cssContent}\n</style>`;
 </script>
@@ -51,10 +83,18 @@
     padding: 24px 32px;
     margin-block-end: 32px;
   }
-  .attachments {
+  .attachments,
+  .tags,
+  .topics {
     margin-block-end: 16px;
   }
-  .cancelled-text {
+  .topics {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .cancelled-text,
+  .moved-text {
     flex-wrap: wrap;
     background-color: rgba(255, 98, 0, 0.443);
     padding: 8px 12px;

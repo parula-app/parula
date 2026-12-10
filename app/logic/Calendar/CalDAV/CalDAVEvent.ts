@@ -1,4 +1,4 @@
-import { Event } from "../Event";
+import { CalEvent } from "../Event";
 import type { CalDAVCalendar } from "./CalDAVCalendar";
 import { convertICalToEvent, convertICalContainerToEvent, parseDate } from "../ICal/ICalToEvent";
 import { ICalParser } from "../ICal/ICalParser";
@@ -10,7 +10,7 @@ import { gt } from "../../../l10n/l10n";
 import type { ArrayColl } from "svelte-collections";
 import type { DAVObject } from "tsdav";
 
-export class CalDAVEvent extends Event {
+export class CalDAVEvent extends CalEvent {
   declare calendar: CalDAVCalendar;
   declare parentEvent: CalDAVEvent;
   declare readonly exceptions: ArrayColl<CalDAVEvent>;
@@ -50,14 +50,14 @@ export class CalDAVEvent extends Event {
       return;
     }
     let parsed = new ICalParser(this.originalICal);
-    let vevents = ensureArray(parsed.containers.vevent);
+    let vevents = ensureArray(parsed.containers.vcalendar?.[0].containers.vevent);
     for (let vevent of vevents) {
       let recurrenceID = vevent.entries.recurrenceid?.[0];
       if (!recurrenceID) {
         continue; // the master itself
       }
       try {
-        let [recurrenceStartTime] = parseDate(recurrenceID);
+        let [recurrenceStartTime] = parseDate(recurrenceID, vevent);
         if (!recurrenceStartTime) {
           continue;
         }
@@ -74,7 +74,7 @@ export class CalDAVEvent extends Event {
     let master = vevents.find(v => !v.entries.recurrenceid);
     for (let entry of ensureArray(master?.entries.exdate)) {
       for (let value of entry.value.split(",")) { // one EXDATE line can hold multiple dates
-        let [exclusionTime] = parseDate({ value, properties: entry.properties });
+        let [exclusionTime] = parseDate({ value, properties: entry.properties }, master);
         if (exclusionTime) {
           this.makeExclusionLocally(exclusionTime);
         }

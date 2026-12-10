@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A topic in the middle, with 4 sub-topics on the diagonals -->
+<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <style>
+      .cls-2 {
+        stroke: #27c1aa;
+        stroke-width: 8px;
+      }
+
+      .cls-2, .cls-1 {
+        fill: none;
+        stroke-linecap: round;
+      }
+
+      .cls-1 {
+        stroke: #000;
+        stroke-width: 8px;
+      }
+    </style>
+  </defs>
+  <line class="cls-1" x1="34.13" y1="34.13" x2="52.8" y2="52.8"/>
+  <line class="cls-1" x1="93.87" y1="34.13" x2="75.2" y2="52.8"/>
+  <line class="cls-1" x1="34.13" y1="93.87" x2="52.8" y2="75.2"/>
+  <line class="cls-1" x1="93.87" y1="93.87" x2="75.2" y2="75.2"/>
+  <circle class="cls-2" cx="64" cy="64" r="16"/>
+  <circle class="cls-2" cx="26.67" cy="26.67" r="10.67"/>
+  <circle class="cls-2" cx="101.33" cy="26.67" r="10.67"/>
+  <circle class="cls-2" cx="26.67" cy="101.33" r="10.67"/>
+  <circle class="cls-2" cx="101.33" cy="101.33" r="10.67"/>
+</svg>

@@ -1,11 +1,14 @@
-import type { Event } from "../Event";
+import type { CalEvent } from "../Event";
 import { Participant } from "../Participant";
 import { RecurrenceRule } from "../RecurrenceRule";
 import { ParticipationStatus, InvitationResponse } from "../Invitation/InvitationStatus";
 import { ContentDisposition } from "../../Abstract/Attachment";
+import { getTagByName } from "../../Abstract/Tag";
 import { ICalContainer, ICalParser } from "./ICalParser";
+import { ICalTimezone } from "./ICalTimezone";
 import { WindowsToIANATimezone } from "./WindowsTimezone";
-import { fileExtensionForMIMEType } from "../../util/util";
+import { ensureArray } from "../../util/util";
+import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { base64ToUint8Array, stringFromDataURL } from "../../util/blob";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../../l10n/l10n";
@@ -16,9 +19,9 @@ import type { ArrayColl } from "svelte-collections";
  * @param event Output: Put the iCal data into this object
  * @returns whether an iCal event is indeed contained an event
  */
-export function convertICalToEvent(ics: string, event: Event): boolean {
+export function convertICalToEvent(ics: string, event: CalEvent): boolean {
   let parsed = new ICalParser(ics);
-  let vevents = parsed.containers.vevent;
+  let vevents = parsed.containers.vcalendar?.[0].containers.vevent;
   if (!vevents?.length) {
     return false;
   }
@@ -31,17 +34,17 @@ export function convertICalToEvent(ics: string, event: Event): boolean {
 
 /**
  * Takes a iCal .ics calendar file with events (multiple iCal events concatenated) and
- * returns Event objects for it.
+ * returns CalEvent objects for it.
  * @param iCalFile file contents
- * @param newEvent Factory function to create the subclass of Event that you need
+ * @param newEvent Factory function to create the subclass of CalEvent that you need
  */
-export function convertICalToEvents(iCalFile: string, newEvent: () => Event, errorCallback: (ex: Error) => void): Event[] {
+export function convertICalToEvents(iCalFile: string, newEvent: () => CalEvent, errorCallback: (ex: Error) => void): CalEvent[] {
   let events = [];
-  let parsed = new ICalParser(iCalFile);
-  if (!parsed.containers.vevent) {
+  let vevents = new ICalParser(iCalFile).containers.vcalendar?.flatMap(vcalendar => vcalendar.containers.vevent ?? []) ?? [];
+  if (!vevents.length) {
     throw new Error(gt`No iCal found`);
   }
-  for (let iCal of parsed.containers.vevent) {
+  for (let iCal of vevents) {
     try {
       let event = newEvent();
       convertICalContainerToEvent(iCal, event);
@@ -58,7 +61,7 @@ export function convertICalToEvents(iCalFile: string, newEvent: () => Event, err
  * @param event Output: Put the ics data into this object
  * TODO need to handle more removed properties
  */
-export function convertICalContainerToEvent(vevent: ICalContainer, event: Event): void {
+export function convertICalContainerToEvent(vevent: ICalContainer, event: CalEvent): void {
   if (vevent.entries.uid) {
     event.calUID = vevent.entries.uid[0].value;
   }
@@ -93,21 +96,22 @@ export function convertICalContainerToEvent(vevent: ICalContainer, event: Event)
     }
   }
   if (vevent.entries.dtstart) {
-    [event.startTime, event.timezone] = parseDate(vevent.entries.dtstart[0]);
+    [event.startTime, event.timezone] = parseDate(vevent.entries.dtstart[0], vevent);
   }
   if (vevent.entries.dtend) {
-    [event.endTime] = parseDate(vevent.entries.dtend[0]);
+    [event.endTime] = parseDate(vevent.entries.dtend[0], vevent);
   }
   if (vevent.entries.recurrenceid) {
-    [event.recurrenceStartTime] = parseDate(vevent.entries.recurrenceid[0]);
+    [event.recurrenceStartTime] = parseDate(vevent.entries.recurrenceid[0], vevent);
   }
   if (vevent.entries.dtstamp) {
-    [event.lastUpdateTime] = parseDate(vevent.entries.dtstamp[0]);
+    [event.lastUpdateTime] = parseDate(vevent.entries.dtstamp[0], vevent);
   }
+  event.sequence = sanitize.integer(vevent.entries.sequence?.[0].value, 0);
   if (vevent.entries.dtstart?.[0].properties.value?.toLowerCase() == "date") {
     event.allDay = true;
   }
-  if (vevent.entries.rrule) {
+  if (vevent.entries.rrule && event.startTime) {
     event.recurrenceRule = RecurrenceRule.fromCalString(event.duration, event.timezone, event.startTime, vevent.entries.rrule[0].line);
   } else {
     event.recurrenceRule = null;
@@ -155,6 +159,11 @@ export function convertICalContainerToEvent(vevent: ICalContainer, event: Event)
       event.participants.add(participant);
     }
   }
+  // RFC 5545 3.8.1.2: Several names per line, and several lines
+  event.tags.replaceAll(ensureArray(vevent.entries.categories)
+    .flatMap(entry => entry.listValues)
+    .filter(Boolean)
+    .map(name => getTagByName(name)));
   readAttachments(vevent, event);
 }
 
@@ -168,7 +177,7 @@ function emailAddressFromCalAddress(calAddress: string): string {
 
 /** Inline attachments, RFC 5545 3.8.1.1.
  * Attachments that are only referenced by URI are not supported. */
-function readAttachments(vevent: ICalContainer, event: Event): void {
+function readAttachments(vevent: ICalContainer, event: CalEvent): void {
   event.attachments.clear(); // in case we're updating an existing event
   let fallbackID = 0;
   for (let entry of vevent.entries.attach ?? []) {
@@ -189,7 +198,11 @@ function readAttachments(vevent: ICalContainer, event: Event): void {
 
 const icalDateRegex = /^(\d{4})(\d\d)(\d\dT\d\d)(\d\d)(\d\dZ?)$/;
 
-export function parseDate(icalDate: { value: string, properties: { tzid?: string } }): [Date | null, string | null] {
+/**
+ * @param container The iCal component that contains the date, e.g. the `VEVENT`.
+ *   The `VTIMEZONE`s next to it define the `TZID`s that are not IANA timezone names.
+ */
+export function parseDate(icalDate: { value: string, properties: { tzid?: string } }, container?: ICalContainer): [Date | null, string | null] {
   let value = icalDate.value;
   let tzid = icalDate.properties.tzid || null;
   if (value.length == 8) {
@@ -227,6 +240,16 @@ export function parseDate(icalDate: { value: string, properties: { tzid?: string
     }
     return [local, tzid];
   } catch (ex) {
-    return [null, null];
+    return [vtimezoneToUTC(container, tzid, utc), null];
   }
+}
+
+/**
+ * For a `TZID` that is not an IANA timezone name, which the `VTIMEZONE`
+ * next to `container` defines, RFC 5545 3.2.19
+ * @param local The local time in the UTC fields
+ */
+function vtimezoneToUTC(container: ICalContainer | undefined, tzid: string, local: Date): Date | null {
+  let vtimezone = container?.parent.containers.vtimezone?.find(vtimezone => vtimezone.entries.tzid?.[0].value == tzid);
+  return vtimezone ? new ICalTimezone(vtimezone).toUTC(local) : null;
 }

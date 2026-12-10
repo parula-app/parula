@@ -5,7 +5,7 @@
     <PersonPicture {person} size={pictureSize} />
   <vbox flex class="main">
     <hbox class="first-row">
-      <hbox flex class="name {fontClass}">{$person.name}</hbox>
+      <hbox flex class="name {fontClass}">{$person.name || placeholder}</hbox>
       <slot name="top-right" {person} />
     </hbox>
     <hbox class="second-row">
@@ -22,6 +22,8 @@
   export let person: PersonOrGroup;
   export let isSelected = false;
   export let pictureSize: number;
+  /** Shown when the name is empty */
+  export let placeholder = "";
 
   $: fontClass = appGlobal.isMobile ? "font-normal" : "font-small";
   $: addressbook = ($person as any).addressbook;
@@ -75,5 +77,33 @@
   }
   .second-row:first-child {
     max-height: 1.3em;
+  }
+
+  :global(.lookout-window) .person {
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 56px;
+    border-block-end: 1px solid var(--lo-divider);
+  }
+  :global(.lookout-window) .person :global(.avatar) {
+    flex-shrink: 0;
+    margin: 0 12px;
+  }
+  :global(.lookout-window) .name {
+    font-size: 15px;
+  }
+  :global(.lookout-window) .person.selected {
+    color: var(--lo-fg);
+  }
+  :global(.lookout-window) .person::before {
+    display: none;
+  }
+  :global(.lookout-window) .person.selected::before {
+    display: block;
+    top: 0;
+    left: 0;
+    height: 100%;
+    border-left: 3px solid var(--lo-accent);
+    border-radius: 0;
   }
 </style>

@@ -1,4 +1,5 @@
-import { Any, AuthenticatedSafe, CertBag, EncryptedData, EncryptedPrivateKeyInfo, OctetString, PBEParams, PFX, SafeContents, type AlgorithmIdentifier } from "./SMIMEASN1";
+import { Any, AuthenticatedSafe, CertBag, Certificate, EncryptedData, EncryptedPrivateKeyInfo, OctetString, PBEParams, PFX, PrivateKeyInfo, SafeContents, type AlgorithmIdentifier } from "./SMIMEASN1";
+import { sameName, isOfKey } from "./SMIMEVerify";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
 import { rc2Decrypt, rc4Decrypt, tripleDESDecrypt } from "./legacyCiphers";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -16,7 +17,7 @@ import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
  */
 export class PKCS12 {
   /** The private keys in the file, in PKCS#8 form */
-  keys: Uint8Array[] = [];
+  keys: Uint8Array<ArrayBuffer>[] = [];
   /** The certificates in the file, in X.509 DER form.
    * Typically the certificate of the key, and the CAs that signed it. */
   certificates: Uint8Array[] = [];
@@ -36,7 +37,10 @@ export class PKCS12 {
     assert(pfx.authSafe.contentType == "data", gt`This file uses an unsupported format`);
     let authSafe = OctetString.decode(pfx.authSafe.content);
     if (pfx.macData) {
-      this.verifyMAC(pfx.macData, authSafe);
+      assert(this.passphraseMatches(pfx.macData, authSafe), gt`Wrong passphrase for this file`);
+    } else {
+      // Whoever changed the file could also have removed the MAC. Without passphrase, anybody could make the MAC anyway.
+      assert(!this.passphrase, gt`This file has no MAC, which would show that nobody changed it`);
     }
     for (let safe of AuthenticatedSafe.decode(authSafe, { berToDER: true })) {
       await this.readSafeContents(await this.decryptSafe(safe));
@@ -45,7 +49,8 @@ export class PKCS12 {
 
   /**
    * Converts what we read to the PEM format that our S/MIME code reads:
-   * first the private key, then the certificates. The key is encrypted
+   * first the private key, then its certificate, then the CA that issued
+   * that, and so on, whatever their order in the file. The key is encrypted
    * again with the same passphrase, so that it is never stored in the clear.
    * A file with an empty passphrase gives an unencrypted key, which is the
    * form that `SMIMEPrivateKey` expects when there is no passphrase.
@@ -59,29 +64,49 @@ export class PKCS12 {
     let parts = [this.passphrase
       ? await encryptPrivateKey(this.keys[0], this.passphrase)
       : Any.encodePEM(this.keys[0], { label: "PRIVATE KEY" })];
-    for (let certificate of this.certificates) {
-      parts.push(Any.encodePEM(certificate, { label: "CERTIFICATE" }));
+    for (let certificate of this.certificatesSortedByChain()) {
+      parts.push(Certificate.encodePEM(certificate, { label: "CERTIFICATE" }));
     }
     return parts.join("\n") + "\n";
   }
 
-  /** Checks that the file was not modified, using the MAC over its contents.
-   * This is also where a wrong passphrase shows up. */
-  protected verifyMAC(macData: any, authSafe: Uint8Array) {
+  /** The certificate that matches the private key first, then its issuer, and so on up to the root,
+   * then the rest in file order (all of them, for a key that is neither RSA, KEM nor ML-DSA). `addCertificate()` takes
+   * the first as the key's own and the rest as its chain, which `keyStatus()` checks in this order. */
+  protected certificatesSortedByChain(): Certificate[] {
+    let unsorted = this.certificates.map(der => Certificate.decode(der));
+    let privateKeyInfo = PrivateKeyInfo.decode(this.keys[0]);
+    let sorted: Certificate[] = [];
+    let next = unsorted.find(cert => isOfKey(cert.tbsCertificate.publicKey, privateKeyInfo));
+    while (next) {
+      sorted.push(next);
+      unsorted.splice(unsorted.indexOf(next), 1);
+      let issuer = next.tbsCertificate.issuer;
+      next = unsorted.find(cert => sameName(cert.tbsCertificate.subject, issuer));
+    }
+    return sorted.concat(unsorted);
+  }
+
+  /** Whether the user needs to enter the passphrase of this file, before `read()` can read it */
+  static needsPassphrase(fileContents: Uint8Array): boolean {
+    let pfx = PFX.decode(fileContents, { berToDER: true });
+    return !!pfx.macData && !new PKCS12("").passphraseMatches(pfx.macData, OctetString.decode(pfx.authSafe.content));
+  }
+
+  /** Whether our passphrase matches the MAC over the file contents, which also shows that nobody modified the file */
+  protected passphraseMatches(macData: any, authSafe: Uint8Array): boolean {
     let hash = sanitize.translate(macData.mac.digestAlgorithm.algorithm, kHashes);
     if (this.macMatches(macData, authSafe, hash)) {
-      return;
+      return true;
     }
     // An empty passphrase and no passphrase at all are 2 different keys, and
     // the file does not say which of them the app that wrote it used, so try
     // the other one as well. This is the only place that can tell them apart.
     if (!this.passphrase) {
       this.passphraseBytes = kNoPassphrase;
-      if (this.macMatches(macData, authSafe, hash)) {
-        return;
-      }
+      return this.macMatches(macData, authSafe, hash);
     }
-    throw new Error(gt`Wrong passphrase for this file`);
+    return false;
   }
 
   protected macMatches(macData: any, authSafe: Uint8Array, hash: Hash): boolean {
@@ -129,7 +154,7 @@ export class PKCS12 {
    * defines itself. Which cipher and key length to use is part of the
    * algorithm OID, so the parameters hold only the salt and iterations.
    */
-  protected async decrypt(algorithm: AlgorithmIdentifier, data: Uint8Array): Promise<Uint8Array> {
+  protected async decrypt(algorithm: AlgorithmIdentifier, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
     if (algorithm.algorithm == "pkcs5PBES2") {
       return await decryptPBES2(data, algorithm.parameters, this.passphrase);
     }
