@@ -27,7 +27,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import cssContent from "../../Mail/Message/content.css?inline";
   import cssBody from "../../Mail/Message/content-body.css?inline";
   import DialogHeader from "./DialogHeader.svelte";
@@ -38,7 +38,7 @@
   import Paper from "../../Shared/Paper.svelte";
   import WebView from "../../Shared/WebView.svelte";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: attachments = $event.attachments;
   $: tags = event.tags;

@@ -22,7 +22,7 @@
 </grid>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { WeekRowLayout } from "./WeekRow";
   import DayLabel from "./DayLabel.svelte";
   import DayCell from "./DayCell.svelte";
@@ -32,9 +32,9 @@
   import { derived } from "svelte/store";
 
   export let days: Date[];
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
 
-  let weekEvents: Collection<Event>;
+  let weekEvents: Collection<CalEvent>;
   $: days, events, setWeek();
   function setWeek() {
     let weekStart = days[0];

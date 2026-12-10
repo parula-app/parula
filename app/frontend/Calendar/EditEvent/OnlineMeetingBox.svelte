@@ -41,7 +41,7 @@
 </hbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { openExternalURL } from "../../../logic/util/os-integration";
   import { appGlobal } from "../../../logic/app";
   import AccountDropDown from "../../Shared/AccountDropDown.svelte";
@@ -53,7 +53,7 @@
   import { catchErrors } from "../../Util/error";
   import { onMount } from "svelte";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: hasURL = event.onlineMeetingURL?.startsWith("https://");
   /** !createOnlineMeetingWithAccount == No account = Manually enter URL */

@@ -19,7 +19,7 @@
 <script lang="ts">
   import { TopicLinkType, type TopicLink } from "../../../logic/Topic/Link/TopicLink";
   import { Person } from "../../../logic/Abstract/Person";
-  import { Event } from "../../../logic/Calendar/Event";
+  import { CalEvent } from "../../../logic/Calendar/Event";
   import { ChatMessage } from "../../../logic/Chat/ChatMessage";
   import { openPersonFromOtherApp } from "../../Contacts/open";
   import { openEvent } from "../../Calendar/open";
@@ -53,7 +53,7 @@
     let target = link.target;
     if (target instanceof Person) {
       openPersonFromOtherApp(target);
-    } else if (target instanceof Event) {
+    } else if (target instanceof CalEvent) {
       openEvent(target, false);
     } else if (target instanceof ChatMessage) {
       openChatRoomFromOtherApp(target.room);

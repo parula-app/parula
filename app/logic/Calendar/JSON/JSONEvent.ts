@@ -1,4 +1,4 @@
-import { Event, RecurrenceCase } from "../Event";
+import { CalEvent, RecurrenceCase } from "../Event";
 import { Participant } from "../Participant";
 import { RecurrenceRule } from "../RecurrenceRule";
 import { appGlobal } from "../../app";
@@ -7,7 +7,7 @@ import { assert } from "../../util/util";
 import { Collection } from "svelte-collections";
 
 export class JSONEvent {
-  static save(event: Event): any {
+  static save(event: CalEvent): any {
     let json: any = {};
     json.id = event.id;
     json.title = event.title;
@@ -32,7 +32,7 @@ export class JSONEvent {
     return json;
   }
 
-  static saveExclusions(event: Event, json: any) {
+  static saveExclusions(event: CalEvent, json: any) {
     json.eventExclusions = [];
     for (let i = 0; i < event.instances.length; i++) {
       if (event.instances.get(i) === null) {
@@ -41,7 +41,7 @@ export class JSONEvent {
     }
   }
 
-  static saveParticipants(event: Event, json: any) {
+  static saveParticipants(event: CalEvent, json: any) {
     json.participants = [];
     for (let personUID of event.participants) {
       json.participants.push(this.saveParticipant(personUID));
@@ -57,7 +57,7 @@ export class JSONEvent {
     return json;
   }
 
-  static read(event: Event, json: any, events?: Collection<Event>): Event {
+  static read(event: CalEvent, json: any, events?: Collection<CalEvent>): CalEvent {
     event.id = json.id;
     event.title = sanitize.label(json.title, "Meeting");
     event.rawText = sanitize.label(json.descriptionText, "");
@@ -102,13 +102,13 @@ export class JSONEvent {
     return event;
   }
 
-  static readExclusions(event: Event, json: any) {
+  static readExclusions(event: CalEvent, json: any) {
     for (let i of json.recurrenceIndex) {
       event.instances.set(i, null);
     }
   }
 
-  static readParticipants(event: Event, json: any) {
+  static readParticipants(event: CalEvent, json: any) {
     for (let participant of json.participants) {
       event.participants.add(new Participant(participant.emailAddress, participant.name, participant.response));
     }
