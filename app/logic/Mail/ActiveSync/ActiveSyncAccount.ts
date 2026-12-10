@@ -113,14 +113,15 @@ export class ActiveSyncAccount extends ExchangeMailAccount {
   async syncOnStartup() {
     await this.startupRunOnce.runOnce(async () => {
       try {
-        await super.syncOnStartup();
-
-        // `listFolders()` will subscribe to new user-added addressbooks and calendars
-
+        // One-time setup. Server errors should not stop these.
         if (!this.isDependentAccount &&
             !appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
           appGlobal.searchOnlyAddressbooks.add(new ActiveSyncGAL(this));
         }
+
+        await super.syncOnStartup();
+
+        // `listFolders()` will subscribe to new user-added addressbooks and calendars
 
         // ActiveSync doesn't have streaming notifications, instead it
         // provides the Ping operation which will tell us when a pingable

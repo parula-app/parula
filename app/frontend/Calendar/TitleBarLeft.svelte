@@ -1,14 +1,14 @@
 <hbox class="title-bar">
-  {#if $calendars.length > 1 && !$isCalendarListOpen}
+  {#if $calendars.length > 1 && !$isCalendarListOpen && $selectedCalendarView != CalendarView.Topic}
     <ShowCalendarsButton />
   {/if}
-  {#if !$isCalendarListOpen}
+  {#if !$isCalendarListOpen || $selectedCalendarView == CalendarView.Topic}
     <NewEventButton />
   {/if}
 </hbox>
 
 <script lang="ts">
-  import { isCalendarListOpen } from "./selected";
+  import { CalendarView, isCalendarListOpen, selectedCalendarView } from "./selected";
   import { appGlobal } from "../../logic/app";
   import ShowCalendarsButton from "./ShowCalendarsButton.svelte";
   import NewEventButton from "./NewEventButton.svelte";

@@ -4,7 +4,7 @@
   <ChatLog {message} />
 {:else if message instanceof File}
   <FileLog file={message} />
-{:else if message instanceof Event}
+{:else if message instanceof CalEvent}
   <EventLog event={message} />
 {:else}
   <hbox />
@@ -15,7 +15,7 @@
   import { EMail } from "../../../logic/Mail/EMail";
   import { ChatMessage } from "../../../logic/Chat/ChatMessage";
   import { File } from "../../../logic/Files/File";
-  import { Event } from "../../../logic/Calendar/Event";
+  import { CalEvent } from "../../../logic/Calendar/Event";
   import EMailLog from "./EMailLog.svelte";
   import ChatLog from "./ChatLog.svelte";
   import FileLog from "./FileLog.svelte";

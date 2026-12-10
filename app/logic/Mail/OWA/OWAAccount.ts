@@ -199,6 +199,10 @@ export class OWAAccount extends ExchangeMailAccount {
   async syncOnStartup() {
     await this.startupRunOnce.runOnce(async () => {
       try {
+        // One-time setup. Server errors should not stop these.
+        if (!this.isDependentAccount && !appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
+          appGlobal.searchOnlyAddressbooks.add(new OWAGAL(this));
+        }
         // `listFolders()` will subscribe to new user-added calendars
         await super.syncOnStartup();
         this.tags.load()
@@ -216,10 +220,6 @@ export class OWAAccount extends ExchangeMailAccount {
           let addressbook = this.createAddressbookAccount(folder, true);
           appGlobal.addressbooks.add(addressbook);
           await addressbook.save();
-        }
-
-        if (!appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
-          appGlobal.searchOnlyAddressbooks.add(new OWAGAL(this));
         }
 
         await this.callOWA(new OWASubscribeToHierarchyNotificationRequest());

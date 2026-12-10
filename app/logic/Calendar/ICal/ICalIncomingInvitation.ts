@@ -1,5 +1,5 @@
 import { IncomingInvitation } from "../Invitation/IncomingInvitation";
-import { type Event, RecurrenceCase } from "../Event";
+import { type CalEvent, RecurrenceCase } from "../Event";
 import { InvitationMessage, InvitationResponse, type InvitationResponseInMessage } from "../Invitation/InvitationStatus";
 import type { Participant } from "../Participant";
 import type { MailAccount } from "../../Mail/MailAccount";
@@ -36,12 +36,12 @@ export class ICalIncomingInvitation extends IncomingInvitation {
     await event.save(); // The other protocols let their server do this
   }
 
-  static async respondToInvitationFromCalEvent(calEvent: Event, response: InvitationResponseInMessage, sendReply: boolean, mailAccount?: MailAccount) {
+  static async respondToInvitationFromCalEvent(calEvent: CalEvent, response: InvitationResponseInMessage, sendReply: boolean, mailAccount?: MailAccount) {
     let { identity, myParticipant } = this.participantMe(calEvent, mailAccount);
     let hasChanged = myParticipant.response != response;
     calEvent.myParticipation = myParticipant.response = response;
     calEvent.isMoved = false;
-    // Do *not* save, @see Event.respondToInvitation()
+    // Do *not* save, @see CalEvent.respondToInvitation()
 
     let isFuture = calEvent.startTime?.getTime() > Date.now() || calEvent.recurrenceCase == RecurrenceCase.Master;
     if (sendReply && hasChanged && isFuture) {
@@ -49,7 +49,7 @@ export class ICalIncomingInvitation extends IncomingInvitation {
     }
   }
 
-  static participantMe(event: Event, mailAccount?: MailAccount): { identity: MailIdentity, myParticipant: Participant } {
+  static participantMe(event: CalEvent, mailAccount?: MailAccount): { identity: MailIdentity, myParticipant: Participant } {
     let results = [];
     let accounts = mailAccount ? [mailAccount] : appGlobal.emailAccounts.contents.filter(account => account.canSendOutgoingInvitations);
     for (let account of accounts) {
@@ -65,8 +65,8 @@ export class ICalIncomingInvitation extends IncomingInvitation {
     return results[0];
   }
 
-  /** Helper for @see Event.respondToInvitation() */
-  protected static async sendInvitationResponse(repliedEvent: Event, myParticipant: Participant, account: MailAccount) {
+  /** Helper for @see CalEvent.respondToInvitation() */
+  protected static async sendInvitationResponse(repliedEvent: CalEvent, myParticipant: Participant, account: MailAccount) {
     let organizer = repliedEvent.participants.find(participant => participant.response == InvitationResponse.Organizer);
     if (!organizer) { // RFC 5546 3.2.2 demands one, but e.g. an auto-responder mangled it
       throw new UserError(gt`This invitation does not say who invited you, so there is nobody to reply to`);
@@ -77,7 +77,7 @@ export class ICalIncomingInvitation extends IncomingInvitation {
     email.from.name = myParticipant.name || email.from.name;
     email.to.add(organizer);
     email.iCalMethod = "REPLY";
-    const { InvitationEvent } = await import("../Invitation/InvitationEvent"); // avoid circular import: InvitationEvent extends Event
+    const { InvitationEvent } = await import("../Invitation/InvitationEvent"); // avoid circular import: InvitationEvent extends CalEvent
     email.event = new InvitationEvent();
     email.event.copyFrom(repliedEvent);
     // Only myself in reply: RFC 5546 3.2.3

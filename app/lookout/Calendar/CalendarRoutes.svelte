@@ -10,7 +10,7 @@
 </Route>
 
 <script lang="ts">
-  import type { Event } from "../../logic/Calendar/Event";
+  import type { CalEvent } from "../../logic/Calendar/Event";
   import { selectedEvent } from "../../frontend/Calendar/selected";
   import { getParams } from "../../frontend/AppsBar/selectedApp";
   import CalendarApp from "./CalendarApp.svelte";
@@ -19,6 +19,6 @@
 
   const location = useLocation();
   $: params = getParams($location?.state);
-  $: event = params?.event as Event;
+  $: event = params?.event as CalEvent;
   $: event && selectedEvent.set(event);
 </script>
