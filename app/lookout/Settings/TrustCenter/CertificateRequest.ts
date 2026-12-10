@@ -5,6 +5,7 @@ import { UserError } from "../../../logic/util/util";
 import { gt } from "../../../l10n/l10n";
 
 export class CertificateRequest {
+  identity: MailIdentity;
   name = "";
   emailAddress = "";
   organization = "";
@@ -15,6 +16,7 @@ export class CertificateRequest {
 
   static forIdentity(identity: MailIdentity): CertificateRequest {
     let request = new CertificateRequest();
+    request.identity = identity;
     request.name = identity?.realname ?? "";
     request.emailAddress = identity?.emailAddress ?? "";
     return request;
@@ -38,7 +40,12 @@ export class CertificateRequest {
     return subject;
   }
 
-  validate() {
+  /** @param key The request of a KEM key has the name and e-mail address of our signing certificate, so that has to exist. RFC 9883 */
+  validate(key?: SMIMEPrivateKey) {
+    if (key?.isKEM) {
+      key.requestSigningKey(this.identity);
+      return;
+    }
     if (!this.name.trim()) {
       throw new UserError(gt`Please enter your name for the certificate`);
     }
@@ -48,9 +55,9 @@ export class CertificateRequest {
   }
 
   async save(key: SMIMEPrivateKey) {
-    this.validate();
+    this.validate(key);
     // <copied from="../../../frontend/Settings/Mail/Account/EncryptionSMIMESteps.svelte" onExportCSR()>
-    await saveBlobAsFile(await key.generateCSRFile(this.subject));
+    await saveBlobAsFile(await key.generateCSRFile(this.subject, this.identity));
     // </copied>
   }
 }

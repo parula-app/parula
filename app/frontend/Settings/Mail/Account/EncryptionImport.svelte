@@ -44,7 +44,7 @@
     </MultiStep>
     <ErrorMessageInline ex={error} />
   {:else if showCreateSMIME}
-    <EncryptionSMIMESteps {identity} onDone={onClose} />
+    <EncryptionSMIMESteps {identity} postQuantum={postQuantumSignatures} onDone={onClose} />
   {:else}
     <hbox class="import">
       <hbox class="label">{$t`Import from`}</hbox>
