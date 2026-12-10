@@ -8,7 +8,7 @@
   import type { Addon } from "../../logic/Addons/Addon";
   import type { URLString } from "../../logic/util/util";
   import FallbackIcon from "lucide-svelte/icons/puzzle";
-  import { catchErrors, minorError } from "../Util/error";
+  import { minorError } from "../Util/error";
   import { onDestroy } from "svelte";
 
   export let addon: Addon;
@@ -22,10 +22,10 @@
 
   $: iconPath = path ?? $addon.manifest.icon;
   $: iconKey = $addon.id + " " + $addon.manifest.version + " " + iconPath;
-  $: iconKey, catchErrors(loadIcon, minorError);
+  $: loadIcon(iconKey)
+    .catch(minorError);
 
-  async function loadIcon() {
-    let loadingKey = iconKey;
+  async function loadIcon(loadingKey: string) {
     revoke();
     if (!iconPath) {
       return;

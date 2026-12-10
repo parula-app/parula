@@ -15,7 +15,7 @@
       <hbox class="source-label">{$t`From the internet`}</hbox>
       <hbox class="source-input">
         <input type="url" class="url" bind:value={url} placeholder="https://"
-          on:keydown={event => event.key == "Enter" && catchErrors(onDownload, showInstallError)} />
+          on:keydown={event => catchErrors(() => onKeyEnter(event, onDownload), showInstallError)} />
         <Button
           label={$t`Download`}
           icon={DownloadIcon}
@@ -98,6 +98,7 @@
   import DownloadIcon from "lucide-svelte/icons/download";
   import WarningIcon from "lucide-svelte/icons/triangle-alert";
   import { catchErrors } from "../../Util/error";
+  import { onKeyEnter } from "../../Util/util";
   import { UserError } from "../../../logic/util/util";
   import type { ArrayColl } from "svelte-collections";
   import { t } from "../../../l10n/l10n";

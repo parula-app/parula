@@ -8,7 +8,7 @@
   import type { AddonSandbox } from "../../logic/Addons/AddonSandbox";
   import type { AppFonts, SandboxFrame } from "../../logic/Addons/Sandbox/SandboxFrame";
   import type { AddonGroup } from "../../logic/Addons/API/addon";
-  import { catchErrors } from "../Util/error";
+  import { showError } from "../Util/error";
   import { onDestroy } from "svelte";
 
   /** Shows a UI module of an addon, isolated in a sandboxed frame, but looking like a part of the app.
@@ -36,8 +36,9 @@
   let sentGroups: AddonGroup[] | null = null;
 
   $: sandbox = $addon.sandbox;
-  $: containerE && sandbox != frameSandbox && catchErrors(openFrame);
-  $: frame && catchErrors(() => sendContext(context, groups));
+  $: containerE && sandbox != frameSandbox && openFrame()
+    .catch(showError);
+  $: frame && sendContext(context, groups);
 
   async function openFrame() {
     closeFrame();
