@@ -26,6 +26,7 @@
   import { openPersonFromOtherApp } from "../../Contacts/open";
   import { openEvent } from "../../Calendar/open";
   import { openChatRoomFromOtherApp } from "../../Chat/open";
+  import { openFileFromOtherApp } from "../../Files/open";
   import Clickable from "../../Shared/Clickable.svelte";
   import Button from "../../Shared/Button.svelte";
   import PersonIcon from "lucide-svelte/icons/user-round";
@@ -38,6 +39,7 @@
   import { getDateTimeString } from "../../../logic/util/date";
   import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import type { File } from "../../../logic/Files/File";
+  import { Directory } from "../../../logic/Files/Directory";
   import { t } from "../../../l10n/l10n";
 
   /** A link to a contact, event or chat message, or a link whose target we did not find */
@@ -55,7 +57,7 @@
   /** Someone shared the topic with the user */
   $: imp = TopicImport.of(link.topic);
   /** The copy of the file or folder that the other user shared, if the user doesn't have it. Emails etc. @see `Topic.findLinkTargets()` */
-  let content: File | null = null;
+  let content: File | Directory | null = null;
   $: imp && !link.target && link.isInSection(TopicLinkType.File) && findContent(imp)
     .catch(console.error);
   async function findContent(imp: TopicImport) {
@@ -64,7 +66,9 @@
 
   async function onOpen() {
     let target = link.target;
-    if (!target) {
+    if (content instanceof Directory) {
+      openFileFromOtherApp(content);
+    } else if (!target) {
       await content.openOSApp();
     }
     if (target instanceof Person) {
