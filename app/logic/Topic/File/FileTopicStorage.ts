@@ -4,6 +4,7 @@ import { topicLinksFromJSONLD } from "../Link/TopicLinks";
 import { textFromJSONLD } from "../Link/TopicLink";
 import type { TopicAccount, TopicAccountStorage } from "../TopicAccount";
 import { TopicPart, kAllTopicParts, topicPartOfLink, topicPartsFromJSON } from "../Share/TopicShare";
+import { TopicImport } from "../Import/TopicImport";
 import type { TopicLink } from "../Link/TopicLink";
 import { Directory } from "../../Files/Directory";
 import type { File } from "../../Files/File";
@@ -227,7 +228,7 @@ export class FileTopicStorage implements TopicAccountStorage {
     let hasNotes = this.parts.includes(TopicPart.Notes);
     let mdTime = md && hasNotes ? lastModOf(md) : 0;
     let jsonTime = jsonld ? lastModOf(jsonld) : 0;
-    let topic = isBranch ? this.branch : parent.children.find(child => !this.paths.has(child) && filenameForTopic(child.name) == name);
+    let topic = isBranch ? this.branch : parent.children.find(child => !this.paths.has(child) && this.isInBranch(child) && filenameForTopic(child.name) == name);
     if (topic && Math.max(mdTime, jsonTime) <= topic.lastMod?.getTime()) {
       this.paths.set(topic, filesPath);
       this.positions.set(topic, parent.children.indexOf(topic));
@@ -247,7 +248,7 @@ export class FileTopicStorage implements TopicAccountStorage {
       topic = byID;
     }
     // A copy of the files, or the ID of the parent, which would make a loop: a new topic
-    if (topic && (this.paths.has(topic) || isSameOrAbove(topic, parent))) {
+    if (topic && (this.paths.has(topic) || isSameOrAbove(topic, parent) || !this.isInBranch(topic))) {
       topic = null;
     }
     // We write both files with the same time, so a newer .md was edited by another app.
@@ -510,9 +511,10 @@ export class FileTopicStorage implements TopicAccountStorage {
     return this.parts.includes(topicPartOfLink(link));
   }
 
-  /** Whether the files of the topic are in this storage: all but the root topic, or with `branch`, it and its sub-topics, if they are in the `parts` */
+  /** Whether the files of the topic are in this storage: all but the root topic and those that other users shared with us,
+   * or with `branch`, it and its sub-topics, if they are in the `parts` */
   protected isInBranch(topic: Topic): boolean {
-    return !this.branch || topic == this.branch || isSameOrAbove(this.branch, topic) && this.parts.includes(TopicPart.Subtopics);
+    return !this.branch ? !TopicImport.of(topic) : topic == this.branch || isSameOrAbove(this.branch, topic) && this.parts.includes(TopicPart.Subtopics);
   }
 
   /** @returns where the files of `topic` must be, after a rename or move, or when it got its first sub-topic or lost its last one */
