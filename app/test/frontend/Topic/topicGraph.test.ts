@@ -38,10 +38,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mountGraph(scrolledTopic: Topic | null): HTMLElement {
+function mountGraph(highlightTopic: Topic | null): HTMLElement {
   let target = document.createElement("div");
   document.body.append(target);
-  component = mount(TopicGraph, { target, props: { selectedTopic: project, scrolledTopic } });
+  component = mount(TopicGraph, { target, props: { selectedTopic: project, highlightTopic } });
   flushSync();
   return target;
 }
@@ -66,8 +66,8 @@ test("The subtopic that the page is scrolled to is highlighted, also when it's d
   expect(position(center)).toEqual([150, 150]);
   expect(node(target, "Ads")).toBeDefined();
   let scrolled = node(target, "Video");
-  expect(scrolled.classList).toContain("gc-scrolled");
-  expect(target.querySelectorAll(".gc-scrolled").length).toBe(1);
+  expect(scrolled.classList).toContain("gc-highlighted");
+  expect(target.querySelectorAll(".gc-highlighted").length).toBe(1);
   expect([...target.querySelectorAll(".gc-label")].map(label => label.textContent)).toContain("Video");
   // Inside the pane, although it's further out
   let [x, y] = position(scrolled);

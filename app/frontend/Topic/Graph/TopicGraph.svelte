@@ -37,7 +37,7 @@
       {@const pos = $anim[node.id]}
       {#if pos}
         <g class="gc-node gc-{node.level}"
-          class:gc-scrolled={node.topic == scrolledTopic}
+          class:gc-highlighted={node.topic == highlightTopic}
           transform="translate({Math.round(pos.x)},{Math.round(pos.y)})"
           style="cursor: {node.clickable ? 'pointer' : 'default'}; opacity: {pos.opacity}"
           on:click={() => node.clickable && catchErrors(() => onNodeClick(node))}
@@ -81,7 +81,7 @@
 
   export let selectedTopic: Topic;
   /** The subtopic that the page is scrolled to. It's highlighted, and `selectedTopic` stays in the center. */
-  export let scrolledTopic: Topic | null = null;
+  export let highlightTopic: Topic | null = null;
   /** Size of the circles and their labels, e.g. 0.8 for smaller ones */
   export let scale = 1;
   /** For the + button. By default, adds a sub-topic "new" and shows it. null: no + button. */
@@ -349,9 +349,9 @@
 
     // The subtopic that the page is scrolled to: Below the dots, add the way to it, further outwards.
     // Show it with its name, and inside the pane.
-    if (scrolledTopic && topic.descendants.includes(scrolledTopic)) {
+    if (highlightTopic && topic.descendants.includes(highlightTopic)) {
       let path: Topic[] = [];
-      for (let each = scrolledTopic; !positions[each.id]; each = each.parent) {
+      for (let each = highlightTopic; !positions[each.id]; each = each.parent) {
         path.unshift(each);
       }
       for (let each of path) {
@@ -368,10 +368,10 @@
         });
         lineList.push({ fromID: each.parent.id, toID: each.id, fromLevel: "l4" });
       }
-      let node = nodeList.find(each => each.topic == scrolledTopic);
-      let pos = positions[scrolledTopic.id];
+      let node = nodeList.find(each => each.topic == highlightTopic);
+      let pos = positions[highlightTopic.id];
       if (!node.labelLines.length) {
-        node.labelLines = wrapText(scrolledTopic.name, 7);
+        node.labelLines = wrapText(highlightTopic.name, 7);
         node.fontSize = 9 * scale;
         pos.r = grandRadius * scale;
       }
@@ -390,7 +390,7 @@
     }
   }
 
-  $: $selectedTopic, scrolledTopic, paneWidth, paneHeight, rebuildLayout();
+  $: $selectedTopic, highlightTopic, paneWidth, paneHeight, rebuildLayout();
   function rebuildLayout() {
     let layout = buildLayout(selectedTopic ?? rootTopic, paneWidth, paneHeight);
     nodes = layout.nodes;
@@ -545,10 +545,10 @@
   }
 
   /* the subtopic that the page is scrolled to */
-  .graph-container :global(.gc-scrolled .gc-fill) {
+  .graph-container :global(.gc-highlighted .gc-fill) {
     fill: var(--hover-bg);
   }
-  .graph-container :global(.gc-scrolled .gc-ring) {
+  .graph-container :global(.gc-highlighted .gc-ring) {
     stroke: var(--gc-c0);
     stroke-width: 2px;
   }

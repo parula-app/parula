@@ -1,6 +1,6 @@
 <vbox class="topic-graph-pane" flex>
   {#if view == "graph"}
-    <TopicGraph bind:selectedTopic {scrolledTopic} />
+    <TopicGraph bind:selectedTopic {highlightTopic} />
   {:else}
     <Scroll>
       <vbox class="tree-branch">
@@ -40,7 +40,7 @@
   /** in/out */
   export let selectedTopic = rootTopic;
   /** The subtopic that the page is scrolled to */
-  export let scrolledTopic: Topic | null = null;
+  export let highlightTopic: Topic | null = null;
 
   let viewSetting = getLocalStorage("topic.graphPane.view", "toc");
   $: view = $viewSetting.value;
