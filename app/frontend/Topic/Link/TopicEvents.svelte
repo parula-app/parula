@@ -1,64 +1,102 @@
-{#each groups as group}
-  {#if group.links.length}
-    <hbox class="label font-smallest">{group.label}</hbox>
-    <vbox class="events" class:past={group.isPast}>
-      {#each group.links as link (link)}
-        {@const event = link.target}
-        <hbox class="event">
-          <Clickable onClick={() => openEvent(event, false)}>
-            <hbox class="row">
-              <vbox class="day" style="--event-color: {event.color ?? event.calendar?.color}">
-                <hbox class="date">{dateString(event.startTime, group.isPast)}</hbox>
-                <hbox class="font-smallest">{event.startTime.toLocaleDateString(getDateTimeLocale(), { weekday: "short" })}</hbox>
-                {#if event.startTime.getFullYear() != new Date().getFullYear()}
-                  <hbox class="font-smallest">{event.startTime.getFullYear()}</hbox>
-                {/if}
-              </vbox>
-              <span class="time">{event.allDay ? $t`All day` : getTimeString(event.startTime)}</span>
-              <span class="title">{event.title}</span>
-              <span class="participants font-small">{participantsSummary(event)}</span>
-            </hbox>
-          </Clickable>
-          <Button plain
-            label={$t`Remove from topic`}
-            icon={RemoveIcon}
-            iconOnly
-            iconSize="12px"
-            classes="remove"
-            onClick={() => link.topic.removeLink(link)}
-            />
-        </hbox>
-      {/each}
-    </vbox>
-  {/if}
-{/each}
+<!-- The events of the topic -->
+<TopicSection {topic} type={TopicLinkType.Event} {app} bind:expanded {hasItems}
+  addLabel={$t`New event`} onAdd={onNewEvent} let:links>
+  <hbox class="event-filter" slot="header">
+    <IslandSwitcher>
+      <Button label={$t`All`} onClick={() => { eventFilter = "all"; }} selected={eventFilter == "all"} />
+      <Button label={$t`Upcoming`} onClick={() => { eventFilter = "upcoming"; }} selected={eventFilter == "upcoming"} />
+      <Button label={$t`Past`} onClick={() => { eventFilter = "past"; }} selected={eventFilter == "past"} />
+    </IslandSwitcher>
+  </hbox>
+  <!-- Upcoming: Ongoing events count as upcoming. The next one first. Past: The last one first. -->
+  {@const upcoming = (links as EventLink[])
+    .filter(link => link.target.endTime.getTime() >= Date.now())
+    .sort((a, b) => a.target.startTime.getTime() - b.target.startTime.getTime())}
+  {@const past = (links as EventLink[])
+    .filter(link => !upcoming.includes(link))
+    .sort((a, b) => b.target.startTime.getTime() - a.target.startTime.getTime())}
+  {@const groups = [
+    { label: $t`Upcoming`, links: eventFilter == "past" ? [] : upcoming, isPast: false },
+    { label: $t`Past`, links: eventFilter == "upcoming" ? [] : past, isPast: true },
+  ]}
+  {#each groups as group}
+    {#if group.links.length}
+      <hbox class="label font-smallest">{group.label}</hbox>
+      <vbox class="events" class:past={group.isPast}>
+        {#each group.links as link (link)}
+          {@const event = link.target}
+          <hbox class="event">
+            <Clickable onClick={() => openEvent(event, false)}>
+              <hbox class="row">
+                <vbox class="day" style="--event-color: {event.color ?? event.calendar?.color}">
+                  <hbox class="date">{dateString(event.startTime, group.isPast)}</hbox>
+                  <hbox class="font-smallest">{event.startTime.toLocaleDateString(getDateTimeLocale(), { weekday: "short" })}</hbox>
+                  {#if event.startTime.getFullYear() != new Date().getFullYear()}
+                    <hbox class="font-smallest">{event.startTime.getFullYear()}</hbox>
+                  {/if}
+                </vbox>
+                <span class="time">{event.allDay ? $t`All day` : getTimeString(event.startTime)}</span>
+                <span class="title">{event.title}</span>
+                <span class="participants font-small">{participantsSummary(event)}</span>
+              </hbox>
+            </Clickable>
+            <Button plain
+              label={$t`Remove from topic`}
+              icon={RemoveIcon}
+              iconOnly
+              iconSize="12px"
+              classes="remove"
+              onClick={() => link.topic.removeLink(link)}
+              />
+          </hbox>
+        {/each}
+      </vbox>
+    {/if}
+  {/each}
+</TopicSection>
 
 <script lang="ts">
+  import type { Topic } from "../../../logic/Topic/Topic";
+  import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import type { EventLink } from "../../../logic/Topic/Link/EventLink";
   import type { CalEvent } from "../../../logic/Calendar/Event";
+  import type { MustangApp } from "../../AppsBar/MustangApp";
+  import { createNewEvent } from "../../Calendar/event";
   import { openEvent } from "../../Calendar/open";
+  import { appGlobal } from "../../../logic/app";
+  import TopicSection from "./TopicSection.svelte";
+  import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import Clickable from "../../Shared/Clickable.svelte";
   import Button from "../../Shared/Button.svelte";
   import RemoveIcon from "lucide-svelte/icons/x";
   import { getTimeString } from "../../../logic/util/date";
+  import { showError } from "../../Util/error";
   import { getDateTimeLocale, gt, t } from "../../../l10n/l10n";
 
-  /** Links to events that we found */
-  export let links: EventLink[];
-  export let filter: "all" | "upcoming" | "past";
+  export let topic: Topic;
+  export let app: MustangApp;
+  /** in/out */
+  export let expanded = true;
+  export let hasItems = true;
 
-  /** Ongoing events count as upcoming. The next one first. */
-  $: upcoming = links
-    .filter(link => link.target.endTime.getTime() >= Date.now())
-    .sort((a, b) => a.target.startTime.getTime() - b.target.startTime.getTime());
-  /** The last one first */
-  $: past = links
-    .filter(link => !upcoming.includes(link))
-    .sort((a, b) => b.target.startTime.getTime() - a.target.startTime.getTime());
-  $: groups = [
-    { label: $t`Upcoming`, links: filter == "past" ? [] : upcoming, isPast: false },
-    { label: $t`Past`, links: filter == "upcoming" ? [] : past, isPast: true },
-  ];
+  let eventFilter: "all" | "upcoming" | "past" = "all";
+
+  /** In the calendar of the same main account as the topics, if there is one */
+  function onNewEvent() {
+    let addTo = topic;
+    let event = createNewEvent(appGlobal.calendars.find(calendar => calendar.mainAccount == topic.account.mainAccount), new Date(), false);
+    // When the editor closes. Only then the event has its final UID, e.g. from an ActiveSync server.
+    let unsubscribe = event.subscribe((edited, property) => {
+      if (property != "unedited" || edited.unedited) {
+        return;
+      }
+      unsubscribe();
+      if (edited.calendar.events.contains(edited)) { // saved, not cancelled
+        addTo.addLink(edited)
+          .catch(showError);
+      }
+    });
+  }
 
   /** Upcoming events this month without the month */
   function dateString(date: Date, isPast: boolean): string {
@@ -76,6 +114,13 @@
 </script>
 
 <style>
+  .event-filter {
+    margin-inline-start: 8px;
+  }
+  .event-filter :global(button) {
+    font-size: 12px;
+    padding: 2px 10px;
+  }
   .label {
     text-transform: uppercase;
     font-weight: bold;

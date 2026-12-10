@@ -16,19 +16,19 @@
   import { filesMustangApp } from "../../Files/FilesMustangApp";
   import { mailMustangApp } from "../../Mail/MailMustangApp";
   import { chatMustangApp } from "../../Chat/ChatMustangApp";
-  import TopicPersonsSection from "../Link/TopicPersonsSection.svelte";
-  import TopicEventsSection from "../Link/TopicEventsSection.svelte";
-  import TopicFilesSection from "../Link/TopicFilesSection.svelte";
-  import TopicEMailsSection from "../Link/TopicEMailsSection.svelte";
-  import TopicChatMessagesSection from "../Link/TopicChatMessagesSection.svelte";
+  import TopicPersons from "../Link/TopicPersons.svelte";
+  import TopicEvents from "../Link/TopicEvents.svelte";
+  import TopicFiles from "../Link/TopicFiles.svelte";
+  import TopicEMails from "../Link/TopicEMails.svelte";
+  import TopicChatMessages from "../Link/TopicChatMessages.svelte";
 
   /** In the order of the page */
   export const kSections = [
-    { type: TopicLinkType.Person, app: contactsMustangApp, section: TopicPersonsSection },
-    { type: TopicLinkType.Event, app: calendarMustangApp, section: TopicEventsSection },
-    { type: TopicLinkType.File, app: filesMustangApp, section: TopicFilesSection },
-    { type: TopicLinkType.EMail, app: mailMustangApp, section: TopicEMailsSection },
-    { type: TopicLinkType.ChatMessage, app: chatMustangApp, section: TopicChatMessagesSection },
+    { type: TopicLinkType.Person, app: contactsMustangApp, section: TopicPersons },
+    { type: TopicLinkType.Event, app: calendarMustangApp, section: TopicEvents },
+    { type: TopicLinkType.File, app: filesMustangApp, section: TopicFiles },
+    { type: TopicLinkType.EMail, app: mailMustangApp, section: TopicEMails },
+    { type: TopicLinkType.ChatMessage, app: chatMustangApp, section: TopicChatMessages },
   ];
 </script>
 
