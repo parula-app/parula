@@ -89,7 +89,8 @@ export class IncomingInvitation {
     assert(this.invitationMessage == InvitationMessage.CancelledEvent, "Not a cancellation");
     let event = this.calEvent();
     assert(event, "Cannot process invitation update: The event was not found in your calendar");
-    if (!this.event.isNewerVersionThan(event)) {
+    if (!event.organizer?.matches(this.message.from) || // RFC 6047 section 3
+        !this.event.isNewerVersionThan(event)) {
       return;
     }
     event.isCancelled = true;
@@ -105,6 +106,7 @@ export class IncomingInvitation {
     assert(this.invitationMessage == InvitationMessage.Invitation, "Not an invitation");
     let event = this.calEvent();
     if (!event?.isIncomingMeeting ||
+        !event.organizer?.matches(this.message.from) || // RFC 6047 section 3
         !this.event.startTime ||
         !this.event.isNewerVersionThan(event) ||
         !this.event.organizer?.matches(event.organizer)) {
@@ -148,12 +150,15 @@ export class IncomingInvitation {
     assert(this.invitationMessage == InvitationMessage.ParticipantReply, "Not a reply");
     let event = this.calEvent();
     assert(event, "Cannot process invitation update: The event was not found in your calendar");
+    let invitee = this.event.participants.find(participant => participant.matches(this.message.from) && participant.response != InvitationResponse.Organizer);
+    if (!invitee) { // RFC 6047 section 3
+      return;
+    }
     if (event.recurrenceCase == RecurrenceCase.Instance) {
       event.participants.replaceAll(event.participants.contents.map(p =>
         new Participant(p.emailAddress, p.name, p.response)));
     }
-    let invitee = this.event.participants.find(participant => participant.response != InvitationResponse.Organizer);
-    let participant = event.participants.find(participant => participant.emailAddress == invitee.emailAddress);
+    let participant = event.participants.find(participant => participant.matches(invitee));
     let timestamp = this.event.lastUpdateTime;
     if (participant &&
       (!participant.lastUpdateTime || participant.lastUpdateTime < timestamp)) {
