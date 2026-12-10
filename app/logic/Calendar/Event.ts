@@ -17,7 +17,7 @@ import { dataError } from "../util/error";
 import { gt } from "../../l10n/l10n";
 import { ArrayColl, SetColl } from "svelte-collections";
 
-export class Event extends Observable implements TaggableObject {
+export class CalEvent extends Observable implements TaggableObject {
   id: string;
   dbID: number;
   /** iCal UID if this is a meeting */
@@ -122,7 +122,7 @@ export class Event extends Observable implements TaggableObject {
    * Shows whether this is a normal non-recurring event,
    * recurrence master, generated instance, or exception.
    *
-   * | `Event.recurrenceCase` | `Event.parentEvent` | `Event.recurrenceRule` |
+   * | `CalEvent.recurrenceCase` | `CalEvent.parentEvent` | `CalEvent.recurrenceRule` |
    * | ---------------------- | ------------------- | ---------------------- |
    * | Normal                 | without             | without                |
    * | Master                 | without             | with                   |
@@ -140,7 +140,7 @@ export class Event extends Observable implements TaggableObject {
   /** Links back to the recurring master.
    * Only for RecurrenceCase == Instance or Exception */
   @notifyChangedProperty
-  parentEvent: Event | null = null;
+  parentEvent: CalEvent | null = null;
   /**
    * Only for RecurrenceCase == Exception (or Instance)
    *
@@ -169,7 +169,7 @@ export class Event extends Observable implements TaggableObject {
    * This is a dynamic collection, and will be updated automatically
    * when the master changes or the recurrence rule changes.
    */
-  readonly instances = new ArrayColl<Event>([this]);
+  readonly instances = new ArrayColl<CalEvent>([this]);
   /**
    * Only for RecurrenceCase == Master
    *
@@ -189,7 +189,7 @@ export class Event extends Observable implements TaggableObject {
    * `exceptions.get().recurrenceStartTime` contains the time of the
    * normal instance that this exception replaces.
    */
-  readonly exceptions = new ArrayColl<Event>;
+  readonly exceptions = new ArrayColl<CalEvent>;
 
   @notifyChangedProperty
   alarm: Date | null = null;
@@ -234,7 +234,7 @@ export class Event extends Observable implements TaggableObject {
    * and to implement full editable offline support.
    * Set be `startEditing()` and `stopEditing()` */
   @notifyChangedProperty
-  unedited: Event | null = null;
+  unedited: CalEvent | null = null;
   /** DTSTAMP when the status was sent that is captured in this object.
    * Used during auto-update to avoid overwriting with older info.
    * We don't need to track local changes, only those sent by others.
@@ -257,7 +257,7 @@ export class Event extends Observable implements TaggableObject {
   calendar: Calendar;
   readonly storageLock = new Lock();
 
-  constructor(calendar?: Calendar, parentEvent?: Event) {
+  constructor(calendar?: Calendar, parentEvent?: CalEvent) {
     super();
     this.id = randomID();
     this.calendar = calendar;
@@ -395,10 +395,10 @@ export class Event extends Observable implements TaggableObject {
   }
 
   /** Create a new instance of the same event.
-   * Copy all data of the `original` event into this new Event object.
+   * Copy all data of the `original` event into this new CalEvent object.
    * Not sure why anyone would need this; editing code can use
    * copyEditableFieldsFrom and recurring events need extra care. */
-  copyFrom(original: Event) {
+  copyFrom(original: CalEvent) {
     this.copyEditableFieldsFrom(original);
     this.recurrenceStartTime = original.recurrenceStartTime ? new Date(original.recurrenceStartTime) : null;
     this.recurrenceCase = original.recurrenceCase;
@@ -418,7 +418,7 @@ export class Event extends Observable implements TaggableObject {
    * to the rest of the series. Does not copy recurrence data; use
    * `confirmAndChangeRecurrenceRule` to update edited recurrence data.
    */
-  copyEditableFieldsFrom(original: Event) {
+  copyEditableFieldsFrom(original: CalEvent) {
     this.copyFromRecurrenceMaster(original);
     this.startTime = original.startTime ? new Date(original.startTime) : null;
     this.endTime = original.endTime ? new Date(original.endTime) : null;
@@ -429,7 +429,7 @@ export class Event extends Observable implements TaggableObject {
    * Used to update placeholder instances from their recurring master.
    * Copies the event properties that are shared between recurring instances.
    */
-  protected copyFromRecurrenceMaster(original: Event) {
+  protected copyFromRecurrenceMaster(original: CalEvent) {
     this.calUID = original.calUID;
     this.title = original.title;
     this.rawText = original.rawText;
@@ -478,13 +478,13 @@ export class Event extends Observable implements TaggableObject {
 
   /** Whether `other` is the same event as this one, either the same object,
    * or the same meeting in another calendar or in an invitation email */
-  isSameUID(other: Event | null | undefined): boolean {
+  isSameUID(other: CalEvent | null | undefined): boolean {
     return this == other || !!this.calUID && this.calUID == other?.calUID;
   }
 
   /** Whether this is a later version of the meeting than `other`,
    * as the organizer sent it. RFC 5546 2.1.5 */
-  isNewerVersionThan(other: Event): boolean {
+  isNewerVersionThan(other: CalEvent): boolean {
     if (this.sequence != other.sequence) {
       return this.sequence > other.sequence;
     }
@@ -496,7 +496,7 @@ export class Event extends Observable implements TaggableObject {
     return !!this.unedited && !this.matches(this.unedited);
   }
 
-  matches(other: Event): boolean {
+  matches(other: CalEvent): boolean {
     return (
       this.calUID == other.calUID &&
       this.startTime?.getTime() == other.startTime?.getTime() &&
@@ -718,7 +718,7 @@ export class Event extends Observable implements TaggableObject {
   /** @param mustExist
    *   When the occurrence was excluded or isn't in the recurrence,
    *   throw (default), or return null. */
-  getOccurrenceByDate(recurrenceStartTime: Date, mustExist = true): Event | null {
+  getOccurrenceByDate(recurrenceStartTime: Date, mustExist = true): CalEvent | null {
     assert(this.recurrenceCase == RecurrenceCase.Master, "Only for master");
     if (this.exclusions.find(date => date.getTime() == recurrenceStartTime.getTime())) {
       assert(!mustExist, "occurrence was already excluded");
@@ -871,7 +871,7 @@ export class Event extends Observable implements TaggableObject {
   }
 
   /** Delete multiple instances */
-  async makeExclusions(exclusions: Event[]) {
+  async makeExclusions(exclusions: CalEvent[]) {
     this.calendar.events.removeAll(exclusions);
     this.instances.removeAll(exclusions);
     this.exceptions.removeAll(exclusions);
@@ -887,13 +887,13 @@ export class Event extends Observable implements TaggableObject {
    * Remove the event from the current calendar and
    * add it to the `newCalendar`.
    * If the Calendar Events have different implementations,
-   * re-create the event in the correct Event subclass
+   * re-create the event in the correct CalEvent subclass
    * for the new calendar.
    *
    * Saves the changes to disk.
    *
-   * @returns the new (or same) Event object */
-  async moveToCalendar(newCalendar: Calendar): Promise<Event> {
+   * @returns the new (or same) CalEvent object */
+  async moveToCalendar(newCalendar: Calendar): Promise<CalEvent> {
     if (this.calendar == newCalendar || !newCalendar) {
       return this;
     }

@@ -1,4 +1,4 @@
-import { Event } from "../Event";
+import { CalEvent } from "../Event";
 import type { AddonCalendar } from "./AddonCalendar";
 import { convertICalToEvent, convertICalContainerToEvent, parseDate } from "../ICal/ICalToEvent";
 import { ICalParser } from "../ICal/ICalParser";
@@ -7,7 +7,7 @@ import { sanitizeHTMLWithoutLoading } from "../../util/convertHTML";
 import { ensureArray } from "../../util/util";
 import type { ArrayColl } from "svelte-collections";
 
-export class AddonEvent extends Event {
+export class AddonEvent extends CalEvent {
   /** pID: of the server */
   declare calendar: AddonCalendar;
   declare parentEvent: AddonEvent;

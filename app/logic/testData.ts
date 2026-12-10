@@ -16,7 +16,7 @@ import { Calendar } from './Calendar/Calendar';
 import { Participant as CalendarParticipant } from './Calendar/Participant';
 import { InvitationResponse } from './Calendar/Invitation/InvitationStatus';
 import { Addressbook } from './Contacts/Addressbook';
-import { Event } from './Calendar/Event';
+import { CalEvent } from './Calendar/Event';
 import { EMail } from './Mail/EMail';
 import { ComposeActions } from './Mail/ComposeActions';
 import { hookPoints } from './Addons/API/HookPoint';
@@ -474,7 +474,7 @@ export class FakeCalendar extends Calendar {
 
 
 
-class FakeEvent extends Event {
+class FakeEvent extends CalEvent {
   declare calendar: FakeCalendar;
   constructor(calendar: FakeCalendar, parentEvent?: FakeEvent) {
     super(calendar, parentEvent);

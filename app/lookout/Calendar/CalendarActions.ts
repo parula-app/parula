@@ -1,4 +1,4 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
 import { Frequency } from "../../logic/Calendar/RecurrenceRule";
 import { selectedCalendar, selectedDate, selectedEvent, startDate } from "../../frontend/Calendar/selected";
@@ -102,11 +102,11 @@ export class CalendarActions {
     }
   }
 
-  static async showEventInNewWindow(event: Event) {
+  static async showEventInNewWindow(event: CalEvent) {
     await AppWindow.current().open(EventWindow, { event }, 1000);
   }
 
-  static async changeTime(event: Event, start: Date, end: Date) {
+  static async changeTime(event: CalEvent, start: Date, end: Date) {
     assert(event.isEditable, gt`You cannot change the time of a meeting that someone else organized`);
     if (event.isOutgoingMeeting && event.participants.length > 1 &&
         !await showMessageBox(gt`Send Update`,
@@ -127,7 +127,7 @@ export class CalendarActions {
     event.finishEditing();
   }
 
-  static async cancelMeeting(event: Event) {
+  static async cancelMeeting(event: CalEvent) {
     // <copied to="EditEvent/EventEditFlow.ts">
     let isConfirmed = await askYesNo(gt`Cancel Meeting`, event.parentEvent
       ? gt`Do you want to cancel this occurrence of the meeting "${event.title ?? ""}" and send a cancellation to all attendees?`
@@ -139,7 +139,7 @@ export class CalendarActions {
     await CalendarActions.deleteOccurrence(event);
   }
 
-  static async deleteDefault(event: Event) {
+  static async deleteDefault(event: CalEvent) {
     if (event.isOutgoingMeeting && !event.isCancelled) {
       await CalendarActions.cancelMeeting(event);
     } else {
@@ -148,7 +148,7 @@ export class CalendarActions {
   }
 
   // <copied from="../../frontend/Calendar/DisplayEvent/DialogHeader.svelte">, without the dialog closing
-  static async deleteOccurrence(event: Event) {
+  static async deleteOccurrence(event: CalEvent) {
     if (event.seriesStatus == "only") {
       await event.parentEvent.deleteIt();
     } else {
@@ -158,7 +158,7 @@ export class CalendarActions {
     CalendarActions.deselect(event);
   }
 
-  static async deleteSeries(event: Event) {
+  static async deleteSeries(event: CalEvent) {
     // <copied to="EditEvent/EventEditFlow.ts">
     let isConfirmed = event.isOutgoingMeeting
       ? await askYesNo(gt`Cancel Series *=> Call off all occurrences of the recurring meeting`,
@@ -175,7 +175,7 @@ export class CalendarActions {
     CalendarActions.deselect(event);
   }
 
-  static async deleteRemainder(event: Event) {
+  static async deleteRemainder(event: CalEvent) {
     event.parentEvent.cancelEditing();
     event.cancelEditing();
     await event.truncateRecurrence();
@@ -183,7 +183,7 @@ export class CalendarActions {
   }
   // </copied>
 
-  protected static deselect(event: Event) {
+  protected static deselect(event: CalEvent) {
     calendarMustangApp.closeEvent(event);
     for (let appWindow of AppWindow.all) {
       let selected = appWindow.uiState(selectedEvent);

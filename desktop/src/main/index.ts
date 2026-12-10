@@ -3,6 +3,7 @@ import { SecondaryBrowserWindow } from '../../backend/SecondaryBrowserWindow';
 import { app, shell, BrowserWindow, session, Menu, MenuItemConstructorOptions, type WebContents, type Session, type BrowserWindowConstructorOptions, type HandlerDetails, type WindowOpenHandlerResponse } from 'electron'
 import { join } from 'path'
 import { release } from 'os'
+import tls from 'tls'
 import { electronApp, is } from '@electron-toolkit/utils'
 import icon from '../../build/icon.png?asset'
 import { installSignalServiceCATrust } from './signalServiceCA'
@@ -10,6 +11,9 @@ import { appName, dataAppName } from '../../../app/logic/build'
 import { AddonFrameGuard } from './addonSandbox'
 
 const addonFrameGuard = new AddonFrameGuard();
+
+// Electron's Node uses BoringSSL, which doesn't offer the hybrid post-quantum key exchange by default. Chromium doess, do the same here.
+tls.DEFAULT_ECDH_CURVE = 'X25519MLKEM768:X25519:P-256:P-384';
 
 const windowFrame: BrowserWindowConstructorOptions = {
   autoHideMenuBar: true,

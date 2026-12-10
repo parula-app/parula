@@ -1,16 +1,19 @@
 import type { TopicAccount } from "./TopicAccount";
 import { Paragraph, type PageContent } from "./PageContent";
+import type { TopicLink } from "./Link/TopicLink";
+import { newTopicLinkForTarget } from "./Link/TopicLinks";
 import type { Person } from "../Abstract/Person";
 import type { Group } from "../Abstract/Group";
 import type { Message } from "../Abstract/Message";
-import type { Event } from "../Calendar/Event";
-import type { File } from "../Files/File";
-import { convertHTMLToText } from "../util/convertHTML";
+import type { CalEvent } from "../Calendar/Event";
+import type { FileOrDirectory } from "../Files/FileOrDirectory";
+import { convertHTMLToMarkdown } from "../util/convertHTML";
 import { fileExtensionForMIMEType } from "../Files/FileType/MIMETypes";
+import { escapeHTML } from "../Files/FileType/htmlHelper";
 import { Observable, notifyChangedProperty } from "../util/Observable";
-import { NotReached, assert } from "../util/util";
+import { NotReached, NotSupported, assert } from "../util/util";
 import { gt } from "../../l10n/l10n";
-import { ArrayColl, MapColl } from "svelte-collections";
+import { ArrayColl } from "svelte-collections";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 
 export class Topic extends Observable {
@@ -23,18 +26,15 @@ export class Topic extends Observable {
   @notifyChangedProperty
   name: string;
   dbID: number;
+  /** When the topic was last changed, to know whether its files are newer @see `FileTopicStorage` */
+  lastMod: Date | null = null;
 
   parent: Topic | null = null;
   /** Sub-topics */
   readonly children = new ArrayColl<Topic>();
-  /** Connections to other objects (other than child/parent).
-   * In LinkedData, these are the object properties.
-   * Has to be lazy-loaded.
-   *
-   * map key: The link target
-   * map value: the nature of the link, e.g. a schema.org property name
-   */
-  readonly links = new MapColl<LinkTarget, LinkType>();
+  /** Connections to other objects (other than child/parent), e.g. emails and contacts.
+   * In LinkedData, these are the object properties. */
+  readonly links = new ArrayColl<TopicLink>();
 
   /**
    * Structured information about the topic.
@@ -56,7 +56,7 @@ export class Topic extends Observable {
 
   toHTML(level = 1): string {
     // Heading
-    let html = `<h${level}>${this.name}</h${level}>`;
+    let html = `<h${level}>${escapeHTML(this.name)}</h${level}>`;
 
     // Text body
     for (let content of this.content) {
@@ -81,7 +81,7 @@ export class Topic extends Observable {
     if (mimeType == "text/html") {
       fileContent = html;
     } else if (mimeType == "text/markdown") {
-      fileContent = convertHTMLToText(html);
+      fileContent = convertHTMLToMarkdown(html);
     } else {
       throw new NotReached(gt`File type ${mimeType} is not supported`);
     }
@@ -92,29 +92,76 @@ export class Topic extends Observable {
   }
 
 
-  async newChild(name: string): Promise<Topic> {
+  /** @param position among the sub-topics. By default, the last. */
+  async newChild(name: string, position = this.children.length): Promise<Topic> {
     assert(this.account, "Need account");
     let topic = new Topic();
     topic.account = this.account;
     topic.parent = this;
-    this.children.add(topic);
+    this.children.splice(position, 0, topic);
+    this.account.topics.add(topic);
     topic.name = name;
     await topic.save();
+    // The sub-topics after it moved down
+    for (let sibling of this.children.contents.slice(position + 1)) {
+      await sibling.save();
+    }
     return topic;
   }
 
+  /** Links an email, contact, event, chat message, file or folder to this topic */
+  async addLink(target: LinkTarget): Promise<void> {
+    let link = newTopicLinkForTarget(this, target);
+    if (!link.targetID) {
+      throw new NotSupported(gt`${link.name} has no ID that others can find, so it cannot be added to a topic`);
+    }
+    if (this.links.find(other => other.targetID == link.targetID)) {
+      return;
+    }
+    this.links.add(link);
+    await this.save();
+  }
+
+  async removeLink(link: TopicLink): Promise<void> {
+    this.links.remove(link);
+    await this.save();
+  }
+
   async save() {
+    this.lastMod = new Date();
     await this.account.storage.saveTopic(this);
+    for (let storage of this.account.contentStorage) {
+      await storage.saveTopic(this);
+    }
     this.notifyObservers("content");
   }
 
+  /** Also deletes the sub-topics */
   async deleteIt() {
+    // From the last, so that the others keep their position
+    for (let child of this.children.contents.toReversed()) {
+      await child.deleteIt();
+    }
     this.parent.children.remove(this);
+    this.account.topics.remove(this);
     await this.account.storage.deleteTopic(this);
+    for (let storage of this.account.contentStorage) {
+      await storage.deleteTopic(this);
+    }
+  }
+
+  /** The sub-topics, their sub-topics etc., in the order of the page */
+  get descendants(): Topic[] {
+    return this.children.contents.flatMap(child => [child, ...child.descendants]);
+  }
+
+  /** 0 for the root topic, 1 for its sub-topics etc. */
+  get depth(): number {
+    return this.parent ? this.parent.depth + 1 : 0;
   }
 }
 
-export type LinkTarget = Topic | Person | Group | Message | Event | File;
+export type LinkTarget = Topic | Person | Group | Message | CalEvent | FileOrDirectory;
 
 export type LinkType = string;
 

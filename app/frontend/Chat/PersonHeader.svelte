@@ -1,7 +1,7 @@
 <hbox class="person window-drag">
   <PersonPicture {person} />
   <vbox flex class="name-box">
-    <hbox class="name">{$person.name}</hbox>
+    <hbox class="name value">{$person.name}</hbox>
   </vbox>
   <hbox class="actions">
     {#if callTarget}

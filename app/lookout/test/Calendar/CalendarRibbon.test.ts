@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../logic/app";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { Frequency } from "../../../logic/Calendar/RecurrenceRule";
 import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
 import { getTagByName } from "../../../logic/Abstract/Tag";
@@ -50,7 +50,7 @@ test("Categorize in the ribbon needs a selected event", () => {
 test("Categorize in the ribbon tags the whole series of the selected occurrence right away", async () => {
   let calendar = new Calendar();
   calendar.name = "Work";
-  let saved: Event[] = [];
+  let saved: CalEvent[] = [];
   calendar.storage = new DummyCalendarStorage();
   calendar.storage.saveEvent = async event => { saved.push(event); };
   let series = calendar.newEvent();

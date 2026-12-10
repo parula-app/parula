@@ -1,6 +1,6 @@
 import type { Person } from "../../../logic/Abstract/Person";
 import { EMail } from "../../../logic/Mail/EMail";
-import { Event } from "../../../logic/Calendar/Event";
+import { CalEvent } from "../../../logic/Calendar/Event";
 import { File } from "../../../logic/Files/File";
 import { searchLog, type LogEntry } from "../../../logic/Contacts/History/History";
 import type { Collection } from "svelte-collections";
@@ -44,7 +44,7 @@ export class ContactActivities {
     if (entry instanceof File) {
       return ActivityKind.Files;
     }
-    if (entry instanceof Event) {
+    if (entry instanceof CalEvent) {
       return ActivityKind.Meetings;
     }
     return null;
@@ -57,7 +57,7 @@ export class ContactActivities {
     if (entry instanceof File) {
       return entry.lastMod ?? null;
     }
-    if (entry instanceof Event) {
+    if (entry instanceof CalEvent) {
       return entry.startTime ?? null;
     }
     return null;

@@ -1,4 +1,4 @@
-import { type Event, RecurrenceCase } from "../Event";
+import { type CalEvent, RecurrenceCase } from "../Event";
 import { Participant } from "../Participant";
 import { InvitationResponse, type iCalMethod } from "./InvitationStatus";
 import { findIdentityForEMailAddress, type MailIdentity} from "../../Mail/MailIdentity";
@@ -13,9 +13,9 @@ import { gt } from "../../../l10n/l10n";
 import type { Collection } from "svelte-collections";
 
 export class OutgoingInvitation {
-  event: Event;
+  event: CalEvent;
 
-  constructor(event: Event) {
+  constructor(event: CalEvent) {
     this.event = event;
   }
 

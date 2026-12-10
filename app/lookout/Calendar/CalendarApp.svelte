@@ -105,7 +105,7 @@
 <AppWindowEvents on:keydown={(event) => catchErrors(() => onKeyOnCalendar(event))} />
 
 <script lang="ts">
-  import type { Event } from "../../logic/Calendar/Event";
+  import type { CalEvent } from "../../logic/Calendar/Event";
   import { InvitationResponse } from "../../logic/Calendar/Invitation/InvitationStatus";
   import { CalendarRange, type CalendarViewType } from "../../frontend/Calendar/CalendarRange";
   import { CalendarActions } from "./CalendarActions";
@@ -193,8 +193,8 @@
   $: range = new CalendarRange(view, rangeDate, view == "day" || view == "schedule" ? dayCount : 1);
   // $: range = new CalendarRange(view, rangeDate, view == "day" || view == "schedule" ? dayCount : 1, $workWeekHours.workDays());
 
-  const withoutDeclined = new Map<Collection<Event>, Collection<Event>>();
-  function visible(events: Collection<Event>, showDeclined: boolean): Collection<Event> {
+  const withoutDeclined = new Map<Collection<CalEvent>, Collection<CalEvent>>();
+  function visible(events: Collection<CalEvent>, showDeclined: boolean): Collection<CalEvent> {
     if (showDeclined) {
       return events;
     }
@@ -228,18 +228,18 @@
     eventsInRange.replaceAll(visibleEvents.contents.filter(isInRange));
   }
 
-  function isInRange(event: Event): boolean {
+  function isInRange(event: CalEvent): boolean {
     return event.startTime < range.end && event.endTime > range.start;
   }
 
   $: searchTerm = $globalSearchTerm?.trim() || null;
   $: isSearch = !!searchTerm;
-  let foundEvents: ArrayColl<Event> = null;
-  let organizerEvents: ArrayColl<Event> = null;
+  let foundEvents: ArrayColl<CalEvent> = null;
+  let organizerEvents: ArrayColl<CalEvent> = null;
   $: searchTerm, $calendarSearchOptions, $selectedCalendar, findEvents();
   $: searchResults = searchTerm ? organizerEvents : null;
   $: searchOrganizers = searchTerm ? eventOrganizers($foundEvents.contents) : [];
-  let upcomingEvents: ArrayColl<Event> = null;
+  let upcomingEvents: ArrayColl<CalEvent> = null;
   $: listEvents = currentView == CalendarCurrentView.List ? listedEvents
     : currentView == CalendarCurrentView.Active ? findUpcomingEvents()
     : null;
@@ -303,7 +303,7 @@
     organizerEvents.replaceAll(foundEvents.contents.filter(isFromOrganizer));
   }
 
-  function isFound(event: Event): boolean {
+  function isFound(event: CalEvent): boolean {
     let options = $calendarSearchOptions;
     return !!searchTerm && event.matchesSearch(searchTerm.toLowerCase()) &&
       (options.scope != CalendarSearchScope.CurrentFolder || !$selectedCalendar || event.calendar == $selectedCalendar) &&
@@ -311,12 +311,12 @@
       (!options.hasAttachments || event.attachments.hasItems);
   }
 
-  function isFromOrganizer(event: Event): boolean {
+  function isFromOrganizer(event: CalEvent): boolean {
     let organizerEMail = $calendarSearchOptions.organizerEMail;
     return !organizerEMail || event.organizer?.emailAddress == organizerEMail;
   }
 
-  function findUpcomingEvents(): ArrayColl<Event> {
+  function findUpcomingEvents(): ArrayColl<CalEvent> {
     upcomingEvents ??= listedEvents.filterObservable(event => event.isUpcoming());
     upcomingEvents.replaceAll(listedEvents.contents.filter(event => event.isUpcoming()));
     return upcomingEvents;

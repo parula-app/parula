@@ -64,15 +64,10 @@ export class AddonFile extends File {
     this.lastModOnServer = new Date(this.lastMod);
   }
 
-  /** Renames on the server */
-  async saveOnServer() {
-    let newPath = this.parent.childPath(this.name);
-    if (newPath == this.path) {
-      return;
-    }
+  async renameOnServer(newName: string) {
+    let newPath = this.parent.childPath(newName);
     await this.account.connection.call("move", this.path, newPath);
     this.path = newPath;
-    await this.saveLocally();
   }
 
   async deleteOnServer() {

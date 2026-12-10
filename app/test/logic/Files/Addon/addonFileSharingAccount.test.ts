@@ -160,8 +160,7 @@ describe("Round trip", () => {
     expect(new TextDecoder().decode(server.files.get("/new.txt").contents)).toBe("New file");
 
     let a = root.files.find(file => file.name == "a.txt");
-    a.setFileName("b.txt");
-    await a.save();
+    await a.rename("b.txt");
     expect(server.callsOf("move").at(-1).slice(1)).toEqual(["/a.txt", "/b.txt"]);
     expect(a.path).toBe("/b.txt");
 
