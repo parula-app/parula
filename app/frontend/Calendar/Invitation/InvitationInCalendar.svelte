@@ -12,7 +12,7 @@
     <hbox class="tags">
       <ExpanderButton bind:expanded={showTags} label={$t`Tags`} icon={TagIcon} />
       {#if showTags}
-        <TagSelector tags={availableTags} selectedTags={event.tags} object={event} />
+        <TagSelector tags={availableTags} selectedTags={event.tags} object={event} collapsible />
       {/if}
       <!-- Opens the topic picker right away, like in `EditEvent` -->
       <ExpanderButton bind:expanded={showTopics} label={$t`Topic`} icon={TopicIcon} on:expand={() => { isTopicPickerOpen = true; }} />
@@ -93,6 +93,10 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 4px;
+  }
+  .tags {
+    flex-wrap: wrap;
+    gap: 12px; /* between Tags list and Topic expander button */
   }
   .cancelled-text,
   .moved-text {
