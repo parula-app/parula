@@ -5,7 +5,7 @@ import { FileTopicStorage, kMainFile } from "../File/FileTopicStorage";
 import { kAllTopicParts, topicPartsFromJSON, type TopicPart } from "../Share/TopicShare";
 import { ReceivedShare } from "../../Files/ReceivedShare";
 import { Sharee } from "../../Files/Share";
-import type { Directory } from "../../Files/Directory";
+import { Directory } from "../../Files/Directory";
 import type { File } from "../../Files/File";
 import { appGlobal } from "../../app";
 import { Observable, notifyChangedProperty } from "../../util/Observable";
@@ -197,35 +197,20 @@ export class TopicImport extends Observable {
     await this.account.save();
   }
 
-  /** @returns the copy of the email, contact, event, chat message or file of the link, which the other user shared with the topics.
-   * For readers who don't have it in their own accounts. null, if it's not shared.
-   * The file name is computed from the link, never taken from the share: `.links/<hash>.<extension>`
-   * with the first 16 hex digits of the SHA-256 of `link.targetID`. */
-  async linkContent(link: TopicLink): Promise<File | null> {
+  /** @returns the copy of the email, contact, event, chat message, file or folder of the link, which the other user shared with the topics.
+   * For readers who don't have it in their own accounts. null, if it's not shared, or not of the type of the link. */
+  async linkContent(link: TopicLink): Promise<File | Directory | null> {
     const kExtensions: Record<string, string> = {
       [TopicLinkType.EMail]: "eml",
       [TopicLinkType.Person]: "vcf",
       [TopicLinkType.Event]: "ics",
       [TopicLinkType.ChatMessage]: "txt",
     };
-    if (!link.targetID || link.type == TopicLinkType.Folder) {
-      return null;
+    let content = await this.storage?.linkContent(link);
+    if (content instanceof Directory) {
+      return link.type == TopicLinkType.Folder ? content : null;
     }
-    let folder = await this.share.folder();
-    let find = () => folder?.subDirs.find(dir => dir.name == kLinksFolder);
-    if (!find()) {
-      await folder?.listContents();
-    }
-    let linksFolder = find();
-    if (!linksFolder) {
-      return null;
-    }
-    let hash = (await sha256Hex(link.targetID)).substring(0, 16);
-    let isContent = (name: string) => name.startsWith(hash + ".") && isExtension(name.substring(hash.length + 1), kExtensions[link.type]);
-    if (!linksFolder.files.find(file => isContent(file.name))) {
-      await linksFolder.listContents();
-    }
-    return linksFolder.files.find(file => isContent(file.name)) ?? null;
+    return content && link.type != TopicLinkType.Folder && isExtension(content.name.substring(content.name.indexOf(".") + 1), kExtensions[link.type]) ? content : null;
   }
 
   protected async newStorage(branch: Topic | null): Promise<FileTopicStorage> {
@@ -345,8 +330,6 @@ export class TopicImport extends Observable {
   }
 }
 
-/** In the shared folder of a topic, with the copies of the emails, contacts, events, chat messages and files of its links */
-const kLinksFolder = ".links";
 /** @see `TopicImport.placementsFolder()` */
 export const kPlacementsFile = ".shared-with-me.json";
 const kRemoved = "removed";
@@ -360,9 +343,4 @@ function isUUID(id: any): boolean {
 function isExtension(extension: string, expected: string | undefined): boolean {
   return expected ? extension == expected :
     extension.length >= 1 && extension.length <= 10 && Array.from(extension).every(char => char >= "a" && char <= "z" || char >= "0" && char <= "9");
-}
-
-export async function sha256Hex(text: string): Promise<string> {
-  let hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-  return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
 }

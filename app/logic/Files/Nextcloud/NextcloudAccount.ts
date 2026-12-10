@@ -102,10 +102,14 @@ export class NextcloudAccount extends WebDAVAccount {
         share.path = data.path;
         share.name = sanitize.filename(data.path.split("/").filter(part => part).pop(), gt`Shared`);
         share.ownerName = sanitize.nonemptylabel(data.displayname_owner, null) ?? sanitize.nonemptylabel(data.uid_owner, "");
-        share.from = new Sharee();
-        share.from.isGroup = sanitize.integer(data.share_type, null) == kShareTypeGroup;
-        share.from.id = sanitize.nonemptystring(share.from.isGroup ? data.share_with : data.uid_owner);
-        share.from.name = share.from.isGroup ? sanitize.nonemptylabel(data.share_with_displayname, share.from.id) : share.ownerName || share.from.id;
+        let isGroup = sanitize.integer(data.share_type, null) == kShareTypeGroup;
+        let fromID = sanitize.nonemptystring(isGroup ? data.share_with : data.uid_owner, null);
+        if (fromID) {
+          share.from = new Sharee();
+          share.from.isGroup = isGroup;
+          share.from.id = fromID;
+          share.from.name = isGroup ? sanitize.nonemptylabel(data.share_with_displayname, fromID) : share.ownerName || fromID;
+        }
         share.isFolder = data.item_type == "folder";
         let permissions = sanitize.integer(data.permissions, 0);
         share.canEdit = !!(permissions & kUpdate) && !!(permissions & kCreate) && !!(permissions & kDelete);
@@ -115,7 +119,7 @@ export class NextcloudAccount extends WebDAVAccount {
         let same = shares.find(other => other.path == share.path);
         if (same) {
           same.canEdit ||= share.canEdit;
-          if (same.from.isGroup) {
+          if (!same.from || same.from.isGroup) {
             same.from = share.from;
           }
           continue;

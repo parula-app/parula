@@ -1,6 +1,7 @@
 import { Topic } from "../Topic";
 import type { TopicAccount } from "../TopicAccount";
-import { TopicImport, kPlacementsFile, sha256Hex } from "./TopicImport";
+import { TopicImport, kPlacementsFile } from "./TopicImport";
+import { textFromJSONLD } from "../Link/TopicLink";
 import type { FileSharingAccount } from "../../Files/FileSharingAccount";
 import type { ReceivedShare } from "../../Files/ReceivedShare";
 import type { Directory } from "../../Files/Directory";
@@ -161,6 +162,16 @@ export class SharedTopics {
     return placements;
   }
 
+  /** Removes the shared topic from our topics. Only our copy goes away, the files on the server stay. It doesn't come back. */
+  async remove(imp: TopicImport): Promise<void> {
+    await imp.topic.deleteIt();
+  }
+
+  /** The shared topic becomes our own topic, which doesn't sync with the share any more */
+  async keep(imp: TopicImport): Promise<void> {
+    await imp.keep();
+  }
+
   /** The topic of the person or group who shared it with us, under the root topic.
    * Its ID is made from the server and their ID there, so that all devices of the user have the same topic. */
   protected async sharerTopic(account: TopicAccount, share: ReceivedShare): Promise<Topic> {
@@ -179,13 +190,18 @@ export class SharedTopics {
       topic.id = id;
     }
     topic.account = account;
-    topic.name = from?.name || share.ownerName || gt`Shared with me`;
+    topic.name = textFromJSONLD(from?.name || share.ownerName, null) ?? gt`Shared with me`;
     topic.parent = root;
     root.children.add(topic);
     account.topics.add(topic);
     await topic.save();
     return topic;
   }
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  let hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export const sharedTopics = new SharedTopics();

@@ -28,19 +28,6 @@ export class ReceivedShare {
 
   /** @returns the shared folder, from the listings of the folders above it. null, if not found. */
   async folder(): Promise<Directory | null> {
-    let path = this.path.endsWith("/") ? this.path : this.path + "/";
-    if (this.account.rootDirs.isEmpty) {
-      await this.account.sync();
-    }
-    let dir = this.account.rootDirs.find(root => path.startsWith(root.path));
-    while (dir && dir.path != path) {
-      // Only deeper, also if the server lists a folder in itself
-      let find = () => dir.subDirs.find(subDir => subDir.path.length > dir.path.length && path.startsWith(subDir.path));
-      if (!find()) {
-        await dir.listContents();
-      }
-      dir = find();
-    }
-    return dir ?? null;
+    return await this.account.findDirectoryByPath(this.path.endsWith("/") ? this.path : this.path + "/");
   }
 }

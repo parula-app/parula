@@ -36,6 +36,8 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
   if (topicAccounts.isEmpty) {
     topicAccounts.add(await createLocalTopicAccount());
   }
+  // First, because our own files skip the topics that others shared with us
+  sharedTopics.start(topicAccounts);
   for (let account of topicAccounts) {
     try {
       await setLocalStorage(account);
@@ -46,7 +48,6 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
     setContentStorage(account)
       .catch(account.errorCallback);
   }
-  sharedTopics.start(topicAccounts);
   return topicAccounts;
 }
 // #endif
