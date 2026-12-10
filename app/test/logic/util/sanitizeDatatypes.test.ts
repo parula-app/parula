@@ -152,20 +152,6 @@ test("Filenames lose the dots and spaces at the end, which Windows drops, so tha
   }
 });
 
-test("Long filenames fit all file systems, and keep their extension", () => {
-  let bytes = (name: string) => new TextEncoder().encode(name).length;
-  for (let name of ["a".repeat(300) + ".pdf", "文".repeat(300) + ".pdf", "𠀀".repeat(300) + ".pdf", "a".repeat(1000000) + ".exe"]) {
-    let filename = sanitize.filename(name);
-    expect(bytes(filename)).toBeLessThanOrEqual(255);
-    expect(filename.length).toBeGreaterThan(50);
-    expect(filename.endsWith(name.substring(name.lastIndexOf(".")))).toBe(true);
-    expect(filename.isWellFormed()).toBe(true); // no half of a character
-  }
-  let withoutExtension = sanitize.filename("b".repeat(300) + "." + "c".repeat(300));
-  expect(bytes(withoutExtension)).toBeLessThanOrEqual(255);
-  expect(sanitize.filename("Short name.pdf")).toBe("Short name.pdf");
-});
-
 test("Folder paths lose .., absolute starts and names that filename() refuses, but keep their folders", () => {
   for (let path of ["../../etc", "a/../../b", "/etc", "///etc", "..\\..\\x", "a/./b", "a/NUL/b", "a/.../b", "a/ .. /b", "a/b./c"]) {
     let dirname = sanitize.dirname(path, false, "");
@@ -175,8 +161,6 @@ test("Folder paths lose .., absolute starts and names that filename() refuses, b
       expect(sanitize.filename(name, null), path).toBe(name);
     }
   }
-  let long = Array(20).fill("Folder with a long name " + "x".repeat(20)).join("/");
-  expect(sanitize.dirname(long)).toBe(long);
   expect(sanitize.dirname("Documents/Reports/2026/")).toBe("Documents/Reports/2026");
 });
 

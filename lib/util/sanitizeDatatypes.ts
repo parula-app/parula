@@ -203,27 +203,14 @@ class Sanitize {
       return filename;
     }
     try {
-      filename = filename.replace(this.regexpFilename, "");
+      filename = filename.replace(this.regexpFilename, "").trim();
     } catch (ex) { // node.js mobile: No Unicode regexp support
       if (!ex.message?.includes("Invalid regular expression")) {
         throw ex;
       }
-      filename = filename.replace(this.regexpFilename_ASCII, "");
-    }
-    // File systems allow 255 bytes, and callers add e.g. ` 2` or `.eml`. The extension decides how the OS opens the file.
-    const kMaxBytes = 200;
-    let encoder = new TextEncoder();
-    if (encoder.encode(filename).length > kMaxBytes) {
-      let dot = filename.lastIndexOf(".");
-      let ext = dot > 0 && filename.length - dot <= 20 ? filename.substring(dot) : "";
-      let chars = Array.from(filename.substring(0, filename.length - ext.length)).slice(0, kMaxBytes);
-      while (encoder.encode(chars.join("") + ext).length > kMaxBytes) {
-        chars.pop();
-      }
-      filename = chars.join("") + ext;
+      filename = filename.replace(this.regexpFilename_ASCII, "").trim();
     }
     // Windows drops dots and spaces at the end, so `evil.exe.` would be `evil.exe` on disk. `.` and `..` become empty.
-    filename = filename.trim();
     while (filename.endsWith(".")) {
       filename = filename.slice(0, -1).trimEnd();
     }
