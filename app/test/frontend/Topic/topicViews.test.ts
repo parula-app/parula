@@ -20,6 +20,10 @@ import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
 import { isTopicView as isContactsTopicView } from "../../../frontend/Contacts/Person/Selected";
 import ContactsAppD from "../../../frontend/Contacts/ContactsAppD.svelte";
+import { ChatAccount } from "../../../logic/Chat/ChatAccount";
+import { ChatMessage } from "../../../logic/Chat/ChatMessage";
+import { isTopicView as isChatTopicView, selectedAccount as selectedChatAccount } from "../../../frontend/Chat/selected";
+import ChatAppD from "../../../frontend/Chat/ChatAppD.svelte";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
@@ -181,5 +185,46 @@ test("Contacts: The topic view shows the contacts of the selected topic", async 
     expect(target.querySelector(".left-pane").textContent).toContain("Carla Other");
   } finally {
     appGlobal.addressbooks.remove(addressbook);
+  }
+});
+
+test("Chat: The topic view lists the chats with messages of the selected topic", async () => {
+  let account = new ChatAccount();
+  account.name = "Test chat";
+  account.protocol = "test";
+  for (let name of ["Anna", "Bob", "Carla"]) {
+    let room = account.newRoom();
+    room.id = name + "-room";
+    room.name = name;
+    room.contact = account.getPersonUID(name.toLowerCase() + "@chat.example.com", name);
+    let message = new ChatMessage(room);
+    message.id = name + "-message";
+    message.contact = room.contact;
+    message.text = "Hello, " + name;
+    message.sent = new Date();
+    room.messages.add(message);
+    room.lastMessage = message;
+    account.rooms.set(room.contact, room);
+  }
+  appGlobal.chatAccounts.add(account);
+  let messageIn = (name: string) => account.rooms.contents.find(room => room.name == name).messages.first as ChatMessage;
+  try {
+    await project.addLink(messageIn("Anna"));
+    await marketing.addLink(messageIn("Bob"));
+    let target = mountApp(ChatAppD);
+    expect(target.querySelector(".left-pane").textContent).toContain("Carla");
+
+    isChatTopicView.set(true);
+    selectedTopic.set(project);
+    await waitFor(() => !target.querySelector(".left-pane").textContent.includes("Carla"));
+    expect(target.querySelector(".left-pane").textContent).toContain("Anna");
+    expect(target.querySelector(".left-pane").textContent).not.toContain("Bob");
+
+    showSubtopics.set({ [TopicLinkType.ChatMessage]: "combined" });
+    await waitFor(() => target.querySelector(".left-pane").textContent.includes("Bob"));
+  } finally {
+    appGlobal.chatAccounts.remove(account);
+    isChatTopicView.set(false);
+    selectedChatAccount.set(null); // The chat `Header` selects an account, which outlives the test
   }
 });

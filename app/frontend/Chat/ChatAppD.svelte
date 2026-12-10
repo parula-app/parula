@@ -32,7 +32,10 @@
   import { ChatPersonUID } from "../../logic/Chat/ChatPersonUID";
   import { ChatMessage } from "../../logic/Chat/ChatMessage";
   import { ChatRoomEvent } from "../../logic/Chat/RoomEvent";
-  import { selectedAccount, selectedRoom } from "./selected";
+  import { selectedAccount, selectedRoom, isTopicView } from "./selected";
+  import type { Topic } from "../../logic/Topic/Topic";
+  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
+  import { selectedTopic, showSubtopics } from "../Topic/selected";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { selectedPerson } from "../Contacts/Person/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -46,13 +49,27 @@
   import RoomList from "./RoomList.svelte";
   import Splitter from "../Shared/Splitter.svelte";
   import { catchErrors } from "../Util/error";
-  import { mergeColls } from "svelte-collections";
+  import { ArrayColl, mergeColls } from "svelte-collections";
 
   $: accounts = appGlobal.chatAccounts.filterObservable(acc => acc.workspace == $selectedWorkspace || !$selectedWorkspace);
-  $: rooms = $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
+  $: rooms = $isTopicView ? topicRooms
+    : $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
   $: messages = $globalSearchTerm
     ? $selectedRoom?.messages.filterObservable(msg => msg.text?.toLowerCase().includes($globalSearchTerm))
     : $selectedRoom?.messages;
+
+  let topicRooms = new ArrayColl<ChatRoom>();
+  $: topicLinks = $selectedTopic?.links;
+  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.ChatMessage]));
+  /** The chats with messages of the topic
+   * @param withSubtopics Also those with messages of the subtopics, like the topic page */
+  async function showTopic(topic: Topic | null, withSubtopics: boolean) {
+    let messages = topic ? await topic.linkTargets(TopicLinkType.ChatMessage, withSubtopics) : new ArrayColl();
+    if (topic != $selectedTopic) { // User already chose another topic
+      return;
+    }
+    topicRooms = new ArrayColl([...new Set((messages.contents as ChatMessage[]).map(message => message.room))]);
+  }
 
   $: $selectedRoom && catchErrors(loadMessages)
   async function loadMessages() {

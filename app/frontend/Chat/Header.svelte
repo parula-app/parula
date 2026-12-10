@@ -1,5 +1,27 @@
 <hbox class="persons-toolbar window-drag">
-  <AccountSelectorRound bind:selectedAccount {accounts} iconDefault={ChatIcon} />
+  {#if !appGlobal.isMobile} <!-- `RoomsM` has no topic view -->
+    <IslandSwitcher>
+      <Button
+        label={$t`Accounts`}
+        icon={ChatIcon}
+        iconOnly
+        onClick={() => $isTopicView = false}
+        selected={!$isTopicView}
+        />
+      <Button
+        label={$t`Topic`}
+        icon={TopicIcon}
+        iconOnly
+        onClick={() => $isTopicView = true}
+        selected={$isTopicView}
+        />
+    </IslandSwitcher>
+  {/if}
+  {#if $isTopicView}
+    <TopicDropDown bind:selectedTopic={$selectedTopic} />
+  {:else}
+    <AccountSelectorRound bind:selectedAccount {accounts} iconDefault={ChatIcon} />
+  {/if}
   <hbox flex />
   <hbox class="buttons">
     {#if !$selectedAccount?.isLoggedIn}
@@ -89,6 +111,12 @@
 <script lang="ts">
   import type { ChatAccount } from "../../logic/Chat/ChatAccount";
   import type { PersonUID } from "../../logic/Abstract/PersonUID";
+  import { isTopicView } from "./selected";
+  import { selectedTopic } from "../Topic/selected";
+  import TopicDropDown from "../Topic/TopicDropDown.svelte";
+  import TopicIcon from "../Topic/TopicIcon.svelte";
+  import IslandSwitcher from "../Shared/IslandSwitcher.svelte";
+  import Button from "../Shared/Button.svelte";
   import AccountSelectorRound from "../Shared/AccountSelectorRound.svelte";
   import PersonAutocomplete from "../Contacts/PersonAutocomplete/PersonAutocomplete.svelte";
   import ButtonMenu from "../Shared/Menu/ButtonMenu.svelte";

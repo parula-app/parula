@@ -9,3 +9,5 @@ export let selectedAccount: Writable<ChatAccount> = AppWindow.perWindow(() => wr
 export let selectedRoom: Writable<ChatRoom> = AppWindow.perWindow(() => writable(null));
 export let selectedDraft: Writable<ChatMessage> = AppWindow.perWindow(() => writable(null));
 export let selectedEditor: Writable<Editor> = AppWindow.perWindow(() => writable(null));
+/** Shows the chats with messages of the selected topic instead of those of the accounts */
+export let isTopicView = AppWindow.perWindow(() => writable(false));
