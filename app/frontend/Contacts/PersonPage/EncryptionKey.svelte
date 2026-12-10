@@ -160,7 +160,7 @@
                     />
                 </hbox>
               {:else if keyStatus == KeyStatus.SelfSignedRoot}
-                <hbox>{$t`WARNING This certificate uses a self-signed root certificate`}</hbox>
+                <hbox>{$t`Warning: This certificate uses a self-signed root certificate`}</hbox>
               {:else if keyStatus == KeyStatus.Valid}
                 <hbox>{$t`This certificate is valid`}</hbox>
               {:else if keyStatus == KeyStatus.Expired}

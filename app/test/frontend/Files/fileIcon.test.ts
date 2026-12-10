@@ -1,49 +1,86 @@
 // @vitest-environment happy-dom
 // app first, to resolve the import cycle around Abstract/Account.ts
+import "../../../logic/app";
 import { appGlobal } from "../../../logic/app";
-import { WebDAVFile } from "../../../logic/Files/WebDAV/WebDAVFile";
+import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
+import { WebDAVDirectory } from "../../../logic/Files/WebDAV/WebDAVDirectory";
+import { DummyFileStorage } from "../../../logic/Files/Store/DummyFileStorage";
 import FileLine from "../../../frontend/Files/FilesList/FileLine.svelte";
+import FileThinRightPane from "../../../frontend/Files/RightSidePane/FileThinRightPane.svelte";
+import FileRightPane from "../../../frontend/Files/RightSidePane/FileRightPane.svelte";
+import RecentListItem from "../../../frontend/Files/LeftPane/RecentListItem.svelte";
 import Thumbnail from "../../../frontend/Files/Thumbnail/Thumbnail.svelte";
-import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, test, vi } from "vitest";
+import { flushSync, mount, tick, unmount } from "svelte";
+import { afterEach, beforeAll, expect, test } from "vitest";
 
+/** The paths that the backend got to make icons and thumbnails of files on this computer */
+let localPaths: string[] = [];
 let component: Record<string, any> | null = null;
 
-afterEach(() => {
-  if (component) {
-    unmount(component);
-    component = null;
-  }
-  document.body.innerHTML = "";
+beforeAll(() => {
+  (globalThis as any).ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  appGlobal.remoteApp = {
+    async getIconForLocalFile(path: string) {
+      localPaths.push(path);
+      return "";
+    },
+    async getThumbnailForLocalFile(path: string) {
+      localPaths.push(path);
+      return "";
+    },
+    async getIconForFileType(ext: string) {
+      return "";
+    },
+  };
 });
 
-/** The local paths that the icons were read from */
-async function iconPathsFor(Component: any, file: WebDAVFile): Promise<string[]> {
-  let getIconForLocalFile = vi.fn(async (path: string) => "data:,");
-  appGlobal.remoteApp = {
-    getIconForLocalFile,
-    getIconForFileType: async (ext: string) => "data:,",
-  } as any;
-  component = mount(Component, { target: document.body, props: { file, size: 16, preview: false } });
-  await new Promise(resolve => setTimeout(resolve, 0));
-  flushSync();
-  return getIconForLocalFile.mock.calls.map(call => call[0]);
+afterEach(() => {
+  unmount(component);
+  component = null;
+  document.body.innerHTML = "";
+  localPaths = [];
+});
+
+/** The path on the server, which Windows would take as the share `\\attacker.example\share` and log in there */
+const kServerPath = "/\\\\attacker.example\\share\\x.exe";
+
+function newWebDAVFile() {
+  let account = new WebDAVAccount();
+  account.storage = new DummyFileStorage();
+  account.url = "https://dav.example.com/";
+  let dir = new WebDAVDirectory();
+  dir.account = account;
+  dir.path = "/";
+  let file = dir.newFile("x.exe");
+  file.path = kServerPath;
+  file.size = 3;
+  file.lastMod = new Date();
+  return file;
 }
 
-test("The icon of a server file never reads the path of the server on the local disk", async () => {
-  for (let serverPath of ["/\\attacker\\share\\x.exe", "/etc/passwd", "/../../x.exe"]) {
-    for (let Component of [FileLine, Thumbnail]) {
-      let file = new WebDAVFile();
-      file.path = serverPath;
-      file.setFileName("x.exe");
-      file.size = 1;
-      expect(await iconPathsFor(Component, file), serverPath).not.toContain(serverPath);
-      unmount(component);
-
-      file.filepathLocal = "/home/u/files/cloud/1/x.exe";
-      expect(await iconPathsFor(Component, file), serverPath).toEqual(["/home/u/files/cloud/1/x.exe"]);
-      unmount(component);
-      component = null;
-    }
+test("Icons of files on a server: The backend gets only the path of the local copy, never the path on the server", async () => {
+  for (let [Component, props] of [
+    [FileLine, {}],
+    [FileThinRightPane, {}],
+    [FileRightPane, {}],
+    [RecentListItem, {}],
+    [Thumbnail, { size: 16, preview: false }],
+  ] as [any, any][]) {
+    let file = newWebDAVFile();
+    component = mount(Component, { target: document.body, props: { file, ...props } });
+    flushSync();
+    await tick();
+    file.filepathLocal = "/home/fred/.parula/files/cloud/1/x.exe";
+    flushSync();
+    await tick();
+    expect(localPaths, Component.name).not.toContain(kServerPath);
+    expect(localPaths, Component.name).toContain(file.filepathLocal);
+    unmount(component);
+    component = null;
+    localPaths = [];
   }
 });
