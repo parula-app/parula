@@ -12,6 +12,11 @@ import { Topic } from "../../../../logic/Topic/Topic";
 import { Paragraph } from "../../../../logic/Topic/PageContent";
 import { TopicAccount } from "../../../../logic/Topic/TopicAccount";
 import { FileTopicStorage } from "../../../../logic/Topic/File/FileTopicStorage";
+import { TopicPart, publishedBranch, shareTopic, shareableFilesAccounts, topicFolderOnServer } from "../../../../logic/Topic/Share/TopicShare";
+import { Share, Sharee } from "../../../../logic/Files/Share";
+import { ContactEntry } from "../../../../logic/Abstract/Person";
+import type { Directory } from "../../../../logic/Files/Directory";
+import type { FileOrDirectory } from "../../../../logic/Files/FileOrDirectory";
 import { createRootTopic, newTopicAccountForProtocol, readTopicAccounts, setContentStorage, syncContentStorage, topicFilesAccounts } from "../../../../logic/Topic/TopicAccounts";
 import { WebDAVAccount } from "../../../../logic/Files/WebDAV/WebDAVAccount";
 import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
@@ -34,7 +39,7 @@ let verify: webdavClient.WebDAVClient;
 beforeAll(async () => {
   let tempDir = mkdtempSync(path.join(tmpdir(), "topic-server-test-"));
   let serverDir = path.join(tempDir, "server");
-  for (let i = 1; i <= 7; i++) { // one or two per test, because the files stay on the server
+  for (let i = 1; i <= 12; i++) { // one or two per test, because the files stay on the server
     await fs.mkdir(path.join(serverDir, "cloud" + i), { recursive: true });
   }
   appGlobal.me = new Person();
@@ -51,6 +56,19 @@ beforeAll(async () => {
     },
     readFile: (filePath: string) => fs.readFile(filePath),
     deleteFile: (filePath: string) => fs.unlink(filePath),
+    // For a linked folder on this computer, as `HarddriveDirectory` lists it
+    async listDirectoryContents(dirPath: string, withStats = true, includeHidden = false) {
+      let files = [];
+      for (let entry of await fs.readdir(dirPath, { withFileTypes: true })) {
+        if (!includeHidden && entry.name[0] == ".") {
+          continue;
+        }
+        let filePath = path.join(entry.parentPath, entry.name);
+        let stat = await fs.stat(filePath);
+        files.push({ name: entry.name, path: filePath, isDirectory: entry.isDirectory(), size: stat.size, lastMod: stat.mtime });
+      }
+      return files;
+    },
     fs,
     path: {
       dirname: path.dirname,
@@ -93,9 +111,35 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+/** Like Nextcloud: WebDAV, and shares with people. The shares are only in `shares`. */
+class ShareableAccount extends WebDAVAccount {
+  shares: Share[] = [];
+  get disableShare(): false | string {
+    return false;
+  }
+  async addShare(item: FileOrDirectory, sharee: Sharee, canEdit: boolean): Promise<Share> {
+    if (sharee.id == "unknown") {
+      throw new Error("No such user");
+    }
+    let share = new Share();
+    share.id = String(this.shares.length + 1);
+    share.item = item;
+    share.sharee = sharee;
+    share.canEdit = canEdit;
+    this.shares.push(share);
+    return share;
+  }
+}
+
+function newSharee(id: string): Sharee {
+  let sharee = new Sharee();
+  sharee.id = id;
+  sharee.name = id;
+  return sharee;
+}
+
 /** A Files account with the folder `/<folder>/` on the server as its top folder */
-function newFilesAccount(folder: string, password = "secret"): WebDAVAccount {
-  let account = new WebDAVAccount();
+function newFilesAccount(folder: string, password = "secret", account = new WebDAVAccount()): WebDAVAccount {
   account.storage = new DummyFileStorage();
   account.url = serverURL + folder + "/";
   account.username = "fred";
@@ -335,4 +379,169 @@ test("Hostile names on the server stay names: no path, no HTML, only requests in
   }
   expect(root.children.length).toBeGreaterThan(3); // read, as topics with harmless names
   expect(root.children.contents.map(topic => topic.name)).toContain("etcpasswd");
+});
+
+function newPerson(name: string, emailAddress: string): Person {
+  let person = new Person();
+  person.name = name;
+  person.emailAddresses.add(new ContactEntry(emailAddress));
+  return person;
+}
+
+async function contentName(topic: Topic, index = 0): Promise<string> {
+  return await topic.links.get(index).contentName();
+}
+
+test("Share a topic that is only on this computer: a new folder with the topic, its sub-topics and the content of the links", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  let task = await newTopic(project, "Task", "<p>Do it</p>");
+  await project.addLink(newPerson("Lena Weber", "lena@example.com"));
+  let cloud = newFilesAccount("cloud8", "secret", new ShareableAccount()) as ShareableAccount;
+  appGlobal.fileSharingAccounts.add(newFilesAccount("cloud12")); // can't share
+  expect(shareableFilesAccounts().contents).toEqual([cloud]);
+  // A file in a folder that the topic links to
+  await verify.createDirectory("/cloud8/Offers");
+  await verify.putFileContents("/cloud8/Offers/Offer 1.txt", "Price: 100");
+  let top = await cloud.topFolder();
+  let offers = top.subDirs.find(dir => dir.name == "Offers");
+  await task.addLink(offers);
+  // The name is taken: never overwrite
+  await verify.createDirectory("/cloud8/Project");
+  await verify.putFileContents("/cloud8/Project/main.md", "Other");
+
+  let progress: number[][] = [];
+  let { folder, shares } = await shareTopic(project, [newSharee("lena"), newSharee("team")], true, { filesAccount: cloud, onProgress: (done, total) => progress.push([done, total]) });
+  expect(folder.path).toBe("/Project 2/");
+  expect(await onServer("/cloud8/Project/main.md")).toBe("Other");
+  expect(await namesOnServer("/cloud8/Project 2")).toEqual([".links", "Task.jsonld", "Task.md", "main.jsonld", "main.md"]);
+  expect(await onServer("/cloud8/Project 2/main.md")).toContain("The plan");
+  expect(JSON.parse(await onServer("/cloud8/Project 2/main.jsonld")).sharedParts.length).toBe(7);
+  expect(await onServer(`/cloud8/Project 2/.links/${await contentName(project)}.vcf`)).toContain("lena@example.com");
+  expect(await onServer(`/cloud8/Project 2/.links/${await contentName(task)}/Offer 1.txt`)).toBe("Price: 100");
+  expect(progress.at(-1)[0]).toBe(progress.at(-1)[1]);
+  expect(shares.map(share => share.sharee.id)).toEqual(["lena", "team"]);
+  expect(shares.every(share => share.item == folder && share.canEdit)).toBe(true);
+
+  // The topic and its sub-topics know where they are shared
+  expect(publishedBranch(task).topic).toBe(project);
+  expect(publishedBranch(project).folder).toBe(folder);
+  expect(publishedBranch(project).filesAccount).toBe(cloud);
+  expect(publishedBranch(root)).toBeNull();
+
+  // Later changes go there too, with the content of new links
+  let step = await newTopic(task, "Step");
+  await step.addLink(newPerson("Max Muster", "max@example.com"));
+  expect(await onServer(`/cloud8/Project 2/.links/${await contentName(step)}.vcf`)).toContain("max@example.com");
+  expect(await onServer("/cloud8/Project 2/Task/main.md")).toContain("Do it");
+
+  // Sharing again with more people uses the same folder
+  let more = await shareTopic(project, [newSharee("max")], false, { filesAccount: cloud });
+  expect(more.folder).toBe(folder);
+  expect(cloud.shares.length).toBe(3);
+
+  // At the next start, it's found again
+  let config = account.toConfigJSON();
+  account.publishedBranches.clear();
+  account.contentStorage.clear();
+  account.fromConfigJSON(config);
+  expect(publishedBranch(project)).toBeNull(); // not yet started
+  await setContentStorage(account);
+  expect(publishedBranch(task).folder.path).toBe("/Project 2/");
+  expect(account.contentStorage.find(storage => storage.branch == project)).toBeTruthy();
+  account.contentStorage.clear();
+});
+
+test("Share a topic that is in Topics/ of the Files account, as it is: its folder is shared, and gets the content of the links", async () => {
+  let account = await newAccount();
+  let cloud = newFilesAccount("cloud9", "secret", new ShareableAccount()) as ShareableAccount;
+  account.filesAccountID = cloud.id;
+  await setContentStorage(account);
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  let task = await newTopic(project, "Task");
+  await task.addLink(newPerson("Lena Weber", "lena@example.com"));
+  expect(topicFolderOnServer(project, cloud).path).toBe("/Topics/Project/");
+  expect(topicFolderOnServer(task, cloud)).toBeNull(); // no sub-topics
+
+  let { folder } = await shareTopic(project, [newSharee("lena")], true, { filesAccount: cloud });
+  expect(folder.path).toBe("/Topics/Project/");
+  expect(await namesOnServer("/cloud9")).toEqual(["Topics"]); // no copy
+  expect(await onServer(`/cloud9/Topics/Project/.links/${await contentName(task)}.vcf`)).toContain("lena@example.com");
+
+  // Without sub-topics, it keeps its folder, which is shared
+  await task.deleteIt();
+  await syncContentStorage(account);
+  expect(await namesOnServer("/cloud9/Topics/Project")).toEqual([".links", "main.jsonld", "main.md"]);
+  expect(await namesOnServer("/cloud9/Topics")).toEqual(["Project"]);
+  expect(publishedBranch(project).folder.path).toBe("/Topics/Project/");
+});
+
+test("A topic without sub-topics, or with only some parts, is shared as a copy, with only these parts", async () => {
+  let account = await newAccount();
+  let cloud = newFilesAccount("cloud10", "secret", new ShareableAccount()) as ShareableAccount;
+  account.filesAccountID = cloud.id;
+  await setContentStorage(account);
+  let note = await newTopic(root, "Note", "<p>Secret</p>");
+  await note.addLink(newPerson("Lena Weber", "lena@example.com"));
+  await expect(shareTopic(note, [newSharee("lena"), newSharee("unknown"), newSharee("max")], false,
+    { filesAccount: cloud, parts: [TopicPart.Subtopics, TopicPart.EMails] })).rejects.toThrow("unknown");
+  expect(cloud.shares.map(share => share.sharee.id)).toEqual(["lena", "max"]); // the others are shared
+  let published = publishedBranch(note);
+  expect(published.folder.path).toBe("/Note/");
+  expect(published.parts).toEqual([TopicPart.Subtopics, TopicPart.EMails]);
+  expect(await namesOnServer("/cloud10/Note")).toEqual(["main.jsonld"]); // no notes, no contacts
+  let json = JSON.parse(await onServer("/cloud10/Note/main.jsonld"));
+  expect(json.mentions).toEqual([]);
+  expect(json.sharedParts).toEqual([TopicPart.Subtopics, TopicPart.EMails]);
+  await expect(shareTopic(root, [newSharee("lena")], false, { filesAccount: cloud })).rejects.toThrow();
+  account.contentStorage.clear();
+});
+
+test("Hostile names: the shared folder and the content of the links get only safe names, and nothing goes outside the shared folder", async () => {
+  let account = await newAccount();
+  let cloud = newFilesAccount("cloud11", "secret", new ShareableAccount()) as ShareableAccount;
+  let project = await newTopic(root, "../../$(id)`x`<img src=x>/CON");
+  // A linked folder on this computer, with names that a server would refuse
+  let localPath = path.join(tmpdir(), "topic-share-hostile-" + Date.now());
+  await fs.mkdir(path.join(localPath, "sub:dir"), { recursive: true });
+  for (let name of ["a:b.txt", "$(id).txt", "`id`.txt", ".hidden", "CON", "x\\..\\y.txt", "ok.txt"]) {
+    await fs.writeFile(path.join(localPath, name), "content of " + name);
+  }
+  await fs.writeFile(path.join(localPath, "sub:dir", "in sub.txt"), "deeper");
+  let local = await myHarddrive.getFileOrDirectory(localPath + "/") as Directory;
+  await project.addLink(local);
+  let shared = await cloud.topFolder();
+  await shared.listContents();
+  let target = await shared.createSubDirectory("Shared");
+
+  let requests: string[] = [];
+  for (let method of ["putFileContents", "createDirectory", "moveFile", "copyFile", "deleteFile"] as const) {
+    let real = (cloud.client as any)[method].bind(cloud.client);
+    vi.spyOn(cloud.client, method).mockImplementation(async (...args: any[]) => {
+      requests.push(...args.filter(arg => typeof arg == "string"));
+      return await real(...args);
+    });
+  }
+  let { folder } = await shareTopic(project, [newSharee("lena")], true, { filesAccount: cloud, directory: target });
+  expect(folder.path.startsWith("/Shared/")).toBe(true);
+  expect(folder.name).not.toContain("/");
+  expect(folder.name).not.toContain("..");
+  expect(folder.name).not.toContain("$(");
+  expect(folder.name).not.toContain("`");
+  for (let request of requests) {
+    expect(request.startsWith(folder.path)).toBe(true);
+    expect(request.split("/")).not.toContain("..");
+    expect(request).not.toContain("\\");
+    expect(request).not.toContain("$(");
+    expect(request).not.toContain("`");
+  }
+  let linksPath = "/cloud11" + folder.path + ".links/" + await contentName(project);
+  let copied = await namesOnServer(linksPath);
+  expect(copied).toContain("ok.txt");
+  expect(copied).toContain("ab.txt");
+  expect(copied).toContain("subdir");
+  expect(copied).not.toContain(".hidden");
+  expect(copied.every(name => !["CON", "a:b.txt", "$(id).txt"].includes(name))).toBe(true);
+  expect(await onServer(linksPath + "/subdir/in sub.txt")).toBe("deeper");
+  account.contentStorage.clear();
 });

@@ -1,4 +1,5 @@
 import type { Topic, LinkTarget } from "../Topic";
+import type { Directory } from "../../Files/Directory";
 import { Observable } from "../../util/Observable";
 import { AbstractFunction } from "../../util/util";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
@@ -48,6 +49,31 @@ export class TopicLink extends Observable {
    * @returns null, if not found */
   async findTarget(): Promise<LinkTarget | null> {
     throw new AbstractFunction();
+  }
+
+  /** The name of the content of the target in the folder of a shared topic, without extension:
+   * the first 16 hex digits of SHA-256 of `targetID`. Computed, so that a reader never takes a path from the files. */
+  async contentName(): Promise<string> {
+    let hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(this.targetID));
+    return Array.from(new Uint8Array(hash).slice(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  /** Saves the content of the target in `dir`, e.g. the MIME source of an email as `<name>.eml`,
+   * for the people with whom the topic is shared, who can't find the target in their own accounts.
+   * Nothing, if the target has no content, or is not found. */
+  async saveContent(dir: Directory, name: string): Promise<void> {
+    let content = await this.content();
+    if (!content) {
+      return;
+    }
+    let file = dir.newFile(name + "." + content.extension);
+    file.contents = content.contents;
+    await dir.addFile(file);
+  }
+
+  /** @returns the content of the target, with the file extension of its format. null, if it has none, or is not found. */
+  protected async content(): Promise<{ contents: Blob, extension: string } | null> {
+    return null;
   }
 
   /** Whether the topic page shows it in the section of this type, e.g. a folder with the files */

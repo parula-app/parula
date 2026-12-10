@@ -1,6 +1,7 @@
 import { TopicLink, TopicLinkType } from "./TopicLink";
 import { Person } from "../../Abstract/Person";
 import { findPerson } from "../../Abstract/PersonUID";
+import { personToVCard } from "../../Contacts/VCard/VCard";
 import { appGlobal } from "../../app";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
@@ -32,6 +33,12 @@ export class PersonLink extends TopicLink {
     return !!value && (protocol == "mailto" ? !!sanitize.emailAddress(value, null)
       : protocol == "tel" ? value.length <= 100
       : !!sanitize.alphanumdash(protocol, null));
+  }
+
+  /** vCard */
+  protected async content() {
+    let person = this.target ?? await this.findTarget();
+    return person ? { contents: new Blob([personToVCard(person)]), extension: "vcf" } : null;
   }
 
   async findTarget(): Promise<Person | null> {
