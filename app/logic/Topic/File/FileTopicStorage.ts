@@ -3,6 +3,8 @@ import { Paragraph } from "../PageContent";
 import { topicLinksFromJSONLD } from "../Link/TopicLinks";
 import { textFromJSONLD } from "../Link/TopicLink";
 import type { TopicAccount, TopicAccountStorage } from "../TopicAccount";
+import { TopicPart, kAllTopicParts, topicPartOfLink, topicPartsFromJSON } from "../Share/TopicShare";
+import type { TopicLink } from "../Link/TopicLink";
 import { Directory } from "../../Files/Directory";
 import type { File } from "../../Files/File";
 import { convertHTMLToMarkdown, convertMarkdownToHTML, sanitizeHTMLForEditor } from "../../util/convertHTML";
@@ -24,14 +26,21 @@ import { ArrayColl } from "svelte-collections";
  *
  * The files are in a folder of a file sharing account, e.g. on this computer with `HarddriveAccount`, or on a WebDAV server.
  * All file operations go through its `Directory` and `File` objects.
- * The folder is the root topic, without files.
+ * The folder is the root topic, without files. Or, with `branch`, the folder is that topic, with its files `main.md` and `main.jsonld`,
+ * e.g. a topic that the user shares with other people, or one that another user shared.
  * The files may come from other apps, or from other users through a file server, so all that we read from them is untrusted.
  * `sync()` compares the files with the database. The more recent one wins:
  * First by the time of the files, so that we read only the files that changed, then by `dateModified` in the .jsonld file.
  */
 export class FileTopicStorage implements TopicAccountStorage {
-  /** With the files of all topics of the account */
+  /** With the files of all topics of the account, or of `branch` */
   readonly folder: Directory;
+  /** The topic of the folder, which has only this topic and its sub-topics. null = the root topic of the account. */
+  branch: Topic | null;
+  /** What it writes and reads of the topics. Links and notes of other parts stay as they are in the app. */
+  parts: TopicPart[];
+  /** Never writes, renames, moves or deletes files or folders, only reads them, e.g. a folder that another user shared with us */
+  readonly: boolean = false;
   /** Topic -> Path of its files, relative to the folder of the account, without extension, as they are now,
    * e.g. `Marketing` or `Marketing/main` */
   protected readonly paths = new Map<Topic, string>();
@@ -40,8 +49,48 @@ export class FileTopicStorage implements TopicAccountStorage {
   /** A rename changes the paths of the sub-topics */
   protected readonly lock = new Lock();
 
-  constructor(folder: Directory) {
+  constructor(folder: Directory, branch: Topic | null = null, parts = kAllTopicParts) {
     this.folder = folder;
+    this.branch = branch;
+    this.parts = parts;
+  }
+
+  /** Whether the folder has the files of a topic, e.g. a folder that another user shared @see `readBranch()` */
+  static async isTopicFolder(dir: Directory): Promise<boolean> {
+    let find = () => dir.files.find(file => file.name == kMainFile + ".jsonld");
+    if (!find()) {
+      await dir.listContents();
+    }
+    return !!find();
+  }
+
+  /** Reads the topic of the folder and its sub-topics, as a new sub-topic of `parent`, and makes it the `branch`.
+   * E.g. for a folder that another user shared, with `readonly`.
+   * The topic and its sub-topics get the IDs in the files, unless we already have topics with them. Our other topics stay as they are.
+   * `parts` become those that the files say they have.
+   * @returns the topic of the folder */
+  async readBranch(parent: Topic): Promise<Topic> {
+    let account = parent.account;
+    await this.folder.listContents();
+    let jsonld = this.folder.files.find(file => file.name == kMainFile + ".jsonld");
+    let json = jsonld ? sanitize.object(sanitize.json(await readText(jsonld), {}), {}) as any : {};
+    let id = idFromJSONLD(json);
+    let topic = new Topic();
+    if (id && !account.topics.find(other => other.id == id)) {
+      topic.id = id;
+    }
+    topic.account = account;
+    topic.name = textFromJSONLD(json.name, this.folder.name);
+    topic.lastMod = null; // The files are newer
+    topic.parent = parent;
+    parent.children.add(topic);
+    account.topics.add(topic);
+    this.branch = topic;
+    if (Array.isArray(json.sharedParts)) {
+      this.parts = topicPartsFromJSON(json.sharedParts);
+    }
+    await this.sync(account);
+    return topic;
   }
 
   async saveAccount(account: TopicAccount): Promise<void> {
@@ -72,10 +121,16 @@ export class FileTopicStorage implements TopicAccountStorage {
       this.paths.clear();
       this.positions.clear();
       await this.folder.listContents();
-      await this.syncFolder(account.topics.find(topic => !topic.parent), "", outdated, this.folder);
+      if (this.branch) {
+        let file = (extension: string) => this.folder.files.find(file => file.name == kMainFile + extension);
+        await this.syncTopic(this.branch.parent, kMainFile, file(".md"), file(".jsonld"), outdated, []);
+      }
+      if (!this.branch || this.parts.includes(TopicPart.Subtopics)) {
+        await this.syncFolder(this.branch ?? account.topics.find(topic => !topic.parent), "", outdated, this.folder);
+      }
       for (let topic of account.topics) {
         // e.g. a sub-topic made in another app, or `Marketing.md` next to the folder `Marketing/`
-        if (this.paths.has(topic) && isMainFilePath(this.paths.get(topic)) == topic.children.isEmpty) {
+        if (this.paths.has(topic) && topic != this.branch && isMainFilePath(this.paths.get(topic)) == topic.children.isEmpty) {
           outdated.add(topic);
         }
       }
@@ -170,14 +225,16 @@ export class FileTopicStorage implements TopicAccountStorage {
    * @returns the topic of the files */
   protected async syncTopic(parent: Topic, filesPath: string, md: File | undefined, jsonld: File | undefined, outdated: Set<Topic>, newTopics: Topic[]): Promise<Topic> {
     let account = parent.account;
-    let name = lastPathPart(subTopicsFolderPath(filesPath));
-    let mdTime = md ? lastModOf(md) : 0;
+    let isBranch = filesPath == kMainFile;
+    let name = isBranch ? this.folder.name : lastPathPart(subTopicsFolderPath(filesPath));
+    let hasNotes = this.parts.includes(TopicPart.Notes);
+    let mdTime = md && hasNotes ? lastModOf(md) : 0;
     let jsonTime = jsonld ? lastModOf(jsonld) : 0;
-    let topic = parent.children.find(child => !this.paths.has(child) && filenameForTopic(child.name) == name);
+    let topic = isBranch ? this.branch : parent.children.find(child => !this.paths.has(child) && filenameForTopic(child.name) == name);
     if (topic && Math.max(mdTime, jsonTime) <= topic.lastMod?.getTime()) {
       this.paths.set(topic, filesPath);
       this.positions.set(topic, parent.children.indexOf(topic));
-      if (Math.min(mdTime, jsonTime) < topic.lastMod.getTime()) {
+      if (Math.min(hasNotes ? mdTime : jsonTime, jsonTime) < topic.lastMod.getTime()) {
         outdated.add(topic);
       }
       return topic;
@@ -185,8 +242,12 @@ export class FileTopicStorage implements TopicAccountStorage {
 
     let json = jsonld ? sanitize.object(sanitize.json(await readText(jsonld), {}), {}) as any : {};
     let id = idFromJSONLD(json);
-    if (id) {
-      topic = account.topics.find(other => other.id == id);
+    let byID = id ? account.topics.find(other => other.id == id) : null;
+    // The folder of the branch is always its topic. In a branch, the files never take our topics from elsewhere.
+    if (id && !this.branch) {
+      topic = byID;
+    } else if (byID && !isBranch && isSameOrAbove(this.branch, byID)) {
+      topic = byID;
     }
     // A copy of the files, or the ID of the parent, which would make a loop: a new topic
     if (topic && (this.paths.has(topic) || isSameOrAbove(topic, parent))) {
@@ -211,8 +272,10 @@ export class FileTopicStorage implements TopicAccountStorage {
     if (jsonld || isNew) {
       this.fromJSONLD(topic, json, name);
     }
-    topic.content.clear();
-    if (md) {
+    if (hasNotes) {
+      topic.content.clear();
+    }
+    if (md && hasNotes) {
       let markdown = await readText(md);
       if (markdown.trim()) {
         let paragraph = new Paragraph(topic);
@@ -240,8 +303,11 @@ export class FileTopicStorage implements TopicAccountStorage {
   }
 
   protected async writeFiles(topic: Topic): Promise<void> {
-    if (!topic.parent) {
-      return; // The root topic is the folder
+    if (this.paths.has(topic) && !this.isInBranch(topic)) {
+      await this.deleteFiles(topic); // It moved out of the branch
+    }
+    if (!topic.parent || this.readonly || !this.isInBranch(topic)) {
+      return; // The root topic is the folder, or the topic is not in this storage
     }
     let lock = await this.lock.lock();
     try {
@@ -252,7 +318,9 @@ export class FileTopicStorage implements TopicAccountStorage {
       this.positions.set(topic, topic.parent.children.indexOf(topic));
       // The files get the time of the topic, so that `sync()` sees that they are the same
       let time = topic.lastMod ?? new Date();
-      await this.writeFile(path + ".md", this.toMarkdown(topic), time);
+      if (this.parts.includes(TopicPart.Notes)) {
+        await this.writeFile(path + ".md", this.toMarkdown(topic), time);
+      }
       await this.writeFile(path + ".jsonld", JSON.stringify(this.toJSONLD(topic), null, 2) + "\n", time);
       // The parent may have got its first sub-topic, and after a move, the old parent may have lost its last one
       await this.move(topic.parent);
@@ -270,6 +338,9 @@ export class FileTopicStorage implements TopicAccountStorage {
   }
 
   protected async deleteFiles(topic: Topic): Promise<void> {
+    if (this.readonly) {
+      return;
+    }
     let lock = await this.lock.lock();
     try {
       let path = this.paths.get(topic);
@@ -277,8 +348,9 @@ export class FileTopicStorage implements TopicAccountStorage {
         return; // no files
       }
       let folder = subTopicsFolderPath(path);
-      // A folder next to the files of a topic without sub-topics isn't its folder, e.g. of a topic with the same name
-      let hasFolder = isMainFilePath(path) || !topic.children.isEmpty;
+      // A folder next to the files of a topic without sub-topics isn't its folder, e.g. of a topic with the same name.
+      // The folder of the branch stays.
+      let hasFolder = (isMainFilePath(path) || !topic.children.isEmpty) && topic != this.branch;
       await this.remove(path + ".md");
       await this.remove(path + ".jsonld");
       if (hasFolder) {
@@ -297,7 +369,7 @@ export class FileTopicStorage implements TopicAccountStorage {
     }
     // The siblings after it moved up
     for (let sibling of topic.parent.children.contents) {
-      if (this.positions.get(sibling) != topic.parent.children.indexOf(sibling)) {
+      if (this.positions.has(sibling) && this.positions.get(sibling) != topic.parent.children.indexOf(sibling)) {
         await sibling.save();
       }
     }
@@ -407,14 +479,15 @@ export class FileTopicStorage implements TopicAccountStorage {
         name: property.name,
         value: property.value,
       })),
-      mentions: topic.links.contents.map(link => link.toJSONLD()),
+      mentions: topic.links.contents.filter(link => this.hasPart(link)).map(link => link.toJSONLD()),
+      sharedParts: topic == this.branch ? this.parts : undefined,
     };
   }
 
   /** @param filename for a topic without a name, e.g. a `.md` file made by another app */
   protected fromJSONLD(topic: Topic, json: any, filename: string) {
     let id = idFromJSONLD(json);
-    if (id && !topic.account.topics.find(other => other.id == id)) {
+    if (id && topic != this.branch && !topic.account.topics.find(other => other.id == id)) {
       topic.id = id;
     }
     topic.name = textFromJSONLD(json.name, filename);
@@ -429,13 +502,29 @@ export class FileTopicStorage implements TopicAccountStorage {
         topic.properties.add({ name, value });
       }
     }
-    topic.links.replaceAll(topicLinksFromJSONLD(topic, json.mentions));
+    topic.links.replaceAll([
+      ...topic.links.contents.filter(link => !this.hasPart(link)),
+      ...topicLinksFromJSONLD(topic, json.mentions).filter(link => this.hasPart(link)),
+    ]);
+  }
+
+  /** Whether the link is in one of the `parts` that this storage has */
+  protected hasPart(link: TopicLink): boolean {
+    return this.parts.includes(topicPartOfLink(link));
+  }
+
+  /** Whether the files of the topic are in this storage: all but the root topic, or with `branch`, it and its sub-topics, if they are in the `parts` */
+  protected isInBranch(topic: Topic): boolean {
+    return !this.branch || topic == this.branch || isSameOrAbove(this.branch, topic) && this.parts.includes(TopicPart.Subtopics);
   }
 
   /** @returns where the files of `topic` must be, after a rename or move, or when it got its first sub-topic or lost its last one */
   protected newPath(topic: Topic): string {
+    if (topic == this.branch) {
+      return kMainFile;
+    }
     let parent = topic.parent;
-    let parentFolder = parent.parent ? subTopicsFolderPath(this.paths.get(parent) ?? this.newPath(parent)) + "/" : "";
+    let parentFolder = parent.parent && parent != this.branch ? subTopicsFolderPath(this.paths.get(parent) ?? this.newPath(parent)) + "/" : "";
     let basePath = parentFolder + filenameForTopic(topic.name);
     let path = basePath;
     // Also on file systems that ignore the case. `main` are the files of the parent.
@@ -450,7 +539,7 @@ export class FileTopicStorage implements TopicAccountStorage {
    * Also into the folder or out of it. */
   protected async move(topic: Topic): Promise<void> {
     let oldPath = this.paths.get(topic);
-    if (!oldPath) {
+    if (!oldPath || this.readonly) {
       return; // no files yet, or the root topic
     }
     let newPath = this.newPath(topic);
@@ -485,13 +574,13 @@ export class FileTopicStorage implements TopicAccountStorage {
   }
 }
 
-/** The files of a topic with sub-topics, in its folder, without extension */
-const kMainFile = "main";
+/** The files of a topic with sub-topics, and of the `branch`, in its folder, without extension */
+export const kMainFile = "main";
 
 /** @param filesPath of a topic, without extension
- * @returns whether they are `main.md` and `main.jsonld` in its folder, i.e. the topic has sub-topics */
+ * @returns whether they are `main.md` and `main.jsonld` in its folder, i.e. the topic has sub-topics, or is the `branch` */
 function isMainFilePath(filesPath: string): boolean {
-  return filesPath.endsWith("/" + kMainFile);
+  return filesPath == kMainFile || filesPath.endsWith("/" + kMainFile);
 }
 
 /** @param filesPath of a topic, without extension

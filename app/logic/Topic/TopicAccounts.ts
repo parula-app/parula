@@ -61,7 +61,7 @@ export async function setContentStorage(account: TopicAccount, onProgress?: (don
 
 /** Adds or removes the files on this computer, as `account.saveAsLocalFiles` says, and syncs them with the database */
 async function setLocalStorage(account: TopicAccount) {
-  let local = account.contentStorage.find(storage => storage.folder.account == myHarddrive);
+  let local = account.contentStorage.find(storage => storage.folder.account == myHarddrive && !storage.branch);
   if (account.saveAsLocalFiles && !local) {
     local = new FileTopicStorage(await localTopicsFolder(account));
     account.contentStorage.add(local);
@@ -74,7 +74,7 @@ async function setLocalStorage(account: TopicAccount) {
 /** Adds, removes or replaces the files on the Files account, as `account.filesAccountID` says, and syncs them with the database */
 async function setServerStorage(account: TopicAccount, onProgress?: (done: number, total: number) => void) {
   let filesAccount = account.filesAccount;
-  let server = account.contentStorage.find(storage => storage.folder.account != myHarddrive);
+  let server = account.contentStorage.find(storage => storage.folder.account != myHarddrive && !storage.branch);
   if (server && server.folder.account != filesAccount) {
     account.contentStorage.remove(server);
     server = null;
@@ -116,9 +116,11 @@ async function serverTopicsFolder(filesAccount: FileSharingAccount): Promise<Dir
   let top = filesAccount.rootDirs.first;
   assert(top, gt`${filesAccount.name} has no folders`);
   await top.listContents();
-  const kFolderName = "Topics";
-  return top.subDirs.find(dir => dir.name == kFolderName) ?? await top.createSubDirectory(kFolderName);
+  return top.subDirs.find(dir => dir.name == kServerTopicsFolder) ?? await top.createSubDirectory(kServerTopicsFolder);
 }
+
+/** The folder with the topics at the top of the Files account @see `serverTopicsFolder()` */
+export const kServerTopicsFolder = "Topics";
 
 /** `topics/<account ID>/` in the files folder of the app, e.g. `~/.parula/`, in My computer */
 async function localTopicsFolder(account: TopicAccount): Promise<Directory> {
