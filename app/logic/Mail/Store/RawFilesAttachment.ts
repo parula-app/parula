@@ -10,7 +10,8 @@ import { getFilesDir } from "../../util/backend-wrapper";
 import { appGlobal } from "../../app";
 import { PromiseAllDone } from "../../util/flow/PromiseAllDone";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
-import { fileExtensionForMIMEType, NotReached } from "../../util/util";
+import { NotReached } from "../../util/util";
+import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 
 let filesDir: string = null;
 

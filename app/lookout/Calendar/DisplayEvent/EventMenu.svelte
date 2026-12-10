@@ -63,7 +63,7 @@
 {/if}
 
 <script lang="ts">
-  import { RecurrenceCase, type Event } from "../../../logic/Calendar/Event";
+  import { RecurrenceCase, type CalEvent } from "../../../logic/Calendar/Event";
   import { InvitationResponse, type InvitationResponseInMessage } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import { CalendarActions } from "../CalendarActions";
   import { openEvent } from "../../../frontend/Calendar/open";
@@ -87,7 +87,7 @@
   import CategorizeIcon from "lucide-svelte/icons/tag";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: responses = [
     { value: InvitationResponse.Accept, label: $t`Accept *=> Accept the invitation to the meeting`, icon: AcceptIcon, classes: "accept" },

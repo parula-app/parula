@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import "../../../logic/app"; // first, to resolve the import cycle around Abstract/Account.ts
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { Participant } from "../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { Frequency } from "../../../logic/Calendar/RecurrenceRule";
@@ -35,7 +35,7 @@ function newCalendar(): Calendar {
   return calendar;
 }
 
-async function savedEvent(title = "Planning"): Promise<Event> {
+async function savedEvent(title = "Planning"): Promise<CalEvent> {
   let calendar = newCalendar();
   let event = calendar.newEvent();
   event.title = title;
@@ -46,7 +46,7 @@ async function savedEvent(title = "Planning"): Promise<Event> {
   return event;
 }
 
-function makeMeeting(event: Event) {
+function makeMeeting(event: CalEvent) {
   event.myParticipation = InvitationResponse.Organizer;
   event.participants.add(new Participant("me@example.com", "Me", InvitationResponse.Organizer));
   event.participants.add(new Participant("anna@example.com", "Anna", InvitationResponse.Accept));

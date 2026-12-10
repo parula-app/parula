@@ -1,7 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { Frequency, RecurrenceRule } from "../../../logic/Calendar/RecurrenceRule";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
@@ -15,12 +15,12 @@ import { ActiveSyncEvent } from "../../../logic/Calendar/ActiveSync/ActiveSyncEv
 import { JSCalendarEvent } from "../../../logic/Calendar/JMAP/JSCalendarEvent";
 import type { TJMAPCalendarEvent } from "../../../logic/Calendar/JMAP/TJSCalendar";
 import { getTagByName } from "../../../logic/Abstract/Tag";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 const kCustomer = getTagByName("Customer");
 const kTravel = getTagByName("Travel");
 
-function tagNames(event: Event): string[] {
+function tagNames(event: CalEvent): string[] {
   return event.tags.contents.map(tag => tag.name);
 }
 
@@ -34,7 +34,7 @@ function newCalendar() {
   return { calendar, saved };
 }
 
-function newEvent(calendar: Calendar): Event {
+function newEvent(calendar: Calendar): CalEvent {
   let event = calendar.newEvent();
   event.title = "Planning";
   event.startTime = new Date("2026-07-14T10:00:00Z");
@@ -156,6 +156,27 @@ test("EWS: Save the tags of an invitation", async () => {
   let set = requests[0].m$UpdateItem.m$ItemChanges.t$ItemChange.t$Updates.t$SetItemField;
   let categories = set.find(field => field.t$FieldURI.FieldURI == "item:Categories");
   expect(categories.t$CalendarItem.t$Categories.t$String).toEqual(["Customer"]);
+});
+
+test("EWS: A tag of an event in the calendar of a shared mailbox goes to the category list of that mailbox", async () => {
+  let calendar = newEWSCalendar([]);
+  let account = calendar.mainAccount as EWSAccount;
+  account.username = "user@example.com";
+  let sharedMailbox = new EWSAccount();
+  sharedMailbox.initFromMainAccount(account);
+  sharedMailbox.username = "shared@example.com";
+  appGlobal.emailAccounts.add(sharedMailbox);
+  calendar.username = "shared@example.com";
+  let addedToShared = vi.spyOn(sharedMailbox.tags, "add").mockResolvedValue();
+  let addedToOwn = vi.spyOn(account.tags, "add").mockResolvedValue();
+  let event = newEvent(calendar) as EWSEvent;
+  event.tags.add(kCustomer);
+
+  await event.prepareSaveToServer();
+
+  appGlobal.emailAccounts.remove(sharedMailbox);
+  expect(addedToShared).toHaveBeenCalledWith(kCustomer);
+  expect(addedToOwn).not.toHaveBeenCalled();
 });
 
 // OWA

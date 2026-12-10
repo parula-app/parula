@@ -186,15 +186,21 @@ class Sanitize {
     */
   }
 
-  regexpFilename = /[^\p{Letter}\p{Number}\.\-_ ]/gu;
-  regexpFilename_ASCII = /[^a-zA-Z0-9\.\-_ ]/g;
+  // Kept characters are allowed on Windows, macOS and Linux file systems, and in a URL path. Removed, e.g.:
+  // ~ (Windows 8.3 short names like `GIT~1`), $ ` (shell expansion), # % [ ] { } ^ (URL), ; = (URL parameters),
+  // + @ (common in UIDs, which CalDAV and CardDAV put into a URL with this, and servers encode them differently)
+  regexpFilename = /[^\p{Letter}\p{Number}\p{Mark}\.\-_ '(),&!]/gu;
+  regexpFilename_ASCII = /[^a-zA-Z0-9\.\-_ '(),&!]/g;
 
   /** Removes potentially dangerous parts of the file name, e.g.
-   * \ / : . ' " ! ? * |
+   * \ / : " ? * | ~ $ # %
    * See <https://kizu514.com/blog/forbidden-file-names-on-windows-10/>
    * but there are many others. */
   filename(unchecked: string | null | undefined, fallback: string | null | Symbol = throwErrors): string {
     let filename = this.nonemptystring(unchecked, fallback);
+    if (!filename) {
+      return filename;
+    }
     try {
       filename = filename.replace(this.regexpFilename, "").trim();
     } catch (ex) { // node.js mobile: No Unicode regexp support

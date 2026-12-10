@@ -47,14 +47,14 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { appGlobal } from "../../../logic/app";
   import { DayPreviewLayout } from "./EventInDayView";
   import { HourLabel } from "../DayView/HourLabel";
   import CalendarIcon from "lucide-svelte/icons/calendar-days";
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let onShowInCalendar: () => void = null;
 
   const kHourHeight = 36;

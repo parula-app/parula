@@ -1,17 +1,17 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { durationLabel, amountLabel } from "./TimeOptions";
 import { gt } from "../../../l10n/l10n";
 
 export type ReminderMinutes = number | null;
 
-export function reminderMinutesBefore(event: Event): ReminderMinutes {
+export function reminderMinutesBefore(event: CalEvent): ReminderMinutes {
   if (!event.alarm || !event.startTime) {
     return null;
   }
   return Math.round((event.startTime.getTime() - event.alarm.getTime()) / 60000);
 }
 
-export function setReminderMinutesBefore(event: Event, minutes: ReminderMinutes) {
+export function setReminderMinutesBefore(event: CalEvent, minutes: ReminderMinutes) {
   if (minutes == null) {
     event.alarm = null;
     return;

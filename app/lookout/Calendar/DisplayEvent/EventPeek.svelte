@@ -26,7 +26,7 @@
         <CloseIcon size="16" />
       </button>
     </hbox>
-    <div class="title" class:muted={look.status == "declined" || look.status == "cancelled"}>{look.title}</div>
+    <div class="title value" class:muted={look.status == "declined" || look.status == "cancelled"}>{look.title}</div>
     <DetailsGrid {event} />
     {#if $event.isCancelled}
       <hbox class="notice">

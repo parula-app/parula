@@ -1,10 +1,10 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import { k1DayMS, k1MinuteMS } from "../../logic/util/date";
 
 export type EventDragMode = "move" | "resize-start" | "resize-end" | "move-days";
 
 export class EventDrag {
-  readonly event: Event;
+  readonly event: CalEvent;
   readonly mode: EventDragMode;
   readonly pxPerMinute: number;
   readonly snapMinutes: number;
@@ -20,7 +20,7 @@ export class EventDrag {
   deltaDays = 0;
   hasMoved = false;
 
-  constructor(event: Event, mode: EventDragMode, pointerEvent: PointerEvent, pxPerMinute = 1, snapMinutes = 15) {
+  constructor(event: CalEvent, mode: EventDragMode, pointerEvent: PointerEvent, pxPerMinute = 1, snapMinutes = 15) {
     this.event = event;
     this.mode = mode;
     this.pxPerMinute = pxPerMinute;

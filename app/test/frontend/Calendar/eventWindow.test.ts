@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
 import { CalendarEventMustangApp, calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangApp";
 import { selectedEvent } from "../../../frontend/Calendar/selected";
@@ -30,7 +30,7 @@ beforeEach(() => {
   selectedApp.set(null);
 });
 
-function newTestEvent(): Event {
+function newTestEvent(): CalEvent {
   let calendar = new Calendar();
   calendar.name = "Test calendar";
   calendar.storage = new DummyCalendarStorage();
@@ -52,7 +52,7 @@ class EventsOwnWindow extends AppWindow {
 let dialog: Record<string, any> | null = null;
 
 /** happy-dom has only one window, so the event's window shares the test's window and document */
-function mountIn(appWindow: AppWindow, component: any, event: Event) {
+function mountIn(appWindow: AppWindow, component: any, event: CalEvent) {
   dialog = mount(component, { target: document.body, props: { event }, context: new Map([["appWindow", appWindow]]) });
   flushSync();
 }

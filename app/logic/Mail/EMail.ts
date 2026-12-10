@@ -12,11 +12,12 @@ import type { ExtraData } from "./ExtraData";
 import type { SMLData } from "./SML/SMLData";
 import type { PublicKey } from "./Encryption/PublicKey";
 import type { PrivateKey } from "./Encryption/PrivateKey";
-import { Event } from "../Calendar/Event";
+import { CalEvent } from "../Calendar/Event";
 import { InvitationMessage, type iCalMethod } from "../Calendar/Invitation/InvitationStatus";
 import { FilterMoment } from "./FilterRules/FilterMoments";
 import type { EncryptionSystem } from "./Encryption/enums";
-import { fileExtensionForMIMEType, assert, AbstractFunction, getUserPreference, setUserPreference } from "../util/util";
+import { assert, AbstractFunction, getUserPreference, setUserPreference } from "../util/util";
+import { fileExtensionForMIMEType } from "../Files/FileType/MIMETypes";
 import { blobToDataURL } from "../util/blob";
 import { convertTextToHTML } from "../util/convertHTML";
 import { isMobile, webMail } from "../build";
@@ -146,7 +147,7 @@ export class EMail extends Message {
   @notifyChangedProperty
   invitationMessage: InvitationMessage = InvitationMessage.None;
   @notifyChangedProperty
-  event: Event | null = null;
+  event: CalEvent | null = null;
 
   constructor(folder: Folder) {
     super();
@@ -710,7 +711,7 @@ export class EMail extends Message {
     } else if (this.folder.specialFolder == SpecialFolder.Sent) {
       moments = [FilterMoment.Outgoing];
     }
-    let rules = account.filterRuleActions.filterOnce(rule => moments.includes(rule.when));
+    let rules = account.filterRuleActions.filterOnce(rule => !rule.server && moments.includes(rule.when));
     for (let rule of rules) {
       try {
         await rule.run(this);

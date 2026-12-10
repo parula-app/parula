@@ -1,5 +1,5 @@
-import { Any, AuthenticatedSafe, CertBag, Certificate, EncryptedData, EncryptedPrivateKeyInfo, OctetString, PBEParams, PFX, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SafeContents, type AlgorithmIdentifier } from "./SMIMEASN1";
-import { sameName } from "./SMIMEVerify";
+import { Any, AuthenticatedSafe, CertBag, Certificate, EncryptedData, EncryptedPrivateKeyInfo, OctetString, PBEParams, PFX, PrivateKeyInfo, SafeContents, type AlgorithmIdentifier } from "./SMIMEASN1";
+import { sameName, isOfKey } from "./SMIMEVerify";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
 import { rc2Decrypt, rc4Decrypt, tripleDESDecrypt } from "./legacyCiphers";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -37,7 +37,7 @@ export class PKCS12 {
     assert(pfx.authSafe.contentType == "data", gt`This file uses an unsupported format`);
     let authSafe = OctetString.decode(pfx.authSafe.content);
     if (pfx.macData) {
-      this.verifyMAC(pfx.macData, authSafe);
+      assert(this.passphraseMatches(pfx.macData, authSafe), gt`Wrong passphrase for this file`);
     } else {
       // Whoever changed the file could also have removed the MAC. Without passphrase, anybody could make the MAC anyway.
       assert(!this.passphrase, gt`This file has no MAC, which would show that nobody changed it`);
@@ -71,17 +71,13 @@ export class PKCS12 {
   }
 
   /** The certificate that matches the private key first, then its issuer, and so on up to the root,
-   * then the rest in file order (all of them, for a key that is not RSA). `addCertificate()` takes
+   * then the rest in file order (all of them, for a key that is neither RSA, KEM nor ML-DSA). `addCertificate()` takes
    * the first as the key's own and the rest as its chain, which `keyStatus()` checks in this order. */
   protected certificatesSortedByChain(): Certificate[] {
     let unsorted = this.certificates.map(der => Certificate.decode(der));
     let privateKeyInfo = PrivateKeyInfo.decode(this.keys[0]);
-    if (privateKeyInfo.privateKeyAlgorithm.algorithm != "rsaEncryption") {
-      return unsorted;
-    }
-    let { n } = RSAPrivateKey.decode(privateKeyInfo.privateKey);
     let sorted: Certificate[] = [];
-    let next = unsorted.find(cert => RSAPublicKey.decode(cert.tbsCertificate.publicKey.subjectPublicKey.data).n == n);
+    let next = unsorted.find(cert => isOfKey(cert.tbsCertificate.publicKey, privateKeyInfo));
     while (next) {
       sorted.push(next);
       unsorted.splice(unsorted.indexOf(next), 1);
@@ -91,23 +87,26 @@ export class PKCS12 {
     return sorted.concat(unsorted);
   }
 
-  /** Checks that the file was not modified, using the MAC over its contents.
-   * This is also where a wrong passphrase shows up. */
-  protected verifyMAC(macData: any, authSafe: Uint8Array) {
+  /** Whether the user needs to enter the passphrase of this file, before `read()` can read it */
+  static needsPassphrase(fileContents: Uint8Array): boolean {
+    let pfx = PFX.decode(fileContents, { berToDER: true });
+    return !!pfx.macData && !new PKCS12("").passphraseMatches(pfx.macData, OctetString.decode(pfx.authSafe.content));
+  }
+
+  /** Whether our passphrase matches the MAC over the file contents, which also shows that nobody modified the file */
+  protected passphraseMatches(macData: any, authSafe: Uint8Array): boolean {
     let hash = sanitize.translate(macData.mac.digestAlgorithm.algorithm, kHashes);
     if (this.macMatches(macData, authSafe, hash)) {
-      return;
+      return true;
     }
     // An empty passphrase and no passphrase at all are 2 different keys, and
     // the file does not say which of them the app that wrote it used, so try
     // the other one as well. This is the only place that can tell them apart.
     if (!this.passphrase) {
       this.passphraseBytes = kNoPassphrase;
-      if (this.macMatches(macData, authSafe, hash)) {
-        return;
-      }
+      return this.macMatches(macData, authSafe, hash);
     }
-    throw new Error(gt`Wrong passphrase for this file`);
+    return false;
   }
 
   protected macMatches(macData: any, authSafe: Uint8Array, hash: Hash): boolean {

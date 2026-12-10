@@ -270,12 +270,20 @@ test("A plaintext mail shows its signature as signature", () => {
   expect(doc(mail.html).body.textContent).toContain("Lunch at 12?");
 });
 
-test("Plaintext signature: Only `-- ` with space, and only if no quote follows it", () => {
+test("Plaintext signature: Only `-- ` with space, and only until a quote", () => {
   let signature = (text: string) => doc(receivedMail(null, text).html).querySelector("footer.signature")?.textContent.trim() ?? null;
   expect(signature("a\n--\nb")).toBeNull();
-  expect(signature("a\n-- \nb\n\n> quote")).toBeNull();
+  expect(signature("a\n-- \nb\n\n> quote")).toBe("b");
+  expect(signature("a\n-- \nb\n\n________________________________\nFrom: Anna\n\nquote")).toBe("b");
+  expect(signature("a\n-- \nb\n\n-----Original Message-----\nFrom: Anna\n\nquote")).toBe("b");
+  expect(signature("a\n-- \nb\n\n-----Ursprüngliche Nachricht-----\nVon: Anna\n\nquote")).toBe("b");
+  // Lines of `-` or `_` in a signature, without a quote header after them
+  expect(signature("a\n-- \nBob\n\n________________________________\nACME Inc.")).toContain("ACME");
+  expect(signature("a\n-- \nBob\n\n-----\nACME Inc.")).toContain("ACME");
+  expect(signature("a\n-- \nBob\n\n_____\nFrom ACME Inc.: Best wishes")).toContain("ACME");
   expect(signature("> quote\n\na\n-- \nb")).toBe("b");
   expect(signature("a\r\n-- \r\nb")).toBe("b");
+  expect(doc(receivedMail(null, "a\n-- \nb\n\n> quote").html).querySelector("blockquote")?.textContent).toContain("quote");
 });
 
 // Sending
@@ -291,7 +299,9 @@ test("Sent mail: Markers in HTML and plaintext, without the composer marker", as
     .toBe("Fred MillerExample Inc.");
   expect(mail.text).toMatch(/^See you at 12\n\n-- \nFred Miller\nExample Inc\.\s*$/);
   let nmMail = await CreateMIME.getNMMail(mail);
-  expect(nmMail.text).toContain("\r\n-- \r\n"); // The `-- ` keeps its space on the wire
+  let textPart = (nmMail.text as { raw: string }).raw;
+  expect(textPart).toContain("format=flowed");
+  expect(textPart).toContain("\r\n-- \r\n"); // The `-- ` keeps its space on the wire
 });
 
 test("Send sanitizes the body, so the signature has no remote images", async () => {
@@ -351,7 +361,7 @@ test("Unlicensed: The Sent by line goes into our signature, and only once", asyn
   expect(footers.length).toBe(1);
   expect(footers[0].textContent).toBe("Fred MillerExample Inc.Sent by © Parula");
   expect(mail.text.match(/^-- $/gm)).toHaveLength(1);
-  expect(mail.text).toMatch(/^-- \nFred Miller\nExample Inc\.\nSent by © Parula/);
+  expect(mail.text).toMatch(/^-- \nFred Miller\nExample Inc\.\nSent by © Parula <https:\/\/parula\.app>$/m);
 
   // Sending again, e.g. after a server error, doesn't add another one
   let sentHTML = mail.rawHTMLDangerous;

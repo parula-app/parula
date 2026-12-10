@@ -9,7 +9,7 @@
   <vbox flex class="form-card lo-card">
     <hbox class="title-row">
       <h1>
-        <span class="title">{$event.title || $t`Untitled *=> Placeholder for an event without a title`}</span>
+        <span class="title value">{$event.title || $t`Untitled *=> Placeholder for an event without a title`}</span>
         <span class="kind">– {kindLabel}</span>
       </h1>
       <hbox class="calendar-name lo-secondary" title={$t`Calendar`}>
@@ -67,7 +67,7 @@
 <EditorToolDialogs {editor} bind:openedTool />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { PersonUID } from "../../../logic/Abstract/PersonUID";
   import { UserError } from "../../../logic/util/util";
   import { EventEditFlow, type SeriesChoice } from "./EventEditFlow";
@@ -98,7 +98,7 @@
   import { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   event.startEditing();
   const appWindow = AppWindow.current();
@@ -248,8 +248,8 @@
         return;
       }
     }
-    // Ctrl+
-    if (keyEvent.ctrlKey && !keyEvent.altKey) {
+    // Ctrl+ (or Cmd+)
+    if ((keyEvent.ctrlKey || keyEvent.metaKey) && !keyEvent.altKey) {
       if (key == "g" && !isIncoming) {
         keyEvent.preventDefault();
         keyEvent.stopPropagation();

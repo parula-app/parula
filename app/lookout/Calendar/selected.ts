@@ -1,4 +1,4 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
 import type { TaggableObject } from "../../logic/Abstract/Tag";
 import type { CalendarPropertiesTab } from "./CalendarPropertiesDialog.svelte";
@@ -44,9 +44,9 @@ export const calendarSearchOptions = AppWindow.perWindow(() => writable<Calendar
   organizerEMail: null,
 }));
 
-export const listedEvents: Collection<Event> = AppWindow.perWindow(appWindow =>
+export const listedEvents: Collection<CalEvent> = AppWindow.perWindow(appWindow =>
   mergeColls(appWindow.uiState(shownCalendars).map(calendar => calendar.events)).filterObservable(event => EventTable.isListed(event)));
-export const allListedEvents: Collection<Event> =
+export const allListedEvents: Collection<CalEvent> =
   mergeColls(appGlobal.calendars.map(calendar => calendar.events)).filterObservable(event => EventTable.isListed(event));
 
 export interface SlotSelection {
@@ -57,7 +57,7 @@ export interface SlotSelection {
 }
 
 export interface EventPeek {
-  event: Event;
+  event: CalEvent;
   anchor: HTMLElement;
 }
 
