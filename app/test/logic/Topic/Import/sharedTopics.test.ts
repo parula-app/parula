@@ -201,3 +201,48 @@ test("The config of a shared topic is sanitized when read", () => {
   expect(hostile.name).toBe("a  b");
   expect(hostile.readonly).toBe(true);
 });
+
+test("The shared copy of a linked email or file, only under the name computed from the link", async () => {
+  let { EMailLink } = await import("../../../../logic/Topic/Link/EMailLink");
+  let { FileLink } = await import("../../../../logic/Topic/Link/FileLink");
+  let { FolderLink } = await import("../../../../logic/Topic/Link/FolderLink");
+  let { Topic } = await import("../../../../logic/Topic/Topic");
+  let hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))),
+    byte => byte.toString(16).padStart(2, "0")).join("").substring(0, 16);
+  await topicFolder("Marketing", "Marketing");
+  let links = path.join(serverDir, "Marketing", ".links");
+  await fs.mkdir(links);
+  let email = new EMailLink(new Topic());
+  email.targetID = "mid:offer@example.com";
+  let file = new FileLink(new Topic());
+  file.targetID = "https://cloud.example.com/Offer.pdf";
+  let other = new EMailLink(new Topic());
+  other.targetID = "mid:other@example.com";
+  let hostile = new EMailLink(new Topic());
+  hostile.targetID = "mid:hostile@example.com";
+  let folder = new FolderLink(new Topic());
+  folder.targetID = "https://cloud.example.com/Docs/";
+  await fs.writeFile(path.join(links, await hash(email.targetID) + ".eml"), "Subject: Offer\r\n\r\nHello\r\n");
+  await fs.writeFile(path.join(links, await hash(file.targetID) + ".pdf"), "%PDF");
+  // Not the type of the link, a folder, not our hash, and a name that is not an extension
+  await fs.writeFile(path.join(links, await hash(hostile.targetID) + ".exe"), "MZ");
+  await fs.mkdir(path.join(links, await hash(hostile.targetID) + ".eml"));
+  await fs.writeFile(path.join(links, "evil.eml"), "x");
+  await fs.writeFile(path.join(links, await hash(folder.targetID) + ".bin"), "x");
+  await fs.writeFile(path.join(links, await hash(file.targetID) + ".pdf.exe"), "MZ");
+  share("1", "/Marketing");
+  let sharedTopics = new SharedTopics();
+  await sharedTopics.refresh();
+  let imp = sharedTopics.available.first;
+
+  let emailFile = await imp.linkContent(email);
+  expect(emailFile.name).toBe(await hash(email.targetID) + ".eml");
+  await emailFile.download();
+  expect(await emailFile.contents.text()).toContain("Subject: Offer");
+  expect((await imp.linkContent(file)).name).toBe(await hash(file.targetID) + ".pdf");
+  expect(await imp.linkContent(other)).toBeNull();
+  expect(await imp.linkContent(hostile)).toBeNull();
+  expect(await imp.linkContent(folder)).toBeNull();
+  // The local copy of the shared file stays in the cache folder of the Files account
+  expect(emailFile.filepathLocal.startsWith(path.join(tempDir, "files", "cloud", account.id) + "/")).toBe(true);
+});
