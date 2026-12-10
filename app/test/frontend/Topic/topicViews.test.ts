@@ -12,6 +12,10 @@ import { DummyMailStorage } from "../../../logic/Mail/Store/DummyMailStorage";
 import { selectedAccount, selectedSearchTab } from "../../../frontend/Mail/Selected";
 import { SearchView } from "../../../frontend/Mail/LeftPane/SearchSwitcher.svelte";
 import MailApp from "../../../frontend/Mail/MailApp.svelte";
+import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
+import { selectedLeftTab } from "../../../frontend/Files/selected";
+import { FilesView } from "../../../frontend/Files/LeftPane/PaneViewSwitcher.svelte";
+import FilesAppD from "../../../frontend/Files/FilesAppD.svelte";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
@@ -104,5 +108,42 @@ test("Mail: The topic view shows the emails of the selected topic, and those of 
   } finally {
     appGlobal.emailAccounts.remove(account);
     selectedAccount.set(null);
+  }
+});
+
+test("Files: The topic view shows the files and folders of the selected topic", async () => {
+  let account = new WebDAVAccount();
+  account.url = "https://cloud.example.com/remote.php/dav/files/fred/";
+  let root = account.newDirectory("Files");
+  root.path = "/";
+  account.rootDirs.add(root);
+  let plans = root.newDirectory("Floor plans");
+  plans.listContents = async () => {};
+  root.subDirs.add(plans);
+  for (let name of ["Offer.pdf", "Invoice.pdf", "Campaign.png"]) {
+    let file = root.newFile(name);
+    file.size = 1000;
+    root.files.add(file);
+  }
+  appGlobal.fileSharingAccounts.add(account);
+  appGlobal.remoteApp = { getIconForFileType: async () => null, getIconForLocalFile: async () => null } as any;
+  try {
+    await project.addLink(plans);
+    await project.addLink(root.files.find(file => file.name == "Offer.pdf"));
+    await marketing.addLink(root.files.find(file => file.name == "Campaign.png"));
+    selectedLeftTab.set(FilesView.Topic);
+    selectedTopic.set(project);
+    let target = mountApp(FilesAppD);
+    await waitFor(() => target.querySelector(".main-pane").textContent.includes("Offer"));
+    let list = target.querySelector(".main-pane").textContent;
+    expect(list).toContain("Floor plans");
+    expect(list).not.toContain("Invoice");
+    expect(list).not.toContain("Campaign");
+
+    showSubtopics.set({ [TopicLinkType.File]: "combined" });
+    await waitFor(() => target.querySelector(".main-pane").textContent.includes("Campaign"));
+  } finally {
+    appGlobal.fileSharingAccounts.remove(account);
+    appGlobal.remoteApp = {} as any;
   }
 });

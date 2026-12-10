@@ -10,6 +10,8 @@
     <RecentList />
   {:else if activeTab == FilesView.Person}
     <PersonsPane bind:listFiles bind:listDirs />
+  {:else if activeTab == FilesView.Topic}
+    <TopicPane bind:listFiles bind:listDirs />
   {:else if activeTab == FilesView.Project}
     <!---->
   {:else if activeTab == FilesView.Search}
@@ -30,6 +32,7 @@
   import SearchPane from "../Search/SearchPane.svelte";
   import RecentList from "./RecentList.svelte";
   import PersonsPane from "./PersonsPane.svelte";
+  import TopicPane from "./TopicPane.svelte";
   import PaneViewSwitcher, { FilesView } from "./PaneViewSwitcher.svelte";
   import { Collection } from 'svelte-collections';
 

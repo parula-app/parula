@@ -311,3 +311,18 @@ test("The emails of a topic, each once, with or without those of its subtopics",
     search.mockRestore();
   }
 });
+
+test("The files of a topic include its folders", async () => {
+  let file = new HarddriveFile();
+  file.setFileName("Offer.pdf");
+  file.path = file.filepathLocal = "/home/fred/Offer.pdf";
+  let folder = myHarddrive.newDirectory("Projects");
+  folder.path = folder.filepathLocal = "/home/fred/Projects/";
+  await topic.addLink(file);
+  await topic.addLink(folder);
+  await topic.addLink(newEMail());
+  let files = await topic.linkTargets(TopicLinkType.File, false);
+  expect(files.length).toBe(2);
+  expect(files.contains(file)).toBe(true);
+  expect(files.contains(folder)).toBe(true);
+});
