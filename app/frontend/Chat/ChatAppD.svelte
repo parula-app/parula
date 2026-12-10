@@ -51,7 +51,7 @@
   import { ArrayColl, mergeColls } from "svelte-collections";
 
   $: accounts = appGlobal.chatAccounts.filterObservable(acc => acc.workspace == $selectedWorkspace || !$selectedWorkspace);
-  $: rooms = $selectedChatView == ChatView.Topic ? ($selectedTopic?.linkTargetsObservable(TopicLinkType.ChatMessage) ?? new ArrayColl()).map(message => (message as ChatMessage).room).unique()
+  $: rooms = $selectedChatView == ChatView.Topic ? ($selectedTopic?.linkTargetsObservable(TopicLinkType.ChatMessage) ?? new ArrayColl()).map(message => (message as ChatMessage).room).filterObservable(room => !!room).unique()
     : $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
   $: messages = $globalSearchTerm
     ? $selectedRoom?.messages.filterObservable(msg => msg.text?.toLowerCase().includes($globalSearchTerm))
