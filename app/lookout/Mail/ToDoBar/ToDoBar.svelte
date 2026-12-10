@@ -182,6 +182,7 @@
     color: var(--lo-fg-secondary);
     font-size: var(--lo-font-size-small);
     font-weight: 600;
+    text-transform: uppercase;
   }
   .event {
     display: flex;

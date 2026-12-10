@@ -219,6 +219,7 @@
     font-size: var(--lo-font-size);
     font-weight: 300;
     letter-spacing: 0.378px;
+    text-transform: uppercase;
   }
   @container (max-height: 400px) {
     .month-name {

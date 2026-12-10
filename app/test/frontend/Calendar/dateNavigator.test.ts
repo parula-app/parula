@@ -42,8 +42,8 @@ test("Stacked months show the neighbor month's days only at the outer ends", () 
 
 test("Weekday labels with 2 letters", () => {
   let month = new DateNavigatorMonth(new Date(2026, 9, 15));
-  expect(month.weekdayLabels("en-US")).toEqual(["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]);
-  expect(month.weekdayLabels("de")).toEqual(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]);
+  expect(month.weekdayLabels("en-US")).toEqual(["MO", "TU", "WE", "TH", "FR", "SA", "SU"]);
+  expect(month.weekdayLabels("de")).toEqual(["MO", "DI", "MI", "DO", "FR", "SA", "SO"]);
 });
 
 test("Days with events, including multi-day and all-day events", () => {

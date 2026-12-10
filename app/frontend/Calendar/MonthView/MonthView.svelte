@@ -79,6 +79,7 @@
     color: #8B8B8B;
     opacity: 70%;
     letter-spacing: 0.378px;
+    text-transform: uppercase;
     font-weight: 300;
   }
   .month-view :global(.date-range) {

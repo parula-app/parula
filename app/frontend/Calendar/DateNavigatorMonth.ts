@@ -34,7 +34,7 @@ export class DateNavigatorMonth {
 
   weekdayLabels(locale: string): string[] {
     let format = new Intl.DateTimeFormat(locale, { weekday: "short" });
-    return this.weeks[0].map(day => format.format(day).replace(/\.$/, "").slice(0, 2));
+    return this.weeks[0].map(day => format.format(day).replace(/\.$/, "").slice(0, 2).toLocaleUpperCase(locale));
   }
 
   next(direction: number): DateNavigatorMonth {
