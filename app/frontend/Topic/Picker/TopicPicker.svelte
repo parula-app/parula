@@ -20,7 +20,7 @@
         <Scroll>
           {#if search}
             {#each found as topic (topic.id)}
-              <TopicPickerRow {topic} path={pathOf(topic.parent)} {...rowProps(topic, linkedTopics, selected, pinnedTopics)} />
+              <TopicPickerRow {topic} path={breadcrumbs(topic.parent)} {...rowProps(topic, linkedTopics, selected, pinnedTopics)} />
             {:else}
               <hbox class="none">{$t`No topic called ${search}`}</hbox>
             {/each}
@@ -191,7 +191,7 @@
   }
 
   /** E.g. "Work › Project › " */
-  function pathOf(parent: Topic): string {
+  function breadcrumbs(parent: Topic): string {
     let names: string[] = [];
     for (let topic = parent; topic?.parent; topic = topic.parent) {
       names.unshift(topic.name + " › ");

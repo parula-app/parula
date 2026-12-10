@@ -4,11 +4,11 @@
     <hbox class="title selectable font-normal">
       {$event.title ?? ""}
     </hbox>
-    <LinkedTopics target={event} />
   </hbox>
   <vbox class="details-grid">
     <DetailsGrid {event} />
   </vbox>
+  <LinkedTopics target={event} />
   {#if $tags.hasItems}
     <hbox class="tags">
       <TagSelector tags={$tags} canAdd={false} />
@@ -63,7 +63,8 @@
     margin: 20px 16px;
   }
   .attachments,
-  .tags {
+  .tags,
+  .event-display > :global(.linked-topics) {
     margin: 0px 12px 12px 12px;
   }
 </style>
