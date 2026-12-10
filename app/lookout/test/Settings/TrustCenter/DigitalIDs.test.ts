@@ -71,8 +71,8 @@ test("Get a Digital ID creates an OpenPGP key, which Export and Import can save 
   expect(account.save).toHaveBeenCalledOnce();
 
   let laptop = makeIdentity().identity;
-  let file = key.privateKeyAsFile();
-  let imported = await importDigitalID(laptop, file, key.passphrase, " Fred's key ");
+  let file = await key.privateKeyAsFile();
+  let [imported] = await importDigitalID(laptop, file, key.passphrase, " Fred's key ");
   expect(imported.id).toBe(key.id);
   expect(imported.name).toBe("Fred's key");
   await importDigitalID(laptop, file, key.passphrase, "");

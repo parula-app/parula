@@ -4,6 +4,7 @@ import type { MailIdentity } from "../../MailIdentity";
 import { SMIMEPublicKey, splitPEM } from "./SMIMEPublicKey";
 import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, Extensions, SubjectAlternativeName, KeyUsage, ExtKeyUsage, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo } from "./SMIMEASN1";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
+import { PKCS12 } from "./PKCS12";
 import { decrypt, padFF } from "./SMIMERSAES";
 import { KEMAlgorithm, kemDecapsulate, kemEncapsulate, kemPublicKey } from "./SMIMEKEM";
 import { SignatureKeyAlgorithm, dsaPublicKey, dsaSign, dsaVerify } from "./SMIMEDSA";
@@ -126,11 +127,21 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     };
   }
 
-  /** With our certificate and its CAs, which the key needs to decrypt and sign after the user imports the file again */
-  privateKeyAsFile(): File {
-    let cas = this.chain.contents.map(ca => ca.certificate);
-    let chain = [this.privateKeyArmored, this.certificate, ...cas].filter(Boolean);
-    return this.keyAsFile(chain.join("\n"), "application/pkcs8", "SecretKey", "key");
+  /**
+   * A .p12 file with this key and our separate key for encryption, if we have one, both under the passphrase of this key,
+   * with their certificates and CAs, which the keys need to decrypt and sign after an import. Other mail apps import it, too.
+   */
+  async privateKeyAsFile(): Promise<File> {
+    let p12 = new PKCS12(this.passphrase ?? "");
+    let certificates = new Set<string>();
+    for (let key of this.keyParts as SMIMEPrivateKey[]) {
+      p12.keys.push(await key.decryptKeyPKCS8());
+      for (let certificate of [key.certificate, ...key.chain.contents.map(ca => ca.certificate)].filter(Boolean)) {
+        certificates.add(certificate);
+      }
+    }
+    p12.certificates = [...certificates].map(certificate => Any.decodePEM(certificate, { label: "CERTIFICATE" }));
+    return new File([await p12.write()], this.keyFilename("SecretKey", "p12"), { type: "application/x-pkcs12" });
   }
 
   publicKey(): SMIMEPublicKey {

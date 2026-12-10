@@ -8,7 +8,8 @@ import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIM
 import { SMIMEPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { kemPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEKEM";
 import { dsaPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDSA";
-import { getPublicKeyForPersonUID, getMyKeyByFingerprint, getMyPrivateKeys } from "../../../../../logic/Mail/Encryption/KeyUtils";
+import { getPublicKeyForPersonUID, getMyKeyByFingerprint, getMyPrivateKeys, importPrivateKey, readPrivateKeyFile } from "../../../../../logic/Mail/Encryption/KeyUtils";
+import { encryptPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/PBES2";
 import { Any, Attribute, BasicConstraints, Certificate, EnvelopedData, KEMRecipientInfo, KeyUsage, MLPrivateKey, Null, PrivateKeyInfo, SignedData, SMIMEEncryptionKeyPreference, SubjectAlternativeName, SubjectPublicKeyInfo, TBSCertificate } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import { base64ToUint8Array } from "../../../../../logic/util/blob";
@@ -244,6 +245,24 @@ describe("Our key for encryption", () => {
     expect(getMyPrivateKeys(identity)).toEqual([]);
   });
 
+  test("is exported with its signing key in one .p12 file, under the passphrase of the signing key, and pairs with it again on import", async () => {
+    let signingKey = await rsaKey(ca, "bob@example.com", kDigitalSignature, "Bob's passphrase");
+    setKeys(bob, signingKey, bobMLKEM);
+    let mime = await send(bob, signingKey, await carol());
+    let file = await signingKey.privateKeyAsFile();
+    // As the import in Settings does it
+    bob.encryptionPrivateKeys.clear();
+    for (let fileContent of await readPrivateKeyFile(file, "Bob's passphrase")) {
+      (await importPrivateKey(fileContent, "Bob's passphrase")).addToIdentity(bob);
+    }
+    expect(bob.encryptionPrivateKeys.contents.map(key => key.fingerprint)).toEqual([signingKey.fingerprint]);
+    let encryptionKey = (bob.encryptionPrivateKeys.first as SMIMEPrivateKey).encryptionKey;
+    expect(encryptionKey?.fingerprint).toBe(bobMLKEM.fingerprint);
+    expect(encryptionKey.chain.contents.map(cert => cert.fingerprint)).toEqual(bobMLKEM.chain.contents.map(cert => cert.fingerprint));
+    // Our copy went only to the ML-KEM key
+    expect((await receive(mime, "bob@example.com", "Bob")).text).toContain("Köln");
+  });
+
   test("after a renewal of both certificates, the new ones are together, and the old ones, too, in either order of import, and our copy goes to the new one", async () => {
     let { oldRSA, oldMLKEM } = await oldKeys();
     setKeys(bob, oldRSA, oldMLKEM);
@@ -384,7 +403,7 @@ async function leafCertificate(ca: TestCA, emailAddress: string, publicKey: Subj
   }]);
 }
 
-async function newRSAKey(): Promise<{ privateKey: CryptoKey, publicKey: SubjectPublicKeyInfo, pkcs8: Uint8Array }> {
+async function newRSAKey(): Promise<{ privateKey: CryptoKey, publicKey: SubjectPublicKeyInfo, pkcs8: Uint8Array<ArrayBuffer> }> {
   let { privateKey, publicKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: Uint8Array.of(1, 0, 1), hash: "SHA-256" }, true, ["sign", "verify"]);
   return {
     privateKey,
@@ -393,10 +412,11 @@ async function newRSAKey(): Promise<{ privateKey: CryptoKey, publicKey: SubjectP
   };
 }
 
-/** A new RSA key, with a certificate from the CA */
-async function rsaKey(ca: TestCA, emailAddress: string, keyUsage: number): Promise<SMIMEPrivateKey> {
+/** A new RSA key, with a certificate from the CA, protected with the passphrase, if there is one */
+async function rsaKey(ca: TestCA, emailAddress: string, keyUsage: number, passphrase?: string): Promise<SMIMEPrivateKey> {
   let { publicKey, pkcs8 } = await newRSAKey();
-  return await SMIMEPrivateKey.importPrivateKey(Any.encodePEM(pkcs8, { label: "PRIVATE KEY" }) + "\n" + await leafCertificate(ca, emailAddress, publicKey, keyUsage) + "\n" + ca.certificate);
+  let privateKey = passphrase ? await encryptPrivateKey(pkcs8, passphrase) : Any.encodePEM(pkcs8, { label: "PRIVATE KEY" });
+  return await SMIMEPrivateKey.importPrivateKey(privateKey + "\n" + await leafCertificate(ca, emailAddress, publicKey, keyUsage) + "\n" + ca.certificate, passphrase);
 }
 
 /** A new ML-DSA-65 key, with a certificate from the CA, only for signing */

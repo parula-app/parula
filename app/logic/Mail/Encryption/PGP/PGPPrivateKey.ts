@@ -65,7 +65,7 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
     return publicKey;
   }
 
-  privateKeyAsFile(): File {
+  async privateKeyAsFile(): Promise<File> {
     return this.keyAsFile(this.privateKeyArmored, "application/pgp-secret-keys", "SecretKey", "asc");
   }
 

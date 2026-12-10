@@ -66,6 +66,7 @@ const oids = {
   "1.2.840.113549.1.9.16.3.29": "hkdfWithSHA384",
   "1.2.840.113549.1.9.16.3.30": "hkdfWithSHA512",
   "1.2.840.113549.1.9.16.13.3": "oriKEM",
+  "1.2.840.113549.1.9.21": "localKeyId",
   "1.2.840.113549.1.9.22.1": "x509Certificate",
   "1.2.840.113549.1.12.1.1": "pbeWithSHAAnd128BitRC4",
   "1.2.840.113549.1.12.1.2": "pbeWithSHAAnd40BitRC4",
@@ -845,7 +846,7 @@ const SafeBag = define("SafeBag", function() {
   this.seq().obj(
     this.key("bagId").objid(oids),
     this.key("bagValue").explicit(0).any(),
-    // Only names and IDs, which we do not need
+    // Names and IDs, e.g. the `localKeyId` that links a key and its certificate, as an `Attribute` each
     this.key("bagAttributes").optional().setof(Any),
   );
 });

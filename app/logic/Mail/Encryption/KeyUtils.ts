@@ -170,19 +170,19 @@ export function getEncryptionSystem(mail: EMail): EncryptionSystem | null {
 /**
  * Reads the key file that the user picked.
  * .p12 files, also called .pfx, are binary and encrypted, so they are
- * converted here into the PEM that `importPrivateKey()` reads.
- * @returns the contents of the file, as PEM
+ * converted here into the PEM that `importPrivateKey()` reads, one for each key in the file.
+ * @returns the contents of the file, as PEM, one for each key
  */
-export async function readPrivateKeyFile(file: File, passphrase: string): Promise<string> {
+export async function readPrivateKeyFile(file: File, passphrase: string): Promise<string[]> {
   let fileContents = new Uint8Array(await file.arrayBuffer());
   // PEM and ASCII armor start with the "-----BEGIN " line,
   // whereas a .p12 file starts with the ASN.1 tag for a sequence.
   if (fileContents[0] != 0x30) {
-    return new TextDecoder().decode(fileContents);
+    return [new TextDecoder().decode(fileContents)];
   }
   let p12 = new PKCS12(passphrase);
   await p12.read(fileContents);
-  return await p12.toPEM();
+  return await p12.toPEMs();
 }
 
 /** Whether the user needs to enter the passphrase of the key file that they picked,
