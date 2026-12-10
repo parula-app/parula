@@ -91,7 +91,13 @@ test("Mail: The topic view shows the emails of the selected topic and its subtop
   let inbox = new Folder(account);
   inbox.name = "Inbox";
   inbox.specialFolder = SpecialFolder.Inbox;
+  inbox.countTotal = 1000;
   account.rootFolders.add(inbox);
+  let sent = new Folder(account);
+  sent.name = "Sent";
+  sent.countTotal = 234;
+  account.rootFolders.add(sent);
+  Object.defineProperty(account, "isLoggedIn", { value: true }); // shows the count
   for (let subject of ["Offer", "Ad campaign", "Newsletter"]) {
     let email = inbox.newEMail();
     email.messageID = subject.replace(" ", ".") + "@example.com";
@@ -112,6 +118,7 @@ test("Mail: The topic view shows the emails of the selected topic and its subtop
     await waitFor(() => !texts(target, ".message-list .subject").includes("Newsletter"));
     expect(texts(target, ".message-list .subject")).toContain("Offer");
     expect(texts(target, ".message-list .subject")).toContain("Ad campaign");
+    expect(target.querySelector(".msg-count").textContent).toContain("1234"); // of all emails
 
     selectedTopic.set(null); // Without a topic, no emails
     await waitFor(() => !texts(target, ".message-list .subject").length);
