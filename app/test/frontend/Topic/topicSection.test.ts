@@ -9,9 +9,9 @@ import { selectedFile } from "../../../frontend/Files/selected";
 import FilesAppD from "../../../frontend/Files/FilesAppD.svelte";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
-import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
 import type { Topic } from "../../../logic/Topic/Topic";
-import TopicSection from "../../../frontend/Topic/Page/TopicSection.svelte";
+import TopicPersonsSection from "../../../frontend/Topic/Link/TopicPersonsSection.svelte";
+import TopicFilesSection from "../../../frontend/Topic/Link/TopicFilesSection.svelte";
 import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
 import { getParams, history, selectedApp } from "../../../frontend/AppsBar/selectedApp";
 import { waitFor } from "../../logic/util/waitFor";
@@ -46,7 +46,7 @@ beforeEach(async () => {
 function mountContacts(): HTMLElement {
   let target = document.createElement("div");
   document.body.append(target);
-  mount(TopicSection, { target, props: { topic: project, type: TopicLinkType.Person, app: contactsMustangApp } });
+  mount(TopicPersonsSection, { target, props: { topic: project, app: contactsMustangApp } });
   flushSync();
   return target;
 }
@@ -116,7 +116,7 @@ test("Without contacts, only a button to add contacts, also several at once", as
   let empty = await project.newChild("Empty");
   let target = document.createElement("div");
   document.body.append(target);
-  mount(TopicSection, { target, props: { topic: empty, type: TopicLinkType.Person, app: contactsMustangApp, hasItems: false } });
+  mount(TopicPersonsSection, { target, props: { topic: empty, app: contactsMustangApp, hasItems: false } });
   flushSync();
   expect(target.querySelector(".header")).toBeNull();
   button(target, "People").click();
@@ -172,7 +172,7 @@ test("The Files section has the folders and files of the topic", async () => {
     await project.addLink(offer);
     let target = document.createElement("div");
     document.body.append(target);
-    mount(TopicSection, { target, props: { topic: project, type: TopicLinkType.File, app: filesMustangApp } });
+    mount(TopicFilesSection, { target, props: { topic: project, app: filesMustangApp } });
     flushSync();
     await waitFor(() => target.textContent.includes("Floor plans"));
     expect(target.textContent).toContain("Offer");
@@ -205,7 +205,7 @@ test("The Files app shows the folders and files of the topic, and keeps a file i
     await project.addLink(offer);
     let section = document.createElement("div");
     document.body.append(section);
-    mount(TopicSection, { target: section, props: { topic: project, type: TopicLinkType.File, app: filesMustangApp } });
+    mount(TopicFilesSection, { target: section, props: { topic: project, app: filesMustangApp } });
     flushSync();
     await waitFor(() => section.textContent.includes("Floor plans"));
     button(section, "Show in Files").click();
