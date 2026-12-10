@@ -6,7 +6,7 @@ function isPrefixFree(tips: string[]): boolean {
 }
 
 test("Tabs get single letters like Office, avoiding the reserved File key", () => {
-  let tips = assignKeyTips(["Home", "Send / Receive", "Folder", "View"], ["F"], true);
+  let tips = assignKeyTips(["Home", "Sync", "Folder", "View"], ["F"], true);
   expect(tips).toEqual(["H", "S", "O", "V"]);
 });
 
@@ -33,7 +33,7 @@ test("Tips are unique and prefix-free also for many similar labels", () => {
 
 test("Labels are reduced to their Latin letters, accents removed", () => {
   expect(keyTipLetters("Ünread 2")).toEqual(["U", "N", "R", "E", "A", "D"]);
-  expect(keyTipWords("Send / Receive")).toEqual([["S", "E", "N", "D"], ["R", "E", "C", "E", "I", "V", "E"]]);
+  expect(keyTipWords("Sync")).toEqual([["S", "Y", "N", "C"]]);
 });
 
 test("Quick Access Toolbar tips count 1 to 9, then 09 down to 01, then 0A", () => {

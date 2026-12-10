@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../../logic/app";
 import { appGlobal } from "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { Calendar } from "../../../../logic/Calendar/Calendar";
 import { Addressbook } from "../../../../logic/Contacts/Addressbook";
 import { ContactEntry, Person } from "../../../../logic/Abstract/Person";
@@ -25,8 +25,8 @@ function inDays(days: number, hour: number): Date {
   return new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, hour);
 }
 
-function newEvent(title: string, days: number): Event {
-  let event = new Event();
+function newEvent(title: string, days: number): CalEvent {
+  let event = new CalEvent();
   event.title = title;
   event.startTime = inDays(days, 10);
   event.endTime = inDays(days, 11);

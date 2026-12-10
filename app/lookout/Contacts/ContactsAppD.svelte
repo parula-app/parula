@@ -232,21 +232,22 @@
       return;
     }
     let isTextField = target?.closest?.("input, textarea, select, [contenteditable]");
-    if (event.key == "Delete" && !isTextField && !event.ctrlKey && !event.altKey && selectedContacts.hasItems) {
+    let isCtrl = event.ctrlKey || event.metaKey;
+    if (event.key == "Delete" && !isTextField && !isCtrl && !event.altKey && selectedContacts.hasItems) {
       event.preventDefault();
       catchErrors(deleteSelected);
     } else if (event.key == "Escape" && !isTextField && isSearch) {
       event.preventDefault();
       closeSearch();
-    } else if (event.ctrlKey && !event.altKey && event.key.toLowerCase() == "n" && !event.shiftKey ||
-        event.ctrlKey && !event.altKey && event.key.toLowerCase() == "c" && event.shiftKey) {
+    } else if (isCtrl && !event.altKey && event.key.toLowerCase() == "n" && !event.shiftKey ||
+        isCtrl && !event.altKey && event.key.toLowerCase() == "c" && event.shiftKey) {
       event.preventDefault();
       catchErrors(() => ContactActions.newContact($selectedAddressbook));
-    } else if (event.ctrlKey && !event.altKey && event.shiftKey && event.key.toLowerCase() == "l") {
+    } else if (isCtrl && !event.altKey && event.shiftKey && event.key.toLowerCase() == "l") {
       event.preventDefault();
       catchErrors(() => ContactActions.newGroup($selectedAddressbook));
-    } else if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() == "e" ||
-        event.key == "F3" && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+    } else if (isCtrl && !event.altKey && !event.shiftKey && event.key.toLowerCase() == "e" ||
+        event.key == "F3" && !isCtrl && !event.altKey && !event.shiftKey) {
       event.preventDefault();
       focusSearch();
     }

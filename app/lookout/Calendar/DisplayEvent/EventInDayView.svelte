@@ -13,7 +13,7 @@
     <vbox class="all-day">
       {#each allDayItems as item}
         <hbox class="event status-{item.look.status}" class:current={item.isCurrent}
-          style:--event-color={item.event.color ?? item.event.calendar?.color ?? "var(--lo-accent)"} title={item.look.tooltip(locale)}>
+          style:--event-color={item.event.tags.first?.color ?? item.event.color ?? item.event.calendar?.color ?? "var(--lo-accent)"} title={item.look.tooltip(locale)}>
           <hbox class="bar" />
           <span class="title">{item.look.title}</span>
         </hbox>
@@ -33,7 +33,7 @@
         {/each}
         {#each timedItems as item}
           <hbox class="event status-{item.look.status}" class:current={item.isCurrent}
-            style:--event-color={item.event.color ?? item.event.calendar?.color ?? "var(--lo-accent)"}
+            style:--event-color={item.event.tags.first?.color ?? item.event.color ?? item.event.calendar?.color ?? "var(--lo-accent)"}
             style:top="{item.top}px" style:height="{Math.max(item.height - 1, 14)}px"
             style:left="calc({item.lane} * 100% / {item.lanes})" style:width="calc(100% / {item.lanes} - 2px)"
             title={item.look.tooltip(locale)}>
@@ -47,14 +47,14 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { appGlobal } from "../../../logic/app";
   import { DayPreviewLayout } from "./EventInDayView";
   import { HourLabel } from "../DayView/HourLabel";
   import CalendarIcon from "lucide-svelte/icons/calendar-days";
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let onShowInCalendar: () => void = null;
 
   const kHourHeight = 36;

@@ -5,6 +5,7 @@ import { appGlobal } from "../../../logic/app";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
 import { ContactEntry, Person } from "../../../logic/Abstract/Person";
 import ContactsAppD from "../../Contacts/ContactsAppD.svelte";
+import { ContactActions } from "../../Contacts/ContactActions";
 import { LetterIndex } from "../../Contacts/LetterIndex";
 import { defaultContactSearchOptions } from "../../Contacts/ContactSearch";
 import { ContactView } from "../../Contacts/Person/ContactColumns";
@@ -112,4 +113,12 @@ test("Refining the search shows only the matching contacts, and a new match appe
   newPerson("Dora Klein");
   flushSync();
   expect(cardNames()).toEqual(["Anton Weber", "Carla Diaz"]);
+});
+
+test("Ctrl+N and, on Mac, Cmd+N create a new contact", () => {
+  let newContact = vi.spyOn(ContactActions, "newContact").mockImplementation(() => {});
+  for (let init of [{ ctrlKey: true }, { metaKey: true }]) {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "n", cancelable: true, bubbles: true, ...init }));
+  }
+  expect(newContact).toHaveBeenCalledTimes(2);
 });

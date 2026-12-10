@@ -38,7 +38,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { SMLData } from "../../../logic/Mail/SML/SMLData";
   import { FreeBusy } from "../../../logic/Calendar/FreeBusy";
   import type { EventEditFlow } from "./EventEditFlow";
@@ -57,7 +57,7 @@
   import CalendarIcon from "lucide-svelte/icons/calendar";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let flow: EventEditFlow;
   export let timeEditor: EventTimeEditor;
   export let sendLabel: string;

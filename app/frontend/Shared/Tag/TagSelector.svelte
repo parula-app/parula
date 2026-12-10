@@ -1,7 +1,8 @@
 <vbox>
-  <hbox class="tag-list">
-    {#each $tags.each as tag}
-      <TagBubble {tag}
+  <hbox class="tag-list" class:compact>
+    {#each (expanded ? $tags : $selectedTags).each as tag}
+      <TagBubble {tag} {compact}
+        circle={compact && $tags.length > 2}
         selected={$partialTags?.contains(tag) ? null : $selectedTags?.contains(tag)}
         on:click={() => catchErrors(() => onSelectToggle(tag))}
         >
@@ -9,7 +10,7 @@
       </TagBubble>
     {/each}
 
-    {#if canAdd && !isAdding}
+    {#if canAdd && !isAdding && expanded}
       <vbox class="buttons">
         <RoundButton
           label={$t`Add`}
@@ -18,6 +19,19 @@
           classes="small plain"
           iconSize="12px"
           padding="2px"
+          />
+      </vbox>
+    {/if}
+    {#if collapsible}
+      <vbox class="buttons">
+        <RoundButton
+          label={expanded ? $t`Collapse` : $t`Expand`}
+          onClick={() => expanded = !expanded }
+          icon={expanded ? CollapseIcon : ExpandIcon}
+          classes="small plain"
+          iconSize="12px"
+          padding="2px"
+          border={false}
           />
       </vbox>
     {/if}
@@ -36,6 +50,8 @@
   import TagAdd from "./TagAdd.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
   import AddIcon from "lucide-svelte/icons/plus";
+  import ExpandIcon from "lucide-svelte/icons/chevron-down";
+  import CollapseIcon from "lucide-svelte/icons/chevron-up";
   import { catchErrors } from "../../Util/error";
   import type { SetColl } from "svelte-collections";
   import { t } from "../../../l10n/l10n";
@@ -48,10 +64,20 @@
   export let partialTags: SetColl<Tag> = undefined;
   export let object: TaggableObject | undefined = undefined;
   export let canAdd = true;
+  /** For message lists: In one line, with short names, and only colored circles when there are many tags */
+  export let compact = false;
+  /** Show only the selected tags, and a chevron that shows all tags until the user picks one */
+  export let collapsible = false;
+
+  /** Whether all tags are shown, or only the selected tags */
+  let expanded = !collapsible || selectedTags.isEmpty;
 
   async function onSelectToggle(tag: Tag) {
     if (!selectedTags) {
       return;
+    }
+    if (collapsible) {
+      expanded = false;
     }
     if (selectedTags.contains(tag)) {
       if (object) {
@@ -88,6 +114,13 @@
 <style>
   .tag-list {
     flex-wrap: wrap;
+  }
+  .tag-list:not(.compact) {
+    max-height: calc(5 * 24px); /* 5 lines of tags */
+    overflow-y: auto;
+  }
+  .tag-list.compact {
+    flex-wrap: nowrap;
   }
   .buttons {
     margin-inline-start: 6px;

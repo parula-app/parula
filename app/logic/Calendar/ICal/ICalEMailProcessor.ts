@@ -14,7 +14,7 @@ export class ICalEMailProcessor extends EMailProcessor {
     let invitationStr = await invitationBlob.text();
     let ics = new ICalParser(invitationStr);
     email.invitationMessage = iTIPMethod(ics);
-    const { InvitationEvent } = await import("../Invitation/InvitationEvent"); // avoid circular import: InvitationEvent extends Event
+    const { InvitationEvent } = await import("../Invitation/InvitationEvent"); // avoid circular import: InvitationEvent extends CalEvent
     let event = new InvitationEvent();
     let vevent = ics.containers.vcalendar?.[0].containers.vevent?.[0];
     if (!vevent) {

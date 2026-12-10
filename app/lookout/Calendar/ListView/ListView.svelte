@@ -36,7 +36,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { EventTable, EventTableColumn, EventTableGrouping } from "./EventTable";
   import { getLocalStorage } from "../../../frontend/Util/LocalStorage";
   import { calendarSearchOptions, CalendarCurrentView, CalendarSearchScope } from "../selected";
@@ -52,7 +52,7 @@
   import { derived } from "svelte/store";
   import { t } from "../../../l10n/l10n";
 
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
 
   const listColumns = getLocalStorage<EventTableColumn[]>("lookout.calendar.list.columns", EventTable.defaultColumns);
   const sortColumn = getLocalStorage<EventTableColumn>("lookout.calendar.list.sortColumn", EventTableColumn.Start);
@@ -111,7 +111,7 @@
   }
 
   async function onKeyDown(keyEvent: KeyboardEvent) {
-    if (keyEvent.key != "ArrowDown" && keyEvent.key != "ArrowUp" || keyEvent.ctrlKey || keyEvent.altKey || !shownEvents.length) {
+    if (keyEvent.key != "ArrowDown" && keyEvent.key != "ArrowUp" || keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.altKey || !shownEvents.length) {
       return;
     }
     keyEvent.preventDefault();

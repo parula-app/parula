@@ -276,6 +276,15 @@ export class Person extends ContactBase {
     }
   }
 
+  /** Whether the user entered nothing, e.g. in a new contact */
+  get isEmpty(): boolean {
+    return [this.name, this.firstName, this.lastName, this.position, this.department, this.company, this.notes?.trim(), this.picture]
+      .every(value => !value) &&
+      [this.groups, this.emailAddresses, this.chatAccounts, this.phoneNumbers, this.streetAddresses, this.urls, this.custom]
+        .every(entries => entries.contents.every(entry => !entry.value)) &&
+      this.encryptionPublicKeys.isEmpty;
+  }
+
   /** The contact information as human-readable text, e.g. for the clipboard.
    * The notes are left out, because they are private remarks about the person. */
   toPlaintext(): string {

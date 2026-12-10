@@ -1,6 +1,10 @@
 import { MustangApp } from "../AppsBar/MustangApp";
 import { openApp } from "../AppsBar/selectedApp";
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
+import type { Topic } from "../../logic/Topic/Topic";
+import { CalendarView, selectedCalendarView } from "./selected";
+import { AppWindow } from "../MainWindow/AppWindow";
+import EventWindow from "./DisplayEvent/EventWindow.svelte";
 import CalendarIcon from "../Calendar/CalendarIcon.svelte";
 import EditIcon from "lucide-svelte/icons/pencil";
 import { derived } from "svelte/store";
@@ -12,7 +16,7 @@ export class CalendarMustangApp extends MustangApp {
   icon = CalendarIcon;
   appURL = "/calendar";
 
-  showEvent(event: Event) {
+  showEvent(event: CalEvent) {
     let edit = calendarMustangApp.subApps.find(app => app.windowParams?.event == event);
     if (!edit) {
       edit = new CalendarEventMustangApp();
@@ -23,8 +27,17 @@ export class CalendarMustangApp extends MustangApp {
     openApp(edit, edit.windowParams);
   }
 
+  showTopic(topic: Topic) {
+    AppWindow.current().mainWindow.uiState(selectedCalendarView).set(CalendarView.Topic);
+    super.showTopic(topic);
+  }
+
+  async showEventInNewWindow(event: CalEvent) {
+    await AppWindow.current().open(EventWindow, { event }, 1000);
+  }
+
   /** Closes the full window that `showEvent()` opened, if any */
-  closeEvent(event: Event) {
+  closeEvent(event: CalEvent) {
     let window = this.subApps.find(app => app instanceof CalendarEventMustangApp && app.windowParams.event == event);
     this.subApps.remove(window);
   }

@@ -186,15 +186,22 @@ class Sanitize {
     */
   }
 
-  regexpFilename = /[^\p{Letter}\p{Number}\.\-_ ]/gu;
-  regexpFilename_ASCII = /[^a-zA-Z0-9\.\-_ ]/g;
+  // Kept characters are allowed on Windows, macOS and Linux file systems, and in a URL path. Removed, e.g.:
+  // ~ (Windows 8.3 short names like `GIT~1`), $ ` (shell expansion), # % [ ] { } ^ (URL), ; = (URL parameters),
+  // + @ (common in UIDs, which CalDAV and CardDAV put into a URL with this, and servers encode them differently)
+  regexpFilename = /[^\p{Letter}\p{Number}\p{Mark}\.\-_ '(),&!]/gu;
+  regexpFilename_ASCII = /[^a-zA-Z0-9\.\-_ '(),&!]/g;
 
   /** Removes potentially dangerous parts of the file name, e.g.
-   * \ / : . ' " ! ? * |
+   * \ / : " ? * | ~ $ # %
+   * and refuses `.` and `..`. Puts `_` before Windows device names, e.g. `NUL.txt`.
    * See <https://kizu514.com/blog/forbidden-file-names-on-windows-10/>
    * but there are many others. */
   filename(unchecked: string | null | undefined, fallback: string | null | Symbol = throwErrors): string {
     let filename = this.nonemptystring(unchecked, fallback);
+    if (!filename) {
+      return filename;
+    }
     try {
       filename = filename.replace(this.regexpFilename, "").trim();
     } catch (ex) { // node.js mobile: No Unicode regexp support
@@ -203,29 +210,34 @@ class Sanitize {
       }
       filename = filename.replace(this.regexpFilename_ASCII, "").trim();
     }
+    // Windows drops dots and spaces at the end, so `evil.exe.` would be `evil.exe` on disk. `.` and `..` become empty.
+    while (filename.endsWith(".")) {
+      filename = filename.slice(0, -1).trimEnd();
+    }
     if (!filename) {
       return haveError("Filename cannot have only punctuation and control characters", unchecked, fallback);
     }
-    const kDeviceNames = ['NUL', 'AUX', 'PRN', 'CON', 'COM', 'LPT', 'COM1', 'LPT1', 'COM2', 'LPT2'];
-    if (filename.length < 5 && kDeviceNames.includes(filename)) {
-      return haveError("Filename cannot be a Windows device name", unchecked, fallback);
+    // Windows opens the device instead of a file, in any case and with any extension, e.g. `nul.txt`.
+    // <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>
+    let device = filename.split(".")[0].trim().toUpperCase();
+    if (["CON", "PRN", "AUX", "NUL"].includes(device) ||
+        ["COM", "LPT"].includes(device.substring(0, 3)) && device.length == 4 && "0123456789¹²³".includes(device[3])) {
+      filename = "_" + filename; // Not an error, because it's a normal name on Linux and macOS, e.g. `aux.c`
     }
     // TODO Unix `/dev/`, `/proc/`, `/sys/` etc.
     return filename;
   }
 
-  /** Removes potentially dangerous parts of the directory name,
-   * including "//" and ".."
+  /** Removes potentially dangerous parts of the directory path, e.g. `..`, with `filename()` for each folder
    * @param allowRoot if true, allow the path to start with "/", otherwise strip it
    */
   dirname(unchecked: string | null | undefined, allowRoot = false, fallback: string | null | Symbol = throwErrors): string {
-    let dirname = this.filename(unchecked.replaceAll("/", "𓆏"), fallback).replaceAll("𓆏", "/");
-    dirname = dirname.replaceAll("..", ".-.");
-    dirname = dirname.replaceAll("//", "/");
-    if (!allowRoot && dirname.startsWith("/")) {
-      dirname = dirname.substring(1);
+    let dirname = this.nonemptystring(unchecked, fallback);
+    if (!dirname) {
+      return dirname;
     }
-    return dirname;
+    let names = dirname.split("/").map(name => this.filename(name, null)).filter(name => name);
+    return (allowRoot && dirname.startsWith("/") ? "/" : "") + names.join("/");
   }
 
   /**

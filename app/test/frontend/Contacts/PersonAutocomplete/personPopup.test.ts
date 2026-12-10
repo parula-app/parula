@@ -14,6 +14,7 @@ import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import sql from "../../../../../lib/rs-sqlite";
 
 const kEMailAddress = "fred@example.com";
+const kNewEMailAddress = "frederic@example.com";
 const kGuessedName = "Fred";
 const kRealName = "Frederic Smith";
 
@@ -121,6 +122,31 @@ test("Saves the name that the user typed after re-opening the popup", async () =
 
   expect(personUID.person.name).toEqual(kRealName);
   expect(await savedName()).toEqual(kRealName);
+});
+
+test("Removes a recipient whose email address the user changed in Contacts", async () => {
+  let personUID = await addNewRecipient();
+  await clickPill();
+  await clickElsewhere();
+  await settle();
+  let person = personUID.person;
+  person.emailAddresses.first.value = kNewEMailAddress;
+  await person.save();
+
+  await clickPill();
+  typeName(kRealName);
+  let removeButton = [...document.body.querySelectorAll<HTMLElement>(".person-popup .bottom.buttons button")]
+    .find(button => button.textContent.includes("Remove"));
+  removeButton.click();
+  // The composer removes the recipient
+  unmount(entry);
+  entry = null;
+  await settle();
+
+  expect(person.name).toEqual(kRealName);
+  expect(await savedName()).toEqual(kRealName);
+  expect(person.emailAddresses.contents.map(entry => entry.value)).toContain(kNewEMailAddress);
+  expect(person.emailAddresses.contents.map(entry => entry.value)).not.toContain(kEMailAddress);
 });
 
 test("Saves the name that the user confirmed with ENTER", async () => {

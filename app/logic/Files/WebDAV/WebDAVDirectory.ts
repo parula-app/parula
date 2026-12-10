@@ -105,7 +105,7 @@ export class WebDAVDirectory extends Directory {
   protected async moveOrCopyFilesOnServer(action: "move" | "copy", files: Collection<File>) {
     await this.account.login(false);
     for (let file of files) {
-      let target = this.childPath(file.name);
+      let target = this.childPath(filenameFromPath(file.path));
       if (action == "move") {
         await this.account.client.moveFile(file.path, target);
       } else {
@@ -146,8 +146,43 @@ export class WebDAVDirectory extends Directory {
     return this.subDirs.find(dir => dir.path == subDir.path) ?? subDir;
   }
 
+  protected async moveFolderOnServer(folder: WebDAVDirectory) {
+    let path = this.childPath(filenameFromPath(folder.path), true);
+    await this.account.login(false);
+    await this.account.client.moveFile(folder.path, path, { overwrite: false });
+    folder.setPath(path);
+  }
+
+  async renameOnServer(newName: string) {
+    if (!this.parent) {
+      return; // The root folder of the account
+    }
+    let path = this.parent.childPath(newName, true);
+    await this.account.login(false);
+    await this.account.client.moveFile(this.path, path, { overwrite: false });
+    this.setPath(path);
+  }
+
+  /** Also changes the paths of the contents, which contain our name */
+  setPath(path: string) {
+    this.path = path;
+    for (let file of this.files) {
+      file.setPath(this.childPath(filenameFromPath(file.path)));
+    }
+    for (let dir of this.subDirs) {
+      dir.setPath(this.childPath(filenameFromPath(dir.path), true));
+    }
+  }
+
   async deleteOnServer() {
     await this.account.login(false);
     await this.account.client.deleteFile(this.path);
   }
+}
+
+/** The name of the file or folder on the server, e.g. `b.txt` for `/a/b.txt` and `b` for `/a/b/`.
+ * Server operations need it, because `name` is what `sanitize.filename()` made of it, which may be another file.
+ * Unsanitized from the server, so only for requests to the server, never for a local file. */
+function filenameFromPath(path: string): string {
+  return path.split("/").filter(part => part).pop();
 }
