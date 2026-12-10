@@ -105,7 +105,7 @@ export class WebDAVDirectory extends Directory {
   protected async moveOrCopyFilesOnServer(action: "move" | "copy", files: Collection<File>) {
     await this.account.login(false);
     for (let file of files) {
-      let target = this.childPath(nameOnServer(file.path));
+      let target = this.childPath(filenameFromPath(file.path));
       if (action == "move") {
         await this.account.client.moveFile(file.path, target);
       } else {
@@ -147,7 +147,7 @@ export class WebDAVDirectory extends Directory {
   }
 
   protected async moveFolderOnServer(folder: WebDAVDirectory) {
-    let path = this.childPath(nameOnServer(folder.path), true);
+    let path = this.childPath(filenameFromPath(folder.path), true);
     await this.account.login(false);
     await this.account.client.moveFile(folder.path, path, { overwrite: false });
     folder.setPath(path);
@@ -167,10 +167,10 @@ export class WebDAVDirectory extends Directory {
   setPath(path: string) {
     this.path = path;
     for (let file of this.files) {
-      file.setPath(this.childPath(nameOnServer(file.path)));
+      file.setPath(this.childPath(filenameFromPath(file.path)));
     }
     for (let dir of this.subDirs) {
-      dir.setPath(this.childPath(nameOnServer(dir.path), true));
+      dir.setPath(this.childPath(filenameFromPath(dir.path), true));
     }
   }
 
@@ -181,7 +181,8 @@ export class WebDAVDirectory extends Directory {
 }
 
 /** The name of the file or folder on the server, e.g. `b.txt` for `/a/b.txt` and `b` for `/a/b/`.
- * Server operations need it, because `name` is what `sanitize.filename()` made of it, which may be another file. */
-function nameOnServer(path: string): string {
+ * Server operations need it, because `name` is what `sanitize.filename()` made of it, which may be another file.
+ * Unsanitized from the server, so only for requests to the server, never for a local file. */
+function filenameFromPath(path: string): string {
   return path.split("/").filter(part => part).pop();
 }
