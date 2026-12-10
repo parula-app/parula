@@ -20,6 +20,10 @@
       on:selected={ev => showPerson(ev.detail as Person)}
       />
     <ViewSwitcher />
+  {:else if activeTab == SearchView.Topic}
+    <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
+    <TopicLinkTargets type={TopicLinkType.EMail} bind:targets={searchMessages} />
+    <ViewSwitcher />
   {:else if activeTab == SearchView.Search}
     <SearchPane bind:searchMessages on:clear={endSearchMode} />
   {:else}
@@ -48,6 +52,9 @@
   import { Person } from "../../../logic/Abstract/Person";
   import { selectedPerson } from "../../Contacts/Person/Selected";
   import { PersonUID } from "../../../logic/Abstract/PersonUID";
+  import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
+  import { selectedTopic } from "../../Topic/selected";
+  import { hasTopicApp } from "../../Topic/TopicMustangApp";
   import { globalSearchTerm } from "../../AppsBar/selectedApp";
   import { newSearchEMail } from "../../../logic/Mail/Store/setStorage";
   import { selectedWorkspace } from "../../MainWindow/Selected";
@@ -59,6 +66,8 @@
   import TagsList from "./TagsList.svelte";
   import SearchPane from "../Search/SearchPane.svelte";
   import PersonsList from "../../Contacts/Person/PersonsList.svelte";
+  import TopicGraphOrTOC from "../../Topic/Graph/TopicGraphOrTOC.svelte";
+  import TopicLinkTargets from "../../Topic/TopicLinkTargets.svelte";
   import GetMailButton from "./GetMailButton.svelte";
   import Button from '../../Shared/Button.svelte';
   import WriteButton from "./WriteButton.svelte";
@@ -85,6 +94,7 @@
     // reset, but only when opening, not while the user is changing the search term
     activeTab = SearchView.Folder;
   }
+  $: if (!$hasTopicApp && activeTab == SearchView.Topic) { activeTab = SearchView.Folder; }
   $: activeTab, changeTab();
   function changeTab() {
     lastPerson = null;

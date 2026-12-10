@@ -287,3 +287,44 @@ test("Find a folder and a file on a server, in the folders that we already liste
     appGlobal.fileSharingAccounts.remove(account);
   }
 });
+
+test("The emails of a topic and its subtopics, each once", async () => {
+  let email = newEMail();
+  let subtopicEMail = newEMail();
+  subtopicEMail.messageID = "def.456@example.com";
+  let notFound = newEMail();
+  notFound.messageID = "not.found@example.com";
+  let subtopic = await topic.newChild("Offers");
+  await topic.addLink(email);
+  await topic.addLink(newPerson());
+  topic.links.add(readAgain(newTopicLinkForTarget(topic, notFound)));
+  await subtopic.addLink(email);
+  await subtopic.addLink(subtopicEMail);
+  let search = vi.spyOn(setStorage, "findMessageByID").mockResolvedValue(undefined);
+  try {
+    let emails = await topic.linkTargets(TopicLinkType.EMail, true);
+    expect(emails.length).toBe(2);
+    expect(emails.contains(email)).toBe(true);
+    expect(emails.contains(subtopicEMail)).toBe(true);
+    let withoutSubtopics = await topic.linkTargets(TopicLinkType.EMail, false);
+    expect(withoutSubtopics.contains(email)).toBe(true);
+    expect(withoutSubtopics.contains(subtopicEMail)).toBe(false);
+  } finally {
+    search.mockRestore();
+  }
+});
+
+test("The files of a topic include its folders", async () => {
+  let file = new HarddriveFile();
+  file.setFileName("Offer.pdf");
+  file.path = file.filepathLocal = "/home/fred/Offer.pdf";
+  let folder = myHarddrive.newDirectory("Projects");
+  folder.path = folder.filepathLocal = "/home/fred/Projects/";
+  await topic.addLink(file);
+  await topic.addLink(folder);
+  await topic.addLink(newEMail());
+  let files = await topic.linkTargets(TopicLinkType.File, true);
+  expect(files.length).toBe(2);
+  expect(files.contains(file)).toBe(true);
+  expect(files.contains(folder)).toBe(true);
+});

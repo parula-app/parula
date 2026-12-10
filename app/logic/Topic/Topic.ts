@@ -146,6 +146,15 @@ export class Topic extends Observable {
     }));
   }
 
+  /** Finds the emails, contacts etc. of this type in our accounts, and returns them, each once */
+  async linkTargets(type: TopicLinkType, withSubtopics: boolean): Promise<ArrayColl<LinkTarget>> {
+    let topics = withSubtopics ? [this, ...this.descendants] : [this];
+    await Promise.all(topics.map(topic => topic.findLinkTargets(type)));
+    return new ArrayColl([...new Set(topics.flatMap(topic => topic.links.contents
+      .filter(link => link.isInSection(type) && link.target)
+      .map(link => link.target)))]);
+  }
+
   async save() {
     this.lastModBy = appGlobal.me?.name || null;
     this.lastMod = new Date();

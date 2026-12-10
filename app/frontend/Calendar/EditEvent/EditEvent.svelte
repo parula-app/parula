@@ -61,7 +61,7 @@
               {/if}
               {#if showTags}
                 <Section label={$t`Tags`} icon={TagIcon}>
-                  <TagSelector tags={availableTags} selectedTags={event.tags} />
+                  <TagSelector tags={availableTags} selectedTags={event.tags} collapsible />
                 </Section>
               {/if}
               {#if showTopics}

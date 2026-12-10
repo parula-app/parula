@@ -42,7 +42,7 @@ beforeAll(async () => {
   }
 
   app.appGlobal.remoteApp = {
-    platform: () => "darwin", // Not Linux, so that there is no "Root" directory outside of the temp directory
+    platform: () => "darwin", // The tests use only the special directories, not "Root" or "Drives" outside of the temp directory
     directory: (type: string) => specialDirs[type],
     async readFile(filepath: string): Promise<Uint8Array> {
       let fileHandle = await fs.open(filepath, "r");
@@ -61,15 +61,16 @@ beforeAll(async () => {
         let file = {} as any;
         file.name = entry.name;
         file.path = path.join(entry.parentPath, entry.name);
-        if (entry.isDirectory()) {
+        let type = entry.isSymbolicLink() ? await fs.stat(file.path).catch(() => entry) : entry;
+        if (type.isDirectory()) {
           file.isDirectory = true;
-        } else if (entry.isFile()) {
+        } else if (type.isFile() || type.isSymbolicLink()) {
           file.isDirectory = false;
         } else {
           continue;
         }
         if (withStats) {
-          let stat = await fs.stat(file.path);
+          let stat = await fs.stat(file.path).catch(() => fs.lstat(file.path));
           file.size = stat.size;
           file.lastMod = stat.mtime;
         }
@@ -455,4 +456,54 @@ test("A file or folder by its path, also in a hidden folder, and creating the mi
   let again = await account.getFileOrDirectory(newPath, true);
   await again.listContents();
   expect(again.files.contents.map(file => file.name)).toEqual(["Kept.txt"]);
+});
+
+test("Symlinks: A linked folder is shown as folder, and opening it shows the folder that it points to", async () => {
+  let target = path.join(tempDir, "Elsewhere");
+  await fs.mkdir(target);
+  await fs.writeFile(path.join(target, "plan.txt"), "The plan\n");
+  let dir = await folderWith("Links to folder");
+  await fs.symlink(target, path.join(docsDir, "Links to folder", "Plans"));
+  await dir.listContents();
+  let linked = dir.subDirs.find(d => d.name == "Plans");
+  expect(linked).toBeDefined();
+  expect(dir.files.find(f => f.name == "Plans")).toBeUndefined();
+
+  await linked.listContents();
+  let file = linked.files.find(f => f.name == "plan.txt");
+  expect(file).toBeDefined();
+  expect(await readText(file)).toBe("The plan\n");
+});
+
+test("Symlinks: A linked file is shown as file, and opening it opens the file that it points to", async () => {
+  let target = path.join(tempDir, "letter-target.txt");
+  await fs.writeFile(target, "Dear Fred\n");
+  let dir = await folderWith("Links to file");
+  await fs.symlink(target, path.join(docsDir, "Links to file", "letter.txt"));
+  await dir.listContents();
+  let file = dir.files.find(f => f.name == "letter.txt");
+  expect(file).toBeDefined();
+  expect(file.size).toBe("Dear Fred\n".length);
+  expect(await readText(file)).toBe("Dear Fred\n");
+});
+
+test("Symlinks: A broken link is shown, and the other files too", async () => {
+  let dir = await folderWith("Broken link", { "fine.txt": "Fine\n" });
+  await fs.symlink(path.join(tempDir, "does-not-exist"), path.join(docsDir, "Broken link", "gone.txt"));
+  await dir.listContents();
+  expect(dir.files.find(f => f.name == "fine.txt")).toBeDefined();
+  let broken = dir.files.find(f => f.name == "gone.txt");
+  expect(broken).toBeDefined();
+  await expect(broken.download()).rejects.toThrow();
+});
+
+test("Symlinks: A link to a folder above is opened one level at a time, not endlessly", async () => {
+  let dir = await folderWith("Loop", { "a.txt": "A\n" });
+  await fs.symlink("..", path.join(docsDir, "Loop", "Up"));
+  await dir.listContents();
+  let up = dir.subDirs.find(d => d.name == "Up");
+  expect(up).toBeDefined();
+  expect(up.subDirs.isEmpty).toBe(true); // not listed until opened
+  await up.listContents();
+  expect(up.subDirs.find(d => d.name == "Loop")).toBeDefined();
 });

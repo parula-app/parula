@@ -115,6 +115,10 @@ export class PublicKey extends Observable {
     return true;
   }
 
+  usableForSigning(): boolean {
+    return true;
+  }
+
   /** Which of the keys of a person we encrypt to: the highest. E.g. post-quantum keys before the others. */
   get encryptionPreference(): number {
     return 0;

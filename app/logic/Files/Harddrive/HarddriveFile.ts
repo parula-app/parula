@@ -1,6 +1,7 @@
 import { File } from "../File";
 import type { HarddriveDirectory } from "./HarddriveDirectory";
 import { appGlobal } from "../../app";
+import { gt } from "../../../l10n/l10n";
 
 export class HarddriveFile extends File {
   declare parent: HarddriveDirectory;
@@ -69,5 +70,9 @@ export class HarddriveFile extends File {
 
   setPath(path: string) {
     this.path = this.filepathLocal = path;
+  }
+
+  get disableShareURL(): false | string {
+    return gt`Files on your computer have no web address`;
   }
 }
