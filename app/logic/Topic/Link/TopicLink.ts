@@ -50,6 +50,11 @@ export class TopicLink extends Observable {
     throw new AbstractFunction();
   }
 
+  /** Whether the topic page shows it in the section of this type, e.g. a folder with the files */
+  isInSection(type: TopicLinkType): boolean {
+    return this.type == type;
+  }
+
   toJSONLD(): any {
     return {
       "@type": this.type,

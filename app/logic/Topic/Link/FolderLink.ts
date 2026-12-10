@@ -9,6 +9,10 @@ export class FolderLink extends FileLink {
   static readonly targetClass = Directory;
   declare target: Directory | null;
 
+  isInSection(type: TopicLinkType): boolean {
+    return type == TopicLinkType.File || super.isInSection(type);
+  }
+
   protected isValidTargetID(targetID: string): boolean {
     return targetID.endsWith("/") && FileLink.isValidURL(targetID);
   }

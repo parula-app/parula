@@ -163,7 +163,7 @@
   $: links = topic.links;
   /** Those that this topic or its subtopics have items for */
   $: sections = $links && kSections.filter(section =>
-    [topic, ...topic.descendants].some(each => each.links.contents.some(link => link.type == section.type)));
+    [topic, ...topic.descendants].some(each => each.links.contents.some(link => link.isInSection(section.type))));
   let expanded = Object.fromEntries(kSections.map(section => [section.type, true]));
   $: allExpanded = sections.every(section => expanded[section.type]);
   /** "notes" or the `TopicLinkType` of the section, for the scroll position */
