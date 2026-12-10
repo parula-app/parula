@@ -219,7 +219,8 @@ test("A file without a certificate is rejected", async () => {
 test("Our own key, exported and imported again, keeps its certificate and its CAs", async () => {
   let key = await SMIMEPrivateKey.importPrivateKey(kUserKey);
   await key.addCertificateFile(kChain);
-  let imported = await importPrivateKey(await readPrivateKeyFile(key.privateKeyAsFile(), key.passphrase), key.passphrase);
+  let [fileContent] = await readPrivateKeyFile(await key.privateKeyAsFile(), "");
+  let imported = await importPrivateKey(fileContent, "");
   await expectUserCertificate(imported as SMIMEPrivateKey, true);
 });
 

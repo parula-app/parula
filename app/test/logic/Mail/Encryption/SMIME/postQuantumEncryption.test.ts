@@ -95,7 +95,8 @@ describe("Our ML-KEM private key", () => {
       Any.decodePEM(kAlice, { label: "CERTIFICATE" }),
       Certificate.encode(certificateFor(mlkemPublicKeyInfo(publicKey), "bob@example.com")),
     ];
-    let key = await SMIMEPrivateKey.importPrivateKey(await p12.toPEM());
+    let [pem] = await p12.toPEMs();
+    let key = await SMIMEPrivateKey.importPrivateKey(pem);
     expect(key.userIDs.contents).toEqual(["bob@example.com"]);
   });
 });

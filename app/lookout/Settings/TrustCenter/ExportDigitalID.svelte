@@ -5,11 +5,9 @@
     <ComboBox options={identityOptions} bind:value={identity} label={$t`E-mail address`} />
     <span>{$t`Digital ID`}</span>
     <ComboBox options={keyOptions} bind:value={exportKey} label={$t`Digital ID`} />
-    {#each keyParts as keyPart}
-      <span>{keyParts.length > 1 ? (keyPart == exportKey ? $t`Signing key password` : $t`Encryption key password`) : $t`Password`}</span>
-      <TextField value={withPrivateKey ? keyPart?.passphrase ?? "" : ""} readonly
-        label={$t`Password`} disabled={!withPrivateKey} classes="code" />
-    {/each}
+    <span>{$t`Password`}</span>
+    <TextField value={withPrivateKey ? exportKey?.passphrase ?? "" : ""} readonly
+      label={$t`Password`} disabled={!withPrivateKey} classes="code" />
   </FormGrid>
   <Checkbox label={$t`Include the private key`} bind:checked={withPrivateKey} />
   <Checkbox label={$t`Delete Digital ID from System`} bind:checked={deleteAfterExport}
@@ -43,13 +41,10 @@
   $: if (!keys.includes(exportKey)) {
     exportKey = keys[0] ?? null;
   }
-  $: keyParts = $exportKey?.keyParts ?? [exportKey];
   $: okDisabled = !exportKey && $t`There is no Digital ID for ${identity.emailAddress} yet`;
 
   export async function save() {
-    for (let keyPart of keyParts) {
-      await exportDigitalID(identity, keyPart, withPrivateKey);
-    }
+    await exportDigitalID(identity, exportKey, withPrivateKey);
     if (withPrivateKey && deleteAfterExport &&
         await showMessageBox($t`Delete Digital ID`, $t`You will no longer be able to read messages that are encrypted with this Digital ID, neither old nor new ones, unless you import the exported file again. Do you want to delete the Digital ID ${keyName(exportKey)} from this computer?`)) {
       await removeDigitalID(identity, exportKey);

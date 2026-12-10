@@ -81,11 +81,11 @@ test("A message decrypts with our key after we exported it and imported it again
   // E.g. "Backup secret", or "Export Digital ID" and then "Delete Digital ID from System"
   let passphrase = "secret";
   let encryptedKey = await encryptPrivateKey(Any.decodePEM(kDanaKey, { label: "PRIVATE KEY" }), passphrase);
-  let exported = (await SMIMEPrivateKey.importPrivateKey(encryptedKey + "\n" + kDanaCert, passphrase)).privateKeyAsFile();
-  expect(await exported.text()).not.toContain("-----BEGIN PRIVATE KEY-----");
+  let exported = await (await SMIMEPrivateKey.importPrivateKey(encryptedKey + "\n" + kDanaCert, passphrase)).privateKeyAsFile();
+  await expect(readPrivateKeyFile(exported, "wrong")).rejects.toThrow(/passphrase/i);
+  let [fileContent] = await readPrivateKeyFile(exported, passphrase);
   let folder = await addAccount("dana@example.com");
-  folder.account.identities.first.encryptionPrivateKeys.add(
-    await importPrivateKey(await readPrivateKeyFile(exported, passphrase), passphrase));
+  folder.account.identities.first.encryptionPrivateKeys.add(await importPrivateKey(fileContent, passphrase));
   let { email, errors } = await read(folder, "Dana <dana@example.com>", kBcc);
   expect(errors).toEqual([]);
   expect(email.text.trim()).toBe("Hello Dana");

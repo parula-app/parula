@@ -129,7 +129,8 @@ describe("Our ML-DSA key", () => {
       Any.decodePEM(kAlice, { label: "CERTIFICATE" }),
       Certificate.encode(certificateFor({ algorithmIdentifier: { algorithm: "mlDsa65", parameters: undefined }, subjectPublicKey: { unused: 0, data: publicKey } }, "bob@example.com")),
     ];
-    let key = await SMIMEPrivateKey.importPrivateKey(await p12.toPEM());
+    let [pem] = await p12.toPEMs();
+    let key = await SMIMEPrivateKey.importPrivateKey(pem);
     expect(key.userIDs.contents).toEqual(["bob@example.com"]);
   });
 });
