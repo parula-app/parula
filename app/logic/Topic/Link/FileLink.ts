@@ -2,30 +2,37 @@ import { TopicLink, TopicLinkType } from "./TopicLink";
 import { File } from "../../Files/File";
 import type { Directory } from "../../Files/Directory";
 import { HarddriveFile } from "../../Files/Harddrive/HarddriveFile";
+import { HarddriveDirectory } from "../../Files/Harddrive/HarddriveDirectory";
 import { appGlobal } from "../../app";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /** A `file:` URL on the harddrive, or the URL of the file on the server */
 export class FileLink extends TopicLink {
-  readonly type = TopicLinkType.File;
-  static readonly targetClass = File;
+  readonly type: TopicLinkType = TopicLinkType.File;
+  static readonly targetClass: Function = File;
   protected readonly idProperty = "@id";
   protected readonly dateProperty = "dateModified";
-  declare target: File | null;
+  /** A `Directory` for `FolderLink` */
+  declare target: File | Directory | null;
 
-  setTarget(file: File) {
+  setTarget(file: File | Directory) {
     super.setTarget(file);
     let url = file.account?.url;
-    this.targetID = file instanceof HarddriveFile ? "file://" + encodeURI(file.filepathLocal ?? file.path)
+    this.targetID = file instanceof HarddriveFile || file instanceof HarddriveDirectory ? "file://" + encodeURI(file.filepathLocal ?? file.path)
       : url ? (url.endsWith("/") ? url : url + "/") + (file.path.startsWith("/") ? file.path.substring(1) : file.path)
       : null;
     this.name = file.name;
     this.date = file.lastMod;
   }
 
+  /** Not ending with `/`, which is a folder @see `FolderLink` */
+  protected isValidTargetID(targetID: string): boolean {
+    return !targetID.endsWith("/") && FileLink.isValidURL(targetID);
+  }
+
   /** A `file:` URL with an absolute path on this computer, without `..`, and not on the network like `\\server\share` on Windows.
    * Or an http(s) URL. */
-  protected isValidTargetID(targetID: string): boolean {
+  protected static isValidURL(targetID: string): boolean {
     if (!targetID.startsWith("file://")) {
       return !!sanitize.url(targetID, null) && !!URL.parse(targetID);
     }
@@ -41,7 +48,7 @@ export class FileLink extends TopicLink {
       !Array.from(path).some(char => char < " " || char == "\x7F");
   }
 
-  async findTarget(): Promise<File | null> {
+  async findTarget(): Promise<File | Directory | null> {
     if (this.targetID.startsWith("file://")) {
       let path = decodeURI(this.targetID.substring("file://".length));
       try {
@@ -49,17 +56,13 @@ export class FileLink extends TopicLink {
       } catch (ex) {
         return this.target = null;
       }
-      let file = new HarddriveFile();
-      file.setFileName(path.substring(path.lastIndexOf("/") + 1));
-      file.path = file.filepathLocal = path;
-      file.lastMod = this.date ?? file.lastMod;
-      return this.target = file;
+      return this.target = this.newLocalTarget(path);
     }
     for (let account of appGlobal.fileSharingAccounts) {
       let url = account.url?.endsWith("/") ? account.url : account.url + "/";
       if (account.url && this.targetID.startsWith(url)) {
         let path = this.targetID.substring(url.length);
-        let file = findFile(account.rootDirs.contents, path) ?? findFile(account.rootDirs.contents, "/" + path);
+        let file = findFileOrFolder(account.rootDirs.contents, path) ?? findFileOrFolder(account.rootDirs.contents, "/" + path);
         if (file) {
           return this.target = file;
         }
@@ -67,14 +70,23 @@ export class FileLink extends TopicLink {
     }
     return this.target = null;
   }
+
+  /** @param path of a file that exists on this computer */
+  protected newLocalTarget(path: string): File | Directory {
+    let file = new HarddriveFile();
+    file.setFileName(path.substring(path.lastIndexOf("/") + 1));
+    file.path = file.filepathLocal = path;
+    file.lastMod = this.date ?? file.lastMod;
+    return file;
+  }
 }
 
-/** Only in the directories that we already listed */
-function findFile(dirs: Directory[], path: string): File | null {
+/** Only in the directories that we already listed. The path of a folder ends with `/`, that of a file doesn't. */
+function findFileOrFolder(dirs: Directory[], path: string): File | Directory | null {
   for (let dir of dirs) {
-    let file = dir.files.find(file => file.path == path) ?? findFile(dir.subDirs.contents, path);
-    if (file) {
-      return file;
+    let found = dir.path == path ? dir : dir.files.find(file => file.path == path) ?? findFileOrFolder(dir.subDirs.contents, path);
+    if (found) {
+      return found;
     }
   }
   return null;
