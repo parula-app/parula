@@ -12,7 +12,7 @@ import type { ExtraData } from "./ExtraData";
 import type { SMLData } from "./SML/SMLData";
 import type { PublicKey } from "./Encryption/PublicKey";
 import type { PrivateKey } from "./Encryption/PrivateKey";
-import { Event } from "../Calendar/Event";
+import { CalEvent } from "../Calendar/Event";
 import { InvitationMessage, type iCalMethod } from "../Calendar/Invitation/InvitationStatus";
 import { FilterMoment } from "./FilterRules/FilterMoments";
 import type { EncryptionSystem } from "./Encryption/enums";
@@ -147,7 +147,7 @@ export class EMail extends Message {
   @notifyChangedProperty
   invitationMessage: InvitationMessage = InvitationMessage.None;
   @notifyChangedProperty
-  event: Event | null = null;
+  event: CalEvent | null = null;
 
   constructor(folder: Folder) {
     super();

@@ -37,7 +37,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { availableTags } from "../../../logic/Abstract/Tag";
   import InvitationDisplay from "./InvitationDisplay.svelte";
   import InvitationButtons from "./InvitationButtons.svelte";
@@ -52,7 +52,7 @@
   import cssBody from "../../Mail/Message/content-body.css?inline";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: attachments = $event.attachments;
   $: showTags = event.tags.hasItems; // On Event change, but keep section after removing last tag

@@ -1,7 +1,7 @@
-import { Event } from "../Event";
+import { CalEvent } from "../Event";
 import type { ExchangeMailAccount } from "../../Mail/EWS/ExchangeMailAccount";
 
-export class ExchangeEvent extends Event {
+export class ExchangeEvent extends CalEvent {
   /** The time zone in which the server sent the times of this all-day event.
    * `setAllDayTimeToLocalMidnight()` clears `timezone`, but occurrence dates
    * that the server sends still need the same conversion as the event times. */

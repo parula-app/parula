@@ -9,7 +9,7 @@
 {/if}
 
 <script lang="ts">
-  import type { Event } from "../../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../../logic/Calendar/Event";
   import { FreeBusy } from "../../../../logic/Calendar/FreeBusy";
   import { appGlobal } from "../../../../logic/app";
   import ErrorMessageInline from "../../../Shared/ErrorMessageInline.svelte";
@@ -18,7 +18,7 @@
   /** TODO Refactor this. We should not have components merely for functions. */
 
   /** The meeting, with the participants whose availability to load */
-  export let event: Event;
+  export let event: CalEvent;
   export let from: Date;
   export let to: Date;
   /** out */

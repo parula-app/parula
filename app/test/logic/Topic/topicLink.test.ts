@@ -9,7 +9,7 @@ import { EMail } from "../../../logic/Mail/EMail";
 import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import { Event } from "../../../logic/Calendar/Event";
+import { CalEvent } from "../../../logic/Calendar/Event";
 import { ChatAccount } from "../../../logic/Chat/ChatAccount";
 import { ChatRoom } from "../../../logic/Chat/ChatRoom";
 import { ChatMessage } from "../../../logic/Chat/ChatMessage";
@@ -51,8 +51,8 @@ function newPerson(addressbook?: Addressbook): Person {
   return person;
 }
 
-function newEvent(calendar?: Calendar): Event {
-  let event = new Event(calendar);
+function newEvent(calendar?: Calendar): CalEvent {
+  let event = new CalEvent(calendar);
   event.calUID = "uid-4711";
   event.title = "Kick-off";
   event.startTime = new Date("2026-11-04T09:00:00Z");

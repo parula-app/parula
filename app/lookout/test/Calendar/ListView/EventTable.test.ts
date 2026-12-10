@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { Participant } from "../../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { Frequency } from "../../../../logic/Calendar/RecurrenceRule";
@@ -9,8 +9,8 @@ import { EventTable, EventTableColumn, EventTableGrouping } from "../../../Calen
 import { eventOrganizers } from "../../../Calendar/ListView/CalendarSearch";
 import { expect, test } from "vitest";
 
-function newEvent(title: string, day: number, location = ""): Event {
-  let event = new Event();
+function newEvent(title: string, day: number, location = ""): CalEvent {
+  let event = new CalEvent();
   event.title = title;
   event.location = location;
   event.startTime = new Date(2026, 9, day, 9);
@@ -18,7 +18,7 @@ function newEvent(title: string, day: number, location = ""): Event {
   return event;
 }
 
-function weekly(title: string, day: number): Event {
+function weekly(title: string, day: number): CalEvent {
   let event = newEvent(title, day);
   event.newRecurrenceRule(Frequency.Weekly);
   return event;
@@ -66,7 +66,7 @@ test("Lists single events and series, not occurrences", () => {
   let series = weekly("Standup", 12);
   expect(EventTable.isListed(series)).toBe(true);
   expect(EventTable.isListed(newEvent("Dentist", 20))).toBe(true);
-  let occurrence = new Event(undefined, series);
+  let occurrence = new CalEvent(undefined, series);
   expect(EventTable.isListed(occurrence)).toBe(false);
 });
 

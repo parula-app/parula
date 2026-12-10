@@ -22,14 +22,14 @@
 </Clickable>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { openEvent } from "../open";
   import { selectedEvent } from "../selected";
   import Clickable from "../../Shared/Clickable.svelte";
   import { getDurationString, getTimeStringWithoutAMPM } from "../../../logic/util/date";
   import { getDateTimeLocale } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let showTime = true;
 
   $: tags = event.tags;

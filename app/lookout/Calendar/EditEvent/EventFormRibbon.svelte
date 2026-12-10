@@ -176,7 +176,7 @@
 {/if}
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import { addFilesAsAttachments } from "../../../logic/Abstract/Attachment";
   import { eventTabLabel, attendanceLabel, responseLabel } from "./EventFormInfo";
@@ -236,7 +236,7 @@
   import CategorizeIcon from "lucide-svelte/icons/tag";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let flow: EventEditFlow;
   export let editor: Editor;
   export let openedTool: EditorTool | null = null;

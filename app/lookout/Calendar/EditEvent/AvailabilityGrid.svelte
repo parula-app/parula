@@ -112,7 +112,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Participant } from "../../../logic/Calendar/Participant";
   import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import { FreeBusy, type AvailabilityStatus } from "../../../logic/Calendar/FreeBusy";
@@ -137,7 +137,7 @@
   import { getTimeString, type TimeInterval } from "../../../logic/util/date";
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let timeEditor: EventTimeEditor;
   export let readOnly = false;
 
@@ -264,7 +264,7 @@
       }));
   }
 
-  function statusOf(freeBusy: FreeBusy, participant: Participant, event: Event): AvailabilityStatus {
+  function statusOf(freeBusy: FreeBusy, participant: Participant, event: CalEvent): AvailabilityStatus {
     return freeBusy.status(participant, event.startTime, event.endTime);
   }
 

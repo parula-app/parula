@@ -93,7 +93,7 @@
 <FileSelector bind:this={fileSelector} />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { Frequency } from "../../../logic/Calendar/RecurrenceRule";
   import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import { addFilesAsAttachments } from "../../../logic/Abstract/Attachment";
@@ -128,7 +128,7 @@
   import { catchErrors } from "../../Util/error";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: attachments = event.attachments;
   $: showRepeat = !!event.recurrenceRule || event.parentEvent && event.isNew;
