@@ -15,7 +15,7 @@
     </hbox>
     {#if filesAccount}
       <label for="folder">{$t`Folder`}</label>
-      <hbox class="folder" name="folder"><FolderIcon size="15px" />{kFolder}</hbox>
+      <hbox class="folder" name="folder"><FolderIcon size="15px" />{kServerTopicsFolder}</hbox>
     {:else if $filesAccounts.isEmpty}
       <hbox />
       <hbox class="hint font-small">{$t`To have your topics on all your devices, add a Files account, for example Nextcloud or openCloud.`}</hbox>
@@ -59,7 +59,7 @@
 <script lang="ts">
   import type { TopicAccount } from "../../../logic/Topic/TopicAccount";
   import type { FileSharingAccount } from "../../../logic/Files/FileSharingAccount";
-  import { setContentStorage, topicFilesAccounts } from "../../../logic/Topic/TopicAccounts";
+  import { setContentStorage, topicFilesAccounts, kServerTopicsFolder } from "../../../logic/Topic/TopicAccounts";
   import { getSettingsCategoryForApp } from "../Window/CategoriesUtils";
   import { filesMustangApp } from "../../Files/FilesMustangApp";
   import { goTo } from "../../AppsBar/selectedApp";
@@ -81,7 +81,6 @@
 
   export let account: TopicAccount;
 
-  const kFolder = "Topics";
   const filesAccounts = topicFilesAccounts();
   /** null = on this computer only */
   let filesAccount: FileSharingAccount | null;
@@ -116,7 +115,7 @@
       progress = null;
     }
     let added = account.topics.length - before;
-    let old = oldAccount ? " " + gt`The files in ${oldAccount.name}, folder ${kFolder}, stay there, but are no longer updated.` : "";
+    let old = oldAccount ? " " + gt`The files in ${oldAccount.name}, folder ${kServerTopicsFolder}, stay there, but are no longer updated.` : "";
     message = !filesAccount
       ? gt`The topics are now stored on this computer only.` + old
       : added > 0
