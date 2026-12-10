@@ -1,5 +1,6 @@
 import type { Topic, LinkTarget } from "../Topic";
 import type { Directory } from "../../Files/Directory";
+import type { File } from "../../Files/File";
 import { Observable } from "../../util/Observable";
 import { AbstractFunction } from "../../util/util";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
@@ -71,8 +72,32 @@ export class TopicLink extends Observable {
     await dir.addFile(file);
   }
 
+  /** Reads the content that `saveContent()` wrote, e.g. an `.eml` file into an email, from a topic that another user shared with us.
+   * The item is not in our accounts, and we don't save it. Untrusted: The parsers of the format sanitize it.
+   * @returns null, if the file is too large, or we can't read it */
+  async readContent(file: File): Promise<LinkTarget | null> {
+    const kMaxSize = 32 * 1024 * 1024; // the largest emails, in base64
+    try {
+      if (file.size > kMaxSize) {
+        return null;
+      }
+      await file.download();
+      return file.contents.size <= kMaxSize ? await this.fromContent(file.contents) : null;
+    } catch (ex) {
+      this.topic.account.dataError(ex);
+      return null;
+    }
+  }
+
   /** @returns the content of the target, with the file extension of its format. null, if it has none, or is not found. */
   protected async content(): Promise<{ contents: Blob, extension: string } | null> {
+    return null;
+  }
+
+  /** The opposite of `content()`
+   * @returns a new target from `contents`. null, if this type has no content that we read.
+   * @throws if `contents` is not valid */
+  protected async fromContent(contents: Blob): Promise<LinkTarget | null> {
     return null;
   }
 

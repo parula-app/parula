@@ -140,11 +140,13 @@ export class Topic extends Observable {
     await this.save();
   }
 
-  /** Finds the emails, contacts etc. of the links in our accounts, as `link.target` */
+  /** Finds the emails, contacts etc. of the links in our accounts, as `link.target`.
+   * In a topic that another user shared with us, those we don't have are read from their copy. */
   async findLinkTargets(type: TopicLinkType): Promise<void> {
+    let imp = TopicImport.of(this);
     await Promise.all(this.links.contents.filter(link => link.isInSection(type)).map(async link => {
       try {
-        link.target ??= await link.findTarget();
+        link.target ??= await link.findTarget() ?? await imp?.linkTarget(link) ?? null;
       } catch (ex) {
         this.account.errorCallback(ex);
       }

@@ -1,7 +1,7 @@
 import { TopicLink, TopicLinkType } from "./TopicLink";
 import { Person } from "../../Abstract/Person";
 import { findPerson } from "../../Abstract/PersonUID";
-import { personToVCard } from "../../Contacts/VCard/VCard";
+import { convertVCardToPerson, personToVCard } from "../../Contacts/VCard/VCard";
 import { appGlobal } from "../../app";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
@@ -39,6 +39,17 @@ export class PersonLink extends TopicLink {
   protected async content() {
     let person = this.target ?? await this.findTarget();
     return person ? { contents: new Blob([personToVCard(person)]), extension: "vcf" } : null;
+  }
+
+  /** A contact that is in none of our addressbooks. Without URLs to other places than websites, e.g. `file:` for the picture. */
+  protected async fromContent(contents: Blob): Promise<Person> {
+    let person = new Person();
+    convertVCardToPerson(await contents.text(), person);
+    if (!person.picture?.startsWith("data:image/")) {
+      person.picture = null;
+    }
+    person.urls.replaceAll(person.urls.contents.filter(entry => sanitize.url(entry.value, null)));
+    return person;
   }
 
   async findTarget(): Promise<Person | null> {

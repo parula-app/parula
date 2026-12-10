@@ -1,4 +1,4 @@
-import type { Topic } from "../Topic";
+import type { Topic, LinkTarget } from "../Topic";
 import type { TopicAccount } from "../TopicAccount";
 import { textFromJSONLD, TopicLinkType, type TopicLink } from "../Link/TopicLink";
 import { FileTopicStorage, kMainFile } from "../File/FileTopicStorage";
@@ -6,7 +6,7 @@ import { kAllTopicParts, topicPartsFromJSON, type TopicPart } from "../Share/Top
 import { ReceivedShare } from "../../Files/ReceivedShare";
 import { Sharee } from "../../Files/Share";
 import { Directory } from "../../Files/Directory";
-import type { File } from "../../Files/File";
+import { File } from "../../Files/File";
 import { appGlobal } from "../../app";
 import { Observable, notifyChangedProperty } from "../../util/Observable";
 import { assert } from "../../util/util";
@@ -211,6 +211,14 @@ export class TopicImport extends Observable {
       return link.type == TopicLinkType.Folder ? content : null;
     }
     return content && link.type != TopicLinkType.Folder && isExtension(content.name.substring(content.name.indexOf(".") + 1), kExtensions[link.type]) ? content : null;
+  }
+
+  /** The email, contact, event or chat message of the link, read from the copy that the other user shared. Not in our accounts.
+   * Files and folders are not read: the user opens their copy from `linkContent()`.
+   * @returns null, if it's not shared, or we can't read it */
+  async linkTarget(link: TopicLink): Promise<LinkTarget | null> {
+    let content = !link.isInSection(TopicLinkType.File) && await this.linkContent(link);
+    return content instanceof File ? await link.readContent(content) : null;
   }
 
   protected async newStorage(branch: Topic | null): Promise<FileTopicStorage> {

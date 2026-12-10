@@ -38,7 +38,6 @@
   import { getDateTimeString } from "../../../logic/util/date";
   import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import type { File } from "../../../logic/Files/File";
-  import { openFileInternally } from "../../Files/open";
   import { t } from "../../../l10n/l10n";
 
   /** A link to a contact, event or chat message, or a link whose target we did not find */
@@ -55,9 +54,9 @@
   $: icon = kIcons[link.type];
   /** Someone shared the topic with the user */
   $: imp = TopicImport.of(link.topic);
-  /** The copy of the email, contact etc. that the other user shared with the topic, if the user doesn't have it */
+  /** The copy of the file or folder that the other user shared, if the user doesn't have it. Emails etc. @see `Topic.findLinkTargets()` */
   let content: File | null = null;
-  $: imp && !link.target && findContent(imp)
+  $: imp && !link.target && link.isInSection(TopicLinkType.File) && findContent(imp)
     .catch(console.error);
   async function findContent(imp: TopicImport) {
     content = await imp.linkContent(link);
@@ -65,10 +64,7 @@
 
   async function onOpen() {
     let target = link.target;
-    if (!target && link.type == TopicLinkType.EMail) {
-      await content.download();
-      await openFileInternally(new Uint8Array(await content.contents.arrayBuffer()), "message/rfc822");
-    } else if (!target) {
+    if (!target) {
       await content.openOSApp();
     }
     if (target instanceof Person) {

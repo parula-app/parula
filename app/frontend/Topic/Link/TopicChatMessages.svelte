@@ -26,7 +26,7 @@
         <Message {message} {previousMessage} hideHeaderFollowup={true} />
       {:else}
         <hbox class="message" class:outgoing={message.outgoing}>
-          <Clickable onClick={() => openChatRoomFromOtherApp(message.room)}>
+          <Clickable onClick={() => openChatRoomFromOtherApp(message.room)} disabled={!message.room}>
             <hbox class="row">
               <span class="sender">{(message.from ?? message.contact)?.name}</span>
               <span class="text">{message.text}</span>

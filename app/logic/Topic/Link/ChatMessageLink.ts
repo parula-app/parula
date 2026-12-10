@@ -1,6 +1,8 @@
 import { TopicLink, TopicLinkType } from "./TopicLink";
 import { ChatMessage } from "../../Chat/ChatMessage";
+import { ChatPersonUID } from "../../Chat/ChatPersonUID";
 import { appGlobal } from "../../app";
+import { assert } from "../../util/util";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
 /** The protocol, the ID of the chat room and the ID of the message.
@@ -33,6 +35,19 @@ export class ChatMessageLink extends TopicLink {
   protected async content() {
     let message = this.target ?? await this.findTarget();
     return message ? { contents: new Blob([`${message.from?.name ?? message.from?.emailAddress ?? ""}, ${message.sent?.toISOString() ?? ""}\n\n${message.text}\n`]), extension: "txt" } : null;
+  }
+
+  /** A chat message that is in none of our rooms */
+  protected async fromContent(contents: Blob): Promise<ChatMessage> {
+    let text = await contents.text();
+    let headerEnd = text.indexOf("\n\n");
+    let comma = text.lastIndexOf(", ", headerEnd);
+    assert(headerEnd > 0 && comma >= 0, "Not a chat message");
+    let message = new ChatMessage(null);
+    message.from = new ChatPersonUID(this.targetID.substring("chat:".length).split("/")[0], "", sanitize.label(text.substring(0, comma)));
+    message.sent = sanitize.date(text.substring(comma + 2, headerEnd), this.date ?? new Date());
+    message.text = text.substring(headerEnd + 2).trimEnd();
+    return message;
   }
 
   async findTarget(): Promise<ChatMessage | null> {

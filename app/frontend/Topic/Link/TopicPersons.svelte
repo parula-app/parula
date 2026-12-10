@@ -12,12 +12,14 @@
               onClick={() => link.topic.removeLink(link)}
               />
           {/if}
-          <MenuItem
-            label={$t`Delete contact from addressbook`}
-            icon={DeleteIcon}
-            classes="danger"
-            onClick={() => onDelete(link)}
-            />
+          {#if link.target.addressbook} <!-- Not a contact from a shared topic -->
+            <MenuItem
+              label={$t`Delete contact from addressbook`}
+              icon={DeleteIcon}
+              classes="danger"
+              onClick={() => onDelete(link)}
+              />
+          {/if}
         </ButtonMenu>
       </SmallPersonCard>
     {/each}
