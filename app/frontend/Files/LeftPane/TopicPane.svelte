@@ -10,7 +10,7 @@
   import { selectedTopic } from "../../Topic/selected";
   import TopicGraphOrTOC from "../../Topic/Graph/TopicGraphOrTOC.svelte";
   import { catchErrors } from "../../Util/error";
-  import type { Collection } from "svelte-collections";
+  import { ArrayColl, type Collection } from "svelte-collections";
 
   /** The list of files and folders to show on the right pane
    * in/out only */
@@ -23,10 +23,7 @@
   /** The files and folders of the topic and its subtopics */
   async function showTopic(topic: Topic | null) {
     lastTopic = topic;
-    if (!topic) {
-      return;
-    }
-    let items = await topic.linkTargets(TopicLinkType.File);
+    let items = topic ? await topic.linkTargets(TopicLinkType.File) : new ArrayColl();
     if (lastTopic != topic) { // User already clicked elsewhere.
       return;
     }

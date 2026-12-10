@@ -113,7 +113,10 @@ test("Mail: The topic view shows the emails of the selected topic and its subtop
     expect(texts(target, ".message-list .subject")).toContain("Offer");
     expect(texts(target, ".message-list .subject")).toContain("Ad campaign");
 
-    selectedTopic.set(null); // Without a topic, the folder
+    selectedTopic.set(null); // Without a topic, no emails
+    await waitFor(() => !texts(target, ".message-list .subject").length);
+
+    selectedSearchTab.set(SearchView.Folder);
     await waitFor(() => texts(target, ".message-list .subject").includes("Newsletter"));
   } finally {
     selectedSearchTab.set(SearchView.Folder);
@@ -149,6 +152,10 @@ test("Files: The topic view shows the files and folders of the selected topic an
     expect(list).toContain("Floor plans");
     expect(list).toContain("Campaign");
     expect(list).not.toContain("Invoice");
+
+    selectedTopic.set(null); // Without a topic, no files
+    await waitFor(() => !target.querySelector(".main-pane").textContent.includes("Offer"));
+    expect(target.querySelector(".main-pane").textContent).not.toContain("Invoice");
   } finally {
     appGlobal.fileSharingAccounts.remove(account);
     appGlobal.remoteApp = {} as any;
