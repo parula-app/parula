@@ -54,6 +54,9 @@ export class JMAPDirectory extends Directory {
           if (node) {
             listed.add(node.nodeID);
           }
+          if (node instanceof JMAPDirectory) {
+            node.syncState = sanitize.nonemptystring(state, null); // Changes also with the files inside, unlike `modified`. The shared topics sync by it.
+          }
         } catch (ex) {
           this.account.dataError(ex);
         }

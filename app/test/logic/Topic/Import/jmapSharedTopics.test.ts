@@ -45,7 +45,9 @@ afterAll(async () => {
 const kRead = { mayRead: true, mayAddChildren: false, mayRename: false, mayDelete: false, mayModifyContent: false, mayShare: false };
 const kNone = { mayRead: false, mayAddChildren: false, mayRename: false, mayDelete: false, mayModifyContent: false, mayShare: false };
 
-test("A topic folder that another user shared on a JMAP server appears under the topic of that user, already at the start of the app", async () => {
+/** Bob shared his folder `Projects/Plan/` with us. It has the topic "Plan 2027" with the sub-topic "Budget".
+ * We can't see `Projects/`, as on Stalwart. */
+function setup() {
   let server = new FakeFileNodeServer();
   let projectsID = server.addDirectory("Projects");
   let planID = server.addDirectory("Plan", projectsID);
@@ -84,6 +86,11 @@ test("A topic folder that another user shared on a JMAP server appears under the
   root.account = account;
   account.topics.add(root);
   appGlobal.topicAccounts.replaceAll([account]);
+  return { server, planID, root, errors };
+}
+
+test("A topic folder that another user shared on a JMAP server appears under the topic of that user, already at the start of the app", async () => {
+  let { root, errors } = setup();
 
   await new SharedTopics().refresh();
 
@@ -94,4 +101,22 @@ test("A topic folder that another user shared on a JMAP server appears under the
   expect(plan?.name).toBe("Plan 2027");
   expect(plan.children.contents.map(topic => topic.name)).toEqual(["Budget"]);
   expect(TopicImport.of(plan).readonly).toBe(true);
+});
+
+test("The changes of the other user in a shared topic on a JMAP server arrive", async () => {
+  let { server, planID, root, errors } = setup();
+  let sharedTopics = new SharedTopics();
+  await sharedTopics.refresh();
+  await sharedTopics.refresh();
+  let plan = root.children.first.children.first;
+  let budgetID = server.find("Budget.jsonld", planID).id;
+
+  // Stalwart doesn't change the `modified` of a folder when something inside changes
+  server.addFile("Ideas.jsonld", JSON.stringify({ "@id": "urn:uuid:" + crypto.randomUUID(), name: "Ideas" }), planID);
+  server.addFile("Ideas.md", "More\n", planID);
+  server.changeFile(budgetID, JSON.stringify({ "@id": JSON.parse(server.contents(budgetID))["@id"], name: "Budget 2027" }));
+  await sharedTopics.refresh();
+
+  expect(errors).toEqual([]);
+  expect(plan.children.contents.map(topic => topic.name).sort()).toEqual(["Budget 2027", "Ideas"]);
 });
