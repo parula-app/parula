@@ -196,7 +196,6 @@ test("Contacts: The topic view shows the contacts of the selected topic", async 
 test("Chat: The topic view lists the chats with messages of the selected topic", async () => {
   let account = new ChatAccount();
   account.name = "Test chat";
-  account.protocol = "test";
   for (let name of ["Anna", "Bob", "Carla"]) {
     let room = account.newRoom();
     room.id = name + "-room";
