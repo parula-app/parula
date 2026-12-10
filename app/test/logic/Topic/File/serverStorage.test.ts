@@ -42,7 +42,7 @@ let verify: webdavClient.WebDAVClient;
 beforeAll(async () => {
   let tempDir = mkdtempSync(path.join(tmpdir(), "topic-server-test-"));
   serverDir = path.join(tempDir, "server");
-  for (let i = 1; i <= 15; i++) { // one or two per test, because the files stay on the server
+  for (let i = 1; i <= 16; i++) { // one or two per test, because the files stay on the server
     await fs.mkdir(path.join(serverDir, "cloud" + i), { recursive: true });
   }
   appGlobal.me = new Person();
@@ -319,6 +319,25 @@ test("A Files account that already has the topics: only the changed ones are wri
   }
   expect(downloads).toEqual([]);
   expect(await onServer("/cloud13/Topics/Other.md")).toContain("Changed");
+});
+
+test("A server that gives the files the time of the upload, e.g. Stalwart: choosing it again writes nothing", async () => {
+  // The topics change in the same second as the upload, so the server's time, in seconds, is before them
+  await new Promise(resolve => setTimeout(resolve, 1000 - Date.now() % 1000));
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  await newTopic(project, "Task", "<p>Do it</p>");
+  let cloud = newFilesAccount("cloud16");
+  account.filesAccountID = cloud.id;
+  await setContentStorage(account);
+  account.filesAccountID = null;
+  await setContentStorage(account);
+
+  await cloud.login(false);
+  let upload = vi.spyOn(cloud.client, "putFileContents");
+  account.filesAccountID = cloud.id;
+  await setContentStorage(account);
+  expect(upload).not.toHaveBeenCalled();
 });
 
 test("Cancel while copying the topics to another Files account: the old one stays in use with all topics, and a new try copies the rest", async () => {
