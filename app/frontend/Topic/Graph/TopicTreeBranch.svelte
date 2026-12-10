@@ -8,6 +8,11 @@
             <svelte:component this={$imp.isShared ? UsersIcon : UnlinkIcon} size="14px" />
           </hbox>
         {/if}
+        {#if isShared}
+          <hbox class="shared" title={$t`Shared with other people`}>
+            <UsersIcon size="14px" />
+          </hbox>
+        {/if}
         <hbox flex />
         {#if !$imp?.readonly}
           <hbox class="buttons">
@@ -61,6 +66,7 @@
   import UsersIcon from "lucide-svelte/icons/users";
   import UnlinkIcon from "lucide-svelte/icons/unlink";
   import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
+  import { publishedBranch } from "../../../logic/Topic/Share/TopicShare";
   import { onKeyEnter } from "../../Util/util";
   import { catchErrors } from "../../Util/error";
   import { assert } from "../../../logic/util/util";
@@ -74,6 +80,9 @@
   $: imports = topic.account?.imports;
   /** Someone shared this topic, or a topic above it, with the user */
   $: imp = $imports && TopicImport.of(topic);
+  $: publishedBranches = topic.account?.publishedBranches;
+  /** The user shares this topic with other people */
+  $: isShared = $publishedBranches && publishedBranch(topic)?.topic == topic;
 
   function onSelect() {
     selectedTopic = topic == rootTopic ? null : topic;
