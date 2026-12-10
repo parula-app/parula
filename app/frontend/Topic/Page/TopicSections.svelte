@@ -44,7 +44,7 @@
 </script>
 
 <style>
-  /* The same line as above the footer of the `TopicPage` */
+  /* The same line as above the `TopicFooter` */
   .sections {
     gap: 24px;
     margin-block-start: 40px;
