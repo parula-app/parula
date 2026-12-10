@@ -48,7 +48,8 @@
   .sections {
     gap: 24px;
     margin-block-start: 40px;
-    padding-block-start: 12px;
+    /* As much as between the section headers: the `gap` + the `margin-block-end` of the header */
+    padding-block-start: 28px;
     border-block-start: 1px solid var(--border);
   }
   .section {
