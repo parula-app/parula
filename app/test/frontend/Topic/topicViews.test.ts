@@ -31,6 +31,8 @@ import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarS
 import { CalendarView, selectedCalendarView, shownCalendars } from "../../../frontend/Calendar/selected";
 import CalendarApp from "../../../frontend/Calendar/CalendarApp.svelte";
 import { calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangApp";
+import { hasTopicApp, topicMustangApp } from "../../../frontend/Topic/TopicMustangApp";
+import { mustangApps } from "../../../frontend/AppsBar/selectedApp";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { get } from "svelte/store";
@@ -51,6 +53,7 @@ beforeAll(() => {
     get() { return this.classList.contains("fast-list") ? 500 : 20; },
   });
   appGlobal.remoteApp = {} as any;
+  mustangApps.add(topicMustangApp);
 });
 
 beforeEach(async () => {
@@ -279,5 +282,28 @@ test("Calendar: The topic view lists all, upcoming or past events of the selecte
     shownCalendars.show(calendar, true);
     appGlobal.calendars.remove(calendar);
     selectedCalendarView.set(CalendarView.Calendars);
+  }
+});
+
+test("Without the Topic app, the apps show no topic switch and leave the topic view", async () => {
+  expect(get(hasTopicApp)).toBe(true);
+  mustangApps.remove(topicMustangApp);
+  try {
+    expect(get(hasTopicApp)).toBe(false);
+    selectedContactsView.set(ContactsView.Topic);
+    let target = mountApp(ContactsAppD);
+    expect(get(selectedContactsView)).toBe(ContactsView.Addressbooks);
+    expect(target.querySelector(".persons-toolbar .island")).toBeNull();
+    unmount(app);
+
+    selectedSearchTab.set(SearchView.Topic);
+    target = mountApp(MailApp);
+    expect(get(selectedSearchTab)).toBe(SearchView.Folder);
+    expect(target.querySelector('.folder-pane .island button[title="Topic"]')).toBeNull();
+    expect(target.querySelector('.folder-pane .island button[title="Persons"]')).not.toBeNull();
+  } finally {
+    mustangApps.add(topicMustangApp);
+    selectedContactsView.set(ContactsView.Addressbooks);
+    selectedSearchTab.set(SearchView.Folder);
   }
 });

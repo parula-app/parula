@@ -54,6 +54,7 @@
   import type { Topic } from "../../../logic/Topic/Topic";
   import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import { selectedTopic } from "../../Topic/selected";
+  import { hasTopicApp } from "../../Topic/TopicMustangApp";
   import { globalSearchTerm } from "../../AppsBar/selectedApp";
   import { newSearchEMail } from "../../../logic/Mail/Store/setStorage";
   import { selectedWorkspace } from "../../MainWindow/Selected";
@@ -92,6 +93,7 @@
     // reset, but only when opening, not while the user is changing the search term
     activeTab = SearchView.Folder;
   }
+  $: if (!$hasTopicApp && activeTab == SearchView.Topic) { activeTab = SearchView.Folder; }
   $: activeTab, changeTab();
   function changeTab() {
     lastPerson = null;

@@ -66,6 +66,7 @@
   import type { Topic } from "../../logic/Topic/Topic";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
   import { selectedTopic } from "../Topic/selected";
+  import { hasTopicApp } from "../Topic/TopicMustangApp";
   import { CalendarRange } from "./CalendarRange";
   import { appGlobal } from "../../logic/app";
   import { noTitleBar } from "../MainWindow/Selected";
@@ -94,6 +95,7 @@
   $: range = new CalendarRange(view, view == "dual" ? $selectedDate : $startDate);
 
   /** Topic view */
+  $: if (!$hasTopicApp && $selectedCalendarView == CalendarView.Topic) { $selectedCalendarView = CalendarView.Calendars; }
   let eventFilter = EventFilter.All;
   let topicEvents = new ArrayColl<CalEvent>();
   $: topicLinks = $selectedTopic?.links;

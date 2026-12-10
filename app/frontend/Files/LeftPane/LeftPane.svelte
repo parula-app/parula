@@ -31,6 +31,7 @@
   import RecentList from "./RecentList.svelte";
   import PersonsPane from "./PersonsPane.svelte";
   import TopicPane from "./TopicPane.svelte";
+  import { hasTopicApp } from "../../Topic/TopicMustangApp";
   import PaneViewSwitcher, { FilesView } from "./PaneViewSwitcher.svelte";
   import { Collection } from 'svelte-collections';
 
@@ -40,6 +41,7 @@
   export let listDirs: Collection<Directory>;
   export let activeTab: FilesView;
 
+  $: if (!$hasTopicApp && activeTab == FilesView.Topic) { activeTab = FilesView.CloudStorage; }
   $: if (!!$globalSearchTerm) openSearchPane();
   function openSearchPane() {
     activeTab = FilesView.Search;

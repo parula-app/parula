@@ -27,6 +27,7 @@
       onClick={() => active = FilesView.Person}
       selected={active == FilesView.Person}
       />
+    {#if $hasTopicApp}
     <Button
       label={$t`Topic`}
       icon={TopicIcon}
@@ -35,6 +36,7 @@
       onClick={() => active = FilesView.Topic}
       selected={active == FilesView.Topic}
       />
+    {/if}
     {#if $isDemo}
     <Button
       label={$t`Recent`}
@@ -78,6 +80,7 @@
   import RecentIcon from "lucide-svelte/icons/clock-arrow-down";
   import SearchIcon from "lucide-svelte/icons/search";
   import TopicIcon from "../../Topic/TopicIcon.svelte";
+  import { hasTopicApp } from "../../Topic/TopicMustangApp";
   import { t } from "../../../l10n/l10n";
 
   /** in/out */

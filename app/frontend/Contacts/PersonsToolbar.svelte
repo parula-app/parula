@@ -1,5 +1,5 @@
 <hbox class="persons-toolbar window-drag">
-  {#if !appGlobal.isMobile} <!-- `PersonsM` has no topic view -->
+  {#if $hasTopicApp && !appGlobal.isMobile} <!-- `PersonsM` has no topic view -->
     <IslandSwitcher faint={$selectedContactsView == ContactsView.Addressbooks}>
       <Button
         label={$t`Address books`}
@@ -76,6 +76,7 @@
   import AccountDropDown from "../Shared/AccountDropDown.svelte";
   import TopicDropDown from "../Topic/TopicDropDown.svelte";
   import TopicIcon from "../Topic/TopicIcon.svelte";
+  import { hasTopicApp } from "../Topic/TopicMustangApp";
   import IslandSwitcher from "../Shared/IslandSwitcher.svelte";
   import RoundButton from "../Shared/RoundButton.svelte";
   import Button from "../Shared/Button.svelte";
@@ -94,6 +95,8 @@
   export let selectedAddressbook: Addressbook;
 
   let pictureSize = appGlobal.isMobile ? 32 : 20;
+
+  $: if (!$hasTopicApp && $selectedContactsView == ContactsView.Topic) { $selectedContactsView = ContactsView.Addressbooks; }
 
   function addPerson() {
     let addressbook = selectedAddressbook ?? appGlobal.addressbooks.first;
