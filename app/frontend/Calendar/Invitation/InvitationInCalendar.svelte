@@ -3,6 +3,12 @@
   <vbox class="content">
     <InvitationDisplay {event} />
 
+    {#if showTopics}
+      <hbox class="topics">
+        <LinkedTopics target={event} />
+        <AddToTopicButton target={event} icon={AddIcon} iconSize="12px" round bind:popupOpen={isTopicPickerOpen} />
+      </hbox>
+    {/if}
     <hbox class="tags">
       <ExpanderButton bind:expanded={showTags} label={$t`Tags`} icon={TagIcon} />
       {#if showTags}
@@ -11,12 +17,6 @@
       <!-- Opens the topic picker right away, like in `EditEvent` -->
       <ExpanderButton bind:expanded={showTopics} label={$t`Topic`} icon={TopicIcon} on:expand={() => { isTopicPickerOpen = true; }} />
     </hbox>
-    {#if showTopics}
-      <hbox class="topics">
-        <LinkedTopics target={event} />
-        <AddToTopicButton target={event} icon={AddIcon} bind:popupOpen={isTopicPickerOpen} />
-      </hbox>
-    {/if}
 
     {#if $attachments.hasItems}
       <vbox class="attachments">
@@ -69,7 +69,8 @@
 
   $: attachments = $event.attachments;
   $: showTags = event.tags.hasItems; // On Event change, but keep section after removing last tag
-  $: showTopics = topicLinksTo(event).hasItems; // Like the tags
+  $: topicLinks = topicLinksTo(event);
+  $: showTopics = $topicLinks.hasItems || isTopicPickerOpen; // Back to the [+ Topic] expander, when the picker closes without a topic
   let isTopicPickerOpen = false;
 
   let headHTML = `<style>\n${cssBody}\n${cssContent}\n</style>`;
