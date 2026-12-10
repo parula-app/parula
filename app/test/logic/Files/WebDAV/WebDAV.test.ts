@@ -394,3 +394,26 @@ test("Names as they are on the server, and only the local copy has a safe name",
   await sub.moveFilesHere(new ArrayColl([file]));
   expect(await namesOnServer("/subdir")).toContain(name);
 });
+
+test("A name from the server can't put the local copy or the path of a file outside its folder", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Names");
+  let localFolder = path.join(localDir, "files", "cloud", String(account.id), "Names") + path.sep;
+  for (let name of ["../../.bashrc", "/etc/x", "../", "..\\", "C:\\Windows", "\\\\server\\share"]) {
+    let list = vi.spyOn(account.client, "getDirectoryContents").mockResolvedValue([{
+      filename: "/Names/" + name,
+      basename: name,
+      type: "file",
+      size: 1,
+      etag: null,
+      lastmod: new Date().toUTCString(),
+      mime: "text/plain",
+    }]);
+    await folder.listContents().catch(() => null); // Refusing the whole folder is OK, too
+    list.mockRestore();
+    for (let file of folder.files) {
+      expect(path.resolve(await file.getLocalFilePath()).startsWith(localFolder)).toBe(true);
+      expect(new URL(folder.childPath(file.name), account.url).pathname.startsWith(folder.path)).toBe(true);
+    }
+  }
+});

@@ -155,3 +155,20 @@ test("A file name from a server stays as it is, unless it could be a path or sho
     expect(sanitize.filenameFromServer(name, null)).toBeNull();
   }
 });
+
+test("A file name from a server can't leave its folder", () => {
+  for (let name of ["../bin", "/usr/", "a/../b", "a/b", "../../.bashrc", "/etc/x", "..\\bin", "C:\\Windows", "\\\\server\\share", "a\u0000b"]) {
+    let safe = sanitize.filenameFromServer(name);
+    for (let char of ["/", "\\", "\u0000"]) {
+      expect(safe).not.toContain(char);
+    }
+    expect([".", ".."]).not.toContain(safe);
+  }
+  for (let name of ["../", "..\\", "./", "\\..", ".\u0001.", ".\u200E."]) {
+    expect(() => sanitize.filenameFromServer(name)).toThrow();
+    expect(sanitize.filenameFromServer(name, null)).toBeNull();
+  }
+  for (let name of [" file ", ".bashrc", "file.", "..."]) {
+    expect(sanitize.filenameFromServer(name)).toBe(name);
+  }
+});
