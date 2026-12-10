@@ -5,10 +5,12 @@ import { appGlobal } from "../../../../logic/app";
 import { Person, ContactEntry } from "../../../../logic/Abstract/Person";
 import type { Topic } from "../../../../logic/Topic/Topic";
 import { Paragraph } from "../../../../logic/Topic/PageContent";
+import { TopicLinkType } from "../../../../logic/Topic/Link/TopicLink";
 import type { TopicAccount } from "../../../../logic/Topic/TopicAccount";
 import { createRootTopic, newTopicAccountForProtocol, readTopicAccounts, setContentStorage } from "../../../../logic/Topic/TopicAccounts";
 import { getDatabase } from "../../../../logic/Topic/SQL/SQLDatabase";
 import { myHarddrive } from "../../../../logic/Files/Harddrive/HarddriveAccount";
+import type { Directory } from "../../../../logic/Files/Directory";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { InProcessSQLiteDatabase } from "../../util/inProcessSQLite";
 import sql from "../../../../../lib/rs-sqlite";
@@ -485,6 +487,30 @@ test("Files only when the user wants them", async () => {
   await account.save();
   await setContentStorage(account);
   expect(await fs.readFile(path.join(accountFolder(account), "Project.md"), "utf-8")).toContain("Text");
+});
+
+test("A link to a folder is in the database and the .jsonld file, and is found again", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project");
+  let folderPath = path.join(path.dirname(filesDir), "Offers");
+  await fs.mkdir(folderPath);
+  let folder = myHarddrive.newDirectory("Offers");
+  folder.path = folder.filepathLocal = folderPath + "/";
+  await project.addLink(folder);
+
+  let json = JSON.parse(await fs.readFile(path.join(accountFolder(account), "Project.jsonld"), "utf-8"));
+  expect(json.mentions[0]["@type"]).toBe("Collection");
+
+  // From the database
+  let link = (await readAgain()).children.first.links.first;
+  expect(link.type).toBe(TopicLinkType.Folder);
+  expect((await link.findTarget() as Directory)?.filepathLocal).toBe(folder.filepathLocal);
+
+  // Only from the file, like on another device
+  await deleteFromDatabase(account);
+  link = (await readAgain()).children.first.links.first;
+  expect(link.type).toBe(TopicLinkType.Folder);
+  expect((await link.findTarget() as Directory)?.filepathLocal).toBe(folder.filepathLocal);
 });
 
 test("Links to emails etc. are in the .jsonld file", async () => {
