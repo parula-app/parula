@@ -61,20 +61,42 @@ export class FileTopicStorage implements TopicAccountStorage {
   }
 
   /** Reads the topics that changed in the files into the database, and writes the files of the topics
-   * that changed in the app. Also when the user turns on these files. */
-  async sync(account: TopicAccount): Promise<void> {
+   * that changed in the app. Also when the user turns on these files, and again later, e.g. for the changes of other devices.
+   * @param onProgress While writing the files: `done` of `total` topics
+   * @throws after writing all others, if some topics could not be written */
+  async sync(account: TopicAccount, onProgress?: (done: number, total: number) => void): Promise<void> {
     let outdated = new Set<Topic>();
-    await this.folder.listContents();
-    await this.syncFolder(account.topics.find(topic => !topic.parent), "", outdated, this.folder);
-    for (let topic of account.topics) {
-      // e.g. a sub-topic made in another app, or `Marketing.md` next to the folder `Marketing/`
-      if (this.paths.has(topic) && isMainFilePath(this.paths.get(topic)) == topic.children.isEmpty) {
-        outdated.add(topic);
+    let lock = await this.lock.lock();
+    try {
+      // Where the files are now. A second run would else take the files of the known topics for copies.
+      this.paths.clear();
+      this.positions.clear();
+      await this.folder.listContents();
+      await this.syncFolder(account.topics.find(topic => !topic.parent), "", outdated, this.folder);
+      for (let topic of account.topics) {
+        // e.g. a sub-topic made in another app, or `Marketing.md` next to the folder `Marketing/`
+        if (this.paths.has(topic) && isMainFilePath(this.paths.get(topic)) == topic.children.isEmpty) {
+          outdated.add(topic);
+        }
       }
+    } finally {
+      lock.release();
     }
     // After we know the paths of all files, so that a new file doesn't replace another
+    let failed: Topic[] = [];
+    let error: Error | null = null;
+    let done = 0;
     for (let topic of outdated) {
-      await this.writeFiles(topic);
+      try {
+        await this.writeFiles(topic);
+      } catch (ex) {
+        failed.push(topic);
+        error ??= ex;
+      }
+      onProgress?.(++done, outdated.size);
+    }
+    if (error) {
+      throw new Error(gt`Could not save the topics ${failed.map(topic => topic.name).join(", ")} in ${this.folder.name}` + ": " + error.message, { cause: error });
     }
   }
 
