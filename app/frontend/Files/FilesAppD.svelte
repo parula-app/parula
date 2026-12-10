@@ -19,7 +19,6 @@
       {:else if listFiles}
         {#if $selectedFolder}
           <FilesHeader dir={$selectedFolder} />
-          <TopicFolderBar dir={$selectedFolder} />
         {/if}
         {#if view == "table"}
           <FilesList files={listFiles} dirs={listDirs} />
@@ -52,7 +51,6 @@
   import FilesList from "./FilesList/FilesList.svelte";
   import Gallery from "./Gallery/Gallery.svelte";
   import FilesHeader from "./MainPane/FilesHeader.svelte";
-  import TopicFolderBar from "./MainPane/TopicFolderBar.svelte";
   import WebAppRunner from "../WebApps/Runner/WebAppRunner.svelte";
   import FileViewer from "./FileViewer.svelte";
   import FileThinRightPane from "./RightSidePane/FileThinRightPane.svelte";
