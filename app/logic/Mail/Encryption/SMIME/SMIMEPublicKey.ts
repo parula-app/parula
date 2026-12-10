@@ -4,7 +4,7 @@ import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurv
 import { BlockType, unpadPKCS, decrypt, encrypt, padFF, Uint8ArrayFromHex } from "./SMIMERSAES";
 import { KEMAlgorithm, kemEncapsulate } from "./SMIMEKEM";
 import { SignatureKeyAlgorithm, dsaVerify } from "./SMIMEDSA";
-import { sameName, namesCertificate, keyWithChain } from "./SMIMEVerify";
+import { sameName, identifiesCertificate, keyWithChain } from "./SMIMEVerify";
 import { appGlobal } from "../../../app";
 import { uint8ArrayToHex, base64ToUint8Array } from "../../../util/blob";
 import { assert, NotImplemented, UserError } from "../../../util/util";
@@ -496,7 +496,7 @@ export class SMIMEPublicKey extends PublicKey {
         return null;
       }
       let preference = SMIMEEncryptionKeyPreference.decode(preferences[0].attrValue[0]);
-      let cert = certificates.find(cert => namesCertificate(preference, cert));
+      let cert = certificates.find(cert => identifiesCertificate(preference, cert));
       if (!cert) {
         return null;
       }

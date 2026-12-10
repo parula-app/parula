@@ -107,9 +107,8 @@ export async function keyWithChain(cert: Certificate, certificates: Certificate[
   return key;
 }
 
-/** Whether this is the certificate that the `rid` of a `RecipientInfo`
- * or an `SMIMEEncryptionKeyPreference` names */
-export function namesCertificate(rid: any, cert: Certificate): boolean {
+/** Whether the `rid` of a `RecipientInfo` or an `SMIMEEncryptionKeyPreference` identifies `cert`, by issuer and serial number or by subject key ID */
+export function identifiesCertificate(rid: any, cert: Certificate): boolean {
   switch (rid.type) {
   case "issuerAndSerialNumber":
     return rid.value.serialNumber == cert.tbsCertificate.serialNumber &&
