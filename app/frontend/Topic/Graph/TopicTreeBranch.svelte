@@ -1,6 +1,6 @@
 <vbox>
   <Clickable onClick={onSelect}>
-    <hbox class="topic">
+    <hbox class="topic" class:selected={topic == selectedTopic}>
       <hbox class="name">{$topic.name}</hbox>
       <hbox flex />
       <hbox class="buttons">
@@ -80,6 +80,10 @@
     background-color: var(--bg);
     color: var(--fg);
     max-width: 10em;
+  }
+  .topic.selected {
+    background-color: var(--selected-bg);
+    color: var(--selected-fg);
   }
   .topic .buttons :global(button) {
     opacity: 60%;

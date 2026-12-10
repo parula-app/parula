@@ -20,6 +20,9 @@
       on:selected={ev => showPerson(ev.detail as Person)}
       />
     <ViewSwitcher />
+  {:else if activeTab == SearchView.Topic}
+    <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
+    <ViewSwitcher />
   {:else if activeTab == SearchView.Search}
     <SearchPane bind:searchMessages on:clear={endSearchMode} />
   {:else}
@@ -48,6 +51,9 @@
   import { Person } from "../../../logic/Abstract/Person";
   import { selectedPerson } from "../../Contacts/Person/Selected";
   import { PersonUID } from "../../../logic/Abstract/PersonUID";
+  import type { Topic } from "../../../logic/Topic/Topic";
+  import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
+  import { selectedTopic, showSubtopics } from "../../Topic/selected";
   import { globalSearchTerm } from "../../AppsBar/selectedApp";
   import { newSearchEMail } from "../../../logic/Mail/Store/setStorage";
   import { selectedWorkspace } from "../../MainWindow/Selected";
@@ -59,6 +65,7 @@
   import TagsList from "./TagsList.svelte";
   import SearchPane from "../Search/SearchPane.svelte";
   import PersonsList from "../../Contacts/Person/PersonsList.svelte";
+  import TopicGraphOrTOC from "../../Topic/Graph/TopicGraphOrTOC.svelte";
   import GetMailButton from "./GetMailButton.svelte";
   import Button from '../../Shared/Button.svelte';
   import WriteButton from "./WriteButton.svelte";
@@ -88,6 +95,7 @@
   $: activeTab, changeTab();
   function changeTab() {
     lastPerson = null;
+    lastTopic = null;
     if (activeTab == SearchView.Search) {
       if ($globalSearchTerm == null) {
         $globalSearchTerm = "";
@@ -116,6 +124,19 @@
       return;
     }
     searchMessages = messages;
+  }
+
+  $: topicLinks = $selectedTopic?.links;
+  $: $topicLinks, activeTab == SearchView.Topic && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.EMail]));
+  let lastTopic: Topic;
+  /** @param withSubtopics Also the emails of the subtopics, like the topic page */
+  async function showTopic(topic: Topic | null, withSubtopics: boolean) {
+    lastTopic = topic;
+    let emails = topic ? await topic.linkTargets(TopicLinkType.EMail, withSubtopics) : null;
+    if (lastTopic != topic) { // User already clicked elsewhere.
+      return;
+    }
+    searchMessages = emails as ArrayColl<EMail>;
   }
 
   function onFolderSettings(folder: Folder) {

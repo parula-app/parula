@@ -287,3 +287,27 @@ test("Find a folder and a file on a server, in the folders that we already liste
     appGlobal.fileSharingAccounts.remove(account);
   }
 });
+
+test("The emails of a topic, each once, with or without those of its subtopics", async () => {
+  let email = newEMail();
+  let subtopicEMail = newEMail();
+  subtopicEMail.messageID = "def.456@example.com";
+  let notFound = newEMail();
+  notFound.messageID = "not.found@example.com";
+  let subtopic = await topic.newChild("Offers");
+  await topic.addLink(email);
+  await topic.addLink(newPerson());
+  topic.links.add(readAgain(newTopicLinkForTarget(topic, notFound)));
+  await subtopic.addLink(email);
+  await subtopic.addLink(subtopicEMail);
+  let search = vi.spyOn(setStorage, "findMessageByID").mockResolvedValue(undefined);
+  try {
+    expect((await topic.linkTargets(TopicLinkType.EMail, false)).contents).toEqual([email]);
+    let withSubtopics = await topic.linkTargets(TopicLinkType.EMail, true);
+    expect(withSubtopics.length).toBe(2);
+    expect(withSubtopics.contains(email)).toBe(true);
+    expect(withSubtopics.contains(subtopicEMail)).toBe(true);
+  } finally {
+    search.mockRestore();
+  }
+});

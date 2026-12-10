@@ -17,14 +17,14 @@
               label={$t`By subtopic`}
               icon={GroupedIcon}
               iconOnly
-              onClick={() => { subtopics = "grouped"; }}
+              onClick={() => { $showSubtopics[type] = "grouped"; }}
               selected={subtopics == "grouped"}
               />
             <Button
               label={$t`One list`}
               icon={ListIcon}
               iconOnly
-              onClick={() => { subtopics = "combined"; }}
+              onClick={() => { $showSubtopics[type] = "combined"; }}
               selected={subtopics == "combined"}
               />
           </IslandSwitcher>
@@ -34,7 +34,7 @@
           icon={SubtopicsIcon}
           iconOnly
           selected={!!subtopics}
-          onClick={() => { subtopics = subtopics ? "" : "grouped"; }}
+          onClick={() => { $showSubtopics[type] = subtopics ? "" : "grouped"; }}
           />
         {#if onAdd}
           <RoundButton
@@ -67,6 +67,7 @@
   import type { Topic } from "../../../logic/Topic/Topic";
   import type { TopicLink, TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import type { MustangApp } from "../../AppsBar/MustangApp";
+  import { showSubtopics } from "../selected";
   import TopicLinkRow from "./TopicLinkRow.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import Button from "../../Shared/Button.svelte";
@@ -92,8 +93,7 @@
   export let addLabel: string = null;
   export let onAdd: () => void = null;
 
-  /** Also the links of the subtopics: with a header per subtopic, or all in one list */
-  let subtopics: "" | "grouped" | "combined" = "";
+  $: subtopics = $showSubtopics[type];
   let groups: { topic: Topic, links: TopicLink[] }[] = [];
 
   $: links = topic.links;

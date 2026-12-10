@@ -17,6 +17,14 @@
     selected={active == SearchView.Person}
     />
   <Button
+    label={$t`Topics`}
+    icon={TopicIcon}
+    iconSize="16px"
+    iconOnly={active != SearchView.Topic}
+    onClick={() => active = SearchView.Topic}
+    selected={active == SearchView.Topic}
+    />
+  <Button
     label={$t`Search`}
     icon={SearchIcon}
     iconSize="16px"
@@ -30,6 +38,7 @@
   export enum SearchView {
     Folder,
     Person,
+    Topic,
     Search,
   }
 </script>
@@ -40,6 +49,7 @@
   import FolderIcon from "lucide-svelte/icons/folder";
   import PersonIcon from "lucide-svelte/icons/user";
   import SearchIcon from "lucide-svelte/icons/search";
+  import TopicIcon from "../../Topic/TopicIcon.svelte";
   import { t } from "../../../l10n/l10n";
 
   /** in/out */

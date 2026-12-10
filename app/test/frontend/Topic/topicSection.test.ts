@@ -8,6 +8,7 @@ import { filesMustangApp } from "../../../frontend/Files/FilesMustangApp";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
 import type { Topic } from "../../../logic/Topic/Topic";
+import { showSubtopics } from "../../../frontend/Topic/selected";
 import TopicPersons from "../../../frontend/Topic/Link/TopicPersons.svelte";
 import TopicFiles from "../../../frontend/Topic/Link/TopicFiles.svelte";
 import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
@@ -37,6 +38,7 @@ beforeEach(async () => {
   let marketing = await project.newChild("Marketing");
   await project.addLink(newPerson("Anna Project", "anna@example.com"));
   await marketing.addLink(newPerson("Bob Marketing", "bob@example.com"));
+  showSubtopics.set({});
 });
 
 function mountContacts(): HTMLElement {
