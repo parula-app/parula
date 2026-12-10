@@ -28,10 +28,12 @@
       </hbox>
     </Clickable>
     <hbox class="buttons">
-      {#if linked}
+      {#if readonly}
+        <hbox class="readonly font-small">{$t`Can view`}</hbox>
+      {:else if linked}
         <Button label={$t`Remove`} onClick={onRemove} classes="quick" />
       {:else}
-        <Button label={$t`Add`} onClick={onAdd} classes="quick" />
+        <Button label={addLabel ?? $t`Add`} onClick={onAdd} classes="quick" />
       {/if}
       <Button plain
         label={pinned ? $t`Unpin` : $t`Pin to the top`}
@@ -78,6 +80,10 @@
   export let selected = false;
   /** The email etc. is in this topic */
   export let linked = false;
+  /** Others shared this topic with the user, and he may only view it */
+  export let readonly = false;
+  /** For the quick button. Default: Add */
+  export let addLabel: string | null = null;
   /** The email etc. is in a subtopic, which is not shown */
   export let linkedInside = false;
   export let pinned = false;
@@ -189,6 +195,10 @@
   .buttons :global(.quick) {
     font-size: 12px;
     padding: 1px 10px;
+  }
+  .readonly {
+    padding: 1px 10px;
+    opacity: 60%;
   }
   @media (hover: hover) {
     .row:not(:hover):not(:focus-within) .buttons :global(.quick),
