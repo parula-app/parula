@@ -29,7 +29,7 @@ export class JMAPDirectory extends Directory {
 
   fromJMAP(json: TJMAPFileNode) {
     this.nodeID = sanitize.alphanumdash(json.id);
-    this.name = sanitize.nonemptylabel(json.name);
+    this.name = sanitize.filename(json.name);
     this.path = this.parent.childPath(this.name, true);
     this.lastMod = sanitize.date(json.modified, this.lastMod);
     this.canDelete = sanitize.boolean(json.myRights?.mayDelete, true);
@@ -205,7 +205,7 @@ export class JMAPDirectory extends Directory {
       if (!nodeID || this.files.find(f => f.nodeID == nodeID)) {
         continue;
       }
-      let copy = this.newFile(sanitize.nonemptylabel(json.name, file.name));
+      let copy = this.newFile(sanitize.filename(json.name, file.name));
       copy.nodeID = nodeID;
       copy.blobID = file.blobID;
       copy.size = file.size;

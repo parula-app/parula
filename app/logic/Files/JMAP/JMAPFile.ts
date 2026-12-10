@@ -38,7 +38,7 @@ export class JMAPFile extends File {
 
   fromJMAP(json: TJMAPFileNode) {
     this.nodeID = sanitize.alphanumdash(json.id);
-    this.setFileName(sanitize.nonemptylabel(json.name));
+    this.setFileName(sanitize.filename(json.name));
     this.path = this.parent.childPath(this.name);
     this.blobID = sanitize.alphanumdash(json.blobId, null);
     this.size = sanitize.integerRange(json.size, 0, Number.MAX_SAFE_INTEGER, 0);
@@ -303,7 +303,7 @@ export class JMAPFile extends File {
       await duplicate.deleteLocally(); // The push notification was faster
     }
     if (json.name) {
-      this.setFileName(sanitize.nonemptylabel(json.name, this.name)); // The server changed the name, because it's taken
+      this.setFileName(sanitize.filename(json.name, this.name)); // The server changed the name, because it's taken
     }
     this.path = this.parent.childPath(this.name);
     this.blobID = blobID;
@@ -488,7 +488,9 @@ export class JMAPFile extends File {
   /** A path for a new file in the same directory on disk as our file, which is not yet taken */
   protected async freeLocalPath(name: string): Promise<string> {
     let dir = await appGlobal.remoteApp.path.dirname(this.filepathLocal);
-    return await this.uniqueLocalPath(`${dir}/${sanitize.filename(name, "file")}`);
+    let filePath = `${dir}/${sanitize.filename(name)}`;
+    await JMAPFile.assertInFolder(filePath, `${await getFilesDir()}/files/cloud/${this.account.id}`); // The name comes from the server
+    return await this.uniqueLocalPath(filePath);
   }
 
   /** Removes the directories on disk above `filepath` that are now empty, up to the directory of the account */

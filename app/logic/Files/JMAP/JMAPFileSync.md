@@ -6,9 +6,9 @@ This describes how `JMAPFile.syncLocalCopy()` keeps the file on disk and the fil
 ## What we store
 
 - The file on disk is in `<files dir>/files/cloud/<account ID>/`, at the same path as on the server, e.g. `Docs/Sub/Report.docx`.
-  The names of the directories and the file are sanitized, so they are safe on disk.
+  Every name from the server goes through `sanitize.filename()`, and `File.assertInFolder()` checks that the path on disk is inside the folder of the account.
 - If the name is already taken on disk, we add a number before the extension: `Report-1.docx`, `Report-2.docx`.
-  E.g. `Report (1).docx` and `Report 1.docx` on the server are the same after sanitizing,
+  E.g. `Report?.docx` and `Report.docx` on the server are the same after sanitizing,
   and `Report.docx` and `report.docx` are the same on Windows and macOS.
   Directories don't get a number: Two directories that are the same on disk share it, and their files get numbers.
 - `filepathLocal` (in the database) is where the file is on disk, so we find it again after a rename or move on the server.

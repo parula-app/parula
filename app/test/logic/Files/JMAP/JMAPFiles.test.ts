@@ -9,7 +9,7 @@ import { mkdtempSync } from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 const tempDir = mkdtempSync(path.join(tmpdir(), "mustang-jmap-files-"));
 /** Simulates another app that has the file open, and Windows, which then doesn't let us change it */
@@ -767,4 +767,144 @@ test("The node ID and the state of the file on disk survive a restart", async ()
   let restoredDir = file.parent.parent.newDirectory("Docs");
   restoredDir.fromExtraJSON(dirJSON);
   expect(restoredDir.nodeID).toBe(file.parent.nodeID);
+});
+
+/** What a hostile server may send as names. Each must be changed or refused by `sanitize.filename()`. */
+const kHostileNames = ["$(touch x).desktop", "`id`.sh", "a;b|c&d.txt", "<x>.txt", "*?.txt", "x.exe:", "\"q\".txt", "%2e%2e", "#x", "~x",
+  "NUL.txt", "COM5", "con", "../../.bashrc", "/etc/x", "../", "..\\", "..", ".", "C:\\Windows", "\\\\server\\share",
+  "a\x00b.txt", "\x1B[31m.txt", "a\nb.txt", "a\u202Eb.txt", "x".repeat(300)];
+
+function expectSafeName(name: string, from: string) {
+  for (let char of ["$", "`", ";", "|", "<", ">", "*", "?", ":", "\"", "%", "#", "~", "/", "\\"]) {
+    expect(name, from).not.toContain(char);
+  }
+  expect(Array.from(name).some(char => char < " " || char == "\u202E"), from).toBe(false);
+  expect([".", "..", "NUL.txt", "COM5", "con"], from).not.toContain(name);
+}
+
+function isInFolder(filepath: string, folder: string): boolean {
+  return path.resolve(filepath).startsWith(path.resolve(folder) + path.sep);
+}
+
+test("Names of files and directories from a hostile server can't make a shell command, a path, a device or a URL", async () => {
+  let { server, files } = await setup();
+  let namesID = server.addDirectory("Names");
+  for (let name of kHostileNames) {
+    server.addFile(name, "file", namesID);
+    server.addFile("x.txt", "in directory", server.addDirectory(name, namesID));
+  }
+  await files.sync();
+  let names = files.rootDir.subDirs.find(dir => dir.nodeID == namesID);
+  await names.listContents();
+  for (let dir of names.subDirs) {
+    await dir.listContents();
+  }
+  let allFiles = [...names.files, ...names.subDirs.contents.flatMap(dir => dir.files.contents)];
+  expect(allFiles.length + names.subDirs.length).toBeGreaterThan(kHostileNames.length); // Refusing a name is OK, too
+  for (let dir of names.subDirs) {
+    for (let name of [dir.name, ...dir.path.split("/")]) {
+      expectSafeName(name, dir.path);
+    }
+  }
+  for (let file of allFiles) {
+    for (let name of [file.name, file.nameWithoutExt, file.ext, ...file.path.split("/")]) {
+      expectSafeName(name, file.path);
+    }
+    await file.download().catch(() => null); // A name that is too long fails
+    expect(file.filepathLocal == null || isInFolder(file.filepathLocal, accountDir(files)), file.path).toBe(true);
+  }
+  expect(await fsPromises.readdir(tempDir)).toEqual(["files"]);
+  expect(await fsPromises.readdir(`${tempDir}/files`)).toEqual(["cloud"]);
+});
+
+test("A file that a hostile server moves into hostile directories that we never listed stays in the folder of the account on disk", async () => {
+  let { server, files, errors } = await setup();
+  let docsID = server.addDirectory("Docs");
+  let fileID = server.addFile("a.txt", "original", docsID);
+  let unlistedID = server.addDirectory("Unlisted");
+  let chain = (names: string[]) => names.reduce((parentID, name) => server.addDirectory(name, parentID), unlistedID);
+  let refusedID = chain(["Fine", "..", "etc"]);
+  let hostileID = chain(["/etc", "C:\\x", "\\\\server\\share", "$(id)", "`id`", "CON", "a\x00b", "x..", "x".repeat(200)]);
+  await files.sync();
+  let docs = files.rootDir.subDirs.find(dir => dir.nodeID == docsID);
+  await docs.listContents();
+  let file = docs.files.find(file => file.nodeID == fileID);
+  await file.download();
+  let filepath = file.filepathLocal;
+
+  server.update(fileID, { parentId: refusedID });
+  await files.fetchChanges();
+  expect(file.parent).toBe(docs); // `..` is not a name, so the move is refused
+  expect(file.filepathLocal).toBe(filepath);
+  expect(errors.length).toBe(1);
+
+  server.update(fileID, { parentId: hostileID });
+  await files.fetchChanges();
+  expect(file.parent.nodeID).toBe(hostileID);
+  for (let dir = file.parent; dir.parent; dir = dir.parent) {
+    expectSafeName(dir.name, dir.path);
+  }
+  expect(isInFolder(file.filepathLocal, accountDir(files))).toBe(true);
+  expect(await readDisk(file.filepathLocal)).toBe("original");
+  expect(await fsPromises.readdir(tempDir)).toEqual(["files"]);
+  expect(errors.length).toBe(1);
+});
+
+test("Names that the server gives to a copy or a conflict copy go through sanitize.filename()", async () => {
+  let { server, files, docs, file, fileID } = await setupWithFile();
+  let other = await files.rootDir.createSubDirectory("Other");
+  let hostileNames = ["../../x.txt", "..", "/etc/x", "$(id).txt", "CON", "C:\\x"];
+  let name = "";
+  server.changeResponse = (method, args, response) => {
+    for (let created of method == "FileNode/set" ? Object.values<any>(response.created ?? {}) : []) {
+      created.name = name;
+    }
+  };
+  for (name of hostileNames) {
+    await other.copyFilesHere(new ArrayColl([file]));
+  }
+  expect(other.files.length).toBe(hostileNames.length);
+  for (let copy of other.files) {
+    expectSafeName(copy.name, copy.path);
+  }
+
+  await file.download();
+  await editOnDisk(file, "my version");
+  server.changeFile(fileID, "their version");
+  name = "../../conflict.txt";
+  await files.fetchChanges();
+  let conflict = docs.files.find(each => each != file);
+  expectSafeName(conflict.name, conflict.path);
+  expect(isInFolder(conflict.filepathLocal, accountDir(files))).toBe(true);
+});
+
+test("Files on disk stay in the folder of the account, even if a sanitizer missed something", async () => {
+  let { sanitize } = await import("../../../../../lib/util/sanitizeDatatypes");
+  let { server, files } = await setup();
+  let harmlessID = server.addFile("harmless.txt", "harmless");
+  for (let [dirName, name] of [["x", "../../x"], ["x", "../"], ["x", ".."], ["x", "/etc/x"], ["../../../escaped", "x"],
+      ["..", "../../x"], ["x", "..\\"], ["x", "C:\\x"], ["C:\\x", "x"], ["x", "\\\\server\\x"]]) {
+    server.addFile(name, "hostile", server.addDirectory(dirName));
+  }
+  let filename = vi.spyOn(sanitize, "filename").mockImplementation(name => name);
+  try {
+    await files.sync();
+    for (let dir of files.rootDir.subDirs) {
+      await dir.listContents();
+      for (let file of dir.files) {
+        await file.download().catch(() => null);
+        expect(file.filepathLocal == null || isInFolder(file.filepathLocal, accountDir(files)), dir.name + " " + file.name).toBe(true);
+      }
+    }
+    let harmless = files.rootDir.files.find(file => file.nodeID == harmlessID);
+    await harmless.download();
+    for (let name of ["../../escaped.txt", "../", "..", "/etc/x"]) { // The name of a conflict copy
+      let filepath = await (harmless as any).freeLocalPath(name).catch(() => null);
+      expect(filepath == null || isInFolder(filepath, accountDir(files)), name).toBe(true);
+    }
+  } finally {
+    filename.mockRestore();
+  }
+  expect(await fsPromises.readdir(tempDir)).toEqual(["files"]);
+  expect(await fsPromises.readdir(`${tempDir}/files`)).toEqual(["cloud"]);
 });
