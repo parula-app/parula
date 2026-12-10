@@ -45,8 +45,8 @@
   import type { MustangApp } from "../../AppsBar/MustangApp";
   import { appGlobal } from "../../../logic/app";
   import TopicSection from "./TopicSection.svelte";
-  import SmallPersonCard from "../../Contacts/Person/SmallPersonCard.svelte";
-  import SmallNewPersonCard from "../../Contacts/Person/SmallNewPersonCard.svelte";
+  import SmallPersonCard from "../../Contacts/SmallCard/Person.svelte";
+  import SmallNewPersonCard from "../../Contacts/SmallCard/NewPerson.svelte";
   import ButtonMenu from "../../Shared/Menu/ButtonMenu.svelte";
   import MenuItem from "../../Shared/Menu/MenuItem.svelte";
   import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
