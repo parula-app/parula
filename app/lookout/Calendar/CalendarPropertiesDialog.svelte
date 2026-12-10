@@ -22,10 +22,10 @@
           <span class="label">{$t`Type *=> Type of the folder`}</span>
           <span>{$t`Folder containing Calendar Items`}</span>
           <span class="label">{$t`Location *=> Where the calendar or address book is stored`}</span>
-          <span>{location}</span>
+          <span class="value">{location}</span>
           {#if owner}
             <span class="label">{$t`Owner *=> Person who owns the calendar`}</span>
-            <span>{owner}</span>
+            <span class="value">{owner}</span>
           {/if}
         </div>
         <hbox class="divider" />
@@ -48,14 +48,11 @@
 </Dialog>
 
 <script lang="ts" context="module">
-  import type { Calendar } from "../../logic/Calendar/Calendar";
-  import { writable } from "svelte/store";
-
   export type CalendarPropertiesTab = "general" | "permissions";
-  export const openCalendarProperties = writable<{ calendar: Calendar, tab: CalendarPropertiesTab } | null>(null);
 </script>
 
 <script lang="ts">
+  import type { Calendar } from "../../logic/Calendar/Calendar";
   import { MailAccount } from "../../logic/Mail/MailAccount";
   import { calendarColors } from "./CalendarColors";
   import { CalendarGroups } from "../../frontend/Calendar/CalendarGroups";

@@ -152,9 +152,13 @@
     font-weight: bold;
     margin-inline-start: 20px;
   }
+  /* When there's no room, cut at the end: "files" goes first, then the number */
   .count {
     opacity: 75%;
     margin-inline-end: 16px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
   }
   .buttons {
     align-items: center;

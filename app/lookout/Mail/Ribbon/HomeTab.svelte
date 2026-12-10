@@ -25,7 +25,7 @@
     <RibbonButton label={$t`Delete`} icon={DeleteIcon}
       onClick={async () => { await Promise.all(messages.map(message => message.deleteMessage())); }}
       disabled={noSelection} shortCutInfo={$t`Del *=> Delete key`} />
-    <RibbonButton label={$t`Archive`} icon={ArchiveIcon}
+    <RibbonButton label={$t`Archive *=> Move the message to the Archive folder`} icon={ArchiveIcon}
       onClick={() => MessageActions.archive(messages)}
       disabled={noSelection} shortCutInfo={$t`Backspace *=> Backspace key`} />
   </RibbonGroup>
@@ -77,6 +77,7 @@
     <RibbonMenuButton label={$t`Follow Up *=> Flag the selected emails for follow-up`} icon={FlagIcon} size="small" disabled={noSelection}>
       <FollowUpMenuItems {messages} />
     </RibbonMenuButton>
+    <AddToTopicRibbonButton target={single} disabled={noSingle} />
   </RibbonGroup>
   <RibbonGroup label={$t`Find *=> Ribbon group with search commands`}>
     {#if !isSimplified}
@@ -118,7 +119,7 @@
   import type { MailAccount } from "../../../logic/Mail/MailAccount";
   import { appGlobal } from "../../../logic/app";
   import { MessageActions } from "../MessageActions";
-  import { openMoveMessages } from "../Message/MessageMovePopup.svelte";
+  import { openMoveMessages } from "../Selected";
   import RibbonTab from "../../Shared/Ribbon/RibbonTab.svelte";
   import RibbonGroup from "../../Shared/Ribbon/RibbonGroup.svelte";
   import RibbonButton from "../../Shared/Ribbon/RibbonButton.svelte";
@@ -134,6 +135,7 @@
   import CategorizeMenuItems from "../Message/CategorizeMenuItems.svelte";
   import FilterMenuItems from "../LeftPane/FilterMenuItems.svelte";
   import MenuItem from "../../Shared/Menu/MenuItem.svelte";
+  import AddToTopicRibbonButton from "../../Topic/AddToTopicRibbonButton.svelte";
   import NewEventSubMenu from "../../Calendar/NewEventSubMenu.svelte";
   import NewMailIcon from "lucide-svelte/icons/mail-plus";
   import NewItemsIcon from "lucide-svelte/icons/square-plus";

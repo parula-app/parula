@@ -9,3 +9,8 @@ export let selectedAccount: Writable<ChatAccount> = AppWindow.perWindow(() => wr
 export let selectedRoom: Writable<ChatRoom> = AppWindow.perWindow(() => writable(null));
 export let selectedDraft: Writable<ChatMessage> = AppWindow.perWindow(() => writable(null));
 export let selectedEditor: Writable<Editor> = AppWindow.perWindow(() => writable(null));
+export enum ChatView {
+  Accounts,
+  Topic,
+}
+export let selectedChatView = AppWindow.perWindow(() => writable<ChatView>(ChatView.Accounts));

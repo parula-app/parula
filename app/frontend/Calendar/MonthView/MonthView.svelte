@@ -29,7 +29,7 @@
 <NewEventMenu bind:this={newEventMenu} />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import WeekRow from "./WeekRow.svelte";
   import DateRange from "../DateRange.svelte";
   import NewEventMenu from "../NewEventMenu.svelte";
@@ -42,10 +42,10 @@
   export let start: Date;
   /** Month or 4 weeks */
   export let range: CalendarRange;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
 
   let newEventMenu: NewEventMenu;
-  let filteredEvents: Collection<Event>;
+  let filteredEvents: Collection<CalEvent>;
   $: events, range, filterEvents();
   function filterEvents() {
     let rangeStart = range.start;

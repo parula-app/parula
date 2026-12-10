@@ -1,19 +1,21 @@
 // @vitest-environment happy-dom
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../logic/app";
-import { Event } from "../../../logic/Calendar/Event";
+import { CalEvent } from "../../../logic/Calendar/Event";
 import { Calendar } from "../../../logic/Calendar/Calendar";
 import { appGlobal } from "../../../logic/app";
 import { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { Frequency } from "../../../logic/Calendar/RecurrenceRule";
+import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
+import { getTagByName } from "../../../logic/Abstract/Tag";
 import CalendarApp from "../../Calendar/CalendarApp.svelte";
 import { CalendarActions } from "../../Calendar/CalendarActions";
 import { eventPeek, inlineTitle, selectedSlots } from "../../Calendar/selected";
 import type { CalendarViewType } from "../../../frontend/Calendar/CalendarRange";
-import { isGoToDateOpen } from "../../Calendar/GoToDateDialog.svelte";
+import { isGoToDateOpen } from "../../Calendar/selected";
 import { selectedCalendar, selectedDate, selectedEvent, shownCalendars, startDate } from "../../../frontend/Calendar/selected";
-import { statusBarContent } from "../../MainWindow/StatusBar.svelte";
+import { statusBarContent } from "../../MainWindow/Selected";
 import { openEvent } from "../../../frontend/Calendar/open";
 import { openComposer } from "../../../frontend/Mail/open";
 import { getLocalStorage } from "../../../frontend/Util/LocalStorage";
@@ -239,7 +241,7 @@ test("Month and year dropdown on the 2nd mini month: The chosen month stays 2nd"
 });
 
 test("Item commands", async () => {
-  let event = new Event();
+  let event = new CalEvent();
   event.title = "Meeting";
   event.startTime = new Date(2026, 9, 14, 10);
   event.endTime = new Date(2026, 9, 14, 11);
@@ -270,7 +272,7 @@ test("Item commands", async () => {
 });
 
 /** Opens the popup of the event, as a left click on the event does, and clicks the button with this title in the popup */
-function clickInPopup(event: Event, buttonTitle: string) {
+function clickInPopup(event: CalEvent, buttonTitle: string) {
   let anchor = document.createElement("div");
   document.querySelector(".calendar-page").append(anchor);
   eventPeek.set({ event, anchor });
@@ -280,7 +282,7 @@ function clickInPopup(event: Event, buttonTitle: string) {
 }
 
 /** A new event in a shown calendar, because the popup closes for events that aren't shown */
-function newPopupEvent(): Event {
+function newPopupEvent(): CalEvent {
   let work = newCalendar("Work", [14]);
   appGlobal.calendars.add(work);
   return work.events.first;
@@ -493,7 +495,7 @@ function newCalendar(name: string, eventDays: number[]): Calendar {
   calendar.id = name;
   calendar.name = name;
   for (let dayOfMonth of eventDays) {
-    let event = new Event();
+    let event = new CalEvent();
     event.title = name + " " + dayOfMonth;
     event.startTime = new Date(2026, 9, dayOfMonth, 10);
     event.endTime = new Date(2026, 9, dayOfMonth, 11);
@@ -563,7 +565,7 @@ test("The status bar counts the events in the shown days", () => {
   try {
     flushSync();
     expect(get(statusBarContent).left[0].label).toBe("Items: 2");
-    let event = new Event();
+    let event = new CalEvent();
     event.startTime = new Date(2026, 9, 15, 9);
     event.endTime = new Date(2026, 9, 15, 10);
     event.calendar = work;
@@ -606,5 +608,31 @@ test("The + on a day asks for the calendar when several are shown, and the new a
   } finally {
     shownCalendars.show(work, true);
     appGlobal.calendars.removeAll([work, family]);
+  }
+});
+
+test("Categorize in the context menu of an occurrence tags the whole series right away", async () => {
+  let work = newCalendar("Work", [14]);
+  let series = work.events.first;
+  series.newRecurrenceRule(Frequency.Daily);
+  let saved: CalEvent[] = [];
+  work.storage = new DummyCalendarStorage();
+  work.storage.saveEvent = async event => { saved.push(event); };
+  getTagByName("Customer");
+  appGlobal.calendars.add(work);
+  try {
+    flushSync();
+    let occurrence = document.querySelector<HTMLElement>(".time-grid .event-block");
+    occurrence.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    flushSync();
+    Array.from(document.querySelectorAll<HTMLButtonElement>(".lo-menu .lo-menuitem"))
+      .find(item => item.textContent.trim() == "Categorize").click();
+    flushSync();
+    Array.from(document.querySelectorAll<HTMLButtonElement>(".lo-menu .lo-menuitem"))
+      .find(item => item.textContent.trim() == "Customer").click();
+    await vi.waitFor(() => expect(saved).toContain(series));
+    expect(series.tags.contents.map(tag => tag.name)).toContain("Customer");
+  } finally {
+    appGlobal.calendars.remove(work);
   }
 });

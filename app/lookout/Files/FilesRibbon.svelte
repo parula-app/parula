@@ -1,4 +1,4 @@
-<Ribbon>
+<Ribbon id="files">
   <RibbonTab label={$t`Home *=> Ribbon tab with the most-used commands`}>
     {#if isFolderView}
       <RibbonGroup label={$t`New`}>
@@ -84,6 +84,7 @@
             {/each}
           </RibbonMenuButton>
         {/if}
+        <AddToTopicRibbonButton target={selected} disabled={!selected && $t`Select a file or folder first`} />
         <RibbonButton label={$t`Delete`} icon={DeleteIcon}
           onClick={deleteSelected}
           disabled={!selected && $t`Select a file or folder first`}
@@ -162,6 +163,7 @@
   import { getLocalStorage } from "../../frontend/Util/LocalStorage";
   import { showMessageBox } from "../Shared/Dialog/MessageBox";
   import { minorError } from "../../logic/util/error";
+  import { AppWindow } from "../../frontend/MainWindow/AppWindow";
   import Ribbon from "../Shared/Ribbon/Ribbon.svelte";
   import RibbonTab from "../Shared/Ribbon/RibbonTab.svelte";
   import RibbonGroup from "../Shared/Ribbon/RibbonGroup.svelte";
@@ -174,6 +176,7 @@
   import RenameDialog from "./RenameDialog.svelte";
   import NewFolderDialog from "./NewFolderDialog.svelte";
   import MoveFileDialog from "./MoveFileDialog.svelte";
+  import AddToTopicRibbonButton from "../Topic/AddToTopicRibbonButton.svelte";
   import FileSelector from "../../frontend/Mail/Composer/Attachments/FileSelector.svelte";
   import UploadIcon from "lucide-svelte/icons/upload";
   import NewFolderIcon from "lucide-svelte/icons/folder-plus";
@@ -198,6 +201,7 @@
   import type { Collection } from "svelte-collections";
   import { t } from "../../l10n/l10n";
 
+  const appWindow = AppWindow.current();
   const viewSetting = getLocalStorage("files.view", "table");
   const sortSetting = getLocalStorage("files.sort", SortCriteria.Name);
 
@@ -287,10 +291,10 @@
     }
     await entry.deleteIt();
     if ($selectedFile == entry) {
-      $selectedFile = null;
+      appWindow.uiState(selectedFile).set(null);
     }
     if ($selectedFolder == entry && entry instanceof Directory) {
-      $selectedFolder = entry.parent;
+      appWindow.uiState(selectedFolder).set(entry.parent);
     }
   }
 
@@ -301,9 +305,9 @@
     }
     await entry.deleteIt();
     if ($selectedFile == entry) {
-      $selectedFile = null;
+      appWindow.uiState(selectedFile).set(null);
     }
-    $selectedFolder = entry.parent;
+    appWindow.uiState(selectedFolder).set(entry.parent);
   }
 
   // <copied from="../../frontend/Files/MainPane/FilesHeader.svelte">

@@ -20,13 +20,13 @@
 </hbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { openExternalURL } from "../../../logic/util/os-integration";
   import { catchErrors } from "../../../frontend/Util/error";
   import CopyIcon from "lucide-svelte/icons/copy";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let readOnly = false;
 
   // <copied from="../../../frontend/Calendar/EditEvent/OnlineMeetingBox.svelte">

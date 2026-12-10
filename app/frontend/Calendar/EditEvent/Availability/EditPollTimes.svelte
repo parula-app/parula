@@ -13,7 +13,7 @@
 </hbox>
 
 <script lang="ts">
-  import type { Event } from "../../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../../logic/Calendar/Event";
   import type { SMLData } from "../../../../logic/Mail/SML/SMLData";
   import type { TSMLMeetingTimePoll } from "../../../../logic/Mail/SML/TSML";
   import EditCalendar from "../../SML/Shared/EditCalendar.svelte";
@@ -22,7 +22,7 @@
   import { t } from "../../../../l10n/l10n";
 
   /** The meeting for which the poll proposes times */
-  export let event: Event;
+  export let event: CalEvent;
   export let sml: SMLData;
 
   $: options = syncArrayColl((sml.sml as TSMLMeetingTimePoll).options, date => date);

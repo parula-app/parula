@@ -5,7 +5,7 @@ import { Participant } from "../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { FreeBusy, SlotAvailability } from "../../../logic/Calendar/FreeBusy";
 import { FreeBusyEvent, FreeBusyStatus } from "../../../logic/Calendar/FreeBusyEvent";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { ArrayColl } from "svelte-collections";
 import { expect, test } from "vitest";
 
@@ -183,7 +183,7 @@ test("Time slots: Each of the days, and none when nobody's availability is known
   expect(unknown.slots([at(0)], 8, 18, 60).isEmpty).toBe(true);
 });
 
-function myEvent(calendar: Calendar, from: Date, to: Date, title: string): Event {
+function myEvent(calendar: Calendar, from: Date, to: Date, title: string): CalEvent {
   let event = calendar.newEvent();
   event.title = title;
   event.startTime = from;
@@ -191,7 +191,7 @@ function myEvent(calendar: Calendar, from: Date, to: Date, title: string): Event
   return event;
 }
 
-function myMeeting(calendar: Calendar): Event {
+function myMeeting(calendar: Calendar): CalEvent {
   let meeting = myEvent(calendar, at(9), at(10), "Planning");
   meeting.myParticipation = InvitationResponse.Organizer;
   meeting.participants.addAll([anna, bert, carla]);

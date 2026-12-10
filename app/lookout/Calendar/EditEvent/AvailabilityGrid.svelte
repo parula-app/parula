@@ -11,7 +11,7 @@
     {#if loading}
       <span class="status lo-secondary">{$t`Checking availability…`}</span>
     {:else if errorText}
-      <span class="status error">{errorText}</span>
+      <span class="status error value">{errorText}</span>
     {:else if freeBusy && !freeBusy.isSupported}
       <span class="status lo-secondary">{$t`This calendar doesn't provide the availability of other people`}</span>
     {/if}
@@ -24,7 +24,7 @@
         <hbox class="row person">
           <ParticipantConfirmIcon {participant} />
           <vbox flex class="person-text">
-            <span class="name" title={participant.emailAddress}>{participant.name || participant.emailAddress}</span>
+            <span class="name value" title={participant.emailAddress}>{participant.name || participant.emailAddress}</span>
             {#if freeBusy && !loading}
               <span class="availability status-{statusOf(freeBusy, participant, $event)}">{statusLabel(statusOf(freeBusy, participant, $event))}</span>
             {/if}
@@ -111,14 +111,8 @@
   </hbox>
 </vbox>
 
-<script lang="ts" context="module">
-  import type { Event } from "../../../logic/Calendar/Event";
-  import { writable } from "svelte/store";
-
-  export const refreshAvailabilityOf = writable<Event | null>(null);
-</script>
-
 <script lang="ts">
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Participant } from "../../../logic/Calendar/Participant";
   import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import { FreeBusy, type AvailabilityStatus } from "../../../logic/Calendar/FreeBusy";
@@ -143,7 +137,7 @@
   import { getTimeString, type TimeInterval } from "../../../logic/util/date";
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let timeEditor: EventTimeEditor;
   export let readOnly = false;
 
@@ -206,7 +200,7 @@
     scrollToMeeting();
   }
 
-  async function load() {
+  export async function load() {
     let count = ++loadCount;
     loading = true;
     errorText = null;
@@ -226,11 +220,6 @@
         loading = false;
       }
     }
-  }
-
-  $: if ($refreshAvailabilityOf == event) {
-    $refreshAvailabilityOf = null;
-    load();
   }
 
   function stepDay(days: number) {
@@ -275,7 +264,7 @@
       }));
   }
 
-  function statusOf(freeBusy: FreeBusy, participant: Participant, event: Event): AvailabilityStatus {
+  function statusOf(freeBusy: FreeBusy, participant: Participant, event: CalEvent): AvailabilityStatus {
     return freeBusy.status(participant, event.startTime, event.endTime);
   }
 

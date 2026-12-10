@@ -1,15 +1,16 @@
-import { Event, RecurrenceCase } from "../Event";
+import { CalEvent, RecurrenceCase } from "../Event";
 import type { TJMAPCalendarEvent, TJSCalendarAlert, TJSCalendarRecurrenceRule, TJSCalendarRecurrenceFrequency } from "./TJSCalendar";
 import { Frequency, RecurrenceRule, type RecurrenceInit } from "../RecurrenceRule";
 import { InvitationResponse } from "../Invitation/InvitationStatus";
 import { Participant } from "../Participant";
+import { getTagByName } from "../../Abstract/Tag";
 import { k1DayS, k1HourS, k1MinuteS } from "../../util/date";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { NotImplemented, assert, getOwnProperty, setOwnProperty } from "../../util/util";
 import { ArrayColl } from "svelte-collections";
 
 export class JSCalendarEvent {
-  static toEvent(jmap: TJMAPCalendarEvent, event: Event) {
+  static toEvent(jmap: TJMAPCalendarEvent, event: CalEvent) {
     // ID and metadata
     if (!event.parentEvent) {
       event.calUID = sanitize.nonemptystring(jmap.uid, null);
@@ -87,9 +88,10 @@ export class JSCalendarEvent {
     }
 
     event.color = sanitize.nonemptystring(jmap.color, null);
+    event.tags.replaceAll(Object.keys(jmap.keywords ?? {}).map(keyword => getTagByName(keyword)));
   }
 
-  static fromEvent(event: Event, jmap: TJMAPCalendarEvent) {
+  static fromEvent(event: CalEvent, jmap: TJMAPCalendarEvent) {
     // ID and metadata
     Object.assign(jmap, event.original);
     if (!event.parentEvent) {
@@ -288,6 +290,7 @@ export class JSCalendarEvent {
     }
 
     jmap.color = event.color;
+    jmap.keywords = event.tags.hasItems ? Object.fromEntries(event.tags.contents.map(tag => [tag.name, true])) : null;
 
     if (event.parentEvent) {
       // `jmap` is the override of this occurrence, a PatchObject. It started as the server's override in `event.original`.
@@ -339,7 +342,7 @@ export class JSCalendarEvent {
   }
 
   /** When the alert fires. null, if there is none, or we don't know the trigger. */
-  static toAlarm(alert: TJSCalendarAlert | undefined, event: Event): Date | null {
+  static toAlarm(alert: TJSCalendarAlert | undefined, event: CalEvent): Date | null {
     let trigger = alert?.trigger;
     if (trigger?.["@type"] == "AbsoluteTrigger") {
       return sanitize.date(trigger.when, null);
@@ -353,7 +356,7 @@ export class JSCalendarEvent {
   }
 
   /** Always an offset from the start, because that's all that our UI can set */
-  static fromAlarm(event: Event): TJSCalendarAlert["trigger"] {
+  static fromAlarm(event: CalEvent): TJSCalendarAlert["trigger"] {
     return {
       "@type": "OffsetTrigger",
       offset: fromSeconds(Math.round((event.alarm.getTime() - event.startTime.getTime()) / 1000)),
@@ -387,7 +390,7 @@ export class JSCalendarEvent {
     return local;
   }
 
-  static fromDate(date: Date, event: Event): string {
+  static fromDate(date: Date, event: CalEvent): string {
     // "lt" locale has date/time format YYYY-MM-DD HH:MM:SS.
     if (event.allDay) {
       // toISOString() might return the wrong date

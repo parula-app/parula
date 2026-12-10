@@ -78,14 +78,14 @@
 {/if}
 
 <script lang="ts" context="module">
-  import type { Event } from "../../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../../logic/Calendar/Event";
   import type { SMLData } from "../../../../logic/Mail/SML/SMLData";
 
   type AvailabilityView = "free" | "participants" | "poll";
 
   /** "Enlarge" in the sidebar opens the event in the full window,
    * in a new dialog, which takes over the view and the poll */
-  let handover: { event: Event, view: AvailabilityView, poll: SMLData | null } | null = null;
+  let handover: { event: CalEvent, view: AvailabilityView, poll: SMLData | null } | null = null;
 </script>
 
 <script lang="ts">
@@ -93,6 +93,7 @@
   import { FreeBusy } from "../../../../logic/Calendar/FreeBusy";
   import { calendarMustangApp, CalendarEventMustangApp } from "../../CalendarMustangApp";
   import { selectedApp } from "../../../AppsBar/selectedApp";
+  import { AppWindow } from "../../../MainWindow/AppWindow";
   import { isDemo } from "../../../AppsBar/demo";
   import FreeSlots from "./FreeSlots.svelte";
   import ParticipantsDayView from "./ParticipantsDayView.svelte";
@@ -110,7 +111,7 @@
   import { tick } from "svelte";
   import { t } from "../../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   /** Whether the availability is shown, or only the view switcher
    * in/out */
   export let expanded = false;
@@ -118,6 +119,7 @@
    * in/out */
   export let enlarged = false;
 
+  const appWindow = AppWindow.current();
   let view: AvailabilityView = "free";
   let poll: SMLData | null = null;
   /** Whether the user expanded or collapsed the availability.
@@ -132,7 +134,7 @@
   $: participants = event.participants;
   $: invitees = participants.filterObservable(participant => participant.response != InvitationResponse.Organizer);
   $: showHours = enlarged ? 10 : 5;
-  $: isInSidebar = !($selectedApp instanceof CalendarEventMustangApp);
+  $: isInSidebar = appWindow.isMainWindow && !($selectedApp instanceof CalendarEventMustangApp);
 
   function onEnlarge() {
     if (isInSidebar) {

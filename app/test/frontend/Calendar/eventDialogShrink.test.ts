@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { CalendarEventMustangApp, calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangApp";
 import { selectedEvent } from "../../../frontend/Calendar/selected";
 import { selectedApp } from "../../../frontend/AppsBar/selectedApp";
@@ -26,7 +26,7 @@ beforeEach(() => {
   selectedApp.set(null);
 });
 
-function newTestEvent(): Event {
+function newTestEvent(): CalEvent {
   let calendar = new Calendar();
   calendar.name = "Test calendar";
   appGlobal.calendars.add(calendar);
@@ -37,7 +37,7 @@ function newTestEvent(): Event {
 }
 
 /** Opens the event in the full window, as `openEvent()` does for a new event */
-function openInFullWindow(event: Event) {
+function openInFullWindow(event: CalEvent) {
   selectedEvent.set(event);
   calendarMustangApp.showEvent(event);
   selectedApp.set(calendarMustangApp.subApps.first as CalendarEventMustangApp);
@@ -46,7 +46,7 @@ function openInFullWindow(event: Event) {
 
 let dialog: Record<string, any> | null = null;
 
-function showEvent(event: Event) {
+function showEvent(event: CalEvent) {
   dialog = mount(ShowEvent, { target: document.body, props: { event } });
   flushSync();
 }

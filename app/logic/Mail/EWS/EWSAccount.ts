@@ -2,8 +2,13 @@ import { ExchangeMailAccount } from "./ExchangeMailAccount";
 import { AuthMethod, type Account } from "../../Abstract/Account";
 import type { EMail } from "../EMail";
 import { SpecialFolder, MailShareCombinedPermissions, type Folder, type MailShareIndividualPermissions } from "../Folder";
-import { EWSFolder, getEWSItem } from "./EWSFolder";
+import { EWSFolder, getEWSItem, getEWSItems } from "./EWSFolder";
 import { EWSSearchEMail } from "./EWSSearchEMail";
+import { EWSFilterRule } from "./EWSFilterRule";
+import { OutlookFilterRules } from "./OutlookFilterRules";
+import type { FilterRuleAction } from "../FilterRules/FilterRuleAction";
+import { EWSAutoResponder } from "./EWSAutoResponder";
+import { EWSTags } from "./EWSTags";
 import { deleteExchangePermissions, setExchangePermissions } from "./ExchangePermission";
 import { EWSCreateItemRequest } from "./Request/EWSCreateItemRequest";
 import type { EWSDeleteItemRequest } from "./Request/EWSDeleteItemRequest";
@@ -15,7 +20,7 @@ import { EWSGAL } from "../../Contacts/EWS/EWSGAL";
 import { newAccountForProtocol } from "../AccountsList/MailAccounts";
 import { newAddressbookForProtocol } from "../../Contacts/AccountsList/Addressbooks";
 import { newCalendarForProtocol} from "../../Calendar/AccountsList/Calendars";
-import type { PersonUID } from "../../Abstract/PersonUID";
+import { PersonUID } from "../../Abstract/PersonUID";
 import { getOAuth2BuiltIn } from "../../Auth/OAuth2Util";
 import { NTLMConnectionPool } from "../../Auth/NTLM/NTLMConnectionPool";
 import { NTLMChromiumSession } from "../../Auth/NTLM/NTLMChromiumSession";
@@ -35,7 +40,7 @@ import { notifyChangedProperty } from "../../util/Observable";
 import { isNetworkError } from "../../util/netUtil";
 import { logErrorToServer } from "../../util/error";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
-import { assert, ensureArray, sleep, NotReached, NotSupported, type Json } from "../../util/util";
+import { assert, ensureArray, sleep, NotReached, NotSupported, UserError, type Json } from "../../util/util";
 import { base64ToUint8Array } from "../../util/blob";
 import { gt } from "../../../l10n/l10n";
 import { ArrayColl } from "svelte-collections";
@@ -79,6 +84,14 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
 
   newSearch(): EWSSearchEMail {
     return new EWSSearchEMail();
+  }
+
+  newAutoResponder(): EWSAutoResponder {
+    return new EWSAutoResponder(this);
+  }
+
+  newTags(): EWSTags {
+    return new EWSTags(this);
   }
 
   get folderID(): string {
@@ -144,13 +157,16 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
   async syncOnStartup() {
     await this.startupRunOnce.runOnce(async () => {
       try {
+        // One-time setup. Server errors should not stop these.
+        if (!this.isDependentAccount && !appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
+          appGlobal.searchOnlyAddressbooks.add(new EWSGAL(this));
+        }
         await super.syncOnStartup();
+        this.tags.load()
+          .catch(logErrorToServer);
         if (this.isDependentAccount) {
           await (this.mainAccount as EWSAccount).subscribeToNotificationsForSubaccount(this);
           return;
-        }
-        if (!appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
-          appGlobal.searchOnlyAddressbooks.add(new EWSGAL(this));
         }
         // `listFolders()` will subscribe to new user-added addressbooks and calendars
 
@@ -222,7 +238,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
         }, "item:Attachments");
       }
       if (email.inReplyTo) {
-        request.addField("Message", "InReplyTo", email.inReplyTo, "item:InReplyTo");
+        request.addField("Message", "InReplyTo", "<" + email.inReplyTo + ">", "item:InReplyTo");
       }
       if (email.headers.hasItems) {
         request.addField("Message", "ExtendedProperty", [...email.headers.entries()].map(([header, value]) => ({
@@ -280,6 +296,24 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     let delegate = responseXML.querySelector("GetDelegateResponse");
     if (delegate?.getAttribute("ResponseClass") == "Success") {
       return [...responseXML.querySelectorAll("DelegateUser")].map(user => XML2JSON(user));
+    }
+    // Inbox rules have their own response element, without `ResponseMessages`
+    let inboxRules = responseXML.querySelector("GetInboxRulesResponse, UpdateInboxRulesResponse");
+    if (inboxRules) {
+      let message: any = XML2JSON(inboxRules);
+      if (message.ResponseClass == "Error") {
+        throw new EWSItemError(message, aRequest);
+      }
+      return message;
+    }
+    // OOF has a single `ResponseMessage` without `ResponseMessages`
+    let oof = responseXML.querySelector("GetUserOofSettingsResponse, SetUserOofSettingsResponse");
+    if (oof) {
+      let response = XML2JSON(oof) as Record<string, any>;
+      if (response.ResponseMessage?.ResponseClass == "Error") {
+        throw new EWSItemError(response.ResponseMessage, aRequest);
+      }
+      return response;
     }
     let messages = responseXML.querySelector("ResponseMessages");
     if (!messages) {
@@ -1160,6 +1194,28 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
       .filter(Boolean);
   }
 
+  /** The user with this X.500 address, which Exchange uses for its users, e.g. in rules and calendar shortcuts */
+  async resolveLegacyDN(legacyDN: string): Promise<PersonUID | null> {
+    let request = {
+      m$ResolveNames: {
+        ReturnFullContactData: false,
+        SearchScope: "ActiveDirectory",
+        m$UnresolvedEntry: legacyDN,
+      },
+    };
+    let response = await this.callEWS(request);
+    let resolutions = ensureArray(response.ResolutionSet?.Resolution);
+    if (resolutions.length != 1) {
+      return null;
+    }
+    let mailbox = resolutions[0].Mailbox;
+    let emailAddress = sanitize.emailAddress(mailbox?.EmailAddress, null);
+    if (!emailAddress) {
+      return null;
+    }
+    return new PersonUID(emailAddress, sanitize.nonemptylabel(mailbox.Name, null) ?? undefined);
+  }
+
   async findSharedFolders(person: PersonUID, DistinguishedIDs: string[]): Promise<string[]> {
     if (this.mainAccount) {
       throw new NotReached();
@@ -1186,7 +1242,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     };
     try {
       let result = await this.callEWS(request);
-      return result.filter(folder => folder.ResponseClass == "Success").map(folder => sanitize.string(getEWSItem(folder.Folders).DistinguishedFolderId));
+      return ensureArray(result).filter(folder => folder.ResponseClass == "Success").map(folder => sanitize.string(getEWSItem(folder.Folders).DistinguishedFolderId));
     } catch (ex) {
       return [];
     }
@@ -1316,6 +1372,129 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     let foldersToShare = (!mailFolder ? this.getAllFolders() : includeSubfolders ? mailFolder.getInclusiveDescendants() : new ArrayColl<Folder>([mailFolder]));
     for (let folder of foldersToShare) {
       await setExchangePermissions(folder as EWSFolder, otherPerson, access, ...permissions);
+    }
+  }
+
+  get canServerFilterRules(): boolean {
+    return !this.isDependentAccount;
+  }
+
+  newServerFilterRule(json: any): EWSFilterRule {
+    return new EWSFilterRule(this, json);
+  }
+
+  protected async fetchServerFilterRules(): Promise<FilterRuleAction[]> {
+    let response = await this.callEWS({ m$GetInboxRules: {} });
+    let serverRules = ensureArray(response.InboxRules?.Rule).map(json => this.newServerFilterRule(json));
+    await Promise.all(serverRules.map(serverRule => serverRule.resolveAddresses()));
+    serverRules.sort((a, b) => a.priority - b.priority);
+    await this.checkOutlookRulesCopy(serverRules, sanitize.boolean(response.OutlookRuleBlobExists, false));
+    return serverRules;
+  }
+
+  protected async fetchOutlookRulesStreams(): Promise<Uint8Array[]> {
+    let request = {
+      m$FindItem: {
+        Traversal: "Associated",
+        m$ItemShape: {
+          t$BaseShape: "IdOnly",
+        },
+        m$IndexedPageItemView: {
+          BasePoint: "Beginning",
+          Offset: 0,
+          MaxEntriesReturned: 10,
+        },
+        m$Restriction: {
+          t$IsEqualTo: {
+            t$FieldURI: {
+              FieldURI: "item:ItemClass",
+            },
+            t$FieldURIOrConstant: {
+              t$Constant: {
+                Value: OutlookFilterRules.kItemClass,
+              },
+            },
+          },
+        },
+        m$ParentFolderIds: {
+          t$DistinguishedFolderId: {
+            Id: "inbox",
+          },
+        },
+      },
+    };
+    let result = await this.callEWS(request);
+    let streams: Uint8Array[] = [];
+    for (let item of getEWSItems(result.RootFolder?.Items ?? {})) {
+      let response = await this.callEWS({
+        m$GetItem: {
+          m$ItemShape: {
+            t$BaseShape: "IdOnly",
+            t$AdditionalProperties: {
+              t$ExtendedFieldURI: {
+                PropertyTag: OutlookFilterRules.kPropertyTag,
+                PropertyType: "Binary",
+              },
+            },
+          },
+          m$ItemIds: {
+            t$ItemId: {
+              Id: sanitize.nonemptystring(item?.ItemId?.Id),
+            },
+          },
+        },
+      });
+      streams.push(base64ToUint8Array(sanitize.nonemptystring(getEWSItem(response.Items)?.ExtendedProperty?.Value)));
+    }
+    return streams;
+  }
+
+  protected async uploadServerFilterRules(rules: EWSFilterRule[], deletedIDs: string[]): Promise<void> {
+    let created: FilterRuleAction[] = [];
+    let createOperations = [];
+    let setOperations = [];
+    for (let [i, rule] of rules.entries()) {
+      let serverRule = this.newServerFilterRule(rule.json);
+      let changed = serverRule.withChangesFrom(rule, i + 1) as EWSFilterRule;
+      if (!rule.serverID) {
+        createOperations.push({ t$Rule: changed.toRequest(true) });
+        created.push(rule);
+      } else if (changed.isChangedFrom(serverRule)) {
+        setOperations.push({ t$Rule: changed.toRequest() });
+      }
+    }
+    if (!createOperations.length && !setOperations.length && !deletedIDs.length) {
+      return;
+    }
+    await this.checkOutlookRulesCopyAgain();
+    let request = {
+      m$UpdateInboxRules: {
+        m$RemoveOutlookRuleBlob: this.mayDeleteOutlookRulesCopy,
+        m$Operations: {
+          t$CreateRuleOperation: createOperations,
+          t$SetRuleOperation: setOperations,
+          t$DeleteRuleOperation: deletedIDs.map(id => ({ t$RuleId: id })),
+        },
+      },
+    };
+    try {
+      await this.callEWS(request);
+    } catch (ex) {
+      if (ex.type == "ErrorOutlookRuleBlobExists") {
+        this.setOutlookRulesExist(true);
+        throw new UserError(this.serverFilterRulesReadonly);
+      }
+      throw ex;
+    }
+    if (!created.length) {
+      return;
+    }
+    // Exchange does not return the IDs of the created rules
+    let knownIDs = new Set(rules.map(rule => rule.serverID));
+    let newOnServer = (await this.fetchServerFilterRules()).filter(fetched => !knownIDs.has(fetched.serverID));
+    for (let rule of created) {
+      let index = Math.max(0, newOnServer.findIndex(fetched => fetched.name == rule.name));
+      rule.serverID = newOnServer.splice(index, 1)[0]?.serverID ?? null;
     }
   }
 

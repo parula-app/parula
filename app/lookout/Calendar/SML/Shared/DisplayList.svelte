@@ -1,10 +1,10 @@
 <vbox class="times" role="list">
   {#each days as day (day.day.getTime())}
-    <span class="day-header">{pollDayLabel(day.day)}</span>
+    <span class="day-header value">{pollDayLabel(day.day)}</span>
     {#each day.times as time (time.getTime())}
       {@const conflicts = pollOptionConflicts(time, duration, $events)}
       <hbox class="time-row" role="listitem">
-        <vbox flex class="time-text">
+        <vbox flex class="time-text value">
           <span class="time">{timeOfDayLabel(time)} – {timeOfDayLabel(pollOptionEnd(time, duration))}</span>
           {#if conflicts.length}
             <span class="conflict">

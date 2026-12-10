@@ -7,13 +7,13 @@
 </Clickable>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { selectedDate } from "../selected";
   import Clickable from "../../Shared/Clickable.svelte";
   import { getLocalStorage } from "../../Util/LocalStorage";
 
   export let day: Date;
-  export let events: Event[];
+  export let events: CalEvent[];
   export let column: number;
   export let startRow: number;
   export let endRow: number;

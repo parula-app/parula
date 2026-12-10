@@ -6,9 +6,11 @@ import type { EMail } from "./EMail";
 import type { SMTPAccount } from "./SMTP/SMTPAccount";
 import { ContactEntry } from "../Abstract/Person";
 import type { PersonUID } from "../Abstract/PersonUID";
-import { FilterRuleAction } from "./FilterRules/FilterRuleAction";
+import { FilterRuleAction, LocalFilterRule } from "./FilterRules/FilterRuleAction";
+import type { ServerFilterRule } from "./FilterRules/ServerFilterRule";
+import { AutoResponder } from "./AutoResponder";
 import { OAuth2 } from "../Auth/OAuth2";
-import { getProvider } from "../Auth/OAuth2Util";
+import { getOAuth2BuiltIn, getProvider } from "../Auth/OAuth2Util";
 import type { Provider } from "../Auth/OAuth2URLs";
 import type { AttachmentStorage } from "../Abstract/Attachment";
 import type { Calendar } from "../Calendar/Calendar";
@@ -46,10 +48,19 @@ export class MailAccount extends TCPAccount {
   readonly identities = new ArrayColl<MailIdentity>();
   @notifyChangedProperty
   readonly filterRuleActions = new ArrayColl<FilterRuleAction>();
+  /** To find the server rules that the user removed */
+  protected knownServerFilterRuleIDs = new Set<string>();
+  /** Why the user cannot change the rules on the server. null, if they can. */
+  @notifyChangedProperty
+  serverFilterRulesReadonly: string | null = null;
+  /** What the user should know before changing the rules on the server */
+  @notifyChangedProperty
+  serverFilterRulesNotice: string | null = null;
   setup: SetupInfo;
 
   readonly rootFolders: Collection<Folder> = new ArrayColl<Folder>();
   readDBRunOnce = new RunOnce();
+  protected _autoResponder: AutoResponder;
 
   async syncOnStartup() {
     await super.syncOnStartup();
@@ -148,6 +159,37 @@ export class MailAccount extends TCPAccount {
     return new MailIdentity(this);
   }
 
+  /** Automatic replies, e.g. during vacation.
+   * Check `autoResponder.supported`. */
+  get autoResponder(): AutoResponder {
+    return this._autoResponder ??= this.newAutoResponder();
+  }
+
+  newAutoResponder(): AutoResponder {
+    return new AutoResponder(this);
+  }
+
+  /** Logins from older app versions have only the scopes of that time.
+   * Asks the user to log in again with the current scopes.
+   * For `PermissionMissing`. */
+  async upgradeScopes(): Promise<void> {
+    let oAuth2 = this.oAuth2 as OAuth2;
+    let newScope = (getOAuth2BuiltIn(this) as OAuth2)?.scope;
+    assert(oAuth2 && newScope, this.name + `: ` + gt`Need OAuth2 configuration`);
+    let oldScope = oAuth2.scope;
+    if (oldScope == newScope) {
+      return; // A new login would not get more
+    }
+    oAuth2.scope = newScope;
+    try {
+      await oAuth2.loginWithUI();
+    } catch (ex) {
+      oAuth2.scope = oldScope;
+      throw ex;
+    }
+    await this.save();
+  }
+
   /** Lets the server search this account, also emails that we did not download.
    * @returns null, if this protocol has no server-side search */
   newSearch(): SearchEMail | null {
@@ -157,10 +199,11 @@ export class MailAccount extends TCPAccount {
   newEMailFrom(): EMail {
     let folder = this.getSpecialFolder(SpecialFolder.Sent);
     let email = folder.newEMail();
-    email.compose.generateMessageID();
+    email.compose.needsFooter = true;
     email.loadedBody = true;
     email.from.emailAddress = this.emailAddress;
     email.from.name = this.realname;
+    email.compose.generateMessageID(); // after `from`, which gives the domain
     return email;
   }
 
@@ -263,6 +306,83 @@ export class MailAccount extends TCPAccount {
   async addSharedPerson(person: PersonUID, mailFolder: Folder | null, includeSubfolders: boolean, access: MailShareCombinedPermissions, ...permissions: MailShareIndividualPermissions[]) {
   }
 
+  /** Whether the server can run filter rules. @see `FilterRuleAction.server` */
+  get canServerFilterRules(): boolean {
+    return false;
+  }
+
+  /** @param server The mail server runs the rule, not we. @see `canServerFilterRules` */
+  newFilterRule(server: boolean): FilterRuleAction {
+    return server ? this.newServerFilterRule(null) : new LocalFilterRule(this);
+  }
+
+  /** @param json As the server sent the rule. null for a new rule. */
+  newServerFilterRule(json: any): ServerFilterRule {
+    throw new AbstractFunction();
+  }
+
+  /** Fetches the rules from the server, puts them into `filterRuleActions`
+   * in place of the server rules that we knew, and saves them locally. */
+  async refreshServerFilterRules(): Promise<void> {
+    if (!this.canServerFilterRules) {
+      return;
+    }
+    // Update our server rules with any changes from the server.
+    // Collect them in the server's new order, but include any new server rules too.
+    let fetched: FilterRuleAction[] = [];
+    for (let serverRule of await this.fetchServerFilterRules()) {
+      let known = this.filterRuleActions.find(rule => rule.server && rule.serverID == serverRule.serverID);
+      if (known) {
+        known.fromJSON(serverRule.toJSON());
+      }
+      fetched.push(known ?? serverRule);
+    }
+    this.knownServerFilterRuleIDs = new Set(fetched.map(rule => rule.serverID));
+    // Insert the updated rules back into the full list in the same places as the server rules were before.
+    let rules: FilterRuleAction[] = [];
+    for (let rule of this.filterRuleActions) {
+      if (rule.server && rule.serverID) {
+        let next = fetched.shift();
+        if (next) {
+          rules.push(next);
+        }
+        continue;
+      }
+      rules.push(rule);
+    }
+    rules.push(...fetched);
+    this.filterRuleActions.replaceAll(rules);
+    await this.save();
+  }
+
+  /** Creates, changes and deletes the rules on the server,
+   * as the server rules in `filterRuleActions` say. */
+  async saveServerFilterRules(): Promise<void> {
+    if (!this.canServerFilterRules) {
+      return;
+    }
+    let rules = this.filterRuleActions.contents.filter(rule => rule.server) as ServerFilterRule[];
+    let deletedIDs = [...this.knownServerFilterRuleIDs].filter(id => !rules.some(rule => rule.serverID == id));
+    try {
+      await this.uploadServerFilterRules(rules, deletedIDs);
+    } finally {
+      await this.save(); // the IDs of the created rules
+    }
+    await this.refreshServerFilterRules();
+  }
+
+  /** @returns The rules on the server, in the order in which the server runs them */
+  protected async fetchServerFilterRules(): Promise<FilterRuleAction[]> {
+    throw new AbstractFunction();
+  }
+
+  /** Changes only the rules that changed, and sets the `serverID` of the created rules.
+   * @param rules All server rules, in the order in which the server should run them
+   * @param deletedIDs The server rules that the user removed */
+  protected async uploadServerFilterRules(rules: ServerFilterRule[], deletedIDs: string[]): Promise<void> {
+    throw new AbstractFunction();
+  }
+
   fromConfigJSON(json: any) {
     super.fromConfigJSON(json);
     this.emailAddress = sanitize.emailAddress(json.emailAddress);
@@ -279,13 +399,16 @@ export class MailAccount extends TCPAccount {
     this.filterRuleActions.clear();
     for (let filterJSON of sanitize.array(json.filterRuleActions, [])) {
       try {
-        let rule = new FilterRuleAction(this);
+        let rule = this.newFilterRule(sanitize.boolean(filterJSON.server, false));
         rule.fromJSON(filterJSON);
         this.filterRuleActions.add(rule);
       } catch (ex) {
         this.errorCallback(ex);
       }
     }
+    this.knownServerFilterRuleIDs = new Set(this.filterRuleActions.contents
+      .filter(rule => rule.server && rule.serverID)
+      .map(rule => rule.serverID));
     if (json.oAuth2) {
       this.oAuth2 = OAuth2.fromConfigJSON(json.oAuth2, this);
       this.oAuth2.subscribe(() => this.notifyObservers());

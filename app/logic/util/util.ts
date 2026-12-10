@@ -73,17 +73,6 @@ export function capitalizeWords(str: string): string {
   return str.split(" ").map(word => capitalizeStart(word)).join(" ");
 }
 
-/** TODO Implement this correctly */
-export function fileExtensionForMIMEType(mimetype: string) {
-  if (typeof (mimetype) == "string" && mimetype != "application/octet-stream") {
-    let type = mimetype.split("/")[1];
-    if (type) {
-      return type;
-    }
-  }
-  return ".ext";
-}
-
 /** Abstract class as base class for allowing more specific error classes */
 export class SpecificError extends Error {
   constructor(ex: Error, message: string) {
@@ -153,5 +142,4 @@ export class AbstractFunction extends Error {
 }
 
 export type URLString = string;
-export type Json = { [key: string]: JsonValue } | JsonValue[];
-type JsonValue = string | number | boolean | null | Json;
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
