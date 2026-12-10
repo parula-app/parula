@@ -121,12 +121,12 @@
   import type { MustangApp } from "../../AppsBar/MustangApp";
   import { createNewEvent } from "../../Calendar/event";
   import { appGlobal } from "../../../logic/app";
-  import TopicPersons from "./TopicPersons.svelte";
-  import TopicEvents from "./TopicEvents.svelte";
-  import TopicFiles from "./TopicFiles.svelte";
-  import TopicEMails from "./TopicEMails.svelte";
-  import TopicChatMessages from "./TopicChatMessages.svelte";
-  import TopicLinkRow from "./TopicLinkRow.svelte";
+  import TopicPersons from "../Link/TopicPersons.svelte";
+  import TopicEvents from "../Link/TopicEvents.svelte";
+  import TopicFiles from "../Link/TopicFiles.svelte";
+  import TopicEMails from "../Link/TopicEMails.svelte";
+  import TopicChatMessages from "../Link/TopicChatMessages.svelte";
+  import TopicLinkRow from "../Link/TopicLinkRow.svelte";
   import SmallNewPersonCard from "../../Contacts/Person/SmallNewPersonCard.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
