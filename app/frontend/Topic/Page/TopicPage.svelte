@@ -7,12 +7,14 @@
     {/if}
     <hbox class="buttons" bind:this={buttonsE}>
       {#if !readonly}
+        <!-- The size of the editor buttons on the left -->
         <RoundButton
           label={$t`Save`}
           icon={SaveIcon}
           onClick={onSave}
           border={false}
-          iconSize="24px"
+          iconSize="16px"
+          padding="5px"
           />
       {/if}
       <ButtonMenu bind:isMenuOpen={isMenuOpen}>

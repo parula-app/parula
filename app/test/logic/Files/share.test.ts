@@ -13,6 +13,7 @@ let NextcloudAccount: any;
 let OpenCloudAccount: any;
 let WebDAVAccount: any;
 let Sharee: any;
+let Share: any;
 
 beforeAll(async () => {
   appGlobal = (await import("../../../logic/app")).appGlobal;
@@ -20,7 +21,7 @@ beforeAll(async () => {
   NextcloudAccount = (await import("../../../logic/Files/Nextcloud/NextcloudAccount")).NextcloudAccount;
   OpenCloudAccount = (await import("../../../logic/Files/OpenCloud/OpenCloudAccount")).OpenCloudAccount;
   WebDAVAccount = (await import("../../../logic/Files/WebDAV/WebDAVAccount")).WebDAVAccount;
-  Sharee = (await import("../../../logic/Files/Share")).Sharee;
+  ({ Sharee, Share } = await import("../../../logic/Files/Share"));
 });
 
 interface Request {
@@ -42,7 +43,7 @@ function fakeServer(answer: (request: Request) => any) {
         requests.push(request);
         return answer(request);
       };
-      return { get: call("GET"), post: call("POST"), delete: call("DELETE") };
+      return { get: call("GET"), post: call("POST"), put: call("PUT"), patch: call("PATCH"), delete: call("DELETE") };
     },
   };
 }
@@ -169,6 +170,26 @@ test("Nextcloud: A hostile sharee ID is only a form value, never a path", async 
   }
 });
 
+test("Nextcloud: Change the access of a share", async () => {
+  let { account, folder } = newNextcloud();
+  fakeServer(request => ({ ocs: { data: { id: "17", share_type: 0, share_with: "alice", share_with_displayname: "Alice Smith", permissions: Number(new URLSearchParams(request.body).get("permissions")) } } }));
+  let share = await account.addShare(folder, newSharee("alice"), false);
+  expect(share.canEdit).toBe(false);
+  let updated = await account.updateShare(share, true);
+  let request = requests.at(-1);
+  expect(request.method).toBe("PUT");
+  expect(request.url.href).toBe("https://cloud.example.com/ocs/v2.php/apps/files_sharing/api/v1/shares/17");
+  expect(Number(new URLSearchParams(request.body).get("permissions")) & 2).toBe(2);
+  expect(updated.canEdit).toBe(true);
+  expect(updated.item).toBe(folder);
+  await account.updateShare(updated, false);
+  expect(new URLSearchParams(requests.at(-1).body).get("permissions")).toBe("1");
+
+  // A server that doesn't confirm it
+  fakeServer(() => ({ ocs: { data: {} } }));
+  await expect(account.updateShare(share, true)).rejects.toThrow();
+});
+
 function newOpenCloud(resourceID = "storage-1$space-1!node-7") {
   let account = new OpenCloudAccount();
   account.url = "https://open.example.com/remote.php/dav/files/fred/";
@@ -200,6 +221,25 @@ test("openCloud: Search users and groups", async () => {
   expect(sharees.find(sharee => sharee.id == "g-1").isGroup).toBe(true);
   expect(sharees.find(sharee => sharee.name == "No ID")).toBeUndefined();
   expect(sharees.filter(sharee => kHostileNames.includes(sharee.id)).length).toBe(kHostileNames.length);
+});
+
+test("openCloud: Change the access of a share", async () => {
+  let { account, folder } = newOpenCloud();
+  const kEditor = "fb6c3e19-e378-47e5-b277-9732f9de6e21";
+  const kViewer = "b1e2218d-eef8-4d4c-b82d-0f1a1b48f3b5";
+  fakeServer(request => ({ id: "perm/1", roles: request.json?.roles ?? [kViewer], grantedToV2: { user: { id: "u-1", displayName: "Alice Smith" } } }));
+  let share = new Share();
+  share.id = "perm/1";
+  share.item = folder;
+  share.sharee = newSharee("u-1");
+  let updated = await account.updateShare(share, true);
+  let request = requests.at(-1);
+  expect(request.method).toBe("PATCH");
+  expect(request.url.pathname).toBe("/graph/v1beta1/drives/storage-1%24space-1/items/storage-1%24space-1!node-7/permissions/perm%2F1");
+  expect(request.json.roles).toEqual([kEditor]);
+  expect(updated.canEdit).toBe(true);
+  await account.updateShare(share, false);
+  expect(requests.at(-1).json.roles).toEqual([kViewer]);
 });
 
 test("openCloud: Share a folder, list its shares, and remove one", async () => {
