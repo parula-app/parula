@@ -11,6 +11,7 @@ import { AuthMethod } from "../../../../logic/Abstract/Account";
 import { Topic } from "../../../../logic/Topic/Topic";
 import { Paragraph } from "../../../../logic/Topic/PageContent";
 import { TopicAccount } from "../../../../logic/Topic/TopicAccount";
+import { FileTopicStorage } from "../../../../logic/Topic/File/FileTopicStorage";
 import { createRootTopic, newTopicAccountForProtocol, readTopicAccounts, setContentStorage, syncContentStorage, topicFilesAccounts } from "../../../../logic/Topic/TopicAccounts";
 import { WebDAVAccount } from "../../../../logic/Files/WebDAV/WebDAVAccount";
 import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
@@ -33,7 +34,7 @@ let verify: webdavClient.WebDAVClient;
 beforeAll(async () => {
   let tempDir = mkdtempSync(path.join(tmpdir(), "topic-server-test-"));
   let serverDir = path.join(tempDir, "server");
-  for (let i = 1; i <= 6; i++) { // one or two per test, because the files stay on the server
+  for (let i = 1; i <= 7; i++) { // one or two per test, because the files stay on the server
     await fs.mkdir(path.join(serverDir, "cloud" + i), { recursive: true });
   }
   appGlobal.me = new Person();
@@ -227,6 +228,28 @@ test("Sync between devices: Changes and new topics of another device come in, an
   await syncContentStorage(account);
   expect(account.topics.length).toBe(count);
   expect(root.children.contents.map(topic => topic.name)).toEqual(["Shared plan"]);
+});
+
+test("Other storages of single topics stay when the Files account of the topics changes", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  let cloud = newFilesAccount("cloud7");
+  await cloud.login(false);
+  await cloud.sync();
+  let top = cloud.rootDirs.first;
+  let branch = new FileTopicStorage(await top.createSubDirectory("Shared project"), project);
+  account.contentStorage.add(branch);
+
+  account.filesAccountID = cloud.id;
+  await setContentStorage(account);
+  expect(account.contentStorage.contents).toContain(branch);
+  expect(account.contentStorage.length).toBe(2);
+  expect(await namesOnServer("/cloud7/Topics")).toEqual(["Project.jsonld", "Project.md"]);
+
+  account.filesAccountID = null;
+  await setContentStorage(account);
+  expect(account.contentStorage.contents).toEqual([branch]);
+  account.contentStorage.clear();
 });
 
 test("A Files account that can't be reached: setContentStorage() throws, and nothing is written", async () => {
