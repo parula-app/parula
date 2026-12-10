@@ -19,7 +19,6 @@
   {/if}
   {#if $selectedContactsView == ContactsView.Topic}
     <TopicDropDown bind:selectedTopic={$selectedTopic} />
-    <TopicLinkTargets type={TopicLinkType.Person} bind:targets={topicPersons} />
   {:else}
     <vbox class="dropdown">
       <AccountDropDown
@@ -69,7 +68,6 @@
 <script lang="ts">
   import type { Person } from "../../logic/Abstract/Person";
   import { ContactsView, newPerson, selectedContactsView, selectedPerson } from "./Person/Selected";
-  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
   import { selectedTopic } from "../Topic/selected";
   import { discardNewPerson } from "./open";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
@@ -77,7 +75,6 @@
   import PersonLine from "./Person/PersonLine.svelte";
   import AccountDropDown from "../Shared/AccountDropDown.svelte";
   import TopicDropDown from "../Topic/TopicDropDown.svelte";
-  import TopicLinkTargets from "../Topic/TopicLinkTargets.svelte";
   import TopicIcon from "../Topic/TopicIcon.svelte";
   import { hasTopicApp } from "../Topic/TopicMustangApp";
   import IslandSwitcher from "../Shared/IslandSwitcher.svelte";
@@ -89,17 +86,22 @@
   import AddressbookIcon from "lucide-svelte/icons/book-user";
   import SparklesIcon from "lucide-svelte/icons/sparkles";
   import { assert } from "../../logic/util/util";
-  import type { ArrayColl, Collection } from "svelte-collections";
+  import type { TopicLinkTargets } from "../../logic/Topic/TopicLinkTargets";
+  import { catchErrors } from "../Util/error";
+  import type { Collection } from "svelte-collections";
   import { t } from "../../l10n/l10n";
 
   /** in */
   export let persons: Collection<Person>;
   /** in/out */
   export let selectedAddressbook: Addressbook;
-  /** out */
-  export let topicPersons: ArrayColl<Person>;
+  /** in: The toolbar with the Topic switch loads the contacts of the selected topic into it. Not on mobile. */
+  export let topicPersons: TopicLinkTargets<Person> = null;
 
   let pictureSize = appGlobal.isMobile ? 32 : 20;
+
+  $: topicLinks = $selectedTopic?.links;
+  $: $topicLinks, $selectedContactsView == ContactsView.Topic && catchErrors(() => topicPersons.load($selectedTopic));
 
   $: if (!$hasTopicApp && $selectedContactsView == ContactsView.Topic) { $selectedContactsView = ContactsView.Addressbooks; }
 

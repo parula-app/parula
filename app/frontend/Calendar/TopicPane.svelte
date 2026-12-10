@@ -12,29 +12,31 @@
       />
   </hbox>
   <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
-  <TopicLinkTargets type={TopicLinkType.Event} bind:targets={topicEvents} />
 </vbox>
 
 <script lang="ts">
   import type { CalEvent } from "../../logic/Calendar/Event";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
+  import { TopicLinkTargets } from "../../logic/Topic/TopicLinkTargets";
   import { CalendarView, selectedCalendarView } from "./selected";
   import { selectedTopic } from "../Topic/selected";
   import { appGlobal } from "../../logic/app";
   import TopicGraphOrTOC from "../Topic/Graph/TopicGraphOrTOC.svelte";
-  import TopicLinkTargets from "../Topic/TopicLinkTargets.svelte";
   import TopicIcon from "../Topic/TopicIcon.svelte";
   import EventFilterSwitcher, { EventFilter } from "../Topic/Link/EventFilterSwitcher.svelte";
   import RoundButton from "../Shared/RoundButton.svelte";
+  import { catchErrors } from "../Util/error";
   import { t } from "../../l10n/l10n";
-  import { ArrayColl, type Collection } from "svelte-collections";
+  import type { ArrayColl, Collection } from "svelte-collections";
 
   /** out */
   export let events: Collection<CalEvent>;
 
   let filter = EventFilter.All;
-  let topicEvents = new ArrayColl<CalEvent>();
-  $: events = occurrences(topicEvents, filter);
+  let topicEvents = new TopicLinkTargets<CalEvent>(TopicLinkType.Event);
+  $: events = occurrences($topicEvents, filter);
+  $: topicLinks = $selectedTopic?.links;
+  $: $topicLinks, catchErrors(() => topicEvents.load($selectedTopic));
 
   /** Also in the calendars that the user switched off */
   function occurrences(topicEvents: ArrayColl<CalEvent>, filter: EventFilter): Collection<CalEvent> {

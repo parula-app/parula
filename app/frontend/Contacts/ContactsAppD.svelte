@@ -1,6 +1,6 @@
 <Splitter name="persons-list" initialRightRatio={4}>
   <vbox flex class="left-pane" slot="left">
-    <PersonsToolbar {persons} bind:selectedAddressbook bind:topicPersons />
+    <PersonsToolbar {persons} bind:selectedAddressbook {topicPersons} />
     <PersonsActionToolbar bind:selectedAddressbook {selectedPersons} />
     <PersonsList {persons} bind:selected={$selectedPerson} searchTerm={$globalSearchTerm} bind:selectedPersons />
     <GlobalSearchBar />
@@ -20,6 +20,8 @@
   import type { PersonOrGroup } from "./Person/PersonOrGroup";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
   import { ContactsView, newPerson, selectedContactsView, selectedPerson } from "./Person/Selected";
+  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
+  import { TopicLinkTargets } from "../../logic/Topic/TopicLinkTargets";
   import { discardNewPerson } from "./open";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -30,7 +32,7 @@
   import PersonsActionToolbar from "./PersonsActionToolbar.svelte";
   import Scroll from "../Shared/Scroll.svelte";
   import Splitter from "../Shared/Splitter.svelte";
-  import { ArrayColl, type Collection } from "svelte-collections";
+  import type { ArrayColl, Collection } from "svelte-collections";
   import { onDestroy } from "svelte";
 
   let selectedAddressbook: Addressbook | null = null; /** null = show all */
@@ -46,7 +48,7 @@
     : appGlobal.persons)) as Collection<Person>;
   let selectedPersons: ArrayColl<PersonOrGroup>;
 
-  let topicPersons = new ArrayColl<Person>();
+  let topicPersons = new TopicLinkTargets<Person>(TopicLinkType.Person);
 
   // The user goes to another app
   onDestroy(() => {

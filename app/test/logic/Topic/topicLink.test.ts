@@ -5,6 +5,7 @@ import { Topic } from "../../../logic/Topic/Topic";
 import { TopicLinkType, type TopicLink } from "../../../logic/Topic/Link/TopicLink";
 import { newTopicLinkForTarget, topicLinksFromJSONLD, topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
+import { TopicLinkTargets } from "../../../logic/Topic/TopicLinkTargets";
 import { EMail } from "../../../logic/Mail/EMail";
 import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
@@ -327,4 +328,30 @@ test("The files of a topic include its folders", async () => {
   expect(files.length).toBe(2);
   expect(files.contains(file)).toBe(true);
   expect(files.contains(folder)).toBe(true);
+});
+
+test("The items of the topic that was loaded last, also when an earlier load ends later", async () => {
+  let email = newEMail();
+  let otherEMail = newEMail();
+  otherEMail.messageID = "other.789@example.com";
+  let otherTopic = new Topic();
+  otherTopic.account = account;
+  await topic.addLink(email);
+  await otherTopic.addLink(otherEMail);
+  let finishSlowLoad: () => void;
+  let slowLoad = new Promise<void>(resolve => { finishSlowLoad = resolve; });
+  let linkTargets = topic.linkTargets.bind(topic);
+  topic.linkTargets = async (type, withSubtopics) => {
+    await slowLoad;
+    return await linkTargets(type, withSubtopics);
+  };
+  let emails = new TopicLinkTargets<EMail>(TopicLinkType.EMail);
+  let first = emails.load(topic);
+  await emails.load(otherTopic);
+  finishSlowLoad();
+  await first;
+  expect(emails.contains(otherEMail)).toBe(true);
+  expect(emails.contains(email)).toBe(false);
+  await emails.load(null);
+  expect(emails.isEmpty).toBe(true);
 });
