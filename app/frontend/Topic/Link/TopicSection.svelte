@@ -67,7 +67,7 @@
   import type { Topic } from "../../../logic/Topic/Topic";
   import type { TopicLink, TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import type { MustangApp } from "../../AppsBar/MustangApp";
-  import TopicLinkRow from "../Link/TopicLinkRow.svelte";
+  import TopicLinkRow from "./TopicLinkRow.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import Button from "../../Shared/Button.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
