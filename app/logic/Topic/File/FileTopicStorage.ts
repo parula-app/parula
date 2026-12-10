@@ -1,5 +1,7 @@
 import { Topic } from "../Topic";
 import { Paragraph } from "../PageContent";
+import { topicLinksFromJSONLD } from "../Link/TopicLinks";
+import { textFromJSONLD } from "../Link/TopicLink";
 import type { TopicAccount, TopicAccountStorage } from "../TopicAccount";
 import { Directory } from "../../Files/Directory";
 import type { File } from "../../Files/File";
@@ -377,6 +379,7 @@ export class FileTopicStorage implements TopicAccountStorage {
         name: property.name,
         value: property.value,
       })),
+      mentions: topic.links.contents.map(link => link.toJSONLD()),
     };
   }
 
@@ -386,15 +389,16 @@ export class FileTopicStorage implements TopicAccountStorage {
     if (id && !topic.account.topics.find(other => other.id == id)) {
       topic.id = id;
     }
-    topic.name = textFromFile(json.name, filename);
+    topic.name = textFromJSONLD(json.name, filename);
     topic.properties.clear();
     for (let property of Array.isArray(json.additionalProperty) ? json.additionalProperty : []) {
-      let name = textFromFile(property?.name, null);
-      let value = typeof property?.value == "string" ? textFromFile(property.value, null) : property?.value;
+      let name = textFromJSONLD(property?.name, null);
+      let value = typeof property?.value == "string" ? textFromJSONLD(property.value, null) : property?.value;
       if (name && ["string", "number", "boolean"].includes(typeof value)) {
         topic.properties.add({ name, value });
       }
     }
+    topic.links.replaceAll(topicLinksFromJSONLD(topic, json.mentions));
   }
 
   /** @returns where the files of `topic` must be, after a rename or move, or when it got its first sub-topic or lost its last one */
@@ -505,16 +509,6 @@ function isSameOrAbove(topic: Topic, other: Topic): boolean {
     }
   }
   return false;
-}
-
-/** A name or value from a file, in one line and not too long
- * @returns `fallback` for an empty string or another type */
-function textFromFile(value: any, fallback: string | null): string | null {
-  if (typeof value != "string") {
-    return fallback;
-  }
-  let text = Array.from(value).slice(0, 1000).map(char => char < " " || char == "\x7F" ? " " : char).join("").trim();
-  return text || fallback;
 }
 
 /** Only with what `sanitize.filename()` keeps, because the Files classes refuse other names, e.g. `HarddriveDirectory.checkChildName()`.
