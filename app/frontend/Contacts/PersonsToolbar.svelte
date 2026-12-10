@@ -1,6 +1,6 @@
 <hbox class="persons-toolbar window-drag">
   {#if !appGlobal.isMobile} <!-- `PersonsM` has no topic view -->
-    <IslandSwitcher>
+    <IslandSwitcher faint={$selectedContactsView == ContactsView.Addressbooks}>
       <Button
         label={$t`Address books`}
         icon={AddressbookIcon}
@@ -11,7 +11,7 @@
       <Button
         label={$t`Topic`}
         icon={TopicIcon}
-        iconOnly
+        iconOnly={$selectedContactsView != ContactsView.Topic}
         onClick={() => $selectedContactsView = ContactsView.Topic}
         selected={$selectedContactsView == ContactsView.Topic}
         />
@@ -118,7 +118,7 @@
 <style>
   .persons-toolbar {
     margin: 10px 12px 10px 16px;
-    align-items: end;
+    align-items: center;
   }
   .dropdown {
     margin-block: auto; /* v-center */
@@ -132,7 +132,7 @@
     margin-inline-end: 4px;
   }
   .buttons {
-    align-items: end;
+    align-items: center;
   }
   .buttons :global(.button) {
     margin-left: 6px;

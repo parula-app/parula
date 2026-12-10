@@ -1,6 +1,6 @@
 <hbox class="persons-toolbar window-drag">
   {#if !appGlobal.isMobile} <!-- `RoomsM` has no topic view -->
-    <IslandSwitcher>
+    <IslandSwitcher faint={$selectedChatView == ChatView.Accounts}>
       <Button
         label={$t`Accounts`}
         icon={ChatIcon}
@@ -11,7 +11,7 @@
       <Button
         label={$t`Topic`}
         icon={TopicIcon}
-        iconOnly
+        iconOnly={$selectedChatView != ChatView.Topic}
         onClick={() => $selectedChatView = ChatView.Topic}
         selected={$selectedChatView == ChatView.Topic}
         />
