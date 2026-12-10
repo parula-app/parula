@@ -10,7 +10,7 @@
   </hbox>
   {#each eventGroups(links as EventLink[], eventFilter) as group}
     {#if group.links.length}
-      <hbox class="label font-smallest">{group.label}</hbox>
+      <hbox class="label font-smallest">{group.isPast ? $t`Past` : $t`Upcoming`}</hbox>
       <vbox class="events" class:past={group.isPast}>
         {#each group.links as link (link)}
           {@const event = link.target}
@@ -97,8 +97,8 @@
       .filter(link => !upcoming.includes(link))
       .sort((a, b) => b.target.startTime.getTime() - a.target.startTime.getTime());
     return [
-      { label: gt`Upcoming`, links: filter == "past" ? [] : upcoming, isPast: false },
-      { label: gt`Past`, links: filter == "upcoming" ? [] : past, isPast: true },
+      { links: filter == "past" ? [] : upcoming, isPast: false },
+      { links: filter == "upcoming" ? [] : past, isPast: true },
     ];
   }
 
