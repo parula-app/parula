@@ -245,16 +245,17 @@ export class File extends FileOrDirectory {
     return editors.first; // may be null
   }
 
+  /** Only from the sanitized names of the file and its folders, never from `path`, which is the server's */
   protected async getLocalFilePath(): Promise<string> {
     filesDir ??= await getFilesDir();
     let accountDir = `${filesDir}/files/cloud/${this.account.id}`;
-    let fullDir = accountDir;
-    let dir = sanitize.dirname(this.parent.path, false, "");
-    if (dir) {
-      fullDir += "/" + dir;
+    let folders = "";
+    for (let dir = this.parent; dir.parent; dir = dir.parent) { // without the root folder of the account
+      folders = "/" + sanitize.filename(dir.name) + folders;
     }
+    let fullDir = accountDir + folders;
     let filePath = `${fullDir}/${sanitize.filename(this.name)}`;
-    await File.assertInFolder(filePath, accountDir); // The folder path and the name come from the server
+    await File.assertInFolder(filePath, accountDir); // The names come from the server
     await appGlobal.remoteApp.fs.mkdir(fullDir, { recursive: true, mode: 0o700 });
     return filePath;
   }

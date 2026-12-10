@@ -454,20 +454,41 @@ test("The local copy of a file stays in the folder of the account, even if a san
   let folder = await root.createSubDirectory("Sanitizer bug");
   let accountFolder = path.join(localDir, "files", "cloud", String(account.id)) + path.sep;
   let filename = vi.spyOn(sanitize, "filename").mockImplementation(name => name);
-  let dirname = vi.spyOn(sanitize, "dirname").mockImplementation(name => name);
   try {
-    for (let [folderPath, name] of [["/Sanitizer bug/", "../../x"], ["/Sanitizer bug/", "../"], ["/Sanitizer bug/", ".."],
-        ["/", "../x"], ["/", "/etc/x"], ["/../../../escaped/", "x"], ["/Sanitizer bug/", "..\\"], ["/", "C:\\x"], ["/", "\\\\server\\x"]]) {
-      let dir = folder.newDirectory("x");
-      dir.path = folderPath;
+    for (let [folderName, name] of [["x", "../../x"], ["x", "../"], ["x", ".."], ["x", "/etc/x"], ["../../../escaped", "x"],
+        ["..", "../../x"], ["x", "..\\"], ["x", "C:\\x"], ["C:\\x", "x"], ["x", "\\\\server\\x"]]) {
+      let dir = folder.newDirectory(folderName);
       let file = dir.newFile("x");
       file.name = name;
       let filePath = await file.getLocalFilePath().catch(() => null);
-      expect(filePath == null || path.resolve(filePath).startsWith(accountFolder), name).toBe(true);
+      expect(filePath == null || path.resolve(filePath).startsWith(accountFolder), folderName + " " + name).toBe(true);
     }
   } finally {
     filename.mockRestore();
-    dirname.mockRestore();
+  }
+  expect(await fs.readdir(localDir)).toEqual(["files"]);
+});
+
+test("The local path of a file comes only from the sanitized names, never from the path on the server", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Server paths");
+  let accountFolder = path.join(localDir, "files", "cloud", String(account.id)) + path.sep;
+  let stat = { size: 1, etag: null, lastmod: new Date().toUTCString(), mime: "text/plain" };
+  async function localPath(dirPath: string, filePath: string): Promise<string> {
+    let list = vi.spyOn(account.client, "getDirectoryContents")
+      .mockResolvedValueOnce([{ ...stat, filename: dirPath, basename: "Harmless", type: "directory" }])
+      .mockResolvedValueOnce([{ ...stat, filename: filePath, basename: "x.txt", type: "file" }]);
+    await folder.listContents();
+    let dir = folder.subDirs.find(d => d.name == "Harmless");
+    await dir.listContents();
+    list.mockRestore();
+    return await dir.files.find(f => f.name == "x.txt").getLocalFilePath();
+  }
+  let harmless = await localPath("/Server paths/Harmless/", "/Server paths/Harmless/x.txt");
+  expect(path.resolve(harmless).startsWith(accountFolder)).toBe(true);
+  for (let hostile of ["/../../etc/", "/\\\\host\\share/", "C:\\x\\", "/a/../../../b/", "/../", "//host/share/",
+      "/a\x00b/\x1B[31m/\n/", "/$(id)/`id`/", "/CON/NUL/", "/" + "x".repeat(300) + "/"]) {
+    expect(await localPath(hostile, hostile + "passwd"), hostile).toBe(harmless);
   }
   expect(await fs.readdir(localDir)).toEqual(["files"]);
 });
