@@ -1,5 +1,7 @@
 import { PGPPublicKey, type OpenPGPModule } from "./PGPPublicKey";
 import type { PrivateKey } from "../PrivateKey";
+import type { PublicKey } from "../PublicKey";
+import type { MailIdentity } from "../../MailIdentity";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { notifyChangedProperty } from "../../../util/Observable";
 import { assert } from "../../../util/util";
@@ -47,6 +49,14 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
     }
     this._openPGPPrivateKey = key;
     return key;
+  }
+
+  get keyParts(): (PublicKey & PrivateKey)[] {
+    return [this];
+  }
+
+  addToIdentity(identity: MailIdentity) {
+    identity.encryptionPrivateKeys.add(this);
   }
 
   publicKey(): PGPPublicKey {
