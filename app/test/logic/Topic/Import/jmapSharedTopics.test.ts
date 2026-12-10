@@ -9,16 +9,20 @@ import { appGlobal } from "../../../../logic/app";
 import { JMAPAccount } from "../../../../logic/Mail/JMAP/JMAPAccount";
 import { JMAPFileAccount } from "../../../../logic/Files/JMAP/JMAPFileAccount";
 import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
-import { SharedTopics } from "../../../../logic/Topic/Import/SharedTopics";
+import { SharedTopics, sharedTopics } from "../../../../logic/Topic/Import/SharedTopics";
 import { TopicImport } from "../../../../logic/Topic/Import/TopicImport";
 import { Topic } from "../../../../logic/Topic/Topic";
 import { TopicAccount } from "../../../../logic/Topic/TopicAccount";
+import { readTopicAccounts } from "../../../../logic/Topic/TopicAccounts";
+import { SQLTopicStorage } from "../../../../logic/Topic/SQL/SQLTopicStorage";
+import { setMainAccounts } from "../../../../logic/Abstract/Account";
 import { FakeFileNodeServer, kSharedAccountID } from "../../Files/JMAP/fakeFileNodeServer";
 import { mkdtempSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, expect, test } from "vitest";
+import { ArrayColl } from "svelte-collections";
+import { afterAll, expect, test, vi } from "vitest";
 
 const tempDir = mkdtempSync(path.join(tmpdir(), "jmap-shared-topics-"));
 appGlobal.remoteApp = {
@@ -86,7 +90,7 @@ function setup() {
   root.account = account;
   account.topics.add(root);
   appGlobal.topicAccounts.replaceAll([account]);
-  return { server, planID, root, errors };
+  return { server, planID, root, errors, account, main, theirs, files };
 }
 
 test("A topic folder that another user shared on a JMAP server appears under the topic of that user, already at the start of the app", async () => {
@@ -119,4 +123,28 @@ test("The changes of the other user in a shared topic on a JMAP server arrive", 
 
   expect(errors).toEqual([]);
   expect(plan.children.contents.map(topic => topic.name).sort()).toEqual(["Budget 2027", "Ideas"]);
+});
+
+test("A topic that another user shared on a JMAP server appears right after the start of the app, not only 15 minutes later", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval"] }); // Not the check every 15 minutes
+  let { root, errors, account, main, theirs, files } = setup();
+  // As read from the database: not yet in `appGlobal`, and not yet connected to their main accounts
+  appGlobal.topicAccounts.clear();
+  appGlobal.emailAccounts.replaceAll([main, theirs]);
+  theirs.mainAccount = null;
+  theirs._mainAccountID = main.id;
+  files.mainAccount = null;
+  files._mainAccountID = theirs.id;
+  vi.spyOn(SQLTopicStorage, "readTopicAccounts").mockResolvedValue(new ArrayColl([account]));
+
+  // As `getStartObjects()`
+  appGlobal.topicAccounts.addAll(await readTopicAccounts());
+  setMainAccounts();
+  sharedTopics.start();
+
+  await vi.waitFor(() => expect(root.children.first?.children.first?.name).toBe("Plan 2027"));
+  expect(errors).toEqual([]);
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  appGlobal.emailAccounts.clear();
 });

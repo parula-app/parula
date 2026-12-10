@@ -24,15 +24,19 @@ export class SharedTopics {
   /** Called by `refresh()` with the topics that others shared with us, which it just added to our topics. For a notification. */
   onNew: ((imports: TopicImport[]) => void) | null = null;
 
-  /** At the start of the app: Syncs the shared topics in our topics, and then looks for new ones, now and every 15 minutes */
-  start(topicAccounts: Collection<TopicAccount>) {
-    // Before our other files of the topics sync, which skip the topics of others
+  /** At the start of the app, before our other files of the topics sync, which skip the topics of others */
+  findTopics(topicAccounts: Collection<TopicAccount>) {
     for (let account of topicAccounts) {
       for (let imp of account.imports) {
         imp.findTopic();
       }
     }
-    this.syncAll(topicAccounts)
+  }
+
+  /** At the start of the app, once all accounts are in `appGlobal` and connected to their main accounts:
+   * Syncs the shared topics in our topics, and then looks for new ones, now and every 15 minutes */
+  start() {
+    this.syncAll(appGlobal.topicAccounts)
       .catch(console.error);
     setInterval(() => this.refresh()
       .catch(console.error), 15 * k1MinuteMS);
