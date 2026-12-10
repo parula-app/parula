@@ -4,7 +4,8 @@
   <TopicPersons links={links as PersonLink[]} />
   <svelte:fragment slot="bottom">
     {#each newPersons as person (person)}
-      <SmallNewPersonCard {person} {topic} onClose={() => { newPersons = newPersons.filter(other => other != person); }} />
+      <SmallNewPersonCard {person} on:save={event => catchErrors(() => topic.addLink(event.detail))}
+        onClose={() => { newPersons = newPersons.filter(other => other != person); }} />
     {/each}
     {#if !hasItems}
       <!-- For the first contact. Below the new contacts. -->
@@ -24,12 +25,13 @@
   import type { Person } from "../../../logic/Abstract/Person";
   import type { MustangApp } from "../../AppsBar/MustangApp";
   import { appGlobal } from "../../../logic/app";
-  import TopicSection from "../Page/TopicSection.svelte";
+  import TopicSection from "./TopicSection.svelte";
   import TopicPersons from "./TopicPersons.svelte";
   import SmallNewPersonCard from "../../Contacts/Person/SmallNewPersonCard.svelte";
   import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
   import ExpanderButton from "../../Shared/ExpanderButton.svelte";
   import { assert } from "../../../logic/util/util";
+  import { catchErrors } from "../../Util/error";
   import { gt, t } from "../../../l10n/l10n";
 
   export let topic: Topic;

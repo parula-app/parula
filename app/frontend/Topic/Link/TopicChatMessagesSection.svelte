@@ -24,7 +24,7 @@
   import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import type { ChatMessageLink } from "../../../logic/Topic/Link/ChatMessageLink";
   import type { MustangApp } from "../../AppsBar/MustangApp";
-  import TopicSection from "../Page/TopicSection.svelte";
+  import TopicSection from "./TopicSection.svelte";
   import TopicChatMessages from "./TopicChatMessages.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import Button from "../../Shared/Button.svelte";
