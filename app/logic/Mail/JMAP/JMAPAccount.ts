@@ -97,6 +97,7 @@ export class JMAPAccount extends MailAccount {
     }
     if (this.isDependentAccount) {
       await (this.mainAccount as JMAPAccount).ensureLoggedIn();
+      this.session = (this.mainAccount as JMAPAccount).session; // also before our `syncOnStartup()`
       return;
     }
     if (this.isLoggedIn) {

@@ -516,6 +516,7 @@ export class JMAPFileAccount extends FileSharingAccount {
   /** In the account of another user: The files and directories that they shared with us, at our top level.
    * The share ID is the node ID. */
   async listSharedWithMe(): Promise<ReceivedShare[]> {
+    await this.jmapAccount.ensureLoggedIn(); // The import of shared topics asks already at the start of the app
     if (this.isMine) {
       return [];
     }
