@@ -106,6 +106,18 @@ describe("The key of a sender who is not in the addressbook", () => {
     let signingKey = await getPublicKeyByFingerprint(fromDB.signedPublicKeyFingerprint, fromDB);
     expect(signingKey).toBe(alice.encryptionPublicKeys.first);
   });
+
+  test("who signed on behalf of From: is stored as such", async () => {
+    let { folder } = await setupTestFolder({ getCACertificates: async () => [] });
+    let onBehalf = kClearSigned.replace("From: Alice <alice@example.com>", "From: CEO <ceo@example.com>\nSender: Alice <alice@example.com>");
+    let email = await readAndSaveSignedMessage(folder, new Date(), onBehalf);
+
+    let fromDB = await reread(email);
+    expect(fromDB.signedPublicKeyFingerprint).toBe(null);
+    expect(fromDB.signedOnBehalfPublicKeyFingerprint).toBe(email.signedPublicKey.fingerprint);
+    let signingKey = await getPublicKeyByFingerprint(fromDB.signedOnBehalfPublicKeyFingerprint, fromDB);
+    expect(signingKey.userIDs.contents).toContain("alice@example.com");
+  });
 });
 
 describe("The key that the mail viewer shows", () => {
