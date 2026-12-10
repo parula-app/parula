@@ -37,7 +37,7 @@
             onClick={onAddPostQuantum}
             />
         </hbox>
-        <div class="note">{$t`Apps that know ML-KEM will then use it to encrypt mails to you. Apps without ML-KEM that use the same secret key can't read those mails.`}</div>
+        <div class="note">{$t`Apps that know ML-KEM will then use it to encrypt mails to you. Apps without ML-KEM can't read those mails.`}</div>
       </vbox>
     </hbox>
   {/if}
