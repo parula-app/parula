@@ -14,6 +14,9 @@ import { ChatAccount } from "../../../logic/Chat/ChatAccount";
 import { ChatRoom } from "../../../logic/Chat/ChatRoom";
 import { ChatMessage } from "../../../logic/Chat/ChatMessage";
 import { HarddriveFile } from "../../../logic/Files/Harddrive/HarddriveFile";
+import { File } from "../../../logic/Files/File";
+import { FileLink } from "../../../logic/Topic/Link/FileLink";
+import { EventLink } from "../../../logic/Topic/Link/EventLink";
 import { HarddriveDirectory } from "../../../logic/Files/Harddrive/HarddriveDirectory";
 import { myHarddrive } from "../../../logic/Files/Harddrive/HarddriveAccount";
 import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
@@ -367,4 +370,80 @@ test("The files of a topic include its folders", async () => {
   expect(files.length).toBe(2);
   expect(files.contains(file)).toBe(true);
   expect(files.contains(folder)).toBe(true);
+});
+
+/** Like `.links/` of a shared topic: keeps the files that `saveContent()` writes */
+function newContentFolder(): { dir: any, files: File[] } {
+  let files: File[] = [];
+  let dir = {
+    newFile: (name: string) => {
+      let file = new File();
+      file.setFileName(name);
+      return file;
+    },
+    addFile: async (file: File) => {
+      files.push(file);
+    },
+  };
+  return { dir, files };
+}
+
+test("The content of a link has a hash of the target ID as name, also for hostile IDs", async () => {
+  let hostile = ["../../etc/passwd", "/etc/passwd", "..\\..\\x", "C:\\Windows", "\\\\server\\share", "CON", "$(id)", "`id`", "a\x01b", "x".repeat(5000)];
+  let names = new Set<string>();
+  for (let targetID of hostile) {
+    let link = new EventLink(topic);
+    link.targetID = targetID;
+    let name = await link.contentName();
+    expect(name).toHaveLength(16);
+    expect(Array.from(name).every(char => "0123456789abcdef".includes(char))).toBe(true);
+    names.add(name);
+  }
+  expect(names.size).toBe(hostile.length);
+});
+
+test("The content of links: vCard, iCalendar, text, MIME source, the file, and nothing for a target that is not found", async () => {
+  let person = newContentFolder();
+  await newTopicLinkForTarget(topic, newPerson()).saveContent(person.dir, "a");
+  expect(person.files[0].name).toBe("a.vcf");
+  expect(await person.files[0].contents.text()).toContain("BEGIN:VCARD");
+
+  let event = newContentFolder();
+  let calEvent = newEvent();
+  calEvent.endTime = new Date("2026-11-04T10:00:00Z");
+  await newTopicLinkForTarget(topic, calEvent).saveContent(event.dir, "b");
+  expect(event.files[0].name).toBe("b.ics");
+  expect(await event.files[0].contents.text()).toContain("uid-4711");
+
+  let chat = newContentFolder();
+  await newTopicLinkForTarget(topic, newChatMessage()).saveContent(chat.dir, "c");
+  expect(chat.files[0].name).toBe("c.txt");
+  expect(await chat.files[0].contents.text()).toContain("See the offer");
+
+  let mail = newContentFolder();
+  let email = newEMail();
+  email.mime = new TextEncoder().encode("Subject: Offer\r\n\r\nHello");
+  await newTopicLinkForTarget(topic, email).saveContent(mail.dir, "d");
+  expect(mail.files[0].name).toBe("d.eml");
+  expect(await mail.files[0].contents.text()).toContain("Hello");
+
+  let missing = newContentFolder();
+  let link = topicLinksFromJSONLD(topic, [{ "@type": TopicLinkType.Event, identifier: "not-there", name: "Gone" }])[0];
+  await link.saveContent(missing.dir, "e");
+  expect(missing.files).toEqual([]);
+});
+
+test("The content of a linked file keeps its extension only with letters and digits", async () => {
+  for (let [name, extension] of [["Offer.PDF", "pdf"], ["x.$(id)", "bin"], ["x.a/b", "bin"], ["noext", "bin"], ["x.verylongext1", "bin"], ["x.", "bin"], ["x.tar.gz", "gz"]]) {
+    let file = new File();
+    file.setFileName(name);
+    file.contents = new Blob(["content"]);
+    file.download = async () => {};
+    let link = new FileLink(topic);
+    link.targetID = "file:///tmp/x";
+    link.target = file;
+    let folder = newContentFolder();
+    await link.saveContent(folder.dir, "f");
+    expect(folder.files[0].name).toBe("f." + extension);
+  }
 });

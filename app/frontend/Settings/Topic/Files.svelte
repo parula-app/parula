@@ -13,26 +13,31 @@
         on:select={() => catchErrors(onStore)}
         />
     </hbox>
-    {#if filesAccount}
+    {#if filesAccount && !progress}
       <label for="folder">{$t`Folder`}</label>
       <hbox class="folder" name="folder"><FolderIcon size="15px" />{kServerTopicsFolder}</hbox>
-    {:else if $filesAccounts.isEmpty}
+    {:else if !filesAccount && $filesAccounts.isEmpty}
       <hbox />
       <hbox class="hint font-small">{$t`To have your topics on all your devices, add a Files account, for example Nextcloud or openCloud.`}</hbox>
       <hbox />
       <hbox>
         <Button label={$t`Add Files account…`} icon={PlusIcon} onClick={onAddFilesAccount} />
       </hbox>
-    {:else if !message}
+    {:else if !filesAccount && !message}
       <hbox />
       <hbox class="hint font-small">{$t`Only this computer has your topics. To have them on all your devices, choose one of your Files accounts.`}</hbox>
     {/if}
   </grid>
   {#if progress}
-    <ProgressBar value={progress.done} max={progress.total}
-      label={progress.total
-        ? $t`Copying the topics to ${filesAccount.name}… ${progress.done} of ${progress.total} topics`
-        : $t`Copying the topics to ${filesAccount.name}…`} />
+    <vbox class="progress">
+      <hbox class="font-small">
+        <hbox flex>{$t`Copying the topics to ${filesAccount.name}…`}</hbox>
+        {#if progress.total}
+          {$t`${progress.done} of ${progress.total} topics`}
+        {/if}
+      </hbox>
+      <ProgressBar value={progress.done} max={progress.total} />
+    </vbox>
   {:else if error}
     <StatusMessage status="error"
       message={$t`Could not copy the topics to ${filesAccount?.name}: ${error.message}. Your topics are safe on this computer.`}>
@@ -42,9 +47,13 @@
         <Button label={$t`Try again`} icon={TryAgainIcon} onClick={() => copy(null)} />
       </hbox>
     </StatusMessage>
-  {:else if message}
+  {:else if message && filesAccount}
     <StatusMessage status="success" {message}>
       <CheckIcon slot="icon" />
+    </StatusMessage>
+  {:else if message}
+    <StatusMessage status="info" {message}>
+      <InfoIcon slot="icon" />
     </StatusMessage>
   {/if}
   <Checkbox
@@ -76,6 +85,7 @@
   import TryAgainIcon from "lucide-svelte/icons/undo-2";
   import ErrorIcon from "lucide-svelte/icons/triangle-alert";
   import CheckIcon from "lucide-svelte/icons/circle-check";
+  import InfoIcon from "lucide-svelte/icons/info";
   import { catchErrors } from "../../Util/error";
   import { gt, t } from "../../../l10n/l10n";
 
@@ -141,20 +151,28 @@
     gap: 8px 24px;
     margin-block-end: 12px;
   }
-  /* Like the other selects in the settings, not the compact one of `AccountDropDown` */
+  /* Like the other selects in the settings, with the icon inside, not the compact one of `AccountDropDown` */
   .store {
     max-width: 22em;
   }
-  .store :global(.account-selector),
-  .store :global(select) {
+  .store :global(.account-selector) {
     flex: 1;
-    max-width: none;
-  }
-  .store :global(select) {
+    padding: 3px 4px 3px 8px;
     background-color: var(--leftbar-bg);
     color: var(--leftbar-fg);
     border-bottom: 1px solid var(--input-line);
-    padding-block: 3px;
+  }
+  .store :global(.account-selector .icon) {
+    color: inherit;
+  }
+  .store :global(select) {
+    flex: 1;
+    max-width: none;
+    border: none;
+  }
+  .progress {
+    gap: 4px;
+    margin-block-end: 12px;
   }
   .try-again {
     flex: none;
