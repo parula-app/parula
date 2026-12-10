@@ -1,6 +1,6 @@
 <vbox class="topic-app" flex>
   <Splitter initialRightRatio={2} leftMinWidth={100} rightMinWidth={500} hasRight={!!$selectedTopic}>
-    <TopicGraph bind:selectedTopic={$selectedTopic} {scrolledTopic} slot="left" />
+    <TopicGraph bind:selectedTopic={$selectedTopic} highlightTopic={scrolledTopic} slot="left" />
     <TopicPage bind:topic={$selectedTopic} bind:scrolledTopic slot="right" />
   </Splitter>
 </vbox>
