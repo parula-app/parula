@@ -1,13 +1,13 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { gt } from "../../../l10n/l10n";
 
 export type EventStatus = "busy" | "tentative" | "unanswered" | "declined" | "cancelled";
 
 export class EventLook {
-  readonly event: Event;
+  readonly event: CalEvent;
 
-  constructor(event: Event) {
+  constructor(event: CalEvent) {
     this.event = event;
   }
 

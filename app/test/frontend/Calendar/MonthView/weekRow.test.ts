@@ -1,6 +1,6 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { layoutDayRow, WeekRowLayout } from "../../../../frontend/Calendar/MonthView/WeekRow";
 import { expect, test } from "vitest";
 
@@ -8,8 +8,8 @@ function at(dayOffset: number, hours: number, minutes = 0): Date {
   return new Date(2026, 8, 7 + dayOffset, hours, minutes);
 }
 
-function newEvent(title: string, start: Date, end: Date, allDay = false): Event {
-  let event = new Event();
+function newEvent(title: string, start: Date, end: Date, allDay = false): CalEvent {
+  let event = new CalEvent();
   event.title = title;
   event.startTime = start;
   event.endTime = end;

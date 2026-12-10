@@ -1,10 +1,10 @@
 import { PublicKey } from "../PublicKey";
 import { EncryptionSystem, TrustLevel, trustOrder } from "../enums";
-import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, KeyWrapAlgorithm, HKDFAlgorithm, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, KEMRecipientInfo, CMSORIforKEMOtherInfo, algorithmName, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
+import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, KeyWrapAlgorithm, HKDFAlgorithm, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, KEMRecipientInfo, SMIMEEncryptionKeyPreference, CMSORIforKEMOtherInfo, algorithmName, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
 import { BlockType, unpadPKCS, decrypt, encrypt, padFF, Uint8ArrayFromHex } from "./SMIMERSAES";
 import { KEMAlgorithm, kemEncapsulate } from "./SMIMEKEM";
 import { SignatureKeyAlgorithm, dsaVerify } from "./SMIMEDSA";
-import { sameName } from "./SMIMEVerify";
+import { sameName, identifiesCertificate, keyWithChain } from "./SMIMEVerify";
 import { appGlobal } from "../../../app";
 import { uint8ArrayToHex, base64ToUint8Array } from "../../../util/blob";
 import { assert, NotImplemented, UserError } from "../../../util/util";
@@ -459,6 +459,53 @@ export class SMIMEPublicKey extends PublicKey {
     // ML-DSA can only sign, also without keyUsage in the certificate
     return !sanitize.translate(algorithm, SignatureKeyAlgorithm, null) &&
       this.allowsAnyKeyUsage(algorithm == "ecPublicKey" ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
+  }
+
+  /** The certificate allows signing (RFC 8550 section 4.4.2) */
+  usableForSigning(): boolean {
+    if (!this.certificate) {
+      return false;
+    }
+    // ML-KEM can only encrypt, also without keyUsage in the certificate
+    return !sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, KEMAlgorithm, null) &&
+      this.allowsAnyKeyUsage(KeyUsageBit.digitalSignature, KeyUsageBit.nonRepudiation) && this.allowsEMailProtection();
+  }
+
+  /** Whether the other certificate is for the same email addresses and from the same CA,
+   * so that one may be the signing and the other the encryption certificate of the same person. RFC 8551 section 2.5.3 */
+  pairsWith(other: SMIMEPublicKey): boolean {
+    return this.userIDs.every(address => other.isForEMailAddress(address)) && other.userIDs.every(address => this.isForEMailAddress(address)) &&
+      sameName(this.decodedCertificate.tbsCertificate.issuer, other.decodedCertificate.tbsCertificate.issuer);
+  }
+
+  /**
+   * The certificate that the owner of this signing certificate wants us to encrypt to, when it is not
+   * this certificate: the one in the message that the `SMIMEEncryptionKeyPreference` signed attribute names.
+   * RFC 8551 sections 2.5.3 and 2.5.3.1
+   * @param signedData that `verifySignedData()` verified, and that this certificate signed
+   * @param date when the message arrived, at which the certificate must be valid
+   * @returns null, if the message names none, or it can't encrypt, or it doesn't `pairsWith()` this certificate,
+   *   or it does not chain to a CA that we trust
+   */
+  async preferredEncryptionKey(signedData: any, date = new Date()): Promise<SMIMEPublicKey | null> {
+    try {
+      let certificates = sanitize.array(signedData.content.certificates, []);
+      let preferences = sanitize.array(signedData.content.signerInfos, [])[0]?.signedAttrs?.filter(attr => attr.attrType == "encrypKeyPref") ?? [];
+      // RFC 8551 section 2.5.3: at most one attribute, with exactly one value
+      if (preferences.length != 1 || preferences[0].attrValue.length != 1) {
+        return null;
+      }
+      let preference = SMIMEEncryptionKeyPreference.decode(preferences[0].attrValue[0]);
+      let cert = certificates.find(cert => identifiesCertificate(preference, cert));
+      if (!cert) {
+        return null;
+      }
+      let key = await keyWithChain(cert, certificates);
+      return key.usableForEncryption() && key.pairsWith(this) && await key.keyStatus(date) == KeyStatus.Valid ? key : null;
+    } catch (ex) {
+      console.error(ex);
+      return null;
+    }
   }
 
   /** Whether the owner reads mail that is encrypted with AES-GCM: The owner announced it, or has an ML-KEM

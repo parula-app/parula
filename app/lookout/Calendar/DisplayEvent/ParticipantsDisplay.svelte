@@ -8,14 +8,14 @@
 </hbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Participant } from "../../../logic/Calendar/Participant";
   import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import { responseLabel } from "../EditEvent/EventFormInfo";
   import ParticipantConfirmIcon from "../EditEvent/ParticipantConfirmIcon.svelte";
   import { derived } from "svelte/store";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: eventParticipants = event.participants;
   $: participants = derived($eventParticipants.contents, () => eventParticipants.contents);

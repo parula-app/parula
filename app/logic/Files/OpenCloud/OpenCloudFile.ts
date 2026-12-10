@@ -55,6 +55,10 @@ export class OpenCloudFile extends WebDAVFile {
     return sanitize.url(json?.link?.webUrl, null);
   }
 
+  get disableShareURL(): false | string {
+    return false;
+  }
+
   /**
    * Editors enabled on the openCloud server that can open this file.
    * E.g. Collabora, OnlyOffice, Euro-Office.

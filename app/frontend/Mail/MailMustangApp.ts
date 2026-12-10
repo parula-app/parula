@@ -1,4 +1,7 @@
 import type { EMail } from "../../logic/Mail/EMail";
+import type { Topic } from "../../logic/Topic/Topic";
+import { selectedSearchTab } from "./Selected";
+import { SearchView } from "./LeftPane/SearchSwitcher.svelte";
 import { MustangApp } from "../AppsBar/MustangApp";
 import { openApp } from "../AppsBar/selectedApp";
 import { AppWindow } from "../MainWindow/AppWindow";
@@ -39,6 +42,11 @@ export class MailMustangApp extends MustangApp {
     composerApp.windowParams = { mail: mail };
     mailMustangApp.subApps.add(composerApp);
     openApp(composerApp, composerApp.windowParams);
+  }
+
+  showTopic(topic: Topic) {
+    AppWindow.current().mainWindow.uiState(selectedSearchTab).set(SearchView.Topic);
+    super.showTopic(topic);
   }
 
   async writeMailInNewWindow(mail: EMail) {

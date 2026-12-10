@@ -34,7 +34,7 @@
 <NewEventCalendarMenu {calendar} bind:this={newEventMenu} />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Calendar } from "../../../logic/Calendar/Calendar";
   import { TimeColumnLayout } from "./DayColumn";
   import { CalendarActions } from "../CalendarActions";
@@ -53,7 +53,7 @@
   export let column: number;
   export let dayIndex: number;
   export let group: number;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   export let calendar: Calendar | null;
   // export let workingHours: WorkingHours | null = null;
   export let pxPerMinute: number;
@@ -70,10 +70,10 @@
 
   let dayStart: Date;
   let dayEnd: Date;
-  let dayEvents: Collection<Event>;
-  let dayEventsFrom: Collection<Event>;
+  let dayEvents: Collection<CalEvent>;
+  let dayEventsFrom: Collection<CalEvent>;
   $: filterEvents(events);
-  function filterEvents(source: Collection<Event>) {
+  function filterEvents(source: Collection<CalEvent>) {
     if (source != dayEventsFrom) {
       dayEventsFrom = source;
       dayEvents = source.filterObservable(isInDay);
@@ -86,7 +86,7 @@
     dayEvents.replaceAll(events.contents.filter(isInDay));
   }
 
-  function isInDay(event: Event): boolean {
+  function isInDay(event: CalEvent): boolean {
     return event.startTime < dayEnd && event.endTime > dayStart;
   }
   // $: offWork = workingHours?.offWorkMinutes(day) ?? [];

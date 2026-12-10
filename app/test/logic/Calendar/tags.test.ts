@@ -1,7 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { Frequency, RecurrenceRule } from "../../../logic/Calendar/RecurrenceRule";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
@@ -20,7 +20,7 @@ import { expect, test, vi } from "vitest";
 const kCustomer = getTagByName("Customer");
 const kTravel = getTagByName("Travel");
 
-function tagNames(event: Event): string[] {
+function tagNames(event: CalEvent): string[] {
   return event.tags.contents.map(tag => tag.name);
 }
 
@@ -34,7 +34,7 @@ function newCalendar() {
   return { calendar, saved };
 }
 
-function newEvent(calendar: Calendar): Event {
+function newEvent(calendar: Calendar): CalEvent {
   let event = calendar.newEvent();
   event.title = "Planning";
   event.startTime = new Date("2026-07-14T10:00:00Z");

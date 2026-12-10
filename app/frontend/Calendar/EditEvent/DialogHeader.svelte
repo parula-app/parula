@@ -154,7 +154,7 @@
 </vbox>
 
 <script lang="ts">
-  import { type Event, RecurrenceCase } from "../../../logic/Calendar/Event";
+  import { type CalEvent, RecurrenceCase } from "../../../logic/Calendar/Event";
   import { Calendar } from "../../../logic/Calendar/Calendar";
   import { Account } from "../../../logic/Abstract/Account";
   import { CalendarEventMustangApp, calendarMustangApp } from "../CalendarMustangApp";
@@ -181,7 +181,7 @@
   import { catchErrors } from "../../Util/error";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   const appWindow = AppWindow.current();
   let newCalendar = event.calendar; // Don't listen to $event #730
@@ -202,7 +202,7 @@
 
   $: updateEvent(event) // #730
   let prevEventID = event.id;
-  function updateEvent(event: Event) {
+  function updateEvent(event: CalEvent) {
     if (event.id == prevEventID) {
       return;
     }
@@ -239,7 +239,7 @@
     onClose();
   }
 
-  async function saveEvent(event: Event) {
+  async function saveEvent(event: CalEvent) {
     if (event.calendar != newCalendar && event.calendar && newCalendar) {
       // `moveToCalendar()` does the save and delete as well
       event = await event.moveToCalendar(newCalendar);

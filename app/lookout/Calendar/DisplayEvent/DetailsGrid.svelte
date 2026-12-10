@@ -39,7 +39,7 @@
 </vbox>
 
 <script lang="ts">
-  import { RecurrenceCase, type Event } from "../../../logic/Calendar/Event";
+  import { RecurrenceCase, type CalEvent } from "../../../logic/Calendar/Event";
   import { responseCounts, eventWhenText } from "../EditEvent/EventFormInfo";
   import { EventTable } from "../ListView/EventTable";
   import { openExternalURL } from "../../../logic/util/os-integration";
@@ -53,7 +53,7 @@
   import { derived } from "svelte/store";
   import { getDateTimeLocale, plural, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: isRecurring = $event.recurrenceCase == RecurrenceCase.Instance || $event.recurrenceCase == RecurrenceCase.Exception;
   $: when = eventWhenText($event, getDateTimeLocale());
