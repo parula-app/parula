@@ -53,6 +53,7 @@ export class PGPPublicKey extends PublicKey {
     let ours = await this.openPGPPublicKey(openPGP);
     let theirs = await openPGP.readKey({ armoredKey: received.publicKeyArmored });
     let merged = await ours.update(await signedByPrimaryKey(theirs.toPublic(), openPGP));
+    await removeExpiredRotatingSubkeys(merged);
     if (merged.armor() == ours.armor()) {
       return false;
     }
