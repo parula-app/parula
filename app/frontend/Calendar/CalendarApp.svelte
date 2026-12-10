@@ -2,6 +2,16 @@
   <hbox flex>
     {#if $selectedCalendarView == CalendarView.Topic}
       <vbox class="topic-pane">
+        <hbox class="header">
+          <RoundButton
+            label={$t`Topic view`}
+            icon={TopicIcon}
+            iconSize="18px"
+            padding="6px"
+            selected={true}
+            onClick={() => $selectedCalendarView = CalendarView.Calendars}
+            />
+        </hbox>
         <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
       </vbox>
     {:else if $isCalendarListOpen}
@@ -58,9 +68,12 @@
   import TitleBarRight from "./TitleBarRight.svelte";
   import ShowEvent from "./DisplayEvent/ShowEvent.svelte";
   import TopicGraphOrTOC from "../Topic/Graph/TopicGraphOrTOC.svelte";
+  import TopicIcon from "../Topic/TopicIcon.svelte";
+  import RoundButton from "../Shared/RoundButton.svelte";
   import Splitter from "../Shared/Splitter.svelte";
   import { getLocalStorage } from "../Util/LocalStorage";
   import { catchErrors } from "../Util/error";
+  import { t } from "../../l10n/l10n";
   import { ArrayColl } from "svelte-collections";
 
   $: if (!$selectedCalendar) { $selectedCalendar = appGlobal.calendars.first; }
@@ -90,6 +103,13 @@
   .topic-pane {
     width: 15em;
     border-inline-end: 1px solid var(--border);
+  }
+  .topic-pane .header {
+    /* As high as the header of the calendar list */
+    min-height: 60px;
+    align-items: center;
+    justify-content: end;
+    padding-inline-end: 8px;
   }
   .main {
     margin: 0px 16px 16px 16px;

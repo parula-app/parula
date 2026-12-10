@@ -33,6 +33,7 @@ import CalendarApp from "../../../frontend/Calendar/CalendarApp.svelte";
 import { calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangApp";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount, unmount, type Component } from "svelte";
+import { get } from "svelte/store";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 
 let project: Topic;
@@ -243,6 +244,11 @@ test("Calendar: The topic view lists the coming events of the selected topic and
     expect(texts(target, ".list-view .title").filter(title => title == "Weekly status").length).toBe(3);
     expect(target.querySelector(".list-view").textContent).toContain("Ad shooting");
     expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");
+
+    target.querySelector<HTMLButtonElement>('.topic-pane button[title="Topic view"]').click();
+    flushSync();
+    expect(get(selectedCalendarView)).toBe(CalendarView.Calendars);
+    expect(target.querySelector(".topic-pane")).toBeNull();
   } finally {
     appGlobal.calendars.remove(calendar);
     selectedCalendarView.set(CalendarView.Calendars);
