@@ -336,6 +336,12 @@ export class FileTopicStorage implements TopicAccountStorage {
       return;
     }
     if (target != source) {
+      // Moving keeps the name, which may be taken in the target, e.g. by `main.md` of the parent, when a topic moves out of its folder.
+      // Then the new name first, unless it's taken in the source, e.g. by `main.md` of the parent,
+      // when a topic moves into its folder, with a sub-topic of the same name. Never overwrites a file.
+      if (await this.item(target, item.name)) {
+        await item.rename(await this.item(source, lastPathPart(to)) ? crypto.randomUUID() + ".tmp" : lastPathPart(to));
+      }
       await target.moveFileHere(item);
       item = await this.item(target, item.name); // The listing of the target has its own object
     }
