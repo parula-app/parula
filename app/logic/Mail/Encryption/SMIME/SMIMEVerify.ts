@@ -1,4 +1,4 @@
-import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMECapabilities, Time, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
+import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMECapabilities, Time, type Certificate, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
 import { SMIMEPublicKey, kContentCiphers } from "./SMIMEPublicKey";
 import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
 import { SignatureKeyAlgorithm, dsaPublicKey } from "./SMIMEDSA";
@@ -73,11 +73,7 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
     return rsa.n.toString(16);
   }
   */
-  let signer = new SMIMEPublicKey();
-  while (cert && await signer.addCertificate(cert)) {
-    cert = certificates.find(chain =>
-      sameName(chain.tbsCertificate.subject, cert.tbsCertificate.issuer));
-  };
+  let signer = await keyWithChain(cert, certificates);
   if (!await signer.verify(signerInfo.signature, signedContent, signerInfo.signatureAlgorithm, signerInfo.digestAlgorithm)) {
     return null;
   }
@@ -99,6 +95,31 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
     console.error(ex); // An attribute that we can't decode. The signature is valid nonetheless.
   }
   return signer;
+}
+
+/** The certificate, with the certificates of its CAs that are in `certificates` */
+export async function keyWithChain(cert: Certificate, certificates: Certificate[]): Promise<SMIMEPublicKey> {
+  let key = new SMIMEPublicKey();
+  while (cert && await key.addCertificate(cert)) {
+    cert = certificates.find(chain =>
+      sameName(chain.tbsCertificate.subject, cert.tbsCertificate.issuer));
+  }
+  return key;
+}
+
+/** Whether the `rid` of a `RecipientInfo` or an `SMIMEEncryptionKeyPreference` identifies `cert`, by issuer and serial number or by subject key ID */
+export function identifiesCertificate(rid: any, cert: Certificate): boolean {
+  switch (rid.type) {
+  case "issuerAndSerialNumber":
+    return rid.value.serialNumber == cert.tbsCertificate.serialNumber &&
+      sameName(rid.value.issuer, cert.tbsCertificate.issuer);
+  case "subjectKeyIdentifier": {
+    let ski = cert.tbsCertificate.extensions?.find(ext => ext.extnID == "subjectKeyIdentifier");
+    return !!ski && !indexedDB.cmp(OctetString.decode(ski.extnValue), rid.value);
+  }
+  default:
+    return false;
+  }
 }
 
 /** Keeps the ciphers that the signer announced, as RFC 8551 section 2.7.1 says: only from a

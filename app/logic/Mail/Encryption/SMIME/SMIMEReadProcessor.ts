@@ -1,6 +1,7 @@
 import { EMailProcessor, ProcessingStartOn, CannotReadMail } from "../../EMailProcessor";
 import { EMail } from "../../EMail";
 import { findAllIdentities } from "../../MailIdentity";
+import { getMyPrivateKeys } from "../KeyUtils";
 import { EncryptionSystem } from "../enums";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
@@ -94,7 +95,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
   protected async decryptSymmetricKey(recipientInfos: any[]): Promise<Uint8Array> {
     let unsupportedAlgorithm: string | number[] | undefined;
     for (let identity of findAllIdentities()) {
-      for (let privateKey of identity.encryptionPrivateKeys) {
+      for (let privateKey of getMyPrivateKeys(identity)) {
         if (privateKey instanceof SMIMEPrivateKey) {
           for (let recipientInfo of recipientInfos) {
             switch (recipientInfo.type) {
@@ -147,7 +148,8 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let parsed = await this.unwrapMIME(email, content); // changes all of `email`, not just return value
     let signedFrom = parsed.from?.address;
     let signer = await verifySignedData(signedData, content, email.received);
-    email.rememberSigner(signedFrom?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null);
+    email.rememberSigner(signedFrom?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
+      signer && await signer.preferredEncryptionKey(signedData, email.received));
     await this.rememberContentCiphers(email);
   }
 
@@ -171,7 +173,8 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signedData = SignedData.decodeFromBase64(signatureBase64, { berToDER: true });
     let signer = await verifySignedData(signedData, clearText, email.received);
     let innerFrom = (await EMail.getHeadersFromMIME(clearText)).from;
-    email.rememberSigner(!innerFrom || innerFrom.address?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null);
+    email.rememberSigner(!innerFrom || innerFrom.address?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
+      signer && await signer.preferredEncryptionKey(signedData, email.received));
     await this.rememberContentCiphers(email);
   }
 

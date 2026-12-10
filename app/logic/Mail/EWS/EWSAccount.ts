@@ -157,15 +157,16 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
   async syncOnStartup() {
     await this.startupRunOnce.runOnce(async () => {
       try {
+        // One-time setup. Server errors should not stop these.
+        if (!this.isDependentAccount && !appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
+          appGlobal.searchOnlyAddressbooks.add(new EWSGAL(this));
+        }
         await super.syncOnStartup();
         this.tags.load()
           .catch(logErrorToServer);
         if (this.isDependentAccount) {
           await (this.mainAccount as EWSAccount).subscribeToNotificationsForSubaccount(this);
           return;
-        }
-        if (!appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
-          appGlobal.searchOnlyAddressbooks.add(new EWSGAL(this));
         }
         // `listFolders()` will subscribe to new user-added addressbooks and calendars
 

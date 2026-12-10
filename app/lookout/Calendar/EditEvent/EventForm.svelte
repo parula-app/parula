@@ -50,7 +50,7 @@
 </FileDropTarget>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { EventEditFlow } from "./EventEditFlow";
   import type { EventTimeEditor } from "./EventTimeEditor";
   import type { InfoMessage } from "./EventFormInfo";
@@ -71,7 +71,7 @@
   import { onMount } from "svelte";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let flow: EventEditFlow;
   export let timeEditor: EventTimeEditor;
   export let messages: InfoMessage[];

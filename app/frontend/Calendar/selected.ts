@@ -1,4 +1,4 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
 import type { CalendarViewType } from "./CalendarRange";
 import { ShownCalendars } from "./ShownCalendars";
@@ -9,7 +9,7 @@ import { writable, type Writable } from "svelte/store";
 
 export let selectedCalendar = AppWindow.perWindow(() => writable<Calendar | null>(null));
 /** Which event is highlighted right now. */
-export let selectedEvent: Writable<Event> = AppWindow.perWindow(() => writable(null));
+export let selectedEvent: Writable<CalEvent> = AppWindow.perWindow(() => writable(null));
 
 export let selectedDate = AppWindow.perWindow(() => writable(new Date()));
 export let startDate = AppWindow.perWindow(() => writable(new Date()));
@@ -20,6 +20,11 @@ export const kDateIntervalViews: Record<DateInterval, CalendarViewType> = {
 };
 
 export let shownCalendars = AppWindow.perWindow(appWindow => new ShownCalendars(appGlobal.calendars, appWindow.uiState(selectedCalendar)));
-export let shownCalendarEvents: Collection<Event> = AppWindow.perWindow(appWindow =>
+export let shownCalendarEvents: Collection<CalEvent> = AppWindow.perWindow(appWindow =>
   mergeColls(appWindow.uiState(shownCalendars).map(cal => cal.eventsWithRecurrences)).sortBy(ev => ev.startTime.getTime()));
 export let isCalendarListOpen = AppWindow.perWindow(() => writable(false));
+export enum CalendarView {
+  Calendars,
+  Topic,
+}
+export let selectedCalendarView = AppWindow.perWindow(() => writable<CalendarView>(CalendarView.Calendars));

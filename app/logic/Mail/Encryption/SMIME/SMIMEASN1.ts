@@ -61,6 +61,7 @@ const oids = {
   "1.2.840.113549.1.9.14": "extensionRequest",
   "1.2.840.113549.1.9.15": "smimeCapabilities",
   "1.2.840.113549.1.9.16.1.23": "authEnvelopedData",
+  "1.2.840.113549.1.9.16.2.11": "encrypKeyPref",
   "1.2.840.113549.1.9.16.3.28": "hkdfWithSHA256",
   "1.2.840.113549.1.9.16.3.29": "hkdfWithSHA384",
   "1.2.840.113549.1.9.16.3.30": "hkdfWithSHA512",
@@ -647,7 +648,7 @@ export const Any = define<Uint8Array<ArrayBuffer>>("Any", function() {
   this.any();
 });
 
-const Attribute = define("Attribute", function() {
+export const Attribute = define("Attribute", function() {
   this.seq().obj(
     this.key("attrType").objid(oids),
     this.key("attrValue").setof(Any),
@@ -671,6 +672,17 @@ const SMIMECapability = define("SMIMECapability", function() {
  * to use when they encrypt back. RFC 8551 section 2.5.2. */
 export const SMIMECapabilities = define("SMIMECapabilities", function() {
   this.seqof(SMIMECapability);
+});
+
+/** Which of the signer's certificates the recipients should encrypt to,
+ * when it is not the signing certificate. RFC 8551 section 2.5.3.
+ * The choices are named as in `RecipientIdentifier`, the RFC calls [2] `subjectAltKeyIdentifier`.
+ * We don't support [1] `receipentKeyId`. */
+export const SMIMEEncryptionKeyPreference = define("SMIMEEncryptionKeyPreference", function() {
+  this.choice({
+    issuerAndSerialNumber: this.implicit(0).use(IssuerAndSerialNumber),
+    subjectKeyIdentifier: this.implicit(2).octstr(),
+  });
 });
 
 /** Identifies only the kind of CMS blob, e.g. signedData or envelopedData.

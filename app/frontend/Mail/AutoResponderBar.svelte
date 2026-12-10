@@ -64,7 +64,6 @@
   :global(.lookout-window) .title {
     display: initial;
     font-weight: 600;
-    text-transform: uppercase;
     white-space: nowrap;
   }
   :global(.lookout-window) .auto-responder-bar :global(button) {
