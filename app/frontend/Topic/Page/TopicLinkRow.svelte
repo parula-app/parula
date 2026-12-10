@@ -31,6 +31,7 @@
   import ChatIcon from "lucide-svelte/icons/message-circle";
   import EMailIcon from "lucide-svelte/icons/mail";
   import FileIcon from "lucide-svelte/icons/file";
+  import FolderIcon from "lucide-svelte/icons/folder";
   import RemoveIcon from "lucide-svelte/icons/x";
   import { getDateTimeString } from "../../../logic/util/date";
   import { t } from "../../../l10n/l10n";
@@ -44,6 +45,7 @@
     [TopicLinkType.ChatMessage]: ChatIcon,
     [TopicLinkType.EMail]: EMailIcon,
     [TopicLinkType.File]: FileIcon,
+    [TopicLinkType.Folder]: FolderIcon,
   };
   $: icon = kIcons[link.type];
 

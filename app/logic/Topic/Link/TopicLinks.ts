@@ -4,6 +4,7 @@ import { PersonLink } from "./PersonLink";
 import { EventLink } from "./EventLink";
 import { ChatMessageLink } from "./ChatMessageLink";
 import { FileLink } from "./FileLink";
+import { FolderLink } from "./FolderLink";
 import type { Topic, LinkTarget } from "../Topic";
 import { appGlobal } from "../../app";
 import { NotSupported, ensureArray, getOwnProperty } from "../../util/util";
@@ -16,6 +17,7 @@ const kLinkClasses: Record<TopicLinkType, typeof TopicLink> = {
   [TopicLinkType.Event]: EventLink,
   [TopicLinkType.ChatMessage]: ChatMessageLink,
   [TopicLinkType.File]: FileLink,
+  [TopicLinkType.Folder]: FolderLink,
 };
 
 export function newTopicLinkForTarget(topic: Topic, target: LinkTarget): TopicLink {
