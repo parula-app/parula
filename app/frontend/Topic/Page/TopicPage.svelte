@@ -72,9 +72,9 @@
 <script lang="ts" context="module">
   import type { Topic } from "../../../logic/Topic/Topic";
 
-  /** Where the user was on the page of each topic, to come back there.
-   * Only at runtime. */
-  const scrollPositions = new WeakMap<Topic, number>();
+  /** The last open topic, and where the user was on its page, to come back there. Only at runtime. */
+  let lastTopic: Topic | null = null;
+  let lastScrollTop = 0;
 </script>
 
 <script lang="ts">
@@ -154,7 +154,11 @@
   let pageHTML: string;
   $: topic, reload();
   function reload() {
-    restoreScrollTop = scrollPositions.get(topic) ?? 0;
+    if (topic != lastTopic) {
+      lastTopic = topic;
+      lastScrollTop = 0;
+    }
+    restoreScrollTop = lastScrollTop;
     restoreScroll();
     contentRegistry.clear();
     pageHTML = blocksToHTML(toPageBlocks(topic, (content) => {
@@ -205,7 +209,7 @@
   function onScroll(event: UIEvent) {
     let scrollE = event.target as HTMLElement;
     if (restoreScrollTop == null) {
-      scrollPositions.set(topic, scrollE.scrollTop);
+      lastScrollTop = scrollE.scrollTop;
     }
     if (!sections.length || clickedSection) {
       return; // no section buttons, or the button decides
