@@ -11,6 +11,7 @@
 
 <script lang="ts">
   import type { Person } from "../../../logic/Abstract/Person";
+  import { newPerson } from "../Person/Selected";
   import NameBox from "./NameBox.svelte";
   import ContactBoxes from "./ContactBoxes.svelte";
   import ContactHistory from "../History/ContactHistory.svelte";
@@ -20,6 +21,10 @@
   export let person: Person;
 
   let isEditing = false;
+  // The user is still entering the new contact, also when coming back to it
+  $: if (person == $newPerson) {
+    isEditing = true;
+  }
 </script>
 
 <style>

@@ -16,9 +16,8 @@
   <DayViewGrid
     events={appGlobal.calendarEvents}
     overlayEvents={isInCalendar ? null : new ArrayColl([event])}
-    start={calendarStart}
+    range={new CalendarRange("day", calendarStart)}
     {showHours}
-    showDays={1}
     defaultFocusHour={calendarStart.getHours() + calendarStart.getMinutes() / 60 - 1}
     >
     <hbox class="proposal" slot="event-overlay" let:start let:end let:event>
@@ -31,10 +30,11 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { openEvent } from "../open";
   import { appGlobal } from "../../../logic/app";
   import DayViewGrid from "../DayView/DayViewGrid.svelte";
+  import { CalendarRange } from "../CalendarRange";
   import EventProposal from "../SML/Shared/EventProposal.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
   import CalendarIcon from "lucide-svelte/icons/calendar";
@@ -42,7 +42,7 @@
   import { t } from "../../../l10n/l10n";
   import { ArrayColl } from "svelte-collections";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let showHours = 4;
 
   $: calendarStart = new Date($event?.startTime?.getTime());

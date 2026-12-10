@@ -1,10 +1,10 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 
 export const kMinutesPerRow = 5;
 export const kRowsPerHour = 60 / kMinutesPerRow;
 
 export interface EventInTimeColumn {
-  event: Event;
+  event: CalEvent;
   startRow: number;
   endRow: number;
   lane: number;
@@ -13,7 +13,7 @@ export interface EventInTimeColumn {
   continuesAfter: boolean;
 }
 
-export function layoutTimeColumn(events: Event[], day: Date, startHour = 0, endHour = 24): EventInTimeColumn[] {
+export function layoutTimeColumn(events: CalEvent[], day: Date, startHour = 0, endHour = 24): EventInTimeColumn[] {
   let columnStart = new Date(day);
   columnStart.setHours(startHour, 0, 0, 0);
   let columnEnd = new Date(day);

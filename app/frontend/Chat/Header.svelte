@@ -1,6 +1,29 @@
-<hbox class="persons-toolbar">
-  <AccountSelectorRound bind:selectedAccount {accounts} iconDefault={ChatIcon} />
-  <hbox flex />
+<hbox class="persons-toolbar window-drag">
+  {#if $hasTopicApp && !appGlobal.isMobile} <!-- `RoomsM` has no topic view -->
+    <IslandSwitcher faint={$selectedChatView == ChatView.Accounts}>
+      <Button
+        label={$t`Accounts`}
+        icon={ChatIcon}
+        iconOnly
+        onClick={() => $selectedChatView = ChatView.Accounts}
+        selected={$selectedChatView == ChatView.Accounts}
+        />
+      <Button
+        label={$t`Topic`}
+        icon={TopicIcon}
+        iconOnly={$selectedChatView != ChatView.Topic}
+        onClick={() => $selectedChatView = ChatView.Topic}
+        selected={$selectedChatView == ChatView.Topic}
+        />
+    </IslandSwitcher>
+  {/if}
+  {#if $selectedChatView == ChatView.Topic}
+    <TopicDropDown bind:selectedTopic={$selectedTopic} />
+    <TopicLinkTargets type={TopicLinkType.ChatMessage} bind:targets={topicMessages} />
+  {:else}
+    <AccountSelectorRound bind:selectedAccount {accounts} iconDefault={ChatIcon} />
+    <hbox flex />
+  {/if}
   <hbox class="buttons">
     {#if !$selectedAccount?.isLoggedIn}
       <RoundButton
@@ -89,6 +112,17 @@
 <script lang="ts">
   import type { ChatAccount } from "../../logic/Chat/ChatAccount";
   import type { PersonUID } from "../../logic/Abstract/PersonUID";
+  import { ChatView, selectedChatView } from "./selected";
+  import type { ChatRoom } from "../../logic/Chat/ChatRoom";
+  import type { ChatMessage } from "../../logic/Chat/ChatMessage";
+  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
+  import { selectedTopic } from "../Topic/selected";
+  import TopicDropDown from "../Topic/TopicDropDown.svelte";
+  import TopicLinkTargets from "../Topic/TopicLinkTargets.svelte";
+  import TopicIcon from "../Topic/TopicIcon.svelte";
+  import { hasTopicApp } from "../Topic/TopicMustangApp";
+  import IslandSwitcher from "../Shared/IslandSwitcher.svelte";
+  import Button from "../Shared/Button.svelte";
   import AccountSelectorRound from "../Shared/AccountSelectorRound.svelte";
   import PersonAutocomplete from "../Contacts/PersonAutocomplete/PersonAutocomplete.svelte";
   import ButtonMenu from "../Shared/Menu/ButtonMenu.svelte";
@@ -99,13 +133,19 @@
   import LoginIcon from "lucide-svelte/icons/key-round";
   import OpenIcon from "lucide-svelte/icons/circle-arrow-right";
   import XIcon from "lucide-svelte/icons/x";
-  import { Collection } from "svelte-collections";
+  import { ArrayColl, Collection } from "svelte-collections";
   import { t } from "../../l10n/l10n";
   import AccountDropDown from "../Shared/AccountDropDown.svelte";
   import { appGlobal } from "../../logic/app";
 
   export let accounts: Collection<ChatAccount>;
   export let selectedAccount: ChatAccount;
+  /** out */
+  export let topicRooms: ArrayColl<ChatRoom>;
+
+  $: if (!$hasTopicApp && $selectedChatView == ChatView.Topic) { $selectedChatView = ChatView.Accounts; }
+  let topicMessages = new ArrayColl<ChatMessage>();
+  $: topicRooms = new ArrayColl([...new Set(topicMessages.contents.map(message => message.room))]);
 
   let isButtonMenuOpen = false;
   let dialogOpenPerson = false;
@@ -143,6 +183,9 @@
   .persons-toolbar {
     margin: 10px 12px 10px 16px;
     align-items: center;
+  }
+  .persons-toolbar :global(.island) {
+    margin-inline-end: 8px;
   }
   .dialog {
     margin: 32px 32px;

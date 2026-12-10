@@ -1,9 +1,9 @@
 {#if showSummary && isSeriesMaster}
   <span class="row-label">{$t`Recurrence *=> Repetition of the event`}</span>
   <vbox class="recurrence-summary">
-    <span>{summary}</span>
+    <span class="value">{summary}</span>
     {#if !readOnly}
-      <button class="link-button" on:click={() => $openRecurrence = event}>
+      <button class="link-button" on:click={onEditRecurrence}>
         <RecurrenceIcon size={14} /> {$t`Edit Recurrence`}
       </button>
     {/if}
@@ -35,7 +35,7 @@
         on:change={ev => editor.setEnd(ev.detail)} />
     {/if}
     {#if showRecurrenceLink && !readOnly}
-      <button class="link-button" on:click={() => $openRecurrence = event}>
+      <button class="link-button" on:click={onEditRecurrence}>
         <RecurrenceIcon size={14} />
         {isRecurring ? $t`Edit Recurrence` : $t`Make Recurring`}
       </button>
@@ -45,24 +45,24 @@
 
 <script lang="ts">
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { EventEditFlow } from "./EventEditFlow";
   import { EventTimeEditor } from "./EventTimeEditor";
   import { startTimeOptions, endTimeOptions } from "./TimeOptions";
   import TimeInput from "./TimeInput.svelte";
-  import { openRecurrence } from "./RecurrenceDialog.svelte";
   import DateField from "../../Shared/Form/DateField.svelte";
   import { isSameTimezone } from "../../../logic/util/date";
   import RecurrenceIcon from "lucide-svelte/icons/repeat-2";
   import TimezoneIcon from "lucide-svelte/icons/globe";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let editor: EventTimeEditor;
   export let flow: EventEditFlow = null;
   export let readOnly = false;
   export let showSummary = true;
   export let showRecurrenceLink = true;
+  export let onEditRecurrence: () => void;
 
   $: parentEvent = $event.parentEvent;
   $: isSeriesMaster = !!$event.recurrenceRule && !$event.parentEvent;

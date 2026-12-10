@@ -5,6 +5,10 @@ import type { EMail } from "../EMail";
 import { SpecialFolder, MailShareCombinedPermissions, type Folder, type MailShareIndividualPermissions } from "../Folder";
 import { OWAFolder } from "./OWAFolder";
 import { OWASearchEMail } from "./OWASearchEMail";
+import { OWAFilterRule } from "./OWAFilterRule";
+import type { FilterRuleAction } from "../FilterRules/FilterRuleAction";
+import { OWAAutoResponder } from "./OWAAutoResponder";
+import { OWATags } from "./OWATags";
 import { OWAError } from "./OWAError";
 import type { OWANotifications } from "./Notification/OWANotifications";
 import { OWAExchangeNotifications } from "./Notification/OWAExchangeNotifications";
@@ -16,11 +20,14 @@ import type { OWAAddressbook } from "../../Contacts/OWA/OWAAddressbook";
 import { newCalendarForProtocol} from "../../Calendar/AccountsList/Calendars";
 import type { OWACalendar } from "../../Calendar/OWA/OWACalendar";
 import { OWARequest } from "./Request/OWARequest";
+import { OWAOptionsRequest } from "./Request/OWAOptionsRequest";
+import { owaFindOutlookRulesCopyRequest, owaGetOutlookRulesStreamRequest } from "./Request/OWARulesRequests";
 import { OWACreateItemRequest } from "./Request/OWACreateItemRequest";
 import { OWAUpdateItemRequest } from "./Request/OWAUpdateItemRequest";
 import { OWASubscribeToHierarchyNotificationRequest } from "./Request/OWASubscribeToNotificationRequest";
 import { owaCreateNewTopLevelFolderRequest, owaFindFoldersRequest, owaSharedFolderRequest } from "./Request/OWAFolderRequests";
 import { OWACalendarShortcut } from "../../Calendar/OWA/OWACalendarShortcut";
+import { EWSCalendarShortcut } from "../../Calendar/EWS/EWSCalendarShortcut";
 import { OWALoginBackground } from "./Login/OWALoginBackground";
 import { deleteExchangePermissions, setExchangePermissions } from "../EWS/ExchangePermission";
 import type { PersonUID } from "../../Abstract/PersonUID";
@@ -34,8 +41,9 @@ import { Throttle } from "../../util/flow/Throttle";
 import { Semaphore } from "../../util/flow/Semaphore";
 import { RunOnce } from "../../util/flow/RunOnce";
 import { notifyChangedProperty } from "../../util/Observable";
+import { base64ToUint8Array } from "../../util/blob";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
-import { assert, ensureArray, NotSupported, NotReached } from "../../util/util";
+import { assert, ensureArray, NotSupported, NotReached, UserError } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
 import { ArrayColl } from "svelte-collections";
 
@@ -78,6 +86,14 @@ export class OWAAccount extends ExchangeMailAccount {
 
   newSearch(): OWASearchEMail {
     return new OWASearchEMail();
+  }
+
+  newAutoResponder(): OWAAutoResponder {
+    return new OWAAutoResponder(this);
+  }
+
+  newTags(): OWATags {
+    return new OWATags(this);
   }
 
   /**
@@ -184,8 +200,14 @@ export class OWAAccount extends ExchangeMailAccount {
     await this.startupRunOnce.runOnce(async () => {
       let firstSync = this.rootFolders.isEmpty;
       try {
+        // One-time setup. Server errors should not stop these.
+        if (!this.isDependentAccount && !appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
+          appGlobal.searchOnlyAddressbooks.add(new OWAGAL(this));
+        }
         // `listFolders()` will subscribe to new user-added calendars
         await super.syncOnStartup();
+        this.tags.load()
+          .catch(logErrorToServer);
 
         if (this.isDependentAccount) {
           return;
@@ -199,10 +221,6 @@ export class OWAAccount extends ExchangeMailAccount {
           let addressbook = this.createAddressbookAccount(folder, true);
           appGlobal.addressbooks.add(addressbook);
           await addressbook.save();
-        }
-
-        if (!appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
-          appGlobal.searchOnlyAddressbooks.add(new OWAGAL(this));
         }
 
         if (firstSync) {
@@ -343,7 +361,7 @@ export class OWAAccount extends ExchangeMailAccount {
         })), null);
       }
       if (email.inReplyTo) {
-        request.addField("Message", "InReplyTo", email.inReplyTo, "item:InReplyTo");
+        request.addField("Message", "InReplyTo", "<" + email.inReplyTo + ">", "item:InReplyTo");
       }
       if (email.replyTo) {
         addRecipients(request, "ReplyTo", [email.replyTo]);
@@ -483,7 +501,7 @@ export class OWAAccount extends ExchangeMailAccount {
     if (this.isThrottleError(result)) {
       return await this.callOWAShared(url, options);
     }
-    if (result.MessageText) {
+    if ((result.MessageText && result.ResponseClass != "Warning") || result.WasSuccessful === false) {
       this.throttle.waitForSecond(1);
       throw new OWAError(response);
     }
@@ -790,8 +808,16 @@ export class OWAAccount extends ExchangeMailAccount {
     if (this.mainAccount) {
       throw new NotReached();
     }
-    let result = await this.callOWA(owaSharedFolderRequest(distinguishedIDs, person.emailAddress));
-    return result.ResponseMessages.Items.filter(folder => folder.ResponseClass == "Success").map(folder => folder.Folders[0].DistinguishedFolderId);
+    try {
+      let result = await this.callOWA(owaSharedFolderRequest(distinguishedIDs, person.emailAddress));
+      let responses = result.ResponseMessages ? result.ResponseMessages.Items : [result];
+      return responses.filter(folder => folder.ResponseClass == "Success").map(folder => sanitize.string(folder.Folders[0].DistinguishedFolderId));
+    } catch (ex) {
+      if (EWSCalendarShortcut.isStaleError(ex)) { // `callOWA()` throws the error of a single folder
+        return [];
+      }
+      throw ex;
+    }
   }
 
   /**
@@ -899,6 +925,78 @@ export class OWAAccount extends ExchangeMailAccount {
     let foldersToShare = (!mailFolder ? this.getAllFolders() : includeSubfolders ? mailFolder.getInclusiveDescendants() : new ArrayColl<Folder>([mailFolder]));
     for (let folder of foldersToShare) {
       await setExchangePermissions(folder as OWAFolder, otherPerson, access, ...permissions);
+    }
+  }
+
+  get canServerFilterRules(): boolean {
+    return !this.isDependentAccount;
+  }
+
+  newServerFilterRule(json: any): OWAFilterRule {
+    return new OWAFilterRule(this, json);
+  }
+
+  protected async fetchServerFilterRules(): Promise<FilterRuleAction[]> {
+    let response = await this.callOWAOptions(new OWAOptionsRequest("GetInboxRule"));
+    let rules = ensureArray(response.InboxRuleCollection?.InboxRules)
+      .map(json => this.newServerFilterRule(json))
+      .sort((a, b) => a.priority - b.priority);
+    await this.checkOutlookRulesCopy(rules, null);
+    return rules;
+  }
+
+  protected async fetchOutlookRulesStreams(): Promise<Uint8Array[]> {
+    let result = await this.callOWA(owaFindOutlookRulesCopyRequest());
+    let streams: Uint8Array[] = [];
+    for (let item of ensureArray(result?.RootFolder?.Items)) {
+      let response = await this.callOWA(owaGetOutlookRulesStreamRequest(sanitize.nonemptystring(item?.ItemId?.Id)));
+      let value = ensureArray(ensureArray(response?.Items)[0]?.ExtendedProperty)[0]?.Value;
+      streams.push(base64ToUint8Array(sanitize.nonemptystring(value)));
+    }
+    return streams;
+  }
+
+  protected async uploadServerFilterRules(rules: OWAFilterRule[], deletedIDs: string[]): Promise<void> {
+    let requests = deletedIDs.map(id => new OWAOptionsRequest("RemoveInboxRule", { Identity: { RawIdentity: id } }));
+    let created = new Map<OWAOptionsRequest, OWAFilterRule>();
+    for (let [i, rule] of rules.entries()) {
+      let serverRule = this.newServerFilterRule(rule.json);
+      let changed = serverRule.withChangesFrom(rule, i + 1) as OWAFilterRule;
+      if (!rule.serverID) {
+        let request = new OWAOptionsRequest("NewInboxRule", { InboxRule: changed.newParameters });
+        created.set(request, rule);
+        requests.push(request);
+      } else if (changed.isChangedFrom(serverRule)) {
+        requests.push(new OWAOptionsRequest("SetInboxRule", { InboxRule: changed.setParameters(serverRule) }));
+      }
+    }
+    if (!requests.length) {
+      return;
+    }
+    await this.checkOutlookRulesCopyAgain();
+    for (let request of requests) {
+      // `AlwaysDeleteOutlookRulesBlob` would hide the warning also for later changes in Outlook on the web
+      Object.assign(request, { AlwaysDeleteOutlookRulesBlob: false, Force: this.mayDeleteOutlookRulesCopy });
+      let response = await this.callOWAOptions(request);
+      let rule = created.get(request);
+      if (rule) {
+        rule.serverID = this.newServerFilterRule(response.InboxRule).id;
+      }
+    }
+  }
+
+  /** The rule commands of the OWA options may answer with a question, which `callOWA()` throws as `OWAError` */
+  protected async callOWAOptions(request: OWAOptionsRequest): Promise<any> {
+    try {
+      return await this.callOWA(request);
+    } catch (ex) {
+      const kPromptUser = ["ErrorCode 4", "ErrorCode PromptUser"]; // `OWAError.type`
+      if (ex instanceof OWAError && kPromptUser.includes(ex.type)) {
+        // The only question of the rule commands: Delete the copy of the rules that Outlook keeps?
+        this.setOutlookRulesExist(true);
+        throw new UserError(this.serverFilterRulesReadonly);
+      }
+      throw ex;
     }
   }
 

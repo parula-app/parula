@@ -1,10 +1,10 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
 import { Frequency } from "../../logic/Calendar/RecurrenceRule";
 import { selectedCalendar, selectedDate, selectedEvent, startDate } from "../../frontend/Calendar/selected";
-import { inlineTitle, selectedSlots, updatingCount, type CalendarViewType, type SlotSelection } from "./selected";
+import { inlineTitle, selectedSlots, updatingCount, type SlotSelection } from "./selected";
 import { getLocalStorage } from "../../frontend/Util/LocalStorage";
-import { CalendarRange } from "./CalendarRange";
+import { CalendarRange, type CalendarViewType } from "../../frontend/Calendar/CalendarRange";
 import { setNewEventTime } from "../../frontend/Calendar/event";
 import { openEvent } from "../../frontend/Calendar/open";
 import { calendarMustangApp } from "../../frontend/Calendar/CalendarMustangApp";
@@ -13,6 +13,8 @@ import { appName } from "../../logic/build";
 import { appGlobal } from "../../logic/app";
 import { assert } from "../../logic/util/util";
 import { catchErrors } from "../../frontend/Util/error";
+import { AppWindow } from "../../frontend/MainWindow/AppWindow";
+import EventWindow from "./EditEvent/EventWindow.svelte";
 import { gt } from "../../l10n/l10n";
 import { get } from "svelte/store";
 
@@ -80,6 +82,7 @@ export class CalendarActions {
   }
 
   static async newEventWithTitle(selection: SlotSelection, title: string) {
+    let appWindow = AppWindow.current();
     let calendar = selection.calendar ?? get(selectedCalendar) ?? appGlobal.calendars.first;
     assert(calendar, gt`Please set up a calendar first`);
     let event = calendar.newEvent();
@@ -94,12 +97,16 @@ export class CalendarActions {
     await event.save();
     // </copied>
     event.finishEditing();
-    if (!get(selectedSlots)) {
-      selectedEvent.set(event);
+    if (!get(appWindow.uiState(selectedSlots))) {
+      appWindow.uiState(selectedEvent).set(event);
     }
   }
 
-  static async changeTime(event: Event, start: Date, end: Date) {
+  static async showEventInNewWindow(event: CalEvent) {
+    await AppWindow.current().open(EventWindow, { event }, 1000);
+  }
+
+  static async changeTime(event: CalEvent, start: Date, end: Date) {
     assert(event.isEditable, gt`You cannot change the time of a meeting that someone else organized`);
     if (event.isOutgoingMeeting && event.participants.length > 1 &&
         !await showMessageBox(gt`Send Update`,
@@ -120,7 +127,7 @@ export class CalendarActions {
     event.finishEditing();
   }
 
-  static async cancelMeeting(event: Event) {
+  static async cancelMeeting(event: CalEvent) {
     // <copied to="EditEvent/EventEditFlow.ts">
     let isConfirmed = await askYesNo(gt`Cancel Meeting`, event.parentEvent
       ? gt`Do you want to cancel this occurrence of the meeting "${event.title ?? ""}" and send a cancellation to all attendees?`
@@ -132,7 +139,7 @@ export class CalendarActions {
     await CalendarActions.deleteOccurrence(event);
   }
 
-  static async deleteDefault(event: Event) {
+  static async deleteDefault(event: CalEvent) {
     if (event.isOutgoingMeeting && !event.isCancelled) {
       await CalendarActions.cancelMeeting(event);
     } else {
@@ -141,7 +148,7 @@ export class CalendarActions {
   }
 
   // <copied from="../../frontend/Calendar/DisplayEvent/DialogHeader.svelte">, without the dialog closing
-  static async deleteOccurrence(event: Event) {
+  static async deleteOccurrence(event: CalEvent) {
     if (event.seriesStatus == "only") {
       await event.parentEvent.deleteIt();
     } else {
@@ -151,7 +158,7 @@ export class CalendarActions {
     CalendarActions.deselect(event);
   }
 
-  static async deleteSeries(event: Event) {
+  static async deleteSeries(event: CalEvent) {
     // <copied to="EditEvent/EventEditFlow.ts">
     let isConfirmed = event.isOutgoingMeeting
       ? await askYesNo(gt`Cancel Series *=> Call off all occurrences of the recurring meeting`,
@@ -168,7 +175,7 @@ export class CalendarActions {
     CalendarActions.deselect(event);
   }
 
-  static async deleteRemainder(event: Event) {
+  static async deleteRemainder(event: CalEvent) {
     event.parentEvent.cancelEditing();
     event.cancelEditing();
     await event.truncateRecurrence();
@@ -176,10 +183,13 @@ export class CalendarActions {
   }
   // </copied>
 
-  protected static deselect(event: Event) {
+  protected static deselect(event: CalEvent) {
     calendarMustangApp.closeEvent(event);
-    if (get(selectedEvent) == event) {
-      selectedEvent.set(null);
+    for (let appWindow of AppWindow.all) {
+      let selected = appWindow.uiState(selectedEvent);
+      if (get(selected) == event) {
+        selected.set(null);
+      }
     }
   }
 

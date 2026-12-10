@@ -1,6 +1,6 @@
 import '../../../logic/app'; // Import first, to set up the module graph and dodge the Account import cycle
 import { afterEach, expect, test, vi } from 'vitest';
-import { Event, RecurrenceCase } from '../../../logic/Calendar/Event';
+import { CalEvent, RecurrenceCase } from '../../../logic/Calendar/Event';
 import { Calendar } from '../../../logic/Calendar/Calendar';
 import { Participant } from '../../../logic/Calendar/Participant';
 import { InvitationResponse } from '../../../logic/Calendar/Invitation/InvitationStatus';
@@ -10,7 +10,7 @@ import { Frequency, Weekday } from '../../../logic/Calendar/RecurrenceRule';
 import type { Collection } from 'svelte-collections';
 
 /** A weekly meeting series that our user organizes, every Monday at 9:00 */
-function meetingSeries(): Event {
+function meetingSeries(): CalEvent {
   let calendar = new Calendar();
   calendar.storage = new DummyCalendarStorage();
   let master = calendar.newEvent();
@@ -27,7 +27,7 @@ function meetingSeries(): Event {
   return master;
 }
 
-function addException(master: Event, index: number): Event {
+function addException(master: CalEvent, index: number): CalEvent {
   let exception = master.calendar.newEvent(master);
   exception.recurrenceCase = RecurrenceCase.Exception;
   exception.recurrenceStartTime = master.recurrenceRule.getOccurrenceByIndex(index);
@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 /** The ends of a series, set as the recurrence dialog sets them */
-const kSeriesEnds: Record<string, (master: Event) => Promise<void>> = {
+const kSeriesEnds: Record<string, (master: CalEvent) => Promise<void>> = {
   "no end": master => master.setRecurrenceCount(Infinity),
   "10 times": master => master.setRecurrenceCount(10),
   "5 times": master => master.setRecurrenceCount(5),
@@ -133,7 +133,7 @@ test.each([
 
 /** Records the invitation emails that the organizer sends, instead of sending them */
 function spyOnSentInvitations() {
-  let sent: { method: string, event: Event, to: string[] }[] = [];
+  let sent: { method: string, event: CalEvent, to: string[] }[] = [];
   vi.spyOn(OutgoingInvitation.prototype as any, "send").mockImplementation(async function (this: OutgoingInvitation, method: string, participants: Collection<Participant>) {
     sent.push({ method, event: this.event, to: participants.contents.map(participant => participant.emailAddress) });
   });

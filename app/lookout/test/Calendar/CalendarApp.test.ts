@@ -1,17 +1,21 @@
 // @vitest-environment happy-dom
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../logic/app";
-import { Event } from "../../../logic/Calendar/Event";
+import { CalEvent } from "../../../logic/Calendar/Event";
 import { Calendar } from "../../../logic/Calendar/Calendar";
 import { appGlobal } from "../../../logic/app";
 import { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
+import { Frequency } from "../../../logic/Calendar/RecurrenceRule";
+import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
+import { getTagByName } from "../../../logic/Abstract/Tag";
 import CalendarApp from "../../Calendar/CalendarApp.svelte";
 import { CalendarActions } from "../../Calendar/CalendarActions";
-import { eventPeek, inlineTitle, selectedSlots, type CalendarViewType } from "../../Calendar/selected";
-import { isGoToDateOpen } from "../../Calendar/GoToDateDialog.svelte";
+import { eventPeek, inlineTitle, selectedSlots } from "../../Calendar/selected";
+import type { CalendarViewType } from "../../../frontend/Calendar/CalendarRange";
+import { isGoToDateOpen } from "../../Calendar/selected";
 import { selectedCalendar, selectedDate, selectedEvent, shownCalendars, startDate } from "../../../frontend/Calendar/selected";
-import { statusBarContent } from "../../MainWindow/StatusBar.svelte";
+import { statusBarContent } from "../../MainWindow/Selected";
 import { openEvent } from "../../../frontend/Calendar/open";
 import { openComposer } from "../../../frontend/Mail/open";
 import { getLocalStorage } from "../../../frontend/Util/LocalStorage";
@@ -73,6 +77,7 @@ afterEach(() => {
   inlineTitle.set(null);
   eventPeek.set(null);
   isGoToDateOpen.set(false);
+  appGlobal.calendars.clear();
 });
 
 /** Presses the key on the calendar page and returns whether the calendar handled it */
@@ -172,8 +177,71 @@ test("Alt+Home and Alt+End go to the start and end of the week", () => {
   expect(handled("Home")).toBe(false);
 });
 
+test("Month and year dropdown: A year keeps it open, a month closes it, and both keep the day", () => {
+  let isPickerOpen = () => !!document.querySelector(".month-year-picker");
+  let click = (button: Element) => {
+    (button as HTMLElement).click();
+    flushSync();
+  };
+  click(document.querySelector(".title-button"));
+  expect(isPickerOpen()).toBe(true);
+
+  click([...document.querySelectorAll("button.year")].find(button => button.textContent.includes("2027")));
+  expect(day(get(startDate))).toBe(day(new Date(2027, 9, 14)));
+  expect(isPickerOpen()).toBe(true);
+
+  let march = document.querySelectorAll("button.month")[2];
+  click(march);
+  expect(day(get(startDate))).toBe(day(new Date(2027, 2, 14)));
+  expect(isPickerOpen()).toBe(false);
+});
+
+test("Month and year dropdown on the mini month: Changes the mini month and the calendar, and keeps the day", () => {
+  let isPickerOpen = () => !!document.querySelector(".month-year-picker");
+  let miniMonthTitle = () => document.querySelector(".date-navigator .title").textContent;
+  let click = (button: Element) => {
+    (button as HTMLElement).click();
+    flushSync();
+  };
+  click(document.querySelector(".date-navigator .title"));
+  expect(isPickerOpen()).toBe(true);
+
+  click([...document.querySelectorAll("button.year")].find(button => button.textContent.includes("1999")));
+  expect(miniMonthTitle()).toContain("1999");
+  expect(day(get(startDate))).toBe(day(new Date(1999, 9, 14)));
+  expect(day(get(selectedDate))).toBe(day(new Date(1999, 9, 14)));
+  expect(isPickerOpen()).toBe(true);
+
+  let march = document.querySelectorAll("button.month")[2];
+  click(march);
+  expect(miniMonthTitle()).toContain("1999");
+  expect(miniMonthTitle()).not.toContain("October");
+  expect(day(get(startDate))).toBe(day(new Date(1999, 2, 14)));
+  expect(isPickerOpen()).toBe(false);
+});
+
+test("Month and year dropdown on the 2nd mini month: The chosen month stays 2nd", () => {
+  unmount(app);
+  document.body.innerHTML = "";
+  // Tall enough for 2 mini months
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
+  mountApp();
+  let miniMonthTitles = () => [...document.querySelectorAll(".date-navigator .title")].map(title => title.textContent);
+  let click = (button: Element) => {
+    (button as HTMLElement).click();
+    flushSync();
+  };
+  expect(miniMonthTitles().length).toBe(2);
+  click(document.querySelectorAll(".date-navigator .title")[1]);
+  let march = document.querySelectorAll("button.month")[2];
+  click(march);
+  expect(miniMonthTitles()[0]).toContain("February");
+  expect(miniMonthTitles()[1]).toContain("March");
+  expect(day(get(startDate))).toBe(day(new Date(2026, 2, 14)));
+});
+
 test("Item commands", async () => {
-  let event = new Event();
+  let event = new CalEvent();
   event.title = "Meeting";
   event.startTime = new Date(2026, 9, 14, 10);
   event.endTime = new Date(2026, 9, 14, 11);
@@ -204,7 +272,7 @@ test("Item commands", async () => {
 });
 
 /** Opens the popup of the event, as a left click on the event does, and clicks the button with this title in the popup */
-function clickInPopup(event: Event, buttonTitle: string) {
+function clickInPopup(event: CalEvent, buttonTitle: string) {
   let anchor = document.createElement("div");
   document.querySelector(".calendar-page").append(anchor);
   eventPeek.set({ event, anchor });
@@ -213,12 +281,11 @@ function clickInPopup(event: Event, buttonTitle: string) {
   flushSync();
 }
 
-function newPopupEvent(): Event {
-  let event = new Event();
-  event.title = "Meeting";
-  event.startTime = new Date(2026, 9, 14, 10);
-  event.endTime = new Date(2026, 9, 14, 11);
-  return event;
+/** A new event in a shown calendar, because the popup closes for events that aren't shown */
+function newPopupEvent(): CalEvent {
+  let work = newCalendar("Work", [14]);
+  appGlobal.calendars.add(work);
+  return work.events.first;
 }
 
 test("Popup: Delete deletes the event and closes the popup", async () => {
@@ -337,6 +404,51 @@ for (let [closer, close] of Object.entries(kPopupClosers)) {
   });
 }
 
+test("Popup: Deleting the event elsewhere closes the popup", () => {
+  let work = newCalendar("Work", [14]);
+  appGlobal.calendars.add(work);
+  flushSync();
+  document.querySelector<HTMLElement>(".time-grid .event-block").click();
+  flushSync();
+  expect(get(eventPeek)?.event).toBe(work.events.first);
+
+  work.events.remove(work.events.first);
+  flushSync();
+  expect(get(eventPeek)).toBe(null);
+  expect(document.querySelector(".event-peek")).toBe(null);
+});
+
+test("Popup: Deleting the series elsewhere closes the popup of its occurrence", () => {
+  let work = newCalendar("Work", [14]);
+  let series = work.events.first;
+  series.newRecurrenceRule(Frequency.Daily);
+  appGlobal.calendars.add(work);
+  flushSync();
+  document.querySelector<HTMLElement>(".time-grid .event-block").click();
+  flushSync();
+  expect(series.instances.contents).toContain(get(eventPeek)?.event);
+
+  work.events.remove(series);
+  flushSync();
+  expect(get(eventPeek)).toBe(null);
+  expect(document.querySelector(".event-peek")).toBe(null);
+});
+
+test("Popup: Deleting another event elsewhere leaves the popup open", () => {
+  let work = newCalendar("Work", [14, 15]);
+  appGlobal.calendars.add(work);
+  flushSync();
+  document.querySelector<HTMLElement>(".time-grid .event-block").click();
+  flushSync();
+  let event = get(eventPeek)?.event;
+  expect(work.events.contents).toContain(event);
+
+  work.events.remove(work.events.contents.find(other => other != event));
+  flushSync();
+  expect(get(eventPeek)?.event).toBe(event);
+  expect(document.querySelector(".event-peek")).not.toBe(null);
+});
+
 test("Typing on selected time slots starts a new event's title", () => {
   expect(handled("M", { shiftKey: true })).toBe(false);
   selectedSlots.set({ start: new Date(2026, 9, 14, 9), end: new Date(2026, 9, 14, 10), allDay: false, calendar: null });
@@ -383,7 +495,7 @@ function newCalendar(name: string, eventDays: number[]): Calendar {
   calendar.id = name;
   calendar.name = name;
   for (let dayOfMonth of eventDays) {
-    let event = new Event();
+    let event = new CalEvent();
     event.title = name + " " + dayOfMonth;
     event.startTime = new Date(2026, 9, dayOfMonth, 10);
     event.endTime = new Date(2026, 9, dayOfMonth, 11);
@@ -453,7 +565,7 @@ test("The status bar counts the events in the shown days", () => {
   try {
     flushSync();
     expect(get(statusBarContent).left[0].label).toBe("Items: 2");
-    let event = new Event();
+    let event = new CalEvent();
     event.startTime = new Date(2026, 9, 15, 9);
     event.endTime = new Date(2026, 9, 15, 10);
     event.calendar = work;
@@ -496,5 +608,31 @@ test("The + on a day asks for the calendar when several are shown, and the new a
   } finally {
     shownCalendars.show(work, true);
     appGlobal.calendars.removeAll([work, family]);
+  }
+});
+
+test("Categorize in the context menu of an occurrence tags the whole series right away", async () => {
+  let work = newCalendar("Work", [14]);
+  let series = work.events.first;
+  series.newRecurrenceRule(Frequency.Daily);
+  let saved: CalEvent[] = [];
+  work.storage = new DummyCalendarStorage();
+  work.storage.saveEvent = async event => { saved.push(event); };
+  getTagByName("Customer");
+  appGlobal.calendars.add(work);
+  try {
+    flushSync();
+    let occurrence = document.querySelector<HTMLElement>(".time-grid .event-block");
+    occurrence.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    flushSync();
+    Array.from(document.querySelectorAll<HTMLButtonElement>(".lo-menu .lo-menuitem"))
+      .find(item => item.textContent.trim() == "Categorize").click();
+    flushSync();
+    Array.from(document.querySelectorAll<HTMLButtonElement>(".lo-menu .lo-menuitem"))
+      .find(item => item.textContent.trim() == "Customer").click();
+    await vi.waitFor(() => expect(saved).toContain(series));
+    expect(series.tags.contents.map(tag => tag.name)).toContain("Customer");
+  } finally {
+    appGlobal.calendars.remove(work);
   }
 });

@@ -11,24 +11,9 @@
   on:dblclick={onDoubleClick}
   on:contextmenu={onContextMenu}
   bind:this={columnEl}>
-  <div class="hidden-badge-anchor top">
-    {#if hiddenAbove.length}
-      <button class="hidden-badge" title={$t`${hiddenAbove.length} more items above`}
-        on:pointerdown|stopPropagation on:dblclick|stopPropagation
-        on:click|stopPropagation={() => dispatch("scrolltominute", Math.max(...hiddenAbove.map(item => item.startMinute)))}>
-        +{hiddenAbove.length} <UpIcon size="12" />
-      </button>
-    {/if}
-  </div>
-  <div class="hidden-badge-anchor bottom">
-    {#if hiddenBelow.length}
-      <button class="hidden-badge" title={$t`${hiddenBelow.length} more items below`}
-        on:pointerdown|stopPropagation on:dblclick|stopPropagation
-        on:click|stopPropagation={() => dispatch("scrolltominute", Math.min(...hiddenBelow.map(item => item.startMinute)))}>
-        +{hiddenBelow.length} <DownIcon size="12" />
-      </button>
-    {/if}
-  </div>
+  <HiddenEventsBadges above={hiddenAbove.map(item => item.event)} below={hiddenBelow.map(item => item.event)}
+    on:scrollup={() => dispatch("scrolltominute", hiddenAbove[0].startMinute)}
+    on:scrolldown={() => dispatch("scrolltominute", hiddenBelow.at(-1).startMinute)} />
   <!-- {#each offWork as offWorkRange}
     <div class="off-hours" style="top: {offWorkRange.from * pxPerMinute}px; height: {(offWorkRange.to - offWorkRange.from) * pxPerMinute}px" />
   {/each} -->
@@ -49,7 +34,7 @@
 <NewEventCalendarMenu {calendar} bind:this={newEventMenu} />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Calendar } from "../../../logic/Calendar/Calendar";
   import { TimeColumnLayout } from "./DayColumn";
   import { CalendarActions } from "../CalendarActions";
@@ -59,9 +44,7 @@
   import EventContainer from "./EventContainer.svelte";
   import InlineEventTitle from "../InlineEventTitle.svelte";
   import NewEventCalendarMenu from "../NewEventCalendarMenu.svelte";
-  import UpIcon from "lucide-svelte/icons/chevron-up";
-  import DownIcon from "lucide-svelte/icons/chevron-down";
-  import { t } from "../../../l10n/l10n";
+  import HiddenEventsBadges from "../../../frontend/Calendar/DayView/HiddenEventsBadges.svelte";
   import type { Collection } from "svelte-collections";
   import { derived } from "svelte/store";
   import { createEventDispatcher } from "svelte";
@@ -70,7 +53,7 @@
   export let column: number;
   export let dayIndex: number;
   export let group: number;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   export let calendar: Calendar | null;
   // export let workingHours: WorkingHours | null = null;
   export let pxPerMinute: number;
@@ -87,10 +70,10 @@
 
   let dayStart: Date;
   let dayEnd: Date;
-  let dayEvents: Collection<Event>;
-  let dayEventsFrom: Collection<Event>;
+  let dayEvents: Collection<CalEvent>;
+  let dayEventsFrom: Collection<CalEvent>;
   $: filterEvents(events);
-  function filterEvents(source: Collection<Event>) {
+  function filterEvents(source: Collection<CalEvent>) {
     if (source != dayEventsFrom) {
       dayEventsFrom = source;
       dayEvents = source.filterObservable(isInDay);
@@ -103,13 +86,14 @@
     dayEvents.replaceAll(events.contents.filter(isInDay));
   }
 
-  function isInDay(event: Event): boolean {
+  function isInDay(event: CalEvent): boolean {
     return event.startTime < dayEnd && event.endTime > dayStart;
   }
   // $: offWork = workingHours?.offWorkMinutes(day) ?? [];
   $: layout = derived([...$dayEvents.contents], eventsInDay =>
     new TimeColumnLayout(eventsInDay, day, timeScale).items);
 
+  // Sorted by start, like the layout
   $: hiddenAbove = $layout.filter(item => item.endMinute <= visibleFromMinute);
   $: hiddenBelow = $layout.filter(item => item.startMinute >= visibleToMinute);
 
@@ -199,9 +183,6 @@
 <style>
   .day-column {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
     grid-row: 1;
     border-inline-start: 1px solid var(--lo-divider);
     touch-action: none;
@@ -213,42 +194,6 @@
     inset: 0;
     background-color: color-mix(in srgb, var(--lo-accent) 5%, transparent);
     pointer-events: none;
-  }
-  .hidden-badge-anchor {
-    position: sticky;
-    display: flex;
-    justify-content: flex-end;
-    padding-inline-end: 4px;
-    height: 0;
-    z-index: 5;
-    pointer-events: none;
-  }
-  .hidden-badge-anchor.top {
-    top: calc(var(--head-height) + 4px);
-  }
-  .hidden-badge-anchor.bottom {
-    bottom: 22px;
-  }
-  .hidden-badge {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    height: 18px;
-    padding: 0 6px;
-    border: 1px solid var(--lo-border-strong);
-    border-radius: 9px;
-    background-color: var(--lo-pane-bg);
-    box-shadow: var(--lo-shadow-card);
-    color: var(--lo-fg-secondary);
-    font: inherit;
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
-    pointer-events: auto;
-  }
-  .hidden-badge:hover {
-    background-color: var(--lo-hover-bg);
-    color: var(--lo-fg);
   }
   /* .off-hours {
     position: absolute;

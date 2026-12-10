@@ -2,7 +2,7 @@
   <vbox class="open-link-popup" bind:this={popupE} on:keydown={onKeyDown} role="dialog" aria-label={domain || $t`Unknown destination`} tabindex="-1">
     <vbox class="content">
       {#if domain}
-        <hbox class="domain">{domain}</hbox>
+        <hbox class="domain value">{domain}</hbox>
       {:else}
         <hbox class="domain unknown" role="alert">
           <WarningIcon size="1em" />
@@ -160,7 +160,7 @@
 
 <style>
   .open-link-popup {
-    min-width: 350px;
+    min-width: min(350px, calc(100vw - 32px)); /* phones */
     max-width: min(480px, calc(100vw - 32px));
     background-color: var(--bg);
     color: var(--fg);

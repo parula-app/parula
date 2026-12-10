@@ -1,7 +1,7 @@
 <vbox class="free-slots" flex>
   <hbox class="range-header">
     <hbox class="range">
-      <DateRange bind:date={day} dateInterval={7} {showDays} />
+      <DateRange bind:date={day} range={new CalendarRange(showDays == 5 ? "workweek" : "week", day)} />
     </hbox>
     <hbox class="days-switcher">
       <IslandSwitcher faint={false}>
@@ -80,12 +80,13 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../../logic/Calendar/Event";
   import type { Participant } from "../../../../logic/Calendar/Participant";
   import type { FreeBusy, FreeBusySlot } from "../../../../logic/Calendar/FreeBusy";
   import AvailabilityLoader from "./AvailabilityLoader.svelte";
   import TimeLabel from "../../DayView/TimeLabel.svelte";
   import DateRange from "../../DateRange.svelte";
+  import { CalendarRange } from "../../CalendarRange";
   import Scroll from "../../../Shared/Scroll.svelte";
   import Clickable from "../../../Shared/Clickable.svelte";
   import Button from "../../../Shared/Button.svelte";
@@ -98,7 +99,7 @@
 
   /** The meeting. "Use this time" moves it.
    * in/out */
-  export let event: Event;
+  export let event: CalEvent;
   /** How many hours fit at least into the visible height.
    * A higher view shows more hours. */
   export let showHours = 5;

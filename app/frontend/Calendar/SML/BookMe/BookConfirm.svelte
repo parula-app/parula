@@ -16,13 +16,13 @@
     <vbox class="objective font-small">
       {$t`Request meeting`}
     </vbox>
-    <vbox class="time font-large">
+    <vbox class="time value font-large">
       {getDateString(time)}
     </vbox>
-    <vbox class="time font-large">
+    <vbox class="time value font-large">
       {getTimeString(time)}
     </vbox>
-    <vbox class="duration font-small">
+    <vbox class="duration value font-small">
       {getDurationString(bookMe.duration * 60000)}
     </vbox>
   </vbox>

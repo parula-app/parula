@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
 import { Calendar } from "../../../../logic/Calendar/Calendar";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { Participant } from "../../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { FreeBusyEvent, FreeBusyStatus } from "../../../../logic/Calendar/FreeBusyEvent";
@@ -99,8 +99,8 @@ class NoFreeBusyCalendar extends Calendar {
   }
 }
 
-function newMeeting(calendar: Calendar = new TestCalendar()): Event {
-  let event = new Event(calendar);
+function newMeeting(calendar: Calendar = new TestCalendar()): CalEvent {
+  let event = new CalEvent(calendar);
   event.title = "Planning";
   event.startTime = new Date(2026, 8, 3, 10, 0);
   event.endTime = new Date(2026, 8, 3, 11, 0);
@@ -247,7 +247,7 @@ test("Who is free when: Clicking a time moves the meeting there", async () => {
   expect(event.durationMinutes).toBe(60);
 });
 
-async function moveMeeting(event: Event, start: Date) {
+async function moveMeeting(event: CalEvent, start: Date) {
   let duration = event.duration;
   event.startTime = start;
   event.duration = duration;

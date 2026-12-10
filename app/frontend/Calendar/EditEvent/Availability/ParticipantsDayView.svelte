@@ -59,7 +59,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../../logic/Calendar/Event";
   import type { Participant } from "../../../../logic/Calendar/Participant";
   import type { AvailabilityStatus, FreeBusy } from "../../../../logic/Calendar/FreeBusy";
   import type { FreeBusyEvent } from "../../../../logic/Calendar/FreeBusyEvent";
@@ -78,7 +78,7 @@
 
   /** The meeting. Clicking a time moves it there.
    * in/out */
-  export let event: Event;
+  export let event: CalEvent;
   /** How many hours fit into the visible height */
   export let showHours = 5;
 
@@ -106,13 +106,13 @@
 
   /** The appointments of the participants are in no calendar,
    * so they are shown as overlay and not as events, which the user could open. */
-  let noEvents = new ArrayColl<Event>();
-  let appointmentEvents = new Map<Participant, ArrayColl<Event>>();
+  let noEvents = new ArrayColl<CalEvent>();
+  let appointmentEvents = new Map<Participant, ArrayColl<CalEvent>>();
   let freeBusy: FreeBusy | null = null;
   $: freeBusy, setAppointments();
   function setAppointments() {
     appointmentEvents = new Map((freeBusy?.rows ?? []).map(row =>
-      [row.participant, new ArrayColl<Event>(row.appointments ?? [])]));
+      [row.participant, new ArrayColl<CalEvent>(row.appointments ?? [])]));
   }
 
   function statusLabel(status: AvailabilityStatus): string {
@@ -252,6 +252,7 @@
     background-color: var(--appointment-color);
     color: black;
     --stripe-color: color-mix(in srgb, var(--appointment-color) 70%, transparent);
+    container-type: size;
   }
   .appointment.status-busy {
     --appointment-color: #9DB7EC;
@@ -279,12 +280,26 @@
   .title,
   .location {
     display: block;
+    flex-shrink: 0; /* Whole lines. Squeezed lines would show only the top half of the letters. */
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
   .location {
     opacity: 70%;
+  }
+  /* A short appointment shows only the title, so small that it fits. The tooltip has the rest. */
+  @container (height < 3em) {
+    .location {
+      display: none;
+    }
+  }
+  @container (height < 1.5em) {
+    .title {
+      margin-block: auto;
+      font-size: clamp(8px, (100cqh - 2px) / 1.2, 1em);
+      line-height: 1.2;
+    }
   }
   .no-info {
     grid-row: 3 / -1;

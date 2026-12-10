@@ -55,18 +55,18 @@
 </div>
 
 <script lang="ts" context="module">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Calendar } from "../../../logic/Calendar/Calendar";
   import type { Collection } from "svelte-collections";
 
   export interface CalendarColumnGroup {
     calendar: Calendar | null;
-    events: Collection<Event>;
+    events: Collection<CalEvent>;
   }
 </script>
 
 <script lang="ts">
-  import type { CalendarRange } from "../CalendarRange";
+  import type { CalendarRange } from "../../../frontend/Calendar/CalendarRange";
   import { TimeColumnLayout } from "./DayColumn";
   import { now, eventPeek, timeZoneRulers } from "../selected";
   import { selectedDate } from "../../../frontend/Calendar/selected";
@@ -129,12 +129,12 @@
     groupEvents.forEach(group => group.inRange.replaceAll(group.events.contents.filter(isInRange)));
   }
 
-  function isInRange(event: Event): boolean {
+  function isInRange(event: CalEvent): boolean {
     return event.startTime < range.end && event.endTime > range.start;
   }
 
   // <copied to="../DisplayEvent/EventInDayView.ts">
-  function isInAllDayArea(event: Event): boolean {
+  function isInAllDayArea(event: CalEvent): boolean {
     return event.allDay || event.endTime.getTime() - event.startTime.getTime() >= k1DayMS;
   }
   // </copied>
@@ -168,8 +168,9 @@
     $eventPeek = null;
   }
 
-  $: visibleFromMinute = (topMinute ?? 0) + 1;
-  $: visibleToMinute = (topMinute ?? 0) + Math.max(viewHeight - headHeight, 0) / pxPerMinute - 1;
+  // An event that shows less than 10px counts as scrolled out
+  $: visibleFromMinute = (topMinute ?? 0) + 10 / pxPerMinute;
+  $: visibleToMinute = (topMinute ?? 0) + Math.max(viewHeight - headHeight - 10, 0) / pxPerMinute;
 
   function scrollToMinute(minute: number) {
     scrollEl.scrollTo({ top: Math.max(minute - timeScale, 0) * pxPerMinute, behavior: "smooth" });

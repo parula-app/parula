@@ -1,4 +1,4 @@
-import { type Event, RecurrenceCase } from "../../../logic/Calendar/Event";
+import { type CalEvent, RecurrenceCase } from "../../../logic/Calendar/Event";
 import type { RecurrenceRule } from "../../../logic/Calendar/RecurrenceRule";
 import { Participant } from "../../../logic/Calendar/Participant";
 import type { PersonUID } from "../../../logic/Abstract/PersonUID";
@@ -10,23 +10,25 @@ import { showMessageBox, askYesNo } from "../../Shared/Dialog/MessageBox";
 import { calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangApp";
 import { selectedEvent } from "../../../frontend/Calendar/selected";
 import { goBack } from "../../../frontend/AppsBar/selectedApp";
+import { AppWindow } from "../../../frontend/MainWindow/AppWindow";
 import { showError } from "../../../frontend/Util/error";
 import { gt } from "../../../l10n/l10n";
 
 export type SeriesChoice = "occurrence" | "following" | "series";
 
 export class EventEditFlow {
-  readonly event: Event;
+  readonly event: CalEvent;
   pattern: RecurrencePattern;
   protected onClosed: () => void;
+  protected readonly appWindow = AppWindow.current();
 
-  constructor(event: Event, onClosed: () => void = () => goBack()) {
+  constructor(event: CalEvent, onClosed: () => void = () => goBack()) {
     this.event = event;
     this.onClosed = onClosed;
     this.pattern = RecurrencePattern.fromEvent(event);
   }
 
-  get master(): Event {
+  get master(): CalEvent {
     return this.event.parentEvent ?? this.event;
   }
 
@@ -172,7 +174,7 @@ export class EventEditFlow {
     this.close();
   }
 
-  async saveEvent(event: Event) {
+  async saveEvent(event: CalEvent) {
     if (!event.calendar.events.contains(event)) {
       event.calendar.events.add(event);
     }
@@ -240,12 +242,12 @@ export class EventEditFlow {
     EventEditFlow.moveRecurrence(master, rule, EventEditFlow.daysBetween(ruleStart, master.startTime));
   }
 
-  protected static moveRecurrence(master: Event, rule: RecurrenceRule, dayShift: number) {
+  protected static moveRecurrence(master: CalEvent, rule: RecurrenceRule, dayShift: number) {
     let { frequency, interval, week, weekdays } = rule;
     master.newRecurrenceRule(frequency, interval, week, weekdays?.map(weekday => (weekday + dayShift % 7 + 7) % 7));
   }
 
-  protected applySeriesTimesTo(remainder: Event) {
+  protected applySeriesTimesTo(remainder: CalEvent) {
     let series = this.event.parentEvent;
     let before = series.unedited;
     if (!before) {
@@ -274,7 +276,7 @@ export class EventEditFlow {
     return shifted;
   }
 
-  // <copied from="../../../frontend/Calendar/EditEvent/DialogHeader.svelte">, plus the series end and the time from the recurrence dialog
+  // <copied from="../../../frontend/Calendar/EditEvent/DialogHeader.svelte">, plus the series end and the time from the recurrence dialog, and deselects in the editor's own window
   async changeRemainder() {
     let event = this.event;
     let skipped = this.skippedOccurrences();
@@ -306,13 +308,24 @@ export class EventEditFlow {
   close(deselect = false) {
     let event = this.event;
     event.finishEditing();
+    if (!this.appWindow.isMainWindow) {
+      this.appWindow.close();
+      return;
+    }
     calendarMustangApp.closeEvent(event);
     if (deselect) {
-      selectedEvent.set(null);
+      this.appWindow.uiState(selectedEvent).set(null);
     }
     this.onClosed();
   }
   // </copied>
+
+  /** Moves the form into the event's own window, where the user keeps editing */
+  async popOut() {
+    await CalendarActions.showEventInNewWindow(this.event);
+    calendarMustangApp.closeEvent(this.event);
+    this.onClosed();
+  }
 
   async deleteIt() {
     await CalendarActions.deleteOccurrence(this.event);
@@ -365,7 +378,7 @@ export class EventEditFlow {
   }
 
   // <copied from="../../../frontend/Calendar/EditEvent/ParticipantsBox.svelte" onAddPerson()>
-  static addParticipant(event: Event, person: PersonUID) {
+  static addParticipant(event: CalEvent, person: PersonUID) {
     let participant = new Participant(person.emailAddress, person.name, InvitationResponse.Unknown);
     participant.person = person.findPerson(); // GAL entry is in no cached address book
     event.participants.add(participant);
