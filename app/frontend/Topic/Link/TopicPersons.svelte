@@ -92,7 +92,6 @@
 
   async function onDelete(link: PersonLink) {
     await link.target.deleteIt();
-    // Do not leave it as "not found"
     await link.topic.removeLink(link);
   }
 </script>
