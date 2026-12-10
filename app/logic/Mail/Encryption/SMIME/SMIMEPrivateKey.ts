@@ -2,7 +2,7 @@ import type { PrivateKey } from "../PrivateKey";
 import type { PublicKey } from "../PublicKey";
 import type { MailIdentity } from "../../MailIdentity";
 import { SMIMEPublicKey, splitPEM } from "./SMIMEPublicKey";
-import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, Extensions, SubjectAlternativeName, KeyUsage, KeyUsageBit, ExtKeyUsage, PrivateKeyPossessionStatement, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo } from "./SMIMEASN1";
+import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, OctetString, Extensions, SubjectAlternativeName, KeyUsage, KeyUsageBit, ExtKeyUsage, PrivateKeyPossessionStatement, HKDFAlgorithm, KeyWrapAlgorithm, AlgorithmIdentifier, DigestAlgorithm, RSAESOAEPParams, algorithmName, type KEMRecipientInfo } from "./SMIMEASN1";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
 import { decrypt, padFF } from "./SMIMERSAES";
 import { KEMAlgorithm, kemDecapsulate, kemEncapsulate, kemGenerateKey, kemPublicKey } from "./SMIMEKEM";
@@ -76,6 +76,23 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
       return await decryptPBES2(encryptedKey.encryptedData, encryptedKey.encryptionAlgorithm.parameters, this.passphrase);
     } else {
       return Any.decodePEM(this.privateKeyArmored, { label: "PRIVATE KEY" });
+    }
+  }
+
+  /** @param parameters `RSAES-OAEP-params` of the `keyEncryptionAlgorithm`, RFC 4055 section 4.1 */
+  async decryptOAEP(encryptedKey: Uint8Array<ArrayBuffer>, parameters: Uint8Array | undefined): Promise<Uint8Array> {
+    let { hashFunc, maskGenFunc, pSourceFunc } = RSAESOAEPParams.decode(parameters ?? RSAESOAEPParams.encode({}));
+    let maskHashFunc = maskGenFunc.parameters ? AlgorithmIdentifier.decode(maskGenFunc.parameters) : { algorithm: "sha1" };
+    let hash = sanitize.translate(hashFunc.algorithm, DigestAlgorithm, null);
+    if (!hash || maskGenFunc.algorithm != "mgf1" || maskHashFunc.algorithm != hashFunc.algorithm) {
+      throw new CannotReadMail(null, gt`The key of this message is encrypted with RSA-OAEP using ${algorithmName(hashFunc.algorithm)} and ${algorithmName(maskGenFunc.algorithm)} using ${algorithmName(maskHashFunc.algorithm)}, which is not supported`);
+    }
+    let label = pSourceFunc.parameters ? OctetString.decode(pSourceFunc.parameters) : undefined;
+    let key = await crypto.subtle.importKey("pkcs8", await this.decryptKeyPKCS8(), { name: "RSA-OAEP", hash }, false, ["decrypt"]);
+    try {
+      return new Uint8Array(await crypto.subtle.decrypt({ name: "RSA-OAEP", label }, key, encryptedKey));
+    } catch (ex) {
+      throw new CannotReadMail(null, gt`Could not decrypt this message`);
     }
   }
 
