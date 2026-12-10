@@ -489,26 +489,6 @@ test("Files only when the user wants them", async () => {
   expect(await fs.readFile(path.join(accountFolder(account), "Project.md"), "utf-8")).toContain("Text");
 });
 
-test("Links to emails etc. are in the .jsonld file", async () => {
-  let account = await newAccount();
-  let project = await newTopic(root, "Project");
-  let person = new Person();
-  person.name = "Fred Test";
-  person.emailAddresses.add(new ContactEntry("fred@example.com"));
-  await project.addLink(person);
-
-  let json = JSON.parse(await fs.readFile(path.join(accountFolder(account), "Project.jsonld"), "utf-8"));
-  expect(json.mentions[0]["@type"]).toBe("Person");
-  expect(json.mentions[0]["@id"]).toBe("mailto:fred@example.com");
-
-  let read = await readAgain();
-  let link = read.children.first.links.first;
-  expect(link.targetID).toBe("mailto:fred@example.com");
-  expect(link.name).toBe("Fred Test");
-  expect(link.topic).toBe(read.children.first);
-  expect(appGlobal.topicLinks.contains(link)).toBe(true);
-});
-
 test("A link to a folder is in the database and the .jsonld file, and is found again", async () => {
   let account = await newAccount();
   let project = await newTopic(root, "Project");
@@ -531,4 +511,24 @@ test("A link to a folder is in the database and the .jsonld file, and is found a
   link = (await readAgain()).children.first.links.first;
   expect(link.type).toBe(TopicLinkType.Folder);
   expect((await link.findTarget() as Directory)?.filepathLocal).toBe(folder.filepathLocal);
+});
+
+test("Links to emails etc. are in the .jsonld file", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project");
+  let person = new Person();
+  person.name = "Fred Test";
+  person.emailAddresses.add(new ContactEntry("fred@example.com"));
+  await project.addLink(person);
+
+  let json = JSON.parse(await fs.readFile(path.join(accountFolder(account), "Project.jsonld"), "utf-8"));
+  expect(json.mentions[0]["@type"]).toBe("Person");
+  expect(json.mentions[0]["@id"]).toBe("mailto:fred@example.com");
+
+  let read = await readAgain();
+  let link = read.children.first.links.first;
+  expect(link.targetID).toBe("mailto:fred@example.com");
+  expect(link.name).toBe("Fred Test");
+  expect(link.topic).toBe(read.children.first);
+  expect(appGlobal.topicLinks.contains(link)).toBe(true);
 });
