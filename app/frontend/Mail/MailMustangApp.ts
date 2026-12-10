@@ -1,6 +1,6 @@
 import type { EMail } from "../../logic/Mail/EMail";
 import type { Topic } from "../../logic/Topic/Topic";
-import { selectedSearchTab } from "./Selected";
+import { selectedAccount, selectedFolder, selectedMessage, selectedMessages, selectedSearchTab } from "./Selected";
 import { SearchView } from "./LeftPane/SearchSwitcher.svelte";
 import { MustangApp } from "../AppsBar/MustangApp";
 import { openApp } from "../AppsBar/selectedApp";
@@ -13,6 +13,7 @@ import { appGlobal } from "../../logic/app";
 import mailIcon from '../asset/icon/appBar/mail.svg?raw';
 import EditIcon from "lucide-svelte/icons/pencil";
 import AuthIcon from "lucide-svelte/icons/key-round";
+import { ArrayColl } from "svelte-collections";
 import { derived, get, writable } from "svelte/store";
 import type { Component } from "svelte";
 import { gt } from "../../l10n/l10n";
@@ -44,8 +45,16 @@ export class MailMustangApp extends MustangApp {
     openApp(composerApp, composerApp.windowParams);
   }
 
-  showTopic(topic: Topic) {
-    AppWindow.current().mainWindow.uiState(selectedSearchTab).set(SearchView.Topic);
+  showTopic(topic: Topic, email?: EMail) {
+    let appWindow = AppWindow.current().mainWindow;
+    appWindow.uiState(selectedSearchTab).set(SearchView.Topic);
+    if (email) {
+      // With its folder, because the Mail app drops a selected email that is not in the selected folder
+      appWindow.uiState(selectedAccount).set(email.folder.account);
+      appWindow.uiState(selectedFolder).set(email.folder);
+      appWindow.uiState(selectedMessage).set(email);
+      appWindow.uiState(selectedMessages).set(new ArrayColl([email])); // Else the list keeps marking the email that was selected before
+    }
     super.showTopic(topic);
   }
 

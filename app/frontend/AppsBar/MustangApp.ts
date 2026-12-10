@@ -1,7 +1,7 @@
 import { openApp, type PageParams } from "./selectedApp";
 import { AppWindow } from "../MainWindow/AppWindow";
 import { selectedTopic } from "../Topic/selected";
-import type { Topic } from "../../logic/Topic/Topic";
+import type { Topic, LinkTarget } from "../../logic/Topic/Topic";
 import { Observable, notifyChangedProperty } from "../../logic/util/Observable";
 import type { URLString } from "../../logic/util/util";
 import { ArrayColl, Collection } from "svelte-collections";
@@ -42,8 +42,8 @@ export class MustangApp extends Observable {
   @notifyChangedProperty
   subApps: Collection<MustangApp> = new ArrayColl<MustangApp>();
 
-  /** Opens this app with `topic` selected. Apps with a topic view override it to switch to that. */
-  showTopic(topic: Topic) {
+  /** Opens this app with `topic` selected. Apps with a topic view override it to switch to that, and to select `item` there. */
+  showTopic(topic: Topic, item?: LinkTarget) {
     AppWindow.current().mainWindow.uiState(selectedTopic).set(topic);
     openApp(this, {});
   }
