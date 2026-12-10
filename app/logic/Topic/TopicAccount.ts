@@ -1,6 +1,7 @@
 import type { Topic } from "./Topic";
 import type { FileTopicStorage } from "./File/FileTopicStorage";
 import type { FileSharingAccount } from "../Files/FileSharingAccount";
+import { PublishedBranch } from "./Share/TopicShare";
 import { Account } from "../Abstract/Account";
 import { appGlobal } from "../app";
 import { notifyChangedProperty } from "../util/Observable";
@@ -20,6 +21,9 @@ export class TopicAccount extends Account {
    * null = only on this computer. @see `setContentStorage()` */
   @notifyChangedProperty
   filesAccountID: string | null = null;
+
+  /** The topics that the user shares with other people, each in a folder on a Files account. @see `shareTopic()` */
+  readonly publishedBranches = new ArrayColl<PublishedBranch>();
 
   readonly topics = new ArrayColl<Topic>();
 
@@ -43,11 +47,15 @@ export class TopicAccount extends Account {
     super.fromConfigJSON(json);
     this.saveAsLocalFiles = sanitize.boolean(json.saveAsLocalFiles, true);
     this.filesAccountID = sanitize.alphanumdash(json.filesAccountID, null);
+    this.publishedBranches.replaceAll(sanitize.array(json.publishedBranches, [])
+      .map(published => PublishedBranch.fromConfigJSON(published, this))
+      .filter(published => published));
   }
   toConfigJSON(): any {
     let json = super.toConfigJSON();
     json.saveAsLocalFiles = this.saveAsLocalFiles;
     json.filesAccountID = this.filesAccountID;
+    json.publishedBranches = this.publishedBranches.contents.map(published => published.toConfigJSON());
     return json;
   }
 }

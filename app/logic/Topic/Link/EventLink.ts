@@ -1,5 +1,6 @@
 import { TopicLink, TopicLinkType } from "./TopicLink";
 import { CalEvent } from "../../Calendar/Event";
+import { getICal } from "../../Calendar/ICal/ICalGenerator";
 import { appGlobal } from "../../app";
 
 /** The UID of iCalendar. The same for all participants.
@@ -22,6 +23,13 @@ export class EventLink extends TopicLink {
   /** iCalendar allows any text */
   protected isValidTargetID(targetID: string): boolean {
     return true;
+  }
+
+  /** iCalendar, with the series and its exceptions */
+  protected async content() {
+    let event = this.target ?? await this.findTarget();
+    let ics = event ? await getICal(event) : null;
+    return ics ? { contents: new Blob([ics]), extension: "ics" } : null;
   }
 
   async findTarget(): Promise<CalEvent | null> {

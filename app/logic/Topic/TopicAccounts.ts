@@ -42,7 +42,7 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
       account.errorCallback(ex);
     }
     // The server may be slow or not reachable, so the start doesn't wait for it
-    setServerStorage(account)
+    setContentStorage(account)
       .catch(account.errorCallback);
   }
   return topicAccounts;
@@ -50,13 +50,31 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
 // #endif
 
 /** Adds or removes the files on this computer and on the Files account, as `account.saveAsLocalFiles`
- * and `account.filesAccountID` say, and syncs them with the database.
+ * and `account.filesAccountID` say, and syncs them with the database. Also the folders of the topics that the user shares.
  * Another Files account gets all topics, so this copies them there. The old one keeps its files.
  * @param onProgress While writing the topics on the Files account: `done` of `total` topics
  * @throws if the Files account can't be reached, or if some topics could not be written there */
 export async function setContentStorage(account: TopicAccount, onProgress?: (done: number, total: number) => void) {
   await setLocalStorage(account);
   await setServerStorage(account, onProgress);
+  await setPublishedStorage(account);
+}
+
+/** Keeps the folders of the topics that the user shares in sync with them, after the start.
+ * Forgets those whose topic was deleted. */
+async function setPublishedStorage(account: TopicAccount) {
+  for (let published of account.publishedBranches.contents.filter(published => !published.folder)) {
+    if (!account.topics.find(topic => topic.id == published.topicID)) {
+      account.publishedBranches.remove(published);
+      await account.save();
+      continue;
+    }
+    try {
+      await published.start();
+    } catch (ex) {
+      account.errorCallback(ex);
+    }
+  }
 }
 
 /** Adds or removes the files on this computer, as `account.saveAsLocalFiles` says, and syncs them with the database */
@@ -109,13 +127,7 @@ export function topicFilesAccounts(): Collection<FileSharingAccount> {
  * The same on all devices, so that they find the topics of each other. */
 async function serverTopicsFolder(filesAccount: FileSharingAccount): Promise<Directory> {
   assert(filesAccount != myHarddrive, "This computer is `saveAsLocalFiles`");
-  await filesAccount.readFromDB();
-  if (filesAccount.rootDirs.isEmpty) {
-    await filesAccount.sync();
-  }
-  let top = filesAccount.rootDirs.first;
-  assert(top, gt`${filesAccount.name} has no folders`);
-  await top.listContents();
+  let top = await filesAccount.topFolder();
   return top.subDirs.find(dir => dir.name == kServerTopicsFolder) ?? await top.createSubDirectory(kServerTopicsFolder);
 }
 
