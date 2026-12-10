@@ -411,9 +411,10 @@ test("The organizer's address in another case still cancels the meeting", async 
   expect(event.isCancelled).toBe(true);
 });
 
-test("Only the attendee can reply for himself", async () => {
+/** A meeting that I organized, with 2 guests */
+function myMeeting() {
   let setupResult = setup();
-  let { account, calendar } = setupResult;
+  let { calendar } = setupResult;
   let event = calendar.newEvent();
   event.calUID = kCalUID;
   event.title = "Planning";
@@ -421,29 +422,62 @@ test("Only the attendee can reply for himself", async () => {
   event.endTime = new Date(kStartTime.getTime() + k1Hour);
   event.participants.add(new Participant(kMe, "Worker", InvitationResponse.Organizer));
   event.participants.add(new Participant("guest@example.com", "Guest", InvitationResponse.NoResponseReceived));
+  event.participants.add(new Participant("other@example.com", "Other", InvitationResponse.NoResponseReceived));
   event.myParticipation = InvitationResponse.Organizer;
   calendar.events.add(event);
   let guest = event.participants.find(participant => participant.emailAddress == "guest@example.com");
-  async function reply(from: string, stamp: string) {
-    let email = account.getSpecialFolder(SpecialFolder.Inbox).newEMail();
-    email.from = new PersonUID(from);
-    let ics = [
-      "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REPLY", "BEGIN:VEVENT", "UID:" + kCalUID, "DTSTAMP:" + stamp,
-      "DTSTART:" + toICalDate(kStartTime), "ORGANIZER:mailto:" + kMe, "ATTENDEE;PARTSTAT=DECLINED:mailto:guest@example.com",
-      "END:VEVENT", "END:VCALENDAR", "",
-    ].join("\r\n");
-    let attachment = email.newAttachment();
-    attachment.fromFile(new File([ics], "reply.ics", { type: "text/calendar" }));
-    email.attachments.add(attachment);
-    await new ICalEMailProcessor().process(email);
-    expect(email.invitationMessage).toEqual(InvitationMessage.ParticipantReply);
-  }
+  let other = event.participants.find(participant => participant.emailAddress == "other@example.com");
+  return { ...setupResult, event, guest, other };
+}
 
-  await reply("stranger@example.net", "20260902T100000Z");
+/** A reply to my meeting arrives in the inbox */
+async function receiveReply({ account }: Setup, from: string, stamp: string, attendees = ["ATTENDEE;PARTSTAT=DECLINED:mailto:guest@example.com"]) {
+  let email = account.getSpecialFolder(SpecialFolder.Inbox).newEMail();
+  email.from = new PersonUID(from);
+  let ics = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REPLY", "BEGIN:VEVENT", "UID:" + kCalUID, "DTSTAMP:" + stamp,
+    "DTSTART:" + toICalDate(kStartTime), "ORGANIZER:mailto:" + kMe, ...attendees,
+    "END:VEVENT", "END:VCALENDAR", "",
+  ].join("\r\n");
+  let attachment = email.newAttachment();
+  attachment.fromFile(new File([ics], "reply.ics", { type: "text/calendar" }));
+  email.attachments.add(attachment);
+  await new ICalEMailProcessor().process(email);
+  expect(email.invitationMessage).toEqual(InvitationMessage.ParticipantReply);
+}
+
+test("Only the attendee can reply for himself", async () => {
+  let setupResult = myMeeting();
+  let { guest } = setupResult;
+
+  await receiveReply(setupResult, "stranger@example.net", "20260902T100000Z");
   expect(guest.response).toEqual(InvitationResponse.NoResponseReceived);
 
-  await reply("Guest@Example.com", "20260903T100000Z");
+  await receiveReply(setupResult, "Guest@Example.com", "20260903T100000Z");
   expect(guest.response).toEqual(InvitationResponse.Decline);
+});
+
+test("A reply with several attendees changes only the attendee who sent it", async () => {
+  let setupResult = myMeeting();
+  let { guest, other } = setupResult;
+  let attendees = ["ATTENDEE;PARTSTAT=ACCEPTED:mailto:other@example.com", "ATTENDEE;PARTSTAT=DECLINED:mailto:guest@example.com"];
+
+  await receiveReply(setupResult, "guest@example.com", "20260902T100000Z", attendees);
+  expect(guest.response).toEqual(InvitationResponse.Decline);
+  expect(other.response).toEqual(InvitationResponse.NoResponseReceived);
+
+  await receiveReply(setupResult, "other@example.com", "20260903T100000Z", attendees);
+  expect(other.response).toEqual(InvitationResponse.Accept);
+  expect(guest.response).toEqual(InvitationResponse.Decline);
+});
+
+test("A reply cannot make the attendee an organizer", async () => {
+  let setupResult = myMeeting();
+  let { guest } = setupResult;
+
+  await receiveReply(setupResult, "guest@example.com", "20260902T100000Z", ["ATTENDEE;ROLE=CHAIR;PARTSTAT=ACCEPTED:mailto:guest@example.com"]);
+
+  expect(guest.response).toEqual(InvitationResponse.NoResponseReceived);
 });
 
 test("An opened email file changes nothing in the calendar, even from the organizer", async () => {

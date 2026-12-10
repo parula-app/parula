@@ -150,8 +150,8 @@ export class IncomingInvitation {
     assert(this.invitationMessage == InvitationMessage.ParticipantReply, "Not a reply");
     let event = this.calEvent();
     assert(event, "Cannot process invitation update: The event was not found in your calendar");
-    let invitee = this.event.participants.find(participant => participant.response != InvitationResponse.Organizer);
-    if (!invitee?.matches(this.message.from)) { // RFC 6047 section 3
+    let invitee = this.event.participants.find(participant => participant.matches(this.message.from) && participant.response != InvitationResponse.Organizer);
+    if (!invitee) { // RFC 6047 section 3
       return;
     }
     if (event.recurrenceCase == RecurrenceCase.Instance) {
