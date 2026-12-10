@@ -80,11 +80,11 @@ export class FileOrDirectory extends Observable implements TaggableObject {
 
   /** @return false, if `shareLink()` is possible. If not, a string with the reason why it's not possible. */
   get disableShareURL(): false | string {
-    return false;
+    return gt`Not possible for this type of file`;
   }
 
   /** @return false, if sharing with other people is possible. If not, a string with the reason why it's not possible. */
   get disableShare(): false | string {
-    return gt`Not yet implemented`;
+    return gt`Not possible for this type of file`;
   }
 }

@@ -9,10 +9,14 @@ import { beforeAll, expect, test } from "vitest";
 
 let Directory: any;
 let HarddriveAccount: any;
+let NextcloudFile: any;
+let OpenCloudFile: any;
 
 beforeAll(async () => {
   Directory = (await import("../../../logic/Files/Directory")).Directory;
   HarddriveAccount = (await import("../../../logic/Files/Harddrive/HarddriveAccount")).HarddriveAccount;
+  NextcloudFile = (await import("../../../logic/Files/Nextcloud/NextcloudFile")).NextcloudFile;
+  OpenCloudFile = (await import("../../../logic/Files/OpenCloud/OpenCloudFile")).OpenCloudFile;
 });
 
 function expectReason(reason: false | string) {
@@ -20,24 +24,37 @@ function expectReason(reason: false | string) {
   expect((reason as string).length).toBeGreaterThan(0);
 }
 
-test("Files and folders: Copy Link is possible, Share is not yet", () => {
+function newDirWithFile() {
   let dir = new Directory();
   dir.name = "Plans";
   dir.path = "/Plans/";
-  let file = dir.newFile("offer.pdf");
+  return { dir, file: dir.newFile("offer.pdf") };
+}
+
+test("Files and folders: Neither Copy Link nor Share is possible, unless the account offers it", () => {
+  let { dir, file } = newDirWithFile();
   for (let item of [dir, file]) {
-    expect(item.disableShareURL).toBe(false);
+    expectReason(item.disableShareURL);
     expectReason(item.disableShare);
   }
 });
 
-test("Files and folders on the computer: Neither Copy Link nor Share is possible", () => {
+test("Nextcloud and openCloud files: Copy Link is possible, Share is not", () => {
+  for (let file of [new NextcloudFile(), new OpenCloudFile()]) {
+    expect(file.disableShareURL).toBe(false);
+    expectReason(file.disableShare);
+  }
+});
+
+test("Files and folders on the computer: Neither Copy Link nor Share is possible, and Copy Link says why", () => {
   let dir = new HarddriveAccount().newDirectory("Documents");
   dir.path = dir.filepathLocal = "/home/fred/Documents/";
   let file = dir.newFile("offer.pdf");
   let subDir = dir.newDirectory("Plans");
+  let other = newDirWithFile().file;
   for (let item of [dir, file, subDir]) {
     expectReason(item.disableShareURL);
+    expect(item.disableShareURL).not.toBe(other.disableShareURL); // its own reason
     expectReason(item.disableShare);
   }
 });
