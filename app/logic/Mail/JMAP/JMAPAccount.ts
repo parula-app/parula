@@ -120,7 +120,11 @@ export class JMAPAccount extends MailAccount {
         if (this.haveSubmission) {
           await this.listIdentities();
         }
-        if (this.haveMail) {
+        // <compat for="Stalwart" reason="Lists all capabilities for an account shared with us, also when they shared only files. Then `Mailbox/get` is forbidden.">
+        let haveMail = this.haveMail && (!this.isDependentAccount ||
+          !!await this.makeSingleCallForSharedAccount("Mailbox/get", { accountId: this.accountID, ids: [] }));
+        // </compat>
+        if (haveMail) {
           await super.syncOnStartup();
           let inbox = this.inbox as JMAPFolder;
           assert(inbox, "Inbox not found");

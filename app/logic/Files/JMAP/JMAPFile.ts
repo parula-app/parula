@@ -37,7 +37,9 @@ export class JMAPFile extends File {
   }
 
   get disableShare(): false | string {
-    return this.nodeID ? this.account.disableShare : super.disableShare;
+    return this.nodeID
+      ? this.account.disableShare // can probably share
+      : super.disableShare; // cannot share
   }
 
   fromJMAP(json: TJMAPFileNode) {
