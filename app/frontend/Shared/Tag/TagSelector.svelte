@@ -26,7 +26,7 @@
       <vbox class="buttons">
         <RoundButton
           label={expanded ? $t`Collapse` : $t`Expand`}
-          onClick={() => { expanded = !expanded; }}
+          onClick={() => expanded = !expanded }
           icon={expanded ? CollapseIcon : ExpandIcon}
           classes="small plain"
           iconSize="12px"
