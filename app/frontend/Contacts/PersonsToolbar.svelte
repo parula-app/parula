@@ -89,7 +89,7 @@
   import AddressbookIcon from "lucide-svelte/icons/book-user";
   import SparklesIcon from "lucide-svelte/icons/sparkles";
   import { assert } from "../../logic/util/util";
-  import { ArrayColl, type Collection } from "svelte-collections";
+  import type { ArrayColl, Collection } from "svelte-collections";
   import { t } from "../../l10n/l10n";
 
   /** in */
@@ -97,7 +97,7 @@
   /** in/out */
   export let selectedAddressbook: Addressbook;
   /** out: The contacts of the selected topic and its subtopics */
-  export let topicPersons = new ArrayColl<Person>();
+  export let topicPersons: ArrayColl<Person>;
 
   let pictureSize = appGlobal.isMobile ? 32 : 20;
 

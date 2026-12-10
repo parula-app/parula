@@ -46,7 +46,7 @@
   import RoomList from "./RoomList.svelte";
   import Splitter from "../Shared/Splitter.svelte";
   import { catchErrors } from "../Util/error";
-  import { mergeColls, type ArrayColl } from "svelte-collections";
+  import { ArrayColl, mergeColls } from "svelte-collections";
 
   $: accounts = appGlobal.chatAccounts.filterObservable(acc => acc.workspace == $selectedWorkspace || !$selectedWorkspace);
   $: rooms = $selectedChatView == ChatView.Topic ? topicRooms
@@ -55,7 +55,7 @@
     ? $selectedRoom?.messages.filterObservable(msg => msg.text?.toLowerCase().includes($globalSearchTerm))
     : $selectedRoom?.messages;
 
-  let topicRooms: ArrayColl<ChatRoom>;
+  let topicRooms = new ArrayColl<ChatRoom>();
 
   $: $selectedRoom && catchErrors(loadMessages)
   async function loadMessages() {

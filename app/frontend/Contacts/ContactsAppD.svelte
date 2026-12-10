@@ -30,7 +30,7 @@
   import PersonsActionToolbar from "./PersonsActionToolbar.svelte";
   import Scroll from "../Shared/Scroll.svelte";
   import Splitter from "../Shared/Splitter.svelte";
-  import type { ArrayColl, Collection } from "svelte-collections";
+  import { ArrayColl, type Collection } from "svelte-collections";
   import { onDestroy } from "svelte";
 
   let selectedAddressbook: Addressbook | null = null; /** null = show all */
@@ -46,7 +46,7 @@
     : appGlobal.persons)) as Collection<Person>;
   let selectedPersons: ArrayColl<PersonOrGroup>;
 
-  let topicPersons: ArrayColl<Person>;
+  let topicPersons = new ArrayColl<Person>();
 
   // The user goes to another app
   onDestroy(() => {

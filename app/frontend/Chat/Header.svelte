@@ -141,7 +141,7 @@
   export let accounts: Collection<ChatAccount>;
   export let selectedAccount: ChatAccount;
   /** out: The chats with messages of the selected topic and its subtopics */
-  export let topicRooms = new ArrayColl<ChatRoom>();
+  export let topicRooms: ArrayColl<ChatRoom>;
 
   $: if (!$hasTopicApp && $selectedChatView == ChatView.Topic) { $selectedChatView = ChatView.Accounts; }
   let topicMessages = new ArrayColl<ChatMessage>();
