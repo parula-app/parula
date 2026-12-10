@@ -3,7 +3,7 @@
   <!-- Contacts also without items, for the button to add the first -->
   {#each kSections.filter(section => sections.includes(section) || section.type == TopicLinkType.Person) as section (section.type)}
     <vbox class="section" bind:this={sectionEs[section.type]}>
-      <TopicSection {topic} type={section.type} app={section.app} hasItems={sections.includes(section)}
+      <svelte:component this={section.component} {topic} app={section.app} hasItems={sections.includes(section)}
         bind:expanded={expanded[section.type]} />
     </vbox>
   {/each}
@@ -16,20 +16,24 @@
   import { filesMustangApp } from "../../Files/FilesMustangApp";
   import { mailMustangApp } from "../../Mail/MailMustangApp";
   import { chatMustangApp } from "../../Chat/ChatMustangApp";
+  import TopicPersonsSection from "../Link/TopicPersonsSection.svelte";
+  import TopicEventsSection from "../Link/TopicEventsSection.svelte";
+  import TopicFilesSection from "../Link/TopicFilesSection.svelte";
+  import TopicEMailsSection from "../Link/TopicEMailsSection.svelte";
+  import TopicChatMessagesSection from "../Link/TopicChatMessagesSection.svelte";
 
   /** In the order of the page */
   export const kSections = [
-    { type: TopicLinkType.Person, app: contactsMustangApp },
-    { type: TopicLinkType.Event, app: calendarMustangApp },
-    { type: TopicLinkType.File, app: filesMustangApp },
-    { type: TopicLinkType.EMail, app: mailMustangApp },
-    { type: TopicLinkType.ChatMessage, app: chatMustangApp },
+    { type: TopicLinkType.Person, app: contactsMustangApp, component: TopicPersonsSection },
+    { type: TopicLinkType.Event, app: calendarMustangApp, component: TopicEventsSection },
+    { type: TopicLinkType.File, app: filesMustangApp, component: TopicFilesSection },
+    { type: TopicLinkType.EMail, app: mailMustangApp, component: TopicEMailsSection },
+    { type: TopicLinkType.ChatMessage, app: chatMustangApp, component: TopicChatMessagesSection },
   ];
 </script>
 
 <script lang="ts">
   import type { Topic } from "../../../logic/Topic/Topic";
-  import TopicSection from "./TopicSection.svelte";
 
   export let topic: Topic;
   /** Those that this topic or its subtopics have items for */
