@@ -41,7 +41,9 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  unmount(component);
+  if (component) {
+    unmount(component);
+  }
   component = null;
   document.body.innerHTML = "";
   vi.restoreAllMocks();
@@ -137,4 +139,14 @@ test("After a click on a section button, the page still finds the subtopic", asy
   tops.set(heading(target, "Social"), 5);
   scroll(target);
   expect(scrolledTopic).toBe(social);
+});
+
+test("A scroll event that comes after the page closed is ignored", async () => {
+  let target = await mountPage();
+  await waitFor(() => !!target.querySelector(".section-buttons"));
+  let scrollE = target.querySelector(".scroll");
+  unmount(component);
+  component = null;
+  // A scroll right before the page closed: the browser sends its event only after the close
+  expect(() => scrollE.dispatchEvent(new Event("scroll"))).not.toThrow();
 });
