@@ -6,8 +6,9 @@ import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIM
 import { SQLMailStorage } from "../../../../../logic/Mail/SQL/SQLMailStorage";
 import { Certificate, RSAPublicKey, EnvelopedData, OctetString, Null } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import { encrypt, padRandom } from "../../../../../logic/Mail/Encryption/SMIME/SMIMERSAES";
-import type { EMail } from "../../../../../logic/Mail/EMail";
 import { kClearSigned } from "./signedMessages";
+import { EMail } from "../../../../../logic/Mail/EMail";
+import { allAccountsAccount } from "../../../../../logic/Mail/AccountsList/ShowAccounts";
 import { describe, expect, test, vi } from "vitest";
 
 // The browser has this, but Node does not.
@@ -38,6 +39,21 @@ test("An encrypted message sent as a file (application/octet-stream, smime.p7m) 
 
   expect(email.wasEncrypted).toBe(true);
   expect(email.text.trim()).toBe("Hello Bob");
+});
+
+test("An encrypted message that is not in my accounts, e.g. an opened file, is decrypted, without saving and without error", async () => {
+  let { errors } = await newMailToBob(kEncryptedAsFile);
+  let errorCallback = allAccountsAccount.errorCallback;
+  allAccountsAccount.errorCallback = (ex) => errors.push(ex);
+  try {
+    let email = new EMail(allAccountsAccount.inbox);
+    email.mime = new TextEncoder().encode(kEncryptedAsFile.replace(/\n/g, "\r\n"));
+    await email.parseMIME();
+    expect(email.text.trim()).toBe("Hello Bob");
+    expect(errors).toEqual([]);
+  } finally {
+    allAccountsAccount.errorCallback = errorCallback;
+  }
 });
 
 test("An encrypted message that is not for us tells the user why it stays empty", async () => {

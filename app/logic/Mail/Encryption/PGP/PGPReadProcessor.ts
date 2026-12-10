@@ -143,7 +143,9 @@ export class PGPReadProcessor extends EMailProcessor {
     } else if (signer) { // else keep a signature that parseMIME() found inside
       email.rememberSigner(signer);
     }
-    await email.saveCompleteMessage();
+    if (email.isInMyAccounts) {
+      await email.saveCompleteMessage();
+    }
   }
 
   async getPrivateKeysForIdentity(identity: MailIdentity): Promise<Collection<OpenPGP.PrivateKey>> {
@@ -175,7 +177,7 @@ export class PGPReadProcessor extends EMailProcessor {
           continue;
         }
         // Not the secret key: The key that signed is saved with the message and the sender
-        keys.add(await privateKey.publicKey());
+        keys.add(privateKey.publicKey());
       }
     } else if (email && keys.isEmpty) {
       let publicKey = await readAutoCryptKeys(email);

@@ -1,6 +1,28 @@
 <hbox class="persons-toolbar window-drag">
-  <AccountSelectorRound bind:selectedAccount {accounts} iconDefault={ChatIcon} />
-  <hbox flex />
+  {#if $hasTopicApp && !appGlobal.isMobile} <!-- `RoomsM` has no topic view -->
+    <IslandSwitcher faint={$selectedChatView == ChatView.Accounts}>
+      <Button
+        label={$t`Accounts`}
+        icon={ChatIcon}
+        iconOnly
+        onClick={() => $selectedChatView = ChatView.Accounts}
+        selected={$selectedChatView == ChatView.Accounts}
+        />
+      <Button
+        label={$t`Topic`}
+        icon={TopicIcon}
+        iconOnly={$selectedChatView != ChatView.Topic}
+        onClick={() => $selectedChatView = ChatView.Topic}
+        selected={$selectedChatView == ChatView.Topic}
+        />
+    </IslandSwitcher>
+  {/if}
+  {#if $selectedChatView == ChatView.Topic}
+    <TopicDropDown bind:selectedTopic={$selectedTopic} />
+  {:else}
+    <AccountSelectorRound bind:selectedAccount {accounts} iconDefault={ChatIcon} />
+    <hbox flex />
+  {/if}
   <hbox class="buttons">
     {#if !$selectedAccount?.isLoggedIn}
       <RoundButton
@@ -89,6 +111,13 @@
 <script lang="ts">
   import type { ChatAccount } from "../../logic/Chat/ChatAccount";
   import type { PersonUID } from "../../logic/Abstract/PersonUID";
+  import { ChatView, selectedChatView } from "./selected";
+  import { selectedTopic } from "../Topic/selected";
+  import TopicDropDown from "../Topic/TopicDropDown.svelte";
+  import TopicIcon from "../Topic/TopicIcon.svelte";
+  import { hasTopicApp } from "../Topic/TopicMustangApp";
+  import IslandSwitcher from "../Shared/IslandSwitcher.svelte";
+  import Button from "../Shared/Button.svelte";
   import AccountSelectorRound from "../Shared/AccountSelectorRound.svelte";
   import PersonAutocomplete from "../Contacts/PersonAutocomplete/PersonAutocomplete.svelte";
   import ButtonMenu from "../Shared/Menu/ButtonMenu.svelte";
@@ -106,6 +135,8 @@
 
   export let accounts: Collection<ChatAccount>;
   export let selectedAccount: ChatAccount;
+
+  $: if (!$hasTopicApp && $selectedChatView == ChatView.Topic) { $selectedChatView = ChatView.Accounts; }
 
   let isButtonMenuOpen = false;
   let dialogOpenPerson = false;
@@ -143,6 +174,9 @@
   .persons-toolbar {
     margin: 10px 12px 10px 16px;
     align-items: center;
+  }
+  .persons-toolbar :global(.island) {
+    margin-inline-end: 8px;
   }
   .dialog {
     margin: 32px 32px;

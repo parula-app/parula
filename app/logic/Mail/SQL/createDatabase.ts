@@ -12,6 +12,12 @@ export const emailPersonLowercaseIndex = sql`
   CREATE INDEX IF NOT EXISTS index_emailPerson_emailAddress_lower ON emailPerson (lower(emailAddress));
 `;
 
+/** Finds an email by its Message-ID, e.g. for the links of a topic.
+ * Separate from the schema below, for the migration of pre-existing databases. */
+export const emailMessageIDIndex = sql`
+  CREATE INDEX IF NOT EXISTS index_email_messageID ON email (messageID);
+`;
+
 export const mailDatabaseSchema = sql`
   -- Email addresses, as found in received emails.
   -- They are not necessarily in the personal address book.
@@ -58,9 +64,9 @@ export const mailDatabaseSchema = sql`
     -- EWS: ItemID as string
     -- Data type can be either string or integer or null (sqlite supports dynamic typing, per cell).
     "pID" ANY default null,
-    -- RFC822 header
+    -- RFC822 header Message-ID, without <>
     "messageID" TEXT default null,
-    -- In-Reply-To header
+    -- In-Reply-To header, without <>
     "parentMsgID" TEXT default null,
     -- Msg-ID of the first (=top-level) message in a thread
     -- All msgs in the thread should have the same threadID, making them easy and fast to find in the DB.

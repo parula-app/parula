@@ -14,7 +14,7 @@
   {:else if selectedOption?.icon}
     <span class="icon"><svelte:component this={selectedOption.icon} size="16" /></span>
   {/if}
-  <span class="value" class:placeholder={!selectedOption}>{selectedOption?.label ?? placeholder ?? ""}</span>
+  <span class="label" class:placeholder={!selectedOption}>{selectedOption?.label ?? placeholder ?? ""}</span>
   <span class="chevron"><ChevronDownIcon size="14" /></span>
 </button>
 <Menu bind:isMenuOpen={isOpen} anchor={buttonEl} placement="bottom-start" autoFocus={false}
@@ -142,7 +142,7 @@
     background-color: var(--lo-pane-alt-bg);
     color: var(--lo-fg-disabled);
   }
-  .value {
+  .label {
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;

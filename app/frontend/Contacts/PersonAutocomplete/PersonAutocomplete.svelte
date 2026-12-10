@@ -15,7 +15,7 @@
     bind:text={typedText}
     create={() => catchErrors(() => canCreate(typedText))}
     createText={sanitize.emailAddress(typedText, "")
-      ? $t`Add this person (Press ENTER)`
+      ? $t`Add this person (Press Enter)`
       : $t`Enter a person from your address book, or an email address`}
     onCreate={(text) => catchErrors(() => onCreate(text))}
     {placeholder}
@@ -50,7 +50,7 @@
           />
       {/if}
       <RoundButton
-        label={$t`Add this person (Press ENTER)`}
+        label={$t`Add this person (Press Enter)`}
         icon={EnterKeyIcon}
         iconSize="14px"
         padding="4px"

@@ -5,6 +5,7 @@ import { UserError } from "../../../logic/util/util";
 import { gt } from "../../../l10n/l10n";
 
 export class CertificateRequest {
+  identity: MailIdentity;
   name = "";
   emailAddress = "";
   organization = "";
@@ -13,15 +14,11 @@ export class CertificateRequest {
   state = "";
   country = "";
 
-  static forIdentity(identity: MailIdentity, locale = navigator.language): CertificateRequest {
+  static forIdentity(identity: MailIdentity): CertificateRequest {
     let request = new CertificateRequest();
+    request.identity = identity;
     request.name = identity?.realname ?? "";
     request.emailAddress = identity?.emailAddress ?? "";
-    try {
-      request.country = new Intl.Locale(locale).region ?? "";
-    } catch (ex) {
-      request.country = "";
-    }
     return request;
   }
 
@@ -33,7 +30,7 @@ export class CertificateRequest {
       OU: this.department.trim(),
       L: this.city.trim(),
       ST: this.state.trim(),
-      C: this.country.trim().toUpperCase(),
+      C: this.country,
     };
     for (let field in subject) {
       if (!subject[field]) {
@@ -43,22 +40,24 @@ export class CertificateRequest {
     return subject;
   }
 
-  validate() {
+  /** @param key The request of a KEM key has the name and e-mail address of our signing certificate, so that has to exist. RFC 9883 */
+  validate(key?: SMIMEPrivateKey) {
+    if (key?.isKEM) {
+      key.requestSigningKey(this.identity);
+      return;
+    }
     if (!this.name.trim()) {
       throw new UserError(gt`Please enter your name for the certificate`);
     }
     if (!this.emailAddress.trim()) {
       throw new UserError(gt`The certificate needs an e-mail address`);
     }
-    if (this.country.trim() && !/^[A-Za-z]{2}$/.test(this.country.trim())) {
-      throw new UserError(gt`Please enter the country or region as a code with 2 letters, e.g. DE or US`);
-    }
   }
 
   async save(key: SMIMEPrivateKey) {
-    this.validate();
-    // <copied from="../../../frontend/Settings/Mail/Account/EncryptionKey.svelte" onExportCSR()>
-    await saveBlobAsFile(await key.generateCSRFile(this.subject));
+    this.validate(key);
+    // <copied from="../../../frontend/Settings/Mail/Account/EncryptionSMIMESteps.svelte" onExportCSR()>
+    await saveBlobAsFile(await key.generateCSRFile(this.subject, this.identity));
     // </copied>
   }
 }

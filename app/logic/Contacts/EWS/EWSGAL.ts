@@ -66,12 +66,13 @@ export class EWSGAL extends ExchangeGAL {
         candidate.Mailbox?.EmailAddress?.toLowerCase() == emailAddress.toLowerCase());
       // `UserSMIMECertificate` and `MSExchangeCertificate` are the AD
       // attributes `userSMIMECertificate` and `userCertificate`, resp.
-      return await new SMIMEDirectory(this.account.url).readDirectoryCertificates(
+      return await new SMIMEDirectory(this.account.url).readDirectoryCertificates(emailAddress,
         ensureArray(resolution?.Contact?.UserSMIMECertificate?.Base64Binary),
         ensureArray(resolution?.Contact?.MSExchangeCertificate?.Base64Binary),
         this.errorCallback);
     } catch (ex) {
       if (ex.type != "ErrorNameResolutionNoResults") { // this error is expected
+        this.encryptionKeyLookups.delete(emailAddress); // ask again next time, e.g. once the VPN is up
         this.errorCallback(ex);
       }
       return new ArrayColl<PublicKey>();

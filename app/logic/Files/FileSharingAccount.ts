@@ -2,7 +2,12 @@ import { ArrayColl, Collection } from "svelte-collections";
 import { Account } from "../Abstract/Account";
 import { Directory } from "./Directory";
 import type { File } from "./File";
+import type { ReceivedShare } from "./ReceivedShare";
+import type { FileOrDirectory } from "./FileOrDirectory";
+import type { Share, Sharee } from "./Share";
 import { appGlobal } from "../app";
+import { NotSupported, assert } from "../util/util";
+import { gt } from "../../l10n/l10n";
 
 export class FileSharingAccount extends Account {
   readonly protocol: string = "files";
@@ -24,10 +29,46 @@ export class FileSharingAccount extends Account {
   async sync() {
   }
 
+  /** The folders and files that other users shared with us. Empty, if the protocol has no sharing. */
+  async listSharedWithMe(): Promise<ReceivedShare[]> {
+    return [];
+  }
+
   async readFromDB() {
     if (this.rootDirs.isEmpty) {
       await this.storage?.readDirectoryHierarchy(this);
     }
+  }
+
+  /** The first folder of the account, e.g. the files of the user on a WebDAV server, with its contents listed */
+  async topFolder(): Promise<Directory> {
+    await this.readFromDB();
+    if (this.rootDirs.isEmpty) {
+      await this.sync();
+    }
+    let top = this.rootDirs.first;
+    assert(top, gt`${this.name} has no folders`);
+    await top.listContents();
+    return top;
+  }
+
+  /** @param path `Directory.path` of a folder, as the server has it
+   * @returns the folder, found through the listings of the folders above it. null, if not found. */
+  async findDirectoryByPath(path: string): Promise<Directory | null> {
+    await this.readFromDB();
+    if (this.rootDirs.isEmpty) {
+      await this.sync();
+    }
+    let dir = this.rootDirs.find(root => path.startsWith(root.path));
+    while (dir && dir.path != path) {
+      // Only deeper, also if the server lists a folder in itself
+      let find = () => dir.subDirs.find(subDir => subDir.path.length > dir.path.length && path.startsWith(subDir.path));
+      if (!find()) {
+        await dir.listContents();
+      }
+      dir = find();
+    }
+    return dir ?? null;
   }
 
   async save(): Promise<void> {
@@ -39,6 +80,38 @@ export class FileSharingAccount extends Account {
     await this.storage?.deleteAccount(this);
     await super.deleteIt();
     appGlobal.fileSharingAccounts.remove(this);
+  }
+
+  /** @returns false, if this account can share files and folders with other people on the server.
+   * If not, a string with the reason why it's not possible. */
+  get disableShare(): false | string {
+    return gt`Not possible for this type of account`;
+  }
+
+  /** @returns the users and groups on the server whose name, ID or email address contains `text` */
+  async searchSharees(text: string): Promise<Sharee[]> {
+    throw new NotSupported(this.disableShare as string);
+  }
+
+  /** @returns with whom the file or folder is shared, without the shared links */
+  async listShares(item: FileOrDirectory): Promise<Share[]> {
+    throw new NotSupported(this.disableShare as string);
+  }
+
+  /** Shares the file or folder with the user or group
+   * @param canEdit The sharee may change, add and delete files. Else, only read them. */
+  async addShare(item: FileOrDirectory, sharee: Sharee, canEdit: boolean): Promise<Share> {
+    throw new NotSupported(this.disableShare as string);
+  }
+
+  /** Changes whether the sharee may change, add and delete files
+   * @returns the share as the server has it now */
+  async updateShare(share: Share, canEdit: boolean): Promise<Share> {
+    throw new NotSupported(this.disableShare as string);
+  }
+
+  async removeShare(share: Share): Promise<void> {
+    throw new NotSupported(this.disableShare as string);
   }
 }
 

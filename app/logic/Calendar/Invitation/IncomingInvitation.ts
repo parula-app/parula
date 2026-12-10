@@ -1,5 +1,5 @@
 import type { Calendar } from "../Calendar";
-import { RecurrenceCase, type Event } from "../Event";
+import { RecurrenceCase, type CalEvent } from "../Event";
 import { Participant } from "../Participant";
 import { InvitationMessage, InvitationResponse, type InvitationResponseInMessage } from "../Invitation/InvitationStatus";
 import { identityForCalendar } from "./OutgoingInvitation";
@@ -12,7 +12,7 @@ export class IncomingInvitation {
   readonly calendar: Calendar;
   readonly message: EMail;
   readonly invitationMessage: InvitationMessage;
-  readonly event: Event;
+  readonly event: CalEvent;
   myParticipation: InvitationResponse;
 
   constructor(calendar: Calendar, message: EMail) {
@@ -36,7 +36,7 @@ export class IncomingInvitation {
   }
 
   /** `this.event` is from the invitation email, but `calEvent` is the event in the calendar */
-  calEvent(): Event | null {
+  calEvent(): CalEvent | null {
     // First find a standalone event or master.
     let event = this.calendar.events.find(event => event.calUID == this.event.calUID && !event.recurrenceStartTime);
     // If this is an occurrence, find it now.
@@ -53,7 +53,7 @@ export class IncomingInvitation {
    * Writes an email about a meeting that I was invited to,
    * to its organizer, or to the organizer and all attendees.
    */
-  static replyToEventByMail(event: Event, toAll: boolean): EMail {
+  static replyToEventByMail(event: CalEvent, toAll: boolean): EMail {
     let identity = identityForCalendar(event.calendar);
     let mail = identity.newEMailFrom();
     mail.subject = "Re: " + event.title; // Do NOT translate "Re: "
@@ -70,7 +70,7 @@ export class IncomingInvitation {
    *   you'd simply add participants to the event.
    * - If it was an event without participants, you'd simply add participants.
    */
-  static async forwardEventByMail(event: Event): Promise<EMail> {
+  static async forwardEventByMail(event: CalEvent): Promise<EMail> {
     let identity = identityForCalendar(event.calendar);
     let mail = identity.newEMailFrom();
     mail.subject = "Fwd: " + event.title; // Do NOT translate "Fwd: "
@@ -114,8 +114,10 @@ export class IncomingInvitation {
     let myParticipation = isMoved ? InvitationResponse.NoResponseReceived : event.myParticipation;
     let wasMoved = event.isMoved;
     let alarmBeforeStart = event.alarm ? event.startTime.getTime() - event.alarm.getTime() : null;
+    let tags = event.tags.contents; // the user's own, not the organizer's
     event.startEditing();
     event.copyEditableFieldsFrom(this.event);
+    event.tags.replaceAll(tags);
     event.recurrenceRule = this.event.recurrenceRule;
     let me = event.participants.find(participant => this.message.folder.account.isMyEMailAddress(participant.emailAddress));
     if (me) {
@@ -131,7 +133,7 @@ export class IncomingInvitation {
 
   /** Whether the invitation has another time or physical place than the `event`
    * in the calendar, so that you need to check again whether you can attend */
-  protected isMovedFrom(event: Event): boolean {
+  protected isMovedFrom(event: CalEvent): boolean {
     let changed = this.event;
     return changed.startTime?.getTime() != event.startTime?.getTime() ||
       changed.endTime?.getTime() != event.endTime?.getTime() ||

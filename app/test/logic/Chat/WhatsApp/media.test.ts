@@ -12,6 +12,7 @@ import { RawFilesAttachment } from "../../../../logic/Mail/Store/RawFilesAttachm
 import { Attachment } from "../../../../logic/Abstract/Attachment";
 import { DummyChatStorage } from "../../../../logic/Chat/SQL/DummyChatStorage";
 import { SQLChatMessage } from "../../../../logic/Chat/SQL/SQLChatMessage";
+import path from "node:path";
 import { expect, test, vi } from "vitest";
 
 let peer = JID.parse("412300000000@s.whatsapp.net");
@@ -221,6 +222,15 @@ test("addMedia downloads and attaches the bytes in the background", async () => 
   expect(await attachment.content.text()).toBe("a tiny document");
 });
 
+test("media without a file name gets one from its MIME type", () => {
+  let voice = parse({ audioMessage: { mimetype: "audio/ogg; codecs=opus", ptt: true } });
+  expect(voice.attachments.first.filename.endsWith(".ogg")).toBe(true);
+  let document = parse({ documentMessage: { mimetype: "application/vnd.ms-excel" } });
+  expect(document.attachments.first.filename.endsWith(".xls")).toBe(true);
+  let svg = parse({ imageMessage: { mimetype: "image/svg+xml" } });
+  expect(svg.attachments.first.filename.endsWith(".svg")).toBe(true);
+});
+
 test("an attachment's bytes are written to disk and read back (RawFilesAttachment)", async () => {
   let written = new Map<string, Uint8Array>(); // our mock disk
   appGlobal.remoteApp = {
@@ -228,6 +238,7 @@ test("an attachment's bytes are written to disk and read back (RawFilesAttachmen
     writeFile: async (path: string, _mode: number, bytes: Uint8Array) => { written.set(path, new Uint8Array(bytes)); },
     readFile: async (path: string) => written.get(path),
     fs: { mkdir: async () => undefined, chmod: async () => undefined },
+    path: { join: path.join },
   };
   // The DB metadata update isn't under test here (no SQLite in this environment).
   let saveFile = vi.spyOn(SQLChatMessage, "saveAttachmentFilename").mockResolvedValue(undefined);

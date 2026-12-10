@@ -41,7 +41,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { CalendarRange } from "../CalendarRange";
   import { selectedCalendar } from "../selected";
   import { kRowsPerHour } from "./DayColumn";
@@ -57,9 +57,9 @@
 
   /** 1, 2, 5 or 7 days. If you add other day counts, adapt the styles below. */
   export let range: CalendarRange;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   /** UI elements that appear in the event slots. Optional */
-  export let overlayEvents: Collection<Event> | null = null;
+  export let overlayEvents: Collection<CalEvent> | null = null;
   /* Number of hours visible at the same time. Larger range reduces size per hour.
    * Other hours are available on scroll. */
   export let showHours = 10;
@@ -112,8 +112,8 @@
     }
   }
 
-  let visibleEvents: Collection<Event>;
-  let allDayEvents: Collection<Event>;
+  let visibleEvents: Collection<CalEvent>;
+  let allDayEvents: Collection<CalEvent>;
   $: events, range, filterEvents();
   function filterEvents() {
     let { start, end } = range;

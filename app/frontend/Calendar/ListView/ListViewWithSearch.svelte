@@ -18,19 +18,18 @@
 <ListView events={filteredEvents} />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import ListView from "./ListView.svelte";
   import SearchField from "../../Shared/SearchField.svelte";
   import type { Collection } from "svelte-collections";
   import { globalSearchTerm } from "../../AppsBar/selectedApp";
   import { t } from "../../../l10n/l10n";
 
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
 
-  let futureEvents = events.filterObservable(event => event.startTime.getTime() > Date.now());
   $: filteredEvents = $globalSearchTerm
-    ? futureEvents.filterObservable(event => event.matchesSearch($globalSearchTerm))
-    : futureEvents;
+    ? events.filterObservable(event => event.matchesSearch($globalSearchTerm))
+    : events;
 </script>
 
 <style>

@@ -5,6 +5,7 @@ import { CreateMIME } from "../../SMTP/CreateMIME";
 import { PGPPublicKey } from "./PGPPublicKey";
 import { PGPPrivateKey } from "./PGPPrivateKey";
 import { sendAutoCryptHeader } from "./AutoCrypt";
+import { autoCryptV2EncryptionKeyID } from "./AutoCryptV2";
 import { splitMIMEHeaders, kLineBreak, newBoundary } from "../MIME";
 import { NotReached, assert } from "../../../util/util";
 import { gt } from "../../../../l10n/l10n";
@@ -45,6 +46,7 @@ export class PGPSend {
         message: message,
         signingKeys: privateOpenPGPKey,
         encryptionKeys: recipientOpenPGPKeys,
+        encryptionKeyIDs: await Promise.all(recipientOpenPGPKeys.map(key => autoCryptV2EncryptionKeyID(key))),
       });
       result.sendRawMIME = PGPSend.createMIMEForEncrypted(mail, headers, encrypted, privateKey);
     } else if (mail.shouldSign) {
@@ -193,9 +195,10 @@ export class PGPSend {
 
   protected static wrapHeader(content: string): string[] {
     const maxWidth = 78;
-    let lines: string[] = [];
-    for (let i = 0; i < content.length; i += maxWidth) {
-      lines.push((i == 0 ? "" : "    ") + content.slice(i, i + maxWidth + (i == 0 ? 0 : -4)));
+    const indent = "    ";
+    let lines = [content.slice(0, maxWidth)];
+    for (let i = maxWidth; i < content.length; i += maxWidth - indent.length) {
+      lines.push(indent + content.slice(i, i + maxWidth - indent.length));
     }
     return lines;
   }

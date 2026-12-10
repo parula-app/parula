@@ -29,6 +29,14 @@ export class NextcloudFile extends WebDAVFile {
     return sanitize.url(json?.ocs?.data?.url, null);
   }
 
+  get disableShareURL(): false | string {
+    return false;
+  }
+
+  get disableShare(): false | string {
+    return false;
+  }
+
   protected async getFileID(): Promise<number> {
     if (this.fileID) {
       return this.fileID;

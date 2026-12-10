@@ -12,30 +12,36 @@
             <span class="hint">{$t`You don't have a Digital ID for ${identity.emailAddress} yet. Import one or get a new one below.`}</span>
           {/if}
           {#if key}
-            <span>{$t`Issued to *=> Owner of the Digital ID`}</span>
-            <span class="value">{key.userIDs.contents.join(", ") || "-"}</span>
-            <span>{$t`Issued by *=> Certificate authority that certified the Digital ID`}</span>
-            <span class="value">{key.caName || $t`Not certified by a certification authority`}</span>
-            <span>{$t`Valid to *=> Date until which the Digital ID is valid`}</span>
-            <span class="value">{key.expires ? getDateString(key.expires) : $t`No end date`}</span>
-            <span>{$t`Verification code`}</span>
-            <span class="value code">{key.fingerprintDisplay}</span>
-            {#if key instanceof SMIMEPrivateKey}
-              <span>{$t`Certificate`}</span>
-              <vbox class="status">
-                {#await statusAsync then status}
-                  <span class="value">{keyStatusText(status)}</span>
-                  {#if needsCertificate(status)}
-                    <hbox class="buttons">
-                      <DialogButton label={$t`Request Certificate…`} onClick={() => { isRequestOpen = true; }} />
-                      <DialogButton label={$t`Add Certificate…`} onClick={onAddCertificate} />
-                    </hbox>
-                  {/if}
-                {:catch ex}
-                  <span class="value error">{ex?.message ?? ex}</span>
-                {/await}
-              </vbox>
-            {/if}
+            {#each keyParts as keyPart}
+              {#if keyParts.length > 1}
+                <span class="key-part">{keyPart == key ? $t`Signing certificate` : $t`Encryption certificate`}</span>
+                <span class="value">{keyPart.cipher}</span>
+              {/if}
+              <span>{$t`Issued to *=> Owner of the Digital ID`}</span>
+              <span class="value">{keyPart.userIDs.contents.join(", ") || "-"}</span>
+              <span>{$t`Issued by *=> Certificate authority that certified the Digital ID`}</span>
+              <span class="value">{keyPart.caName || $t`Not certified by a certification authority`}</span>
+              <span>{$t`Valid to *=> Date until which the Digital ID is valid`}</span>
+              <span class="value">{keyPart.expires ? getDateString(keyPart.expires) : $t`No end date`}</span>
+              <span>{$t`Verification code`}</span>
+              <span class="value code">{keyPart.fingerprintDisplay}</span>
+              {#if keyPart instanceof SMIMEPrivateKey}
+                <span>{$t`Certificate`}</span>
+                <vbox class="status">
+                  {#await keyPart.keyStatus() then status}
+                    <span class="value">{keyStatusText(status)}</span>
+                    {#if needsCertificate(status)}
+                      <hbox class="buttons">
+                        <DialogButton label={$t`Request Certificate…`} onClick={() => { requestKey = keyPart; }} />
+                        <DialogButton label={$t`Add Certificate…`} onClick={() => onAddCertificate(keyPart)} />
+                      </hbox>
+                    {/if}
+                  {:catch ex}
+                    <span class="value error">{ex?.message ?? ex}</span>
+                  {/await}
+                </vbox>
+              {/if}
+            {/each}
           {/if}
         </grid>
         <Checkbox label={$t`Encrypt contents and attachments for outgoing messages`}
@@ -55,7 +61,9 @@
     <OptionsRow icon={CertificateIcon}>
       <span>{$t`Digital IDs or Certificates are documents that allow you to prove your identity in electronic transactions`}</span>
       <hbox class="buttons">
-        <DialogButton label={$t`Import/Export… *=> Import a Digital ID from a file or export it to a file`} onClick={() => { isImportExportOpen = true; }}
+        <DialogButton label={$t`Import… *=> Import a Digital ID from a file`} onClick={() => { isImportOpen = true; }}
+          disabled={!identity && $t`Add an email account first`} />
+        <DialogButton label={$t`Export… *=> Export a Digital ID to a file`} onClick={() => { isExportOpen = true; }}
           disabled={!identity && $t`Add an email account first`} />
         <DialogButton label={$t`Get a Digital ID…`} onClick={() => { isGetOpen = true; }}
           disabled={!identity && $t`Add an email account first`} />
@@ -71,16 +79,27 @@
   </OptionsSection>
 </OptionsPage>
 
-{#if isImportExportOpen && identity}
-  <DigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
-    on:close={() => { isImportExportOpen = false; }} />
+{#if isImportOpen && identity}
+  <Dialog title={$t`Import Digital ID`} okLabel={$t`Import`} onOK={() => importContent.save()} okDisabled={importDisabled}
+    errorCallback={ex => importContent.showError(ex)} width="600px" on:close={() => { isImportOpen = false; }}>
+    <ImportDigitalID {identity} {identities} bind:okDisabled={importDisabled} bind:this={importContent}
+      on:change={event => onKeysChanged(event.detail)} />
+  </Dialog>
+{/if}
+{#if isExportOpen && identity}
+  <Dialog title={$t`Export Digital ID`} okLabel={$t`Export…`} onOK={() => exportContent.save()} okDisabled={exportDisabled}
+    width="600px" on:close={() => { isExportOpen = false; }}>
+    <ExportDigitalID {identity} {identities} bind:okDisabled={exportDisabled} bind:this={exportContent}
+      on:change={event => onKeysChanged(event.detail)} />
+  </Dialog>
 {/if}
 {#if isGetOpen && identity}
   <GetDigitalIDDialog {identity} {identities} on:change={event => onKeysChanged(event.detail)}
     on:close={() => { isGetOpen = false; }} />
 {/if}
-{#if isRequestOpen && key instanceof SMIMEPrivateKey}
-  <CertificateRequestDialog {identity} {key} on:close={() => { isRequestOpen = false; }} />
+{#if requestKey}
+  <GetDigitalIDDialog {identity} {identities} key={requestKey} on:change={event => onKeysChanged(event.detail)}
+    on:close={() => { requestKey = null; }} />
 {/if}
 <FileSelector bind:this={fileSelector} {acceptFileTypes} />
 
@@ -97,9 +116,10 @@
   import OptionsPage from "../Shared/OptionsPage.svelte";
   import OptionsSection from "../Shared/OptionsSection.svelte";
   import OptionsRow from "../Shared/OptionsRow.svelte";
-  import DigitalIDDialog from "./DigitalIDDialog.svelte";
+  import ImportDigitalID from "./ImportDigitalID.svelte";
+  import ExportDigitalID from "./ExportDigitalID.svelte";
+  import Dialog from "../../Shared/Dialog/Dialog.svelte";
   import GetDigitalIDDialog from "./GetDigitalIDDialog.svelte";
-  import CertificateRequestDialog from "./CertificateRequestDialog.svelte";
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
   import ComboBox from "../../Shared/Form/ComboBox.svelte";
   import DialogButton from "../../Shared/Dialog/DialogButton.svelte";
@@ -123,9 +143,14 @@
   let encrypt = false;
   let sign = false;
   let fileSelector: FileSelector;
-  let isImportExportOpen = false;
+  let isImportOpen = false;
+  let importContent: ImportDigitalID;
+  let importDisabled: string | false = false;
+  let isExportOpen = false;
+  let exportContent: ExportDigitalID;
+  let exportDisabled: string | false = false;
   let isGetOpen = false;
-  let isRequestOpen = false;
+  let requestKey: SMIMEPrivateKey | null = null;
 
   $: identityOptions = identities.map(listed => ({ value: listed, label: identityLabel(listed) }));
   $: privateKeys = identity?.encryptionPrivateKeys;
@@ -140,7 +165,7 @@
   $: noKeyReason = !identity ? null
     : key ? $t`Your Digital ID for ${identity.emailAddress} is waiting for its certificate. Request or add it above.`
     : $t`You don't have a Digital ID for ${identity.emailAddress} yet. Import one or get a new one below.`;
-  $: statusAsync = key instanceof SMIMEPrivateKey ? key.keyStatus() : Promise.resolve(null);
+  $: keyParts = $key?.keyParts ?? [key];
 
   function reload() {
     if (key && identity?.encryptionPrivateKeys.contains(key)) {
@@ -188,13 +213,12 @@
     reload();
   }
 
-  async function onAddCertificate() {
+  async function onAddCertificate(keyPart: SMIMEPrivateKey) {
     let file = await fileSelector.selectFile();
-    if (!file || !(key instanceof SMIMEPrivateKey)) {
+    if (!file) {
       return;
     }
-    await addCertificateFile(identity, key, file);
-    statusAsync = key.keyStatus();
+    await addCertificateFile(identity, keyPart, file);
     key = key;
   }
 </script>
@@ -217,6 +241,9 @@
   }
   .status {
     gap: 8px;
+  }
+  .key-part {
+    font-weight: bold;
   }
   .buttons {
     gap: 8px;

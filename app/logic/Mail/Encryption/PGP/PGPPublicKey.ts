@@ -1,4 +1,5 @@
 import { PublicKey } from "../PublicKey";
+import { removeExpiredRotatingSubkeys } from "./AutoCryptV2";
 import { EncryptionSystem, TrustLevel } from "../enums";
 import { assert } from "../../../util/util";
 import type OpenPGP from "openpgp";
@@ -23,6 +24,11 @@ export class PGPPublicKey extends PublicKey {
     return this._openPGPPublicKey;
   }
 
+  /** Whether it has an ML-KEM-768+X25519 encryption subkey (RFC 9980) */
+  async hasPostQuantumSubkey(): Promise<boolean> {
+    return (await this.openPGPPublicKey()).subkeys.some(subkey => subkey.getAlgorithmInfo().algorithm == "mlkem768X25519");
+  }
+
   publicKeyAsFile(): File {
     return this.keyAsFile(this.publicKeyArmored, "application/pgp-keys", "PublicKey", "asc");
   }
@@ -32,8 +38,8 @@ export class PGPPublicKey extends PublicKey {
   static async importPublicKey(armoredPublicKey: string): Promise<PGPPublicKey> {
     const openPGP = await import("openpgp");
     let key = new PGPPublicKey();
-    key.publicKeyArmored = armoredPublicKey;
     let pgp = await openPGP.readKey({ armoredKey: armoredPublicKey });
+    key.publicKeyArmored = await removeExpiredRotatingSubkeys(pgp) ? pgp.armor() : armoredPublicKey;
     await key.readFromOpenPGPKey(pgp);
     return key;
   }
@@ -52,10 +58,14 @@ export class PGPPublicKey extends PublicKey {
     if (pgpCipher.curve) {
       cipher += "/" + pgpCipher.curve;
     }
+    if (pgp.subkeys.some(subkey => subkey.getAlgorithmInfo().algorithm == "mlkem768X25519")) {
+      cipher += ", mlkem768X25519";
+    }
     this.cipher = cipher
       .replaceAll("Encrypt", "")
       .replaceAll("Sign", "")
       .replaceAll("Legacy", "")
+      .replace(/ml(dsa|kem)(\d+)/g, "ML-$1-$2+") // mldsa65Ed25519 -> ML-DSA-65+ED25519
       .toUpperCase();
     this.keyLengthInBits = pgpCipher.bits;
     this.name = this.defaultName;

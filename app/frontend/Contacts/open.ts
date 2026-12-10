@@ -1,9 +1,10 @@
 import type { Person } from "../../logic/Abstract/Person";
-import { selectedPerson } from "./Person/Selected";
+import { newPerson, selectedPerson } from "./Person/Selected";
 import { contactsMustangApp } from "./ContactsMustangApp";
 import { goTo, openApp } from "../AppsBar/selectedApp";
 import { AppWindow } from "../MainWindow/AppWindow";
 import { appGlobal } from "../../logic/app";
+import { get } from "svelte/store";
 
 export function openPersonFromOtherApp(person: Person) {
   AppWindow.current().mainWindow.uiState(selectedPerson).set(person);
@@ -12,4 +13,12 @@ export function openPersonFromOtherApp(person: Person) {
   } else {
     openApp(contactsMustangApp, {});
   }
+}
+
+/** Drops the new contact without saving it */
+export function discardNewPerson() {
+  if (get(selectedPerson) == get(newPerson)) {
+    selectedPerson.set(null);
+  }
+  newPerson.set(null);
 }
