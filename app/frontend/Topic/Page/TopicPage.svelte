@@ -2,15 +2,19 @@
 <vbox class="topic-page-container" flex
   on:wheel|capture={onUserInput} on:pointerdown|capture={onUserInput} on:keydown|capture={onUserInput}>
   <hbox class="toolbar">
-    <HTMLEditorToolbar {editor} />
-    <hbox class="buttons">
-      <RoundButton
-        label={$t`Save`}
-        icon={SaveIcon}
-        onClick={onSave}
-        border={false}
-        iconSize="24px"
-        />
+    {#if !readonly}
+      <HTMLEditorToolbar {editor} />
+    {/if}
+    <hbox class="buttons" bind:this={buttonsE}>
+      {#if !readonly}
+        <RoundButton
+          label={$t`Save`}
+          icon={SaveIcon}
+          onClick={onSave}
+          border={false}
+          iconSize="24px"
+          />
+      {/if}
       <ButtonMenu bind:isMenuOpen={isMenuOpen}>
         <RoundButton
           slot="control"
@@ -32,19 +36,37 @@
           icon={ExportIcon}
           onClick={() => onExport("text/html")} />
         <MenuItem
-          classes="danger"
-          label={$t`Delete topic`}
-          tooltip={$t`Delete topic ${topic.name} including all contents`}
-          icon={TrashIcon}
-          onClick={onDelete} />
+          label={$t`Move to another topic…`}
+          icon={MoveIcon}
+          onClick={() => isMoving = true} />
+        {#if imp?.topic == topic}
+          <MenuItem
+            label={$t`Remove from my topics`}
+            tooltip={$t`${imp.share.ownerName} keeps it.`}
+            icon={RemoveIcon}
+            onClick={onDelete} />
+        {:else if !readonly}
+          <MenuItem
+            classes="danger"
+            label={$t`Delete topic`}
+            tooltip={$t`Delete topic ${topic.name} including all contents`}
+            icon={TrashIcon}
+            onClick={onDelete} />
+        {/if}
       </ButtonMenu>
     </hbox>
   </hbox>
+  <Popup bind:popupOpen={isMoving} popupAnchor={buttonsE} placement="bottom-end" boundaryElSel="body" topLayer>
+    <TopicPicker moving={topic} onChoose={parent => topic.moveTo(parent)} on:close={() => isMoving = false} />
+  </Popup>
   <Scroll bind:this={scroll} on:scroll={onScroll}>
     <Paper>
       <vbox class="topic-page" flex bind:offsetHeight={pageHeight}>
+        {#if imp?.topic == topic}
+          <ReceivedShareBar {imp} bind:selectedTopic={topic} onMove={() => isMoving = true} />
+        {/if}
         <hbox class="title">
-          <input type="text" bind:value={topic.name}
+          <input type="text" bind:value={topic.name} readonly={readonly}
             on:keydown={event => catchErrors(() => onKeyEnter(event, onTitleEnter))}/>
         </hbox>
         <!-- Only for the sections that have items. Not "Notes" alone. -->
@@ -90,6 +112,12 @@
   import MenuIcon from "lucide-svelte/icons/ellipsis";
   import ExportIcon from "lucide-svelte/icons/file-down";
   import TrashIcon from "lucide-svelte/icons/trash-2";
+  import MoveIcon from "lucide-svelte/icons/folder-input";
+  import RemoveIcon from "lucide-svelte/icons/circle-minus";
+  import TopicPicker from "../Picker/TopicPicker.svelte";
+  import Popup from "../../Shared/Popup.svelte";
+  import ReceivedShareBar from "../Import/ReceivedShareBar.svelte";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import { onKeyEnter, saveBlobAsFile } from "../../Util/util";
   import { catchErrors } from "../../Util/error";
   import { gt, t } from "../../../l10n/l10n";
@@ -104,6 +132,14 @@
 
   let editor: Editor;
   let isMenuOpen = false;
+  let isMoving = false;
+  let buttonsE: HTMLElement;
+
+  $: imports = topic.account.imports;
+  /** Someone shared this topic, or a topic above it, with the user */
+  $: imp = $imports && TopicImport.of(topic);
+  $: readonly = $imp?.readonly;
+  $: editor?.setEditable(!readonly);
 
   $: links = topic.links;
   /** Those that this topic or its subtopics have items for */
@@ -284,7 +320,12 @@
   }
 
   async function onDelete() {
-    if (topic.content.hasItems) {
+    if (imp && imp.topic != topic) {
+      let ok = confirm(gt`Do you want to delete topic ${topic.name} for everyone who shares it, including the page and all its contents?`);
+      if (!ok) {
+        return;
+      }
+    } else if (topic.content.hasItems && !imp) {
       let ok = confirm(gt`Do you want to delete topic ${topic.name}, including the page and all its contents?`);
       if (!ok) {
         return;

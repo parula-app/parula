@@ -3,7 +3,7 @@
 <vbox class="topic-picker" on:keydown|stopPropagation={event => catchErrors(() => onKey(event))}>
   <hbox class="header">
     <hbox class="icon"><TopicIcon size="20px" /></hbox>
-    <hbox class="title">{$t`Add to topic`}</hbox>
+    <hbox class="title">{!onChoose ? $t`Add to topic` : moving ? $t`Move to another topic` : $t`Add to my topics`}</hbox>
     <hbox class="search">
       <SearchField bind:searchTerm placeholder={$t`Find a topic`} autofocus={!appGlobal.isMobile} />
     </hbox>
@@ -82,6 +82,15 @@
     </Splitter>
   </hbox>
   <hbox class="footer">
+    {#if onChoose && selected?.children.some(child => child.name == (moving?.name ?? name) && child != moving)}
+      <hbox class="same-name font-small">
+        <InfoIcon size="16px" />
+        {$t`${selected.name} already has a topic called ${moving?.name ?? name}.`}
+        {#if !moving || TopicImport.of(moving)}
+          {$t`The shared one shows next to it.`}
+        {/if}
+      </hbox>
+    {/if}
     {#if undo}
       <hbox class="undo">
         <hbox class="value">{undo.message}</hbox>
@@ -93,18 +102,28 @@
       label={$t`Cancel`}
       onClick={onClose}
       />
-    <Button
-      label={!selected ? $t`Choose a topic` : linkedTopics.includes(selected) ? $t`Already in ${selected.name}` : $t`Add to ${selected.name}`}
-      classes="filled"
-      disabled={!selected || linkedTopics.includes(selected)}
-      onClick={() => onAdd(selected)}
-      />
+    {#if onChoose}
+      <Button
+        label={isChoosing ? (moving ? $t`Moving…` : $t`Adding…`) : !selected ? $t`Choose a topic` : moving ? $t`Move under ${selected.name}` : $t`Add under ${selected.name}`}
+        classes="filled"
+        disabled={!selected || !isOffered(selected) || isChoosing}
+        onClick={() => onAdd(selected)}
+        />
+    {:else}
+      <Button
+        label={!selected ? $t`Choose a topic` : linkedTopics.includes(selected) ? $t`Already in ${selected.name}` : $t`Add to ${selected.name}`}
+        classes="filled"
+        disabled={!selected || linkedTopics.includes(selected) || !isOffered(selected)}
+        onClick={() => onAdd(selected)}
+        />
+    {/if}
   </hbox>
 </vbox>
 
 <script lang="ts">
   import type { Topic, LinkTarget } from "../../../logic/Topic/Topic";
   import { topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import { rootTopic } from "../../../logic/Topic/TopicAccounts";
   import { appGlobal } from "../../../logic/app";
   import TopicPickerRow from "./TopicPickerRow.svelte";
@@ -118,6 +137,7 @@
   import CollapsedIcon from "lucide-svelte/icons/chevron-right";
   import ExpandedIcon from "lucide-svelte/icons/chevron-down";
   import CloseIcon from "lucide-svelte/icons/x";
+  import InfoIcon from "lucide-svelte/icons/info";
   import { getLocalStorage } from "../../Util/LocalStorage";
   import { onKeyEnter } from "../../Util/util";
   import { catchErrors, showError } from "../../Util/error";
@@ -125,8 +145,14 @@
   import { createEventDispatcher, tick } from "svelte";
   const dispatch = createEventDispatcher<{ close: void }>();
 
-  /** The email, contact etc. that the user adds to topics, or removes from them */
-  export let target: LinkTarget;
+  /** The email, contact etc. that the user adds to topics, or removes from them. null with `onChoose`. */
+  export let target: LinkTarget = null;
+  /** Instead of adding `target`: The user chooses the parent topic for a topic, e.g. one that someone shared with him */
+  export let onChoose: ((parent: Topic) => Promise<void>) | null = null;
+  /** With `onChoose`: The topic that the user moves */
+  export let moving: Topic | null = null;
+  /** With `onChoose`, without `moving`: The name of the topic that the user adds */
+  export let name = "";
 
   let searchTerm = "";
   let selected: Topic | null = null;
@@ -139,21 +165,40 @@
   let undo: { message: string, action: () => Promise<void> } | null = null;
   let listE: HTMLElement;
 
-  $: links = topicLinksTo(target);
-  $: linkedTopics = $links.contents.map(link => link.topic);
+  $: links = target && topicLinksTo(target);
+  $: linkedTopics = $links?.contents.map(link => link.topic) ?? [];
   /** Lower case */
   $: search = searchTerm?.trim();
   let topics = appGlobal.topics;
-  $: found = $topics && search ? rootTopic.descendants.filter(topic => topic.name.toLowerCase().includes(search)) : [];
+  $: found = $topics && search ? rootTopic.descendants.filter(topic => topic.name.toLowerCase().includes(search) && isShown(topic)) : [];
 
   /** IDs of the topics that the user added something to last */
   const recentSetting = getLocalStorage<string[]>("topic.picker.recent", []);
   /** IDs of the topics that the user pinned at the top */
   const pinnedSetting = getLocalStorage<string[]>("topic.picker.pinned", []);
-  $: pinnedTopics = $topics && $pinnedSetting.value.map(id => $topics.find(topic => topic.id == id)).filter(topic => topic);
-  $: recentTopics = $topics && $recentSetting.value.map(id => $topics.find(topic => topic.id == id)).filter(topic => topic && !pinnedTopics.includes(topic));
+  $: pinnedTopics = $topics && $pinnedSetting.value.map(id => $topics.find(topic => topic.id == id)).filter(topic => topic && isShown(topic));
+  $: recentTopics = $topics && $recentSetting.value.map(id => $topics.find(topic => topic.id == id)).filter(topic => topic && isShown(topic) && !pinnedTopics.includes(topic));
   /** Without recent and pinned topics, the tree is open */
   let allOpen = !recentSetting.value.length && !pinnedSetting.value.length;
+  /** With `onChoose`: The topic used last */
+  if (onChoose) {
+    selected = $topics.find(topic => topic.id == recentSetting.value[0] && isShown(topic)) ?? null;
+  }
+  let isChoosing = false;
+
+  /** Whether the user can add to this topic: Not to topics that others shared read-only.
+   * With `onChoose`: not into topics that others shared, and not into the moved topic itself. */
+  function isOffered(topic: Topic): boolean {
+    let imp = TopicImport.of(topic);
+    return onChoose
+      ? !imp && topic != moving && !moving?.descendants.includes(topic)
+      : !imp?.readonly;
+  }
+
+  /** With `onChoose`, only those where the topic can go */
+  function isShown(topic: Topic): boolean {
+    return !onChoose || isOffered(topic);
+  }
 
   /** The topic tree, with the sub-topics of the expanded topics, and the field for a new topic */
   $: rows = $topics && allOpen && treeRows(rootTopic, 0, expanded, newTopic);
@@ -164,7 +209,7 @@
       if (newTopic?.parent == parent && newTopic.position == i) {
         rows.push({ depth });
       }
-      if (children[i]) {
+      if (children[i] && isShown(children[i])) {
         rows.push({ topic: children[i], depth });
         if (expanded.has(children[i]) || newTopic?.parent == children[i]) {
           rows.push(...treeRows(children[i], depth + 1, expanded, newTopic));
@@ -179,6 +224,8 @@
     return {
       selected: topic == selected,
       linked: linkedTopics.includes(topic),
+      readonly: !isOffered(topic),
+      addLabel: moving ? gt`Move` : null,
       pinned: pinnedTopics.includes(topic),
       onSelect: () => onSelect(topic),
       onAdd: () => onAdd(topic),
@@ -227,7 +274,16 @@
   }
 
   async function onAdd(topic: Topic) {
-    await topic.addLink(target);
+    if (onChoose) {
+      isChoosing = true;
+      try {
+        await onChoose(topic);
+      } finally {
+        isChoosing = false;
+      }
+    } else {
+      await topic.addLink(target);
+    }
     recentSetting.value = [topic.id, ...recentSetting.value.filter(id => id != topic.id)].slice(0, 3);
     onClose();
   }
@@ -405,7 +461,8 @@
     gap: 8px;
     padding: 10px 16px;
   }
-  .undo {
+  .undo,
+  .same-name {
     align-items: center;
     gap: 8px;
   }

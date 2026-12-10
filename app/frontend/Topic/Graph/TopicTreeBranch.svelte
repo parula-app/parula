@@ -2,18 +2,25 @@
   <Clickable onClick={onSelect}>
     <hbox class="topic" class:selected={topic == selectedTopic}>
       <hbox class="name">{$topic.name}</hbox>
+      {#if $imp?.topic == topic}
+        <hbox class="shared" title={!$imp.isShared ? $t`No longer shared` : imp.share.canEdit ? $t`Shared by ${imp.share.ownerName} · Can edit` : $t`Shared by ${imp.share.ownerName} · Can view`}>
+          <svelte:component this={$imp.isShared ? UsersIcon : UnlinkIcon} size="14px" />
+        </hbox>
+      {/if}
       <hbox flex />
-      <hbox class="buttons">
-        <RoundButton
-          label={$t`Add sub-topic`}
-          icon={PlusIcon}
-          onClick={() => isAdding = true}
-          iconSize="16px"
-          padding="2px"
-          border={false}
-          classes="plain"
-          />
-      </hbox>
+      {#if !$imp?.readonly}
+        <hbox class="buttons">
+          <RoundButton
+            label={$t`Add sub-topic`}
+            icon={PlusIcon}
+            onClick={() => isAdding = true}
+            iconSize="16px"
+            padding="2px"
+            border={false}
+            classes="plain"
+            />
+        </hbox>
+      {/if}
     </hbox>
   </Clickable>
 
@@ -46,6 +53,9 @@
   import Clickable from "../../Shared/Clickable.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
   import PlusIcon from "lucide-svelte/icons/plus";
+  import UsersIcon from "lucide-svelte/icons/users";
+  import UnlinkIcon from "lucide-svelte/icons/unlink";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import { onKeyEnter } from "../../Util/util";
   import { catchErrors } from "../../Util/error";
   import { assert } from "../../../logic/util/util";
@@ -56,6 +66,9 @@
   export let selectedTopic: Topic;
 
   $: children = topic.children;
+  $: imports = topic.account?.imports;
+  /** Someone shared this topic, or a topic above it, with the user */
+  $: imp = $imports && TopicImport.of(topic);
 
   function onSelect() {
     selectedTopic = topic == rootTopic ? null : topic;
@@ -98,7 +111,12 @@
   .new-child input {
     margin-inline-end: 6px;
   }
-  .buttons {
+  .buttons,
+  .shared {
     align-items: center;
+  }
+  .shared {
+    margin-inline-start: 6px;
+    opacity: 70%;
   }
 </style>
