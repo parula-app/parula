@@ -4,6 +4,7 @@ import { selectedFile } from "./selected";
 import { goTo, openApp } from "../AppsBar/selectedApp";
 import { AppWindow } from "../MainWindow/AppWindow";
 import { openEMailMessage } from "../Mail/open";
+import { EMail } from "../../logic/Mail/EMail";
 import { allAccountsAccount } from "../../logic/Mail/AccountsList/ShowAccounts";
 import { appGlobal } from "../../logic/app";
 import { toCRLFBytes } from "../../logic/Mail/Encryption/MIME";
@@ -43,7 +44,7 @@ export async function openFileInternally(fileContents: Uint8Array, mimeType: str
 async function openEMail(mime: Uint8Array) {
   let folder = allAccountsAccount.inbox; // copy to folder must be a different account
   assert(folder, "Need folder");
-  let email = folder.newEMail();
+  let email = new EMail(folder); // not `newEMail()`, which gives an email in the Sent folder of my first account
   email.mime = toCRLFBytes(mime);
   await email.parseMIME();
   await openEMailMessage(email);

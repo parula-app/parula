@@ -7,10 +7,13 @@ import { getICal } from "../../../../logic/Calendar/ICal/ICalGenerator";
 import { InvitationMessage, InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { DummyCalendarStorage } from "../../../../logic/Calendar/SQL/DummyCalendarStorage";
 import { IMAPAccount } from "../../../../logic/Mail/IMAP/IMAPAccount";
-import type { EMail } from "../../../../logic/Mail/EMail";
+import { allAccountsAccount } from "../../../../logic/Mail/AccountsList/ShowAccounts";
+import { Participant } from "../../../../logic/Calendar/Participant";
+import { EMail } from "../../../../logic/Mail/EMail";
 import { SpecialFolder } from "../../../../logic/Mail/Folder";
 import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
 import { getTagByName } from "../../../../logic/Abstract/Tag";
+import { PersonUID } from "../../../../logic/Abstract/PersonUID";
 import { afterEach, beforeAll, expect, test } from "vitest";
 
 /* The organizer changes a meeting that the user already accepted, and sends
@@ -119,8 +122,9 @@ function setup() {
 type Setup = ReturnType<typeof setup>;
 
 /** The invitation email arrives in the inbox, and we parse it, like `EMail.parseMIME()` does */
-async function receive({ account }: Setup, version: Version): Promise<EMail> {
+async function receive({ account }: Setup, version: Version, from = version.organizer ?? kOrganizer): Promise<EMail> {
   let email = account.getSpecialFolder(SpecialFolder.Inbox).newEMail();
+  email.from = new PersonUID(from);
   let attachment = email.newAttachment();
   attachment.fromFile(new File([invitationICal(version)], "invite.ics", { type: "text/calendar" }));
   email.attachments.add(attachment);
@@ -373,4 +377,88 @@ test("An update without a readable start time leaves the meeting in the calendar
   expect(event.recurrenceRule).toBeTruthy();
   expect(event.location).toEqual("Room 1");
   expect(event.myParticipation).toEqual(InvitationResponse.Accept);
+});
+
+/* RFC 6047 section 3: Only the organizer may change or cancel the meeting, and only the attendee may reply for himself */
+
+test("Somebody else than the organizer cannot cancel the meeting, even with the organizer in the invitation", async () => {
+  let setupResult = await acceptedMeeting();
+  let { event } = setupResult;
+
+  await receive(setupResult, { stamp: "20260904T100000Z", sequence: 3, method: "CANCEL" }, "stranger@example.net");
+
+  expect(event.isCancelled).toBe(false);
+});
+
+test("Somebody else than the organizer cannot change the meeting, even with the organizer in the invitation", async () => {
+  let setupResult = await acceptedMeeting();
+  let { event } = setupResult;
+
+  await receive(setupResult, { stamp: "20260902T100000Z", sequence: 5, location: "Somewhere else", title: "Moved" }, "stranger@example.net");
+
+  expect(event.location).toEqual("Room 1");
+  expect(event.title).toEqual("Planning");
+  expect(event.isMoved).toBe(false);
+  expect(event.myParticipation).toEqual(InvitationResponse.Accept);
+});
+
+test("The organizer's address in another case still cancels the meeting", async () => {
+  let setupResult = await acceptedMeeting();
+  let { event } = setupResult;
+
+  await receive(setupResult, { stamp: "20260904T100000Z", sequence: 3, method: "CANCEL" }, "Chief@Example.COM");
+
+  expect(event.isCancelled).toBe(true);
+});
+
+test("Only the attendee can reply for himself", async () => {
+  let setupResult = setup();
+  let { account, calendar } = setupResult;
+  let event = calendar.newEvent();
+  event.calUID = kCalUID;
+  event.title = "Planning";
+  event.startTime = kStartTime;
+  event.endTime = new Date(kStartTime.getTime() + k1Hour);
+  event.participants.add(new Participant(kMe, "Worker", InvitationResponse.Organizer));
+  event.participants.add(new Participant("guest@example.com", "Guest", InvitationResponse.NoResponseReceived));
+  event.myParticipation = InvitationResponse.Organizer;
+  calendar.events.add(event);
+  let guest = event.participants.find(participant => participant.emailAddress == "guest@example.com");
+  async function reply(from: string, stamp: string) {
+    let email = account.getSpecialFolder(SpecialFolder.Inbox).newEMail();
+    email.from = new PersonUID(from);
+    let ics = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REPLY", "BEGIN:VEVENT", "UID:" + kCalUID, "DTSTAMP:" + stamp,
+      "DTSTART:" + toICalDate(kStartTime), "ORGANIZER:mailto:" + kMe, "ATTENDEE;PARTSTAT=DECLINED:mailto:guest@example.com",
+      "END:VEVENT", "END:VCALENDAR", "",
+    ].join("\r\n");
+    let attachment = email.newAttachment();
+    attachment.fromFile(new File([ics], "reply.ics", { type: "text/calendar" }));
+    email.attachments.add(attachment);
+    await new ICalEMailProcessor().process(email);
+    expect(email.invitationMessage).toEqual(InvitationMessage.ParticipantReply);
+  }
+
+  await reply("stranger@example.net", "20260902T100000Z");
+  expect(guest.response).toEqual(InvitationResponse.NoResponseReceived);
+
+  await reply("Guest@Example.com", "20260903T100000Z");
+  expect(guest.response).toEqual(InvitationResponse.Decline);
+});
+
+test("An opened email file changes nothing in the calendar, even from the organizer", async () => {
+  let setupResult = await acceptedMeeting();
+  let { event } = setupResult;
+  // As `openFileInternally()` does
+  let email = new EMail(allAccountsAccount.inbox);
+  email.mime = new TextEncoder().encode([
+    "From: Chief <" + kOrganizer + ">", "To: Worker <" + kMe + ">", "Subject: Planning", "Message-ID: <cancel.1234@example.com>",
+    "MIME-Version: 1.0", "Content-Type: text/calendar; method=CANCEL; charset=utf-8", "",
+    invitationICal({ stamp: "20260904T100000Z", sequence: 3, method: "CANCEL" }),
+  ].join("\r\n"));
+
+  await email.parseMIME();
+
+  expect(email.invitationMessage).toEqual(InvitationMessage.CancelledEvent);
+  expect(event.isCancelled).toBe(false);
 });

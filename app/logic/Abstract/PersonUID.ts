@@ -88,7 +88,7 @@ export class PersonUID extends Observable {
   }
 
   matches(other: PersonUID): boolean {
-    return other && other.emailAddress == this.emailAddress;
+    return other && other.emailAddress?.toLowerCase() == this.emailAddress?.toLowerCase();
   }
 
   /** The email address does not belong to the end user,
