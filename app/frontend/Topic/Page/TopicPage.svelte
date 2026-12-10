@@ -13,6 +13,17 @@
         iconSize="16px"
         padding="5px"
         />
+      <RoundButton
+        label={$t`Share`}
+        tooltip={isShared ? $t`Shared with other people` : null}
+        icon={ShareIcon}
+        selected={isShared}
+        disabled={!topic.parent && $t`Please share the sub-topics`}
+        onClick={event => { shareAnchor = event.currentTarget as HTMLElement; isShareOpen = !isShareOpen; }}
+        border={false}
+        iconSize="16px"
+        padding="5px"
+        />
       <ButtonMenu bind:isMenuOpen={isMenuOpen}>
         <RoundButton
           slot="control"
@@ -42,6 +53,10 @@
       </ButtonMenu>
     </hbox>
   </hbox>
+  <!-- Outside of the toolbar -->
+  <Popup bind:popupOpen={isShareOpen} popupAnchor={shareAnchor} placement="bottom-end" boundaryElSel="body" topLayer>
+    <SharePopup {topic} on:close={() => isShareOpen = false} />
+  </Popup>
   <Scroll bind:this={scroll} on:scroll={onScroll}>
     <Paper>
       <vbox class="topic-page" flex bind:offsetHeight={pageHeight}>
@@ -88,6 +103,10 @@
   import ButtonMenu from "../../Shared/Menu/ButtonMenu.svelte";
   import MenuItem from "../../Shared/Menu/MenuItem.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
+  import Popup from "../../Shared/Popup.svelte";
+  import SharePopup from "../Share/SharePopup.svelte";
+  import ShareIcon from "../../Shared/ShareIcon.svelte";
+  import { publishedBranch } from "../../../logic/Topic/Share/TopicShare";
   import SaveIcon from "lucide-svelte/icons/save";
   import MenuIcon from "lucide-svelte/icons/ellipsis";
   import ExportIcon from "lucide-svelte/icons/file-down";
@@ -106,6 +125,11 @@
 
   let editor: Editor;
   let isMenuOpen = false;
+  let isShareOpen = false;
+  let shareAnchor: HTMLElement;
+  $: publishedBranches = topic.account.publishedBranches;
+  /** The topic or one of its parents is shared */
+  $: isShared = $publishedBranches && !!publishedBranch(topic);
 
   $: links = topic.links;
   /** Those that this topic or its subtopics have items for */
