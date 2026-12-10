@@ -112,6 +112,10 @@
   import type { ChatAccount } from "../../logic/Chat/ChatAccount";
   import type { PersonUID } from "../../logic/Abstract/PersonUID";
   import { ChatView, selectedChatView } from "./selected";
+  import type { ChatRoom } from "../../logic/Chat/ChatRoom";
+  import type { ChatMessage } from "../../logic/Chat/ChatMessage";
+  import type { Topic } from "../../logic/Topic/Topic";
+  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
   import { selectedTopic } from "../Topic/selected";
   import TopicDropDown from "../Topic/TopicDropDown.svelte";
   import TopicIcon from "../Topic/TopicIcon.svelte";
@@ -128,15 +132,27 @@
   import LoginIcon from "lucide-svelte/icons/key-round";
   import OpenIcon from "lucide-svelte/icons/circle-arrow-right";
   import XIcon from "lucide-svelte/icons/x";
-  import { Collection } from "svelte-collections";
+  import { ArrayColl, Collection } from "svelte-collections";
+  import { catchErrors } from "../Util/error";
   import { t } from "../../l10n/l10n";
   import AccountDropDown from "../Shared/AccountDropDown.svelte";
   import { appGlobal } from "../../logic/app";
 
   export let accounts: Collection<ChatAccount>;
   export let selectedAccount: ChatAccount;
+  /** out: The chats with messages of the selected topic and its subtopics */
+  export let topicRooms = new ArrayColl<ChatRoom>();
 
   $: if (!$hasTopicApp && $selectedChatView == ChatView.Topic) { $selectedChatView = ChatView.Accounts; }
+  $: topicLinks = $selectedTopic?.links;
+  $: $topicLinks, $selectedChatView == ChatView.Topic && catchErrors(() => showTopic($selectedTopic));
+  async function showTopic(topic: Topic | null) {
+    let found = topic ? await topic.linkTargets(TopicLinkType.ChatMessage) : new ArrayColl();
+    if (topic != $selectedTopic) { // User already chose another topic
+      return;
+    }
+    topicRooms = new ArrayColl([...new Set((found.contents as ChatMessage[]).map(message => message.room))]);
+  }
 
   let isButtonMenuOpen = false;
   let dialogOpenPerson = false;

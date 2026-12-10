@@ -1,6 +1,6 @@
 <Splitter name="persons-list" initialRightRatio={4}>
   <vbox flex class="left-pane" slot="left">
-    <PersonsToolbar {persons} bind:selectedAddressbook />
+    <PersonsToolbar {persons} bind:selectedAddressbook bind:topicPersons />
     <PersonsActionToolbar bind:selectedAddressbook {selectedPersons} />
     <PersonsList {persons} bind:selected={$selectedPerson} searchTerm={$globalSearchTerm} bind:selectedPersons />
     <GlobalSearchBar />
@@ -20,9 +20,6 @@
   import type { PersonOrGroup } from "./Person/PersonOrGroup";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
   import { ContactsView, newPerson, selectedContactsView, selectedPerson } from "./Person/Selected";
-  import type { Topic } from "../../logic/Topic/Topic";
-  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
-  import { selectedTopic } from "../Topic/selected";
   import { discardNewPerson } from "./open";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -33,8 +30,7 @@
   import PersonsActionToolbar from "./PersonsActionToolbar.svelte";
   import Scroll from "../Shared/Scroll.svelte";
   import Splitter from "../Shared/Splitter.svelte";
-  import { catchErrors } from "../Util/error";
-  import { ArrayColl, type Collection } from "svelte-collections";
+  import type { ArrayColl, Collection } from "svelte-collections";
   import { onDestroy } from "svelte";
 
   let selectedAddressbook: Addressbook | null = null; /** null = show all */
@@ -50,17 +46,7 @@
     : appGlobal.persons)) as Collection<Person>;
   let selectedPersons: ArrayColl<PersonOrGroup>;
 
-  let topicPersons = new ArrayColl<Person>();
-  $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, $selectedContactsView == ContactsView.Topic && catchErrors(() => showTopic($selectedTopic));
-  /** The contacts of the topic and its subtopics */
-  async function showTopic(topic: Topic | null) {
-    let found = topic ? await topic.linkTargets(TopicLinkType.Person) : new ArrayColl();
-    if (topic != $selectedTopic) { // User already chose another topic
-      return;
-    }
-    topicPersons = found as ArrayColl<Person>;
-  }
+  let topicPersons: Collection<Person>;
 
   // The user goes to another app
   onDestroy(() => {
