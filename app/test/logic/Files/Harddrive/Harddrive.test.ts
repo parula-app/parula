@@ -11,7 +11,7 @@
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 let tempDir: string;
 let homeDir: string;
@@ -88,6 +88,10 @@ beforeAll(async () => {
         }
         await fs.rename(from, to);
       },
+    },
+    path: {
+      dirname: path.dirname,
+      join: path.join,
     },
   };
 
@@ -222,6 +226,24 @@ test("Upload of a file whose name is a path, e.g. from a hostile server, writes 
   expect(await exists(path.join(docsDir, "escaped.txt"))).toBe(false);
   expect(await exists(path.join(docsDir, "Hostile", "sub", "escaped.txt"))).toBe(false);
   expect(await fs.readdir(path.join(docsDir, "Hostile"))).toEqual(["sub"]);
+});
+
+test("Upload of a file with a name from a server writes nothing outside the folder, even if a sanitizer missed something", async () => {
+  let { sanitize } = await import("../../../../../lib/util/sanitizeDatatypes");
+  let dir = await folderWith("Sanitizer bug");
+  let filename = vi.spyOn(sanitize, "filename").mockImplementation(name => name);
+  try {
+    for (let name of ["../escaped.txt", "../../escaped.txt", "sub/../../escaped.txt", "/" + path.join(docsDir, "escaped.txt")]) {
+      let file = dir.newFile(name);
+      file.contents = new Blob(["Evil\n"]);
+      await dir.addFile(file).catch(() => null);
+    }
+  } finally {
+    filename.mockRestore();
+  }
+  expect(await exists(path.join(docsDir, "escaped.txt"))).toBe(false);
+  expect(await exists(path.join(homeDir, "escaped.txt"))).toBe(false);
+  expect(await fs.readdir(path.join(docsDir, "Sanitizer bug"))).toEqual([]);
 });
 
 test("Move a file to another folder", async () => {

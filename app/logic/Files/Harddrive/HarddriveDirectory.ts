@@ -113,6 +113,7 @@ export class HarddriveDirectory extends Directory {
   async addFile(file: File) {
     this.checkChildName(file.name);
     let path = this.childPath(file.name);
+    await HarddriveDirectory.assertInFolder(path, this.path); // The name may come from a server
     await this.account.checkFree(path);
     await file.download();
     let contents = new Uint8Array(await file.contents.arrayBuffer());

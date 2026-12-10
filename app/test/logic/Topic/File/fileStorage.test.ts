@@ -52,6 +52,10 @@ beforeAll(() => {
       }
       return files;
     },
+    path: {
+      dirname: path.dirname,
+      join: path.join,
+    },
   } as any;
 });
 

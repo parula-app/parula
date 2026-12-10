@@ -247,13 +247,16 @@ export class File extends FileOrDirectory {
 
   protected async getLocalFilePath(): Promise<string> {
     filesDir ??= await getFilesDir();
-    let fullDir = `${filesDir}/files/cloud/${this.account.id}`;
+    let accountDir = `${filesDir}/files/cloud/${this.account.id}`;
+    let fullDir = accountDir;
     let dir = sanitize.dirname(this.parent.path, false, "");
     if (dir) {
       fullDir += "/" + dir;
     }
+    let filePath = `${fullDir}/${sanitize.filename(this.name)}`;
+    await File.assertInFolder(filePath, accountDir); // The folder path and the name come from the server
     await appGlobal.remoteApp.fs.mkdir(fullDir, { recursive: true, mode: 0o700 });
-    return `${fullDir}/${sanitize.filename(this.name)}`;
+    return filePath;
   }
 }
 

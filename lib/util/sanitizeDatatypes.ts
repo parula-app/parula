@@ -212,29 +212,18 @@ class Sanitize {
     if (!filename) {
       return haveError("Filename cannot have only punctuation and control characters", unchecked, fallback);
     }
-    const kDeviceNames = ['NUL', 'AUX', 'PRN', 'CON', 'COM', 'LPT', 'COM1', 'LPT1', 'COM2', 'LPT2'];
-    if (filename.length < 5 && kDeviceNames.includes(filename)) {
-      return haveError("Filename cannot be a Windows device name", unchecked, fallback);
+    if (filename == "." || filename == "..") { // also from `../`
+      return haveError("Filename cannot be the folder or its parent", unchecked, fallback);
+    }
+    // Windows opens the device instead of a file, in any case and with any extension, e.g. `nul.txt`.
+    // <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>
+    let device = filename.split(".")[0].trimEnd().toUpperCase();
+    if (["CON", "PRN", "AUX", "NUL"].includes(device) ||
+        ["COM", "LPT"].includes(device.substring(0, 3)) && device.length == 4 && "0123456789\u00B9\u00B2\u00B3".includes(device[3])) {
+      filename = "_" + filename; // Not an error, because it's a normal name on Linux and macOS, e.g. `aux.c`
     }
     // TODO Unix `/dev/`, `/proc/`, `/sys/` etc.
     return filename;
-  }
-
-  /**
-   * The name of a file or folder from another system, e.g. a server, as it is, so that we find the file by that name.
-   * `filename()` is for the names of files that we create.
-   * Only a name with `/` or `\`, control characters or text direction marks, which could make a path elsewhere
-   * or show other text, goes through `filename()`. `.` and `..` aren't names, also not after that, e.g. from `../`.
-   */
-  filenameFromServer(unchecked: string | null | undefined, fallback: string | null | Symbol = throwErrors): string {
-    let name = this.nonemptystring(unchecked, fallback);
-    if (name && Array.from(name).some(char => char < " " || char == "\x7F" || "/\\\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069".includes(char))) {
-      name = this.filename(name, fallback);
-    }
-    if (name == "." || name == "..") {
-      return haveError("Not a file name", unchecked, fallback);
-    }
-    return name;
   }
 
   /** Removes potentially dangerous parts of the directory name,

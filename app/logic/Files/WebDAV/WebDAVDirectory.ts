@@ -97,7 +97,7 @@ export class WebDAVDirectory extends Directory {
   fromDAV(stat: FileStat) {
     let path = sanitize.nonemptystring(stat.filename);
     this.path = path.endsWith("/") ? path : path + "/";
-    this.name = sanitize.filenameFromServer(stat.basename);
+    this.name = sanitize.filename(stat.basename);
     this.etag = sanitize.string(stat.etag, null);
     this.lastMod = sanitize.date(stat.lastmod, new Date());
   }
@@ -105,7 +105,7 @@ export class WebDAVDirectory extends Directory {
   protected async moveOrCopyFilesOnServer(action: "move" | "copy", files: Collection<File>) {
     await this.account.login(false);
     for (let file of files) {
-      let target = this.childPath(file.name);
+      let target = this.childPath(nameOnServer(file.path));
       if (action == "move") {
         await this.account.client.moveFile(file.path, target);
       } else {
@@ -147,7 +147,7 @@ export class WebDAVDirectory extends Directory {
   }
 
   protected async moveFolderOnServer(folder: WebDAVDirectory) {
-    let path = this.childPath(folder.name, true);
+    let path = this.childPath(nameOnServer(folder.path), true);
     await this.account.login(false);
     await this.account.client.moveFile(folder.path, path, { overwrite: false });
     folder.setPath(path);
@@ -167,10 +167,10 @@ export class WebDAVDirectory extends Directory {
   setPath(path: string) {
     this.path = path;
     for (let file of this.files) {
-      file.setPath(this.childPath(file.name));
+      file.setPath(this.childPath(nameOnServer(file.path)));
     }
     for (let dir of this.subDirs) {
-      dir.setPath(this.childPath(dir.name, true));
+      dir.setPath(this.childPath(nameOnServer(dir.path), true));
     }
   }
 
@@ -178,4 +178,10 @@ export class WebDAVDirectory extends Directory {
     await this.account.login(false);
     await this.account.client.deleteFile(this.path);
   }
+}
+
+/** The name of the file or folder on the server, e.g. `b.txt` for `/a/b.txt` and `b` for `/a/b/`.
+ * Server operations need it, because `name` is what `sanitize.filename()` made of it, which may be another file. */
+function nameOnServer(path: string): string {
+  return path.split("/").filter(part => part).pop();
 }

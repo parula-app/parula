@@ -54,6 +54,10 @@ beforeAll(async () => {
     readFile: (filePath: string) => fs.readFile(filePath),
     deleteFile: (filePath: string) => fs.unlink(filePath),
     fs,
+    path: {
+      dirname: path.dirname,
+      join: path.join,
+    },
   } as any;
 
   let users = new v2.SimpleUserManager();

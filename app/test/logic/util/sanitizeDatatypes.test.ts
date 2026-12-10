@@ -142,33 +142,42 @@ test("Strip path separators from filenames, without Unicode regexp support", () 
   }
 });
 
-test("A file name from a server stays as it is, unless it could be a path or show other text", () => {
-  for (let name of ["Q&A: plan (2)?.txt", "Ben's file", "Änderungen.md", "विपणन योजना.md", "My *notes* #1.txt"]) {
-    expect(sanitize.filenameFromServer(name)).toBe(name);
-  }
-  expect(sanitize.filenameFromServer("a/b.txt")).not.toContain("/");
-  expect(sanitize.filenameFromServer("a\\b.txt")).not.toContain("\\");
-  expect(sanitize.filenameFromServer("line\nbreak.txt")).not.toContain("\n");
-  expect(sanitize.filenameFromServer("fake‮txt.exe")).not.toContain("‮");
-  for (let name of [".", "..", "", null]) {
-    expect(() => sanitize.filenameFromServer(name)).toThrow();
-    expect(sanitize.filenameFromServer(name, null)).toBeNull();
+test("A file name from a server loses the characters for a shell, a URL or a path", () => {
+  for (let name of ["$(touch x).txt", "`id`.sh", "a;b|c&d.txt", "<x>.txt", "*?.txt", "a:b.txt", "\"q\".txt", "%2e%2e%2f", "#x", "~x", "a/b", "a\\b", "a\u0000b", "fake\u202Etxt.exe"]) {
+    let safe = sanitize.filename(name);
+    for (let char of ["$", "`", ";", "|", "<", ">", "*", "?", ":", "\"", "%", "#", "~", "/", "\\", "\u0000", "\u202E"]) {
+      expect(safe, name).not.toContain(char);
+    }
   }
 });
 
-test("A file name from a server can't leave its folder", () => {
+test("A file name can't leave its folder", () => {
   for (let name of ["../bin", "/usr/", "a/../b", "a/b", "../../.bashrc", "/etc/x", "..\\bin", "C:\\Windows", "\\\\server\\share", "a\u0000b"]) {
-    let safe = sanitize.filenameFromServer(name);
+    let safe = sanitize.filename(name);
     for (let char of ["/", "\\", "\u0000"]) {
       expect(safe).not.toContain(char);
     }
     expect([".", ".."]).not.toContain(safe);
   }
-  for (let name of ["../", "..\\", "./", "\\..", ".\u0001.", ".\u200E."]) {
-    expect(() => sanitize.filenameFromServer(name)).toThrow();
-    expect(sanitize.filenameFromServer(name, null)).toBeNull();
+  for (let name of [".", "..", "../", "..\\", "./", "\\..", ".\u0001.", ".\u200E.", " .. "]) {
+    expect(() => sanitize.filename(name), name).toThrow();
+    expect(sanitize.filename(name, null)).toBeNull();
   }
-  for (let name of [" file ", ".bashrc", "file.", "..."]) {
-    expect(sanitize.filenameFromServer(name)).toBe(name);
+  for (let name of [".bashrc", "file.", "..."]) {
+    expect(sanitize.filename(name)).toBe(name);
+  }
+});
+
+test("A file name is not a Windows device name, also with an extension or in lower case", () => {
+  for (let name of ["NUL", "nul.txt", "NUL .txt", "con", "Aux.c", "prn.tar.gz", "COM0", "COM3", "com9.log", "LPT5", "lpt9.txt", "COM\u00B9", "LPT\u00B3.txt"]) {
+    let safe = sanitize.filename(name);
+    expect(safe, name).not.toBe(name);
+    expect(safe, name).toContain(name);
+    let device = safe.split(".")[0].trimEnd().toUpperCase();
+    expect(["CON", "PRN", "AUX", "NUL"], name).not.toContain(device);
+    expect(device.length == 4 && ["COM", "LPT"].includes(device.substring(0, 3)), name).toBe(false);
+  }
+  for (let name of ["nullable.txt", "CONTRIBUTING.md", "COM10", "auxiliary.c", "Com.pdf", "LPT.txt"]) {
+    expect(sanitize.filename(name)).toBe(name);
   }
 });
