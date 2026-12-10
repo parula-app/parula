@@ -11,6 +11,7 @@ import { getDatabase } from "../../../../logic/Files/SQL/SQLDatabase";
 import { FakeProtocolServer, newProtocolAddon, setUpBackend } from "../../Mail/Addon/protocolSandbox";
 import sql from "../../../../../lib/rs-sqlite";
 import fs from "node:fs/promises";
+import path from "node:path";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 // The real sandbox needs a browser
@@ -216,5 +217,63 @@ describe("Checks of the data from the addon", () => {
     await expect(good.download()).rejects.toThrow(/no contents/);
     server.listings.set("/", Array.from({ length: 10001 }, (_, i) => ({ name: "f" + i })));
     await expect(root.listContents()).rejects.toThrow(/more than 10000/);
+  });
+
+  test("Hostile names are sanitized for the app and the local copy, and the addon gets its own names back", async () => {
+    let paths = ["/$(touch pwned).txt", "/`id`.txt", "/CON", "/nul.txt", "/COM3.log", "/x:stream.txt", "/a*b?.txt", "/<c|d>.txt",
+      "/evil.exe.", "/~1.txt", "/C:evil.txt", "/%2e%2e.txt", "/" + "y".repeat(255), "/$HOME/`whoami`.txt"];
+    let server = new FakeFilesServer();
+    server.dirs.add("/$HOME/");
+    for (let filePath of paths) {
+      server.addFile(filePath, filePath);
+    }
+    server.addFile("/...", "Only dots");
+    let account = await newAccount(server);
+
+    await account.sync();
+    let root = rootOf(account);
+    let home = root.subDirs.first;
+    await home.listContents();
+
+    let files = [...root.files.contents, ...home.files.contents];
+    expect(files.length).toBe(paths.length);
+    for (let item of [...files, home]) {
+      expect(item.name).not.toMatch(/[\/\\:*?"<>|$`~%\x00-\x1f]|[. ]$/);
+      expect(item.name).not.toMatch(/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i);
+    }
+    expect(files.map(file => file.path).sort()).toEqual(paths.sort());
+    expect(home.path).toBe("/$HOME/");
+    expect(account.dataErrors.length).toBe(1); // "..."
+
+    let accountDir = path.join(await appGlobal.remoteApp.getFilesDir(), "files", "cloud", account.id) + path.sep;
+    for (let file of files) {
+      await file.download();
+      expect(server.callsOf("download").at(-1)[1]).toBe(file.path);
+      expect(await file.contents.text()).toBe(file.path);
+      let localPath = path.resolve(file.filepathLocal);
+      expect(localPath.startsWith(accountDir)).toBe(true);
+      expect(localPath.slice(accountDir.length).split(path.sep).every(name => !name.match(/[:*?"<>|$`~%]|[. ]$/))).toBe(true);
+    }
+  });
+
+  test("Move and copy within the addon use the addon's names, not the sanitized ones, which may be another file", async () => {
+    let server = new FakeFilesServer();
+    server.dirs.add("/Archive/");
+    server.addFile("/a$b.txt", "Moved");
+    server.addFile("/Archive/ab.txt", "Keep me");
+    let account = await newAccount(server);
+    await account.sync();
+    let root = rootOf(account);
+    let archive = root.subDirs.first;
+    await archive.listContents();
+    let file = root.files.first;
+    expect(file.name).not.toContain("$");
+
+    await archive.copyFileHere(file);
+    expect(server.callsOf("upload").at(-1)[1]).toBe("/Archive/a$b.txt");
+    await archive.moveFileHere(file);
+    expect(server.callsOf("move").at(-1).slice(1)).toEqual(["/a$b.txt", "/Archive/a$b.txt"]);
+    expect(new TextDecoder().decode(server.files.get("/Archive/ab.txt").contents)).toBe("Keep me");
+    expect(new TextDecoder().decode(server.files.get("/Archive/a$b.txt").contents)).toBe("Moved");
   });
 });

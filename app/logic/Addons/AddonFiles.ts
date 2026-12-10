@@ -1,4 +1,5 @@
 import { appGlobal } from "../app";
+import { FileOrDirectory } from "../Files/FileOrDirectory";
 import { getConfigDir } from "../util/backend-wrapper";
 import { normalizeRelativePath } from "../util/tar";
 import { Lock } from "../util/flow/Lock";
@@ -46,16 +47,24 @@ export class DesktopAddonFiles extends AddonFiles {
    * Keeps a-z, 0-9 and -, and writes every other character as _ and the hex codes of its bytes. */
   protected fileName(text: string): string {
     // <copied to="AddonProtocols.ts">
-    return text.replace(/[^a-z0-9-]/gu, char =>
+    let name = text.replace(/[^a-z0-9-]/gu, char =>
       [...new TextEncoder().encode(char)].map(byte => "_" + byte.toString(16).padStart(2, "0")).join(""));
     // </copied>
+    return sanitize.filename(name); // Windows device names, e.g. the addon `con`
+  }
+
+  /** @returns The local file for `path` in the package, whose names come from the addon */
+  protected async filePath(version: string, path: string): Promise<string> {
+    let packageDir = `${await this.dir()}/${this.fileName(version)}`;
+    let filepath = `${packageDir}/${normalizeRelativePath(path).split("/").map(name => sanitize.filename(name)).join("/")}`;
+    await FileOrDirectory.assertInFolder(filepath, packageDir);
+    return filepath;
   }
 
   protected async writeFiles(version: string, files: MapColl<string, Uint8Array>): Promise<void> {
-    let packageDir = `${await this.dir()}/${this.fileName(version)}`;
     let createdDirs = new Set<string>();
     for (let [path, contents] of files.entries()) {
-      let filepath = `${packageDir}/${normalizeRelativePath(path)}`;
+      let filepath = await this.filePath(version, path);
       let dir = filepath.substring(0, filepath.lastIndexOf("/"));
       if (!createdDirs.has(dir)) {
         await appGlobal.remoteApp.fs.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -66,7 +75,7 @@ export class DesktopAddonFiles extends AddonFiles {
   }
 
   async readFile(version: string, path: string): Promise<Uint8Array> {
-    let filepath = `${await this.dir()}/${this.fileName(version)}/${normalizeRelativePath(path)}`;
+    let filepath = await this.filePath(version, path);
     return new Uint8Array(await appGlobal.remoteApp.readFile(filepath));
   }
 

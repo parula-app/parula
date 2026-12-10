@@ -4,6 +4,7 @@ import { Addons } from "../../../logic/Addons/Addons";
 import { Addon, AddonState, type AddonRegistration } from "../../../logic/Addons/Addon";
 import { DesktopAddonFiles } from "../../../logic/Addons/AddonFiles";
 import { UserError } from "../../../logic/util/util";
+import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { fullPackageFiles, fullPackageJSON, gzip, kSVG, makeTar, makeTGZ } from "./testPackage";
 import { mkdtempSync } from "node:fs";
 import fsPromises from "node:fs/promises";
@@ -11,6 +12,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ArrayColl, MapColl } from "svelte-collections";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ skipPathCheck: false }));
+vi.mock("../../../logic/util/tar", async importOriginal => {
+  let tar = await importOriginal<typeof import("../../../logic/util/tar")>();
+  return { ...tar, normalizeRelativePath: (path: string) => mocks.skipPathCheck ? path : tar.normalizeRelativePath(path) };
+});
 
 // The sandbox needs a browser. test/logic/Addons/Sandbox tests it.
 vi.mock("../../../logic/Addons/AddonSandbox", () => ({
@@ -34,6 +41,7 @@ beforeAll(() => {
     },
     readFile: (filepath: string) => fsPromises.readFile(filepath),
     fs: fsPromises,
+    path,
   } as any;
 });
 
@@ -51,6 +59,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  mocks.skipPathCheck = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -283,6 +292,51 @@ describe("Files on disk", () => {
       let versions = await fsPromises.readdir(path.join(configDir, "addons", name));
       expect(folded(versions).size).toBe(2);
     }
+  });
+
+  test("Hostile names in the package are sanitized on disk, and the addon reads the files by its own names", async () => {
+    let hostile = ["dist/$(touch pwned).js", "dist/`id`.js", "CON", "dist/nul.js", "COM3.txt", "evil.exe.", "evil.js ",
+      "evil\u202Etxt.exe", "~1.js", "%2e%2e.js", "$HOME/x.js", "#[{^;=}].js"];
+    let files: Record<string, string> = fullPackageFiles();
+    for (let name of hostile) {
+      files[name] = name;
+    }
+    let addons = new Addons();
+    let pkg = await addons.readPackage(makeTGZ({ ...files, "package.json": JSON.stringify(fullPackageJSON()) }), "translate.tgz");
+    let addon = await addons.install(pkg, pkg.manifest.requestedPermissions);
+
+    for (let name of hostile) {
+      expect(new TextDecoder().decode(await addon.readFile(name))).toBe(name);
+    }
+    for (let file of await filesOnDisk()) {
+      for (let name of file.split(path.sep)) {
+        expect(name).not.toMatch(/[:*?"<>|$`~%]|[. ]$/);
+        expect(name).not.toMatch(/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i);
+      }
+    }
+  });
+
+  test("An addon named like a Windows device gets a folder with another name", async () => {
+    let files = new DesktopAddonFiles("con");
+    await files.writeStorage("{}");
+    expect(await fsPromises.readdir(path.join(configDir, "addons"))).not.toContain("con");
+    expect(await files.readStorage()).toBe("{}");
+  });
+
+  test("Package files never land outside the package folder, also if the checks of the names missed something", async () => {
+    mocks.skipPathCheck = true;
+    vi.spyOn(sanitize, "filename").mockImplementation((name: string) => name);
+    await fsPromises.writeFile(path.join(configDir, "secret.txt"), "secret");
+    let files = new DesktopAddonFiles("x");
+    let contents = new MapColl<string, Uint8Array>();
+    contents.set("main.js", new Uint8Array(1));
+    await files.writePackage("1.0.0", contents);
+
+    await expect(files.readFile("1.0.0", "../../../secret.txt")).rejects.toThrow();
+    await expect(files.readFile("1.0.0", "dist/../../../../secret.txt")).rejects.toThrow();
+    contents.set("../../../escape.js", new Uint8Array(1));
+    await expect(files.writePackage("1.0.1", contents)).rejects.toThrow();
+    expect((await fsPromises.readdir(configDir, { recursive: true })).filter(file => file.includes("escape"))).toEqual([]);
   });
 });
 

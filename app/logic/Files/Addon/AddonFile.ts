@@ -10,8 +10,11 @@ export class AddonFile extends File {
     return this.parent?.account;
   }
 
-  /** @param json `FileEntryData` from the addon, unchecked */
-  fromAddon(json: any) {
+  /** @param json `FileEntryData` from the addon, unchecked
+   * @param path The addon's own path, only for requests to the addon */
+  fromAddon(json: any, path: string) {
+    this.setFileName(sanitize.filename(json.name));
+    this.path = path;
     let size = this.account.connection.checkCount(json.size, 0);
     let lastMod = sanitize.date(json.lastMod, new Date());
     if (typeof json.mimetype == "string" && json.mimetype.length <= 100 && /^[\w.+-]+\/[\w.+-]+$/.test(json.mimetype)) {

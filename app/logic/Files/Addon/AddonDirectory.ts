@@ -37,23 +37,22 @@ export class AddonDirectory extends Directory {
       let currentDirs = new Set<AddonDirectory>();
       for (let json of list) {
         try {
-          let name = this.checkName(json?.name);
-          let isDirectory = json.isDirectory === true;
-          let path = this.childPath(name, isDirectory);
+          let isDirectory = json?.isDirectory === true;
+          let path = this.childPath(this.checkName(json?.name), isDirectory);
           if (listedPaths.has(path)) {
             continue;
           }
           listedPaths.add(path);
           if (isDirectory) {
-            let dir = dirsByPath.get(path) ?? this.newDirectory(name);
-            dir.fromAddon(json);
+            let dir = dirsByPath.get(path) ?? this.newDirectory("");
+            dir.fromAddon(json, path);
             if (!dirsByPath.has(path)) {
               this.subDirs.add(dir);
             }
             currentDirs.add(dir);
           } else {
-            let file = filesByPath.get(path) ?? this.newFile(name);
-            file.fromAddon(json);
+            let file = filesByPath.get(path) ?? this.newFile("");
+            file.fromAddon(json, path);
             if (!filesByPath.has(path)) {
               this.files.add(file);
             }
@@ -87,12 +86,15 @@ export class AddonDirectory extends Directory {
     }
   }
 
-  /** @param json `FileEntryData` from the addon, unchecked */
-  fromAddon(json: any) {
+  /** @param json `FileEntryData` from the addon, unchecked
+   * @param path The addon's own path, only for requests to the addon */
+  fromAddon(json: any, path: string) {
+    this.name = sanitize.filename(json.name);
+    this.path = path;
     this.lastMod = sanitize.date(json.lastMod, this.lastMod ?? new Date());
   }
 
-  /** @returns A file name without path. The addon gets it back in paths. */
+  /** @returns The addon's own name for its paths. Unsanitized, so never for a local file. */
   protected checkName(value: unknown): string {
     const kMaxLength = 255;
     let name = this.account.connection.checkText(value, kMaxLength, null);
@@ -106,10 +108,10 @@ export class AddonDirectory extends Directory {
     let connection = this.account.connection;
     for (let file of files) {
       if (action == "move") {
-        await connection.call("move", file.path, this.childPath(file.name));
+        await connection.call("move", file.path, this.childPath(filenameFromPath(file.path)));
       } else {
         await file.download();
-        await connection.call("upload", this.childPath(file.name), new Uint8Array(await file.contents.arrayBuffer()));
+        await connection.call("upload", this.childPath(filenameFromPath(file.path)), new Uint8Array(await file.contents.arrayBuffer()));
       }
     }
     await this.listContents();
@@ -136,4 +138,11 @@ export class AddonDirectory extends Directory {
   async deleteOnServer() {
     await this.account.connection.call("delete", this.path);
   }
+}
+
+/** The addon's name of the file, e.g. `b.txt` for `/a/b.txt`.
+ * Requests to the addon need it, because `name` is what `sanitize.filename()` made of it, which may be another file.
+ * Unsanitized from the addon, so only for requests to the addon, never for a local file. */
+function filenameFromPath(path: string): string {
+  return path.split("/").filter(part => part).pop();
 }
