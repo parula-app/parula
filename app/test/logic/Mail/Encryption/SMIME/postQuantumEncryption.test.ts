@@ -598,8 +598,8 @@ function cmsOf(sendRawMIME: string): Uint8Array {
 }
 
 /** The keys that the user can create, combined with ECDH or ECDSA (recommended), or only ML-KEM or ML-DSA */
-const kNewKEMKeys = ["MLKEM768-ECDH-P256-SHA3-256", "mlKem768"];
-const kNewDSAKeys = ["MLDSA65-ECDSA-P256-SHA512", "mlDsa65"];
+const kNewKEMKeys = ["MLKEM768-ECDH-P384-SHA3-256", "mlKem768"];
+const kNewDSAKeys = ["MLDSA65-ECDSA-P384-SHA512", "mlDsa65"];
 
 const kText = "Grüße aus Köln!";
 

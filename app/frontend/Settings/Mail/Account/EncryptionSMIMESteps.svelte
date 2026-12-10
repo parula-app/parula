@@ -122,9 +122,9 @@
     error = null;
     assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
     if (postQuantum) {
-      key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualMLDSA ? "MLDSA65-ECDSA-P256-SHA512" : "mlDsa65");
-      // The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-256: on the short list of the composite draft (section 10.3) and in CA/B Forum ballot SMC019; X25519 isn't.
-      key.encryptionKey = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualMLKEM ? "MLKEM768-ECDH-P256-SHA3-256" : "mlKem768");
+      key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualMLDSA ? "MLDSA65-ECDSA-P384-SHA512" : "mlDsa65");
+      // The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-384: 192 bits strong, like ML-KEM-768 and ML-DSA-65, and in CA/B Forum ballot SMC019.
+      key.encryptionKey = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualMLKEM ? "MLKEM768-ECDH-P384-SHA3-256" : "mlKem768");
     } else {
       key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress);
     }

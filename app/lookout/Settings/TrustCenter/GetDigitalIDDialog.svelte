@@ -147,8 +147,8 @@
   async function onCreateKey() {
     error = null;
     if (postQuantumSignatures) {
-      // The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-256: on the short list of the composite draft (section 10.3) and in CA/B Forum ballot SMC019; X25519 isn't.
-      key = await createSMIMEKey(identity, useDualMLDSA ? "MLDSA65-ECDSA-P256-SHA512" : "mlDsa65", useDualMLKEM ? "MLKEM768-ECDH-P256-SHA3-256" : "mlKem768");
+      // The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-384: 192 bits strong, like ML-KEM-768 and ML-DSA-65, and in CA/B Forum ballot SMC019.
+      key = await createSMIMEKey(identity, useDualMLDSA ? "MLDSA65-ECDSA-P384-SHA512" : "mlDsa65", useDualMLKEM ? "MLKEM768-ECDH-P384-SHA3-256" : "mlKem768");
     } else {
       key = await createSMIMEKey(identity);
     }

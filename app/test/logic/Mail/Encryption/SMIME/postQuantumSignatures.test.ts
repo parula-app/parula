@@ -114,11 +114,11 @@ describe("Our ML-DSA key", () => {
     let mldsa = PrivateKeyInfo.decode(dsaGenerateKey("mlDsa65"));
     expect(mldsa.privateKeyAlgorithm).toEqual({ algorithm: "mlDsa65", parameters: undefined });
     expect(MLPrivateKey.decode(mldsa.privateKey).type).toBe("seed");
-    let composite = PrivateKeyInfo.decode(dsaGenerateKey("MLDSA65-ECDSA-P256-SHA512"));
-    expect(composite.privateKeyAlgorithm).toEqual({ algorithm: "MLDSA65-ECDSA-P256-SHA512", parameters: undefined });
+    let composite = PrivateKeyInfo.decode(dsaGenerateKey("MLDSA65-ECDSA-P384-SHA512"));
+    expect(composite.privateKeyAlgorithm).toEqual({ algorithm: "MLDSA65-ECDSA-P384-SHA512", parameters: undefined });
     let ecKey = ECPrivateKey.decode(composite.privateKey.subarray(32));
     expect(ecKey.version).toBe(1n);
-    expect(Oid.decode(ecKey.parameters)).toBe("secp256r1");
+    expect(Oid.decode(ecKey.parameters)).toBe("secp384r1");
     expect(ecKey.publicKey).toBeUndefined();
   });
 
@@ -200,7 +200,7 @@ describe("A message that we sign", () => {
     expect(received.signedPublicKeyFingerprint).toBe(dsaKey.fingerprint);
   });
 
-  test.each([["MLDSA65-ECDSA-P256-SHA512", "MLKEM768-ECDH-P256-SHA3-256"], ["mlDsa65", "mlKem768"]])("with our new %s and %s keys, after we added the certificates for their requests, is valid and encrypted to us", async (dsa, kem) => {
+  test.each([["MLDSA65-ECDSA-P384-SHA512", "MLKEM768-ECDH-P384-SHA3-256"], ["mlDsa65", "mlKem768"]])("with our new %s and %s keys, after we added the certificates for their requests, is valid and encrypted to us", async (dsa, kem) => {
     // As the guide creates them: the ML-KEM key hangs off the ML-DSA key
     let dsaKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", dsa);
     let kemKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", kem);
