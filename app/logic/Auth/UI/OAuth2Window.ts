@@ -1,5 +1,6 @@
 import { OAuth2UI } from "./OAuth2UI";
 import { appGlobal } from "../../app";
+import { autoFillLoginPage } from "../LoginAutoFill";
 import { UserCancelled, type URLString } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
 
@@ -30,7 +31,8 @@ export class OAuth2Window extends OAuth2UI {
         }
       },
       // onClosed. After `resolve()`, `reject()` does nothing.
-      async () => reject(new UserCancelled(gt`Login window was closed by user`)));
+      async () => reject(new UserCancelled(gt`Login window was closed by user`)),
+      autoFillLoginPage(this.oAuth2.account));
     this.onAbort = () => reject(new UserCancelled(gt`Login aborted by user`));
     try {
       return await promise;

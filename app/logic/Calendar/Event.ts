@@ -6,6 +6,7 @@ import { OutgoingInvitation } from "./Invitation/OutgoingInvitation";
 import { InvitationResponse, type InvitationResponseInMessage } from "./Invitation/InvitationStatus";
 import type { MailAccount } from "../Mail/MailAccount";
 import type { MeetAccount } from "../Meet/MeetAccount";
+import type { Tag, TaggableObject } from "../Abstract/Tag";
 import { k1DayS, k1HourS, k1MinuteS, myTimezone } from "../util/date";
 import { convertHTMLToText, convertTextToHTML, sanitizeHTML } from "../util/convertHTML";
 import { Observable, notifyChangedAccessor, notifyChangedProperty, notifyChangedObservable } from "../util/Observable";
@@ -14,9 +15,9 @@ import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 import { randomID, AbstractFunction, assert } from "../util/util";
 import { dataError } from "../util/error";
 import { gt } from "../../l10n/l10n";
-import { ArrayColl } from "svelte-collections";
+import { ArrayColl, SetColl } from "svelte-collections";
 
-export class Event extends Observable {
+export class CalEvent extends Observable implements TaggableObject {
   id: string;
   dbID: number;
   /** iCal UID if this is a meeting */
@@ -121,7 +122,7 @@ export class Event extends Observable {
    * Shows whether this is a normal non-recurring event,
    * recurrence master, generated instance, or exception.
    *
-   * | `Event.recurrenceCase` | `Event.parentEvent` | `Event.recurrenceRule` |
+   * | `CalEvent.recurrenceCase` | `CalEvent.parentEvent` | `CalEvent.recurrenceRule` |
    * | ---------------------- | ------------------- | ---------------------- |
    * | Normal                 | without             | without                |
    * | Master                 | without             | with                   |
@@ -139,7 +140,7 @@ export class Event extends Observable {
   /** Links back to the recurring master.
    * Only for RecurrenceCase == Instance or Exception */
   @notifyChangedProperty
-  parentEvent: Event | null = null;
+  parentEvent: CalEvent | null = null;
   /**
    * Only for RecurrenceCase == Exception (or Instance)
    *
@@ -168,7 +169,7 @@ export class Event extends Observable {
    * This is a dynamic collection, and will be updated automatically
    * when the master changes or the recurrence rule changes.
    */
-  readonly instances = new ArrayColl<Event>([this]);
+  readonly instances = new ArrayColl<CalEvent>([this]);
   /**
    * Only for RecurrenceCase == Master
    *
@@ -188,7 +189,7 @@ export class Event extends Observable {
    * `exceptions.get().recurrenceStartTime` contains the time of the
    * normal instance that this exception replaces.
    */
-  readonly exceptions = new ArrayColl<Event>;
+  readonly exceptions = new ArrayColl<CalEvent>;
 
   @notifyChangedProperty
   alarm: Date | null = null;
@@ -209,6 +210,12 @@ export class Event extends Observable {
   /** Files that the organizer attached to the event, e.g. the agenda */
   @notifyChangedObservable
   readonly attachments = new ArrayColl<Attachment>();
+  /** The user's own labels for the event, also for invitations. Exchange calls them categories.
+   * Editing changes them directly, and `save()` saves them with the other changes.
+   * @see addTag() outside of editing
+   * @see Tag */
+  @notifyChangedObservable
+  readonly tags = new SetColl<Tag>();
   @notifyChangedProperty
   myParticipation = InvitationResponse.Unknown;
   /** Only for incoming meetings
@@ -227,7 +234,7 @@ export class Event extends Observable {
    * and to implement full editable offline support.
    * Set be `startEditing()` and `stopEditing()` */
   @notifyChangedProperty
-  unedited: Event | null = null;
+  unedited: CalEvent | null = null;
   /** DTSTAMP when the status was sent that is captured in this object.
    * Used during auto-update to avoid overwriting with older info.
    * We don't need to track local changes, only those sent by others.
@@ -250,7 +257,7 @@ export class Event extends Observable {
   calendar: Calendar;
   readonly storageLock = new Lock();
 
-  constructor(calendar?: Calendar, parentEvent?: Event) {
+  constructor(calendar?: Calendar, parentEvent?: CalEvent) {
     super();
     this.id = randomID();
     this.calendar = calendar;
@@ -388,10 +395,10 @@ export class Event extends Observable {
   }
 
   /** Create a new instance of the same event.
-   * Copy all data of the `original` event into this new Event object.
+   * Copy all data of the `original` event into this new CalEvent object.
    * Not sure why anyone would need this; editing code can use
    * copyEditableFieldsFrom and recurring events need extra care. */
-  copyFrom(original: Event) {
+  copyFrom(original: CalEvent) {
     this.copyEditableFieldsFrom(original);
     this.recurrenceStartTime = original.recurrenceStartTime ? new Date(original.recurrenceStartTime) : null;
     this.recurrenceCase = original.recurrenceCase;
@@ -411,7 +418,7 @@ export class Event extends Observable {
    * to the rest of the series. Does not copy recurrence data; use
    * `confirmAndChangeRecurrenceRule` to update edited recurrence data.
    */
-  copyEditableFieldsFrom(original: Event) {
+  copyEditableFieldsFrom(original: CalEvent) {
     this.copyFromRecurrenceMaster(original);
     this.startTime = original.startTime ? new Date(original.startTime) : null;
     this.endTime = original.endTime ? new Date(original.endTime) : null;
@@ -422,7 +429,7 @@ export class Event extends Observable {
    * Used to update placeholder instances from their recurring master.
    * Copies the event properties that are shared between recurring instances.
    */
-  protected copyFromRecurrenceMaster(original: Event) {
+  protected copyFromRecurrenceMaster(original: CalEvent) {
     this.calUID = original.calUID;
     this.title = original.title;
     this.rawText = original.rawText;
@@ -434,6 +441,7 @@ export class Event extends Observable {
     this.onlineMeetingURL = original.onlineMeetingURL;
     this.participants.replaceAll(original.participants);
     this.attachments.replaceAll(original.attachments);
+    this.tags.replaceAll(original.tags);
     this.myParticipation = original.myParticipation;
     this.isMoved = original.isMoved;
     this.lastUpdateTime = original.lastUpdateTime ? new Date(original.lastUpdateTime) : original.lastUpdateTime;
@@ -470,13 +478,13 @@ export class Event extends Observable {
 
   /** Whether `other` is the same event as this one, either the same object,
    * or the same meeting in another calendar or in an invitation email */
-  isSameUID(other: Event | null | undefined): boolean {
+  isSameUID(other: CalEvent | null | undefined): boolean {
     return this == other || !!this.calUID && this.calUID == other?.calUID;
   }
 
   /** Whether this is a later version of the meeting than `other`,
    * as the organizer sent it. RFC 5546 2.1.5 */
-  isNewerVersionThan(other: Event): boolean {
+  isNewerVersionThan(other: CalEvent): boolean {
     if (this.sequence != other.sequence) {
       return this.sequence > other.sequence;
     }
@@ -488,7 +496,7 @@ export class Event extends Observable {
     return !!this.unedited && !this.matches(this.unedited);
   }
 
-  matches(other: Event): boolean {
+  matches(other: CalEvent): boolean {
     return (
       this.calUID == other.calUID &&
       this.startTime?.getTime() == other.startTime?.getTime() &&
@@ -508,6 +516,8 @@ export class Event extends Observable {
       this.attachments.length == other.attachments.length &&
       (this.attachments.isEmpty || this.attachments.contents.every((aThis, i) =>
         aThis.filename == other.attachments.get(i).filename)) &&
+      this.tags.length == other.tags.length &&
+      this.tags.contents.every(tag => other.tags.contains(tag)) &&
       !this.recurrenceRule == !other.recurrenceRule &&
       (!this.recurrenceRule || this.recurrenceRule.matches(other.recurrenceRule)) &&
       this.exclusions.length == other.exclusions.length &&
@@ -612,6 +622,28 @@ export class Event extends Observable {
       removed.pID && !this.attachments.some(attachment => attachment.pID == removed.pID));
   }
 
+  async addTag(tag: Tag) {
+    this.tags.add(tag);
+    await this.saveTagsUnlessEditing();
+  }
+
+  async removeTag(tag: Tag) {
+    this.tags.remove(tag);
+    await this.saveTagsUnlessEditing();
+  }
+
+  /** While the user edits the event, `save()` saves the tags with the other changes.
+   * Otherwise, save them right away. Also when the user has an invitation open,
+   * because the tags are the user's own, while the organizer owns the rest. */
+  protected async saveTagsUnlessEditing() {
+    if (this.unedited && this.isEditable) {
+      return;
+    }
+    // Closing the opened invitation cancels the editing, which must not undo the saved tags
+    this.unedited?.tags.replaceAll(this.tags);
+    await this.save();
+  }
+
   get isNew(): boolean {
     return !this.dbID;
   }
@@ -686,7 +718,7 @@ export class Event extends Observable {
   /** @param mustExist
    *   When the occurrence was excluded or isn't in the recurrence,
    *   throw (default), or return null. */
-  getOccurrenceByDate(recurrenceStartTime: Date, mustExist = true): Event | null {
+  getOccurrenceByDate(recurrenceStartTime: Date, mustExist = true): CalEvent | null {
     assert(this.recurrenceCase == RecurrenceCase.Master, "Only for master");
     if (this.exclusions.find(date => date.getTime() == recurrenceStartTime.getTime())) {
       assert(!mustExist, "occurrence was already excluded");
@@ -839,7 +871,7 @@ export class Event extends Observable {
   }
 
   /** Delete multiple instances */
-  async makeExclusions(exclusions: Event[]) {
+  async makeExclusions(exclusions: CalEvent[]) {
     this.calendar.events.removeAll(exclusions);
     this.instances.removeAll(exclusions);
     this.exceptions.removeAll(exclusions);
@@ -855,13 +887,13 @@ export class Event extends Observable {
    * Remove the event from the current calendar and
    * add it to the `newCalendar`.
    * If the Calendar Events have different implementations,
-   * re-create the event in the correct Event subclass
+   * re-create the event in the correct CalEvent subclass
    * for the new calendar.
    *
    * Saves the changes to disk.
    *
-   * @returns the new (or same) Event object */
-  async moveToCalendar(newCalendar: Calendar): Promise<Event> {
+   * @returns the new (or same) CalEvent object */
+  async moveToCalendar(newCalendar: Calendar): Promise<CalEvent> {
     if (this.calendar == newCalendar || !newCalendar) {
       return this;
     }

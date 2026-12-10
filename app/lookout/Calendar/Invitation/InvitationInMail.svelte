@@ -15,7 +15,7 @@
     {:catch ex}
       <hbox class="info-bar warning">
         <WarningIcon size={16} />
-        <span>{ex?.message ?? ex}</span>
+        <span class="value">{ex?.message ?? ex}</span>
       </hbox>
     {/await}
   {:else}
@@ -25,7 +25,7 @@
       {:else}
         <InfoIcon size={16} />
       {/if}
-      <span>{statusText}</span>
+      <span class="value">{statusText}</span>
     </hbox>
     {#if conflict == "conflict"}
       <hbox class="info-bar warning">
@@ -54,11 +54,11 @@
     <grid class="details">
       {#if when}
         <ClockIcon size={16} />
-        <span class:cancelled={isCancelled}>{when}</span>
+        <span class="value" class:cancelled={isCancelled}>{when}</span>
       {/if}
       {#if $event.location}
         <LocationIcon size={16} />
-        <span>{$event.location}</span>
+        <span class="value">{$event.location}</span>
       {/if}
       {#if $event.isOnline && $event.onlineMeetingURL}
         <OnlineIcon size={16} />
@@ -78,7 +78,7 @@
 <script lang="ts">
   import { personDisplayName } from "../../../logic/Abstract/PersonUID";
   import type { EMail } from "../../../logic/Mail/EMail";
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Calendar } from "../../../logic/Calendar/Calendar";
   import type { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
   import { InvitationMessage, InvitationResponse, type InvitationResponseInMessage } from "../../../logic/Calendar/Invitation/InvitationStatus";
@@ -152,7 +152,7 @@
     return "invitation";
   }
 
-  function invitationStatusText(message: EMail, incoming: IncomingInvitation | null, myResponse: InvitationResponse, calEvent: Event | null): string {
+  function invitationStatusText(message: EMail, incoming: IncomingInvitation | null, myResponse: InvitationResponse, calEvent: CalEvent | null): string {
     let kind = kindOf(message);
     if (kind == "cancellation") {
       return $t`This meeting has been cancelled by the organizer`;

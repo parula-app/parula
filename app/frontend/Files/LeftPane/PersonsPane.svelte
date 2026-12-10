@@ -17,7 +17,7 @@
   import { Directory } from "../../../logic/Files/Directory";
   import { Person } from "../../../logic/Abstract/Person";
   import { PersonUID } from "../../../logic/Abstract/PersonUID";
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { newSearchEMail } from "../../../logic/Mail/Store/setStorage";
   import { appGlobal } from "../../../logic/app";
   import { selectedPerson } from "../../Contacts/Person/Selected";
@@ -74,7 +74,7 @@
   }
 
   /** Meeting attachments are sorted by the organizer of the meeting */
-  function eventsWithAttachments(): Collection<Event> {
+  function eventsWithAttachments(): Collection<CalEvent> {
     return appGlobal.calendars.flatMap(calendar => calendar.events)
       .filterOnce(event => event.attachments.hasItems);
   }

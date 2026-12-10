@@ -1,7 +1,7 @@
 <vbox class="app-logo">
   <Icon data={logo} size="20px" />
 </vbox>
-<h1>{appName} {appVersion}</h1>
+<h1 class="value">{appName} {appVersion}</h1>
 
 <div>
   <T msg={$t`Copyright 2024 Ben Bucksch, #, and other contributors`}>

@@ -3,7 +3,8 @@ import { EMail } from "../../EMail";
 import { findAllIdentities } from "../../MailIdentity";
 import { EncryptionSystem } from "../enums";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
-import { ContentInfo, EnvelopedData, AuthEnvelopedData, OctetString, RC2CBCParameters, SignedData, algorithmName, type AlgorithmIdentifier } from "./SMIMEASN1";
+import { SMIMEPublicKey } from "./SMIMEPublicKey";
+import { ContentInfo, EnvelopedData, AuthEnvelopedData, KEMRecipientInfo, OctetString, RC2CBCParameters, SignedData, algorithmName, type AlgorithmIdentifier } from "./SMIMEASN1";
 import { decryptAuthEnveloped } from "./SMIMEDecrypt";
 import { rc2Decrypt, tripleDESDecrypt } from "./legacyCiphers";
 import { BlockType, unpadPKCS, decrypt } from "./SMIMERSAES";
@@ -110,13 +111,23 @@ export class SMIMEReadProcessor extends EMailProcessor {
       for (let privateKey of identity.encryptionPrivateKeys) {
         if (privateKey instanceof SMIMEPrivateKey) {
           for (let recipientInfo of recipientInfos) {
-            if (recipientInfo.type != "ktri" ||
-                recipientInfo.value.keyEncryptionAlgorithm.algorithm != "rsaEncryption" ||
-                !privateKey.isRecipient(recipientInfo.value.rid)) {
-              continue;
+            switch (recipientInfo.type) {
+            case "ktri":
+              if (recipientInfo.value.keyEncryptionAlgorithm.algorithm == "rsaEncryption" &&
+                  privateKey.isRecipient(recipientInfo.value.rid)) {
+                let rawKey = await privateKey.decryptKey();
+                return unpadPKCS(decrypt(recipientInfo.value.encryptedKey, rawKey), BlockType.Encrypted);
+              }
+              break;
+            case "ori":
+              if (recipientInfo.value.oriType == "oriKEM") {
+                let kemri = KEMRecipientInfo.decode(recipientInfo.value.oriValue);
+                if (privateKey.isRecipient(kemri.rid)) {
+                  return await privateKey.decryptKEM(kemri);
+                }
+              }
+              break;
             }
-            let rawKey = await privateKey.decryptKey();
-            return unpadPKCS(decrypt(recipientInfo.value.encryptedKey, rawKey), BlockType.Encrypted);
           }
         }
       }
@@ -143,6 +154,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signedFrom = parsed.from?.address;
     let signer = await verifySignedData(signedData, content, email.received);
     email.rememberSigner(signedFrom?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null);
+    await this.rememberContentCiphers(email);
   }
 
   /** Verifies a cleartext message with a detached signature
@@ -166,6 +178,30 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signer = await verifySignedData(signedData, clearText, email.received);
     let innerFrom = (await EMail.getHeadersFromMIME(clearText)).from;
     email.rememberSigner(!innerFrom || innerFrom.address?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null);
+    await this.rememberContentCiphers(email);
+  }
+
+  /** Gives the ciphers that the sender announced in this mail also to the copies of his key
+   * that we already have, if this mail is newer. RFC 8551 section 2.7.1 */
+  protected async rememberContentCiphers(email: EMail) {
+    let signer = email.signedPublicKey;
+    if (!(signer instanceof SMIMEPublicKey)) {
+      return;
+    }
+    let known = email.from.encryptionPublicKey;
+    if (known instanceof SMIMEPublicKey) {
+      known.updateContentCiphers(signer);
+    }
+    let person = email.from.findPerson();
+    let changed = false;
+    for (let key of person?.encryptionPublicKeys ?? []) {
+      if (key instanceof SMIMEPublicKey && key.updateContentCiphers(signer)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      await person.saveLocally();
+    }
   }
 
   /** Replaces the message with the MIME entity extracted from the CMS

@@ -23,7 +23,7 @@
 <NewEventCalendarMenu {calendar} bind:this={newEventMenu} />
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Calendar } from "../../../logic/Calendar/Calendar";
   import { layoutDayRow } from "../../../frontend/Calendar/MonthView/WeekRow";
   import { CalendarActions } from "../CalendarActions";
@@ -39,7 +39,7 @@
 
   export let days: Date[];
   export let firstColumn: number;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   export let calendar: Calendar | null;
   export let group: number;
 

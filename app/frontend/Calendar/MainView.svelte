@@ -21,7 +21,7 @@
 {/if}
 
 <script lang="ts">
-  import type { Event } from "../../logic/Calendar/Event";
+  import type { CalEvent } from "../../logic/Calendar/Event";
   import type { DateInterval } from "./selected";
   import type { CalendarRange } from "./CalendarRange";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -32,7 +32,7 @@
   import type { Collection } from "svelte-collections";
 
   export let start: Date;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   export let dateInterval: DateInterval;
   /** The days that the view shows. Day/Month: The days of the day view */
   export let range: CalendarRange;

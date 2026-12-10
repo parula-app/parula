@@ -84,6 +84,7 @@
             {/each}
           </RibbonMenuButton>
         {/if}
+        <AddToTopicRibbonButton target={selected} disabled={!selected && $t`Select a file or folder first`} />
         <RibbonButton label={$t`Delete`} icon={DeleteIcon}
           onClick={deleteSelected}
           disabled={!selected && $t`Select a file or folder first`}
@@ -175,6 +176,7 @@
   import RenameDialog from "./RenameDialog.svelte";
   import NewFolderDialog from "./NewFolderDialog.svelte";
   import MoveFileDialog from "./MoveFileDialog.svelte";
+  import AddToTopicRibbonButton from "../Topic/AddToTopicRibbonButton.svelte";
   import FileSelector from "../../frontend/Mail/Composer/Attachments/FileSelector.svelte";
   import UploadIcon from "lucide-svelte/icons/upload";
   import NewFolderIcon from "lucide-svelte/icons/folder-plus";

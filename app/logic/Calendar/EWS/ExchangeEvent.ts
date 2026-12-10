@@ -1,6 +1,7 @@
-import { Event } from "../Event";
+import { CalEvent } from "../Event";
+import type { ExchangeMailAccount } from "../../Mail/EWS/ExchangeMailAccount";
 
-export class ExchangeEvent extends Event {
+export class ExchangeEvent extends CalEvent {
   /** The time zone in which the server sent the times of this all-day event.
    * `setAllDayTimeToLocalMidnight()` clears `timezone`, but occurrence dates
    * that the server sends still need the same conversion as the event times. */
@@ -37,6 +38,18 @@ export class ExchangeEvent extends Event {
       return date;
     }
     return new Date(date.toLocaleDateString('lt', { timeZone: this.allDayTimezone }) + "T00:00:00");
+  }
+
+  /** Outlook shows a tag without its color, until the tag is in the category list of the mailbox.
+   * @see ExchangeEMail.addTagOnServer() */
+  async prepareSaveToServer(): Promise<void> {
+    await super.prepareSaveToServer();
+    let account = this.calendar.mainAccount as ExchangeMailAccount;
+    let mailboxTags = account.tagsOfMailbox(this.calendar);
+    for (let tag of this.tags) {
+      mailboxTags.add(tag)
+        .catch(account.errorCallback);
+    }
   }
 
   /** ActiveSync sends the exceptions of an all-day event without the time zone
