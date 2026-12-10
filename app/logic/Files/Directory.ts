@@ -33,6 +33,13 @@ export class Directory extends FileOrDirectory {
   async listContents() {
   }
 
+  /** Lists the contents, unless we have them already, and the server tells us about their changes @see `FileSharingAccount.followsChanges` */
+  async listContentsIfNeeded() {
+    if (!this.account.followsChanges || this.files.isEmpty && this.subDirs.isEmpty) {
+      await this.listContents();
+    }
+  }
+
   async uploadChangedFiles() {
     for (let file of this.files) {
       try {

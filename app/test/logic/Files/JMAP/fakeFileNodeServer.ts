@@ -41,6 +41,8 @@ export class FakeFileNodeServer {
   principals: Record<string, any>[] = [];
   /** Nodes that the user can't see at all, like the parents of shared nodes on Stalwart */
   hidden = new Set<string>();
+  /** For the user, as Stalwart sends them when another user shares a node, adds one to a shared folder, or stops sharing it @see `notifyShare()` */
+  shareNotifications: Record<string, any>[] = [];
   protected nextID = 1;
 
   session(): TJMAPSession {
@@ -154,6 +156,19 @@ export class FakeFileNodeServer {
     return new TextDecoder().decode(this.blobs.get(this.nodes.get(id).blobId));
   }
 
+  /** As Stalwart tells the user that the other user shared the node with them, or stopped sharing it
+   * @returns the new state of the notifications */
+  notifyShare(objectId: string, mayRead: boolean): string {
+    let none = { mayRead: false, mayAddChildren: false, mayRename: false, mayDelete: false, mayModifyContent: false, mayShare: false };
+    let read = { ...none, mayRead: true };
+    this.shareNotifications.push({
+      id: "N" + this.nextID++, created: new Date().toISOString(), changedBy: { principalId: kSharedAccountID, name: "bob" },
+      objectType: "FileNode", objectAccountId: kSharedAccountID, objectId,
+      oldRights: mayRead ? none : read, newRights: mayRead ? read : none, name: "",
+    });
+    return "n" + this.shareNotifications.length;
+  }
+
   find(name: string, parentId: string | null = null): Node | undefined {
     return [...this.nodes.values()].find(node => node.name == name && node.parentId == parentId);
   }
@@ -246,6 +261,15 @@ export class FakeFileNodeServer {
         list: this.principals.filter(principal => ids.includes(principal.id)),
         notFound: ids.filter(id => !this.principals.some(principal => principal.id == id)),
       };
+    }
+    if (method == "ShareNotification/get") {
+      let ids: string[] = args.ids ?? this.shareNotifications.map(notification => notification.id);
+      return { accountId: kAccountID, state: "n" + this.shareNotifications.length, list: this.shareNotifications.filter(notification => ids.includes(notification.id)), notFound: [] };
+    }
+    if (method == "ShareNotification/changes") {
+      let since = parseInt(args.sinceState.substring(1));
+      return { accountId: kAccountID, oldState: args.sinceState, newState: "n" + this.shareNotifications.length, hasMoreChanges: false,
+        created: this.shareNotifications.slice(since).map(notification => notification.id), updated: [], destroyed: [] };
     }
     let visible = (id: string) => this.nodes.has(id) && !this.hidden.has(id);
     if (method == "FileNode/get") {

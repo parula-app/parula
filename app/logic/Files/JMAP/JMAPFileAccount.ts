@@ -211,6 +211,48 @@ export class JMAPFileAccount extends FileSharingAccount {
     }
   }
 
+  /** The push tells us about the changes since the state that we have, so the folders that we listed stay up to date. @see `JMAPAccount.startPushListener()` */
+  get followsChanges(): boolean {
+    return !!this.mainAccount && this.jmapAccount.syncState.has("FileNode");
+  }
+
+  /** Another user shared the node with us, or stopped sharing it. Called by the `ShareNotification` of the push.
+   * Stalwart also sends one for each node that they add to a shared folder or remove from it.
+   * Its `FileNode/changes` doesn't report the nodes that we may no longer read, nor a new share in a folder that we can't see.
+   * @param mayRead false: We may no longer read it */
+  async shareChanged(nodeID: string, mayRead: boolean) {
+    await this.jmapAccount.ensureLoggedIn(); // Also at the start of the app, before our `syncOnStartup()`
+    await this.readFromDB();
+    if (!mayRead) {
+      await this.removedOnServer([nodeID]);
+      return;
+    }
+    await this.fetchChanges();
+    if (this.findNode(nodeID)) {
+      return;
+    }
+    let response = await this.jmapAccount.makeSingleCall("FileNode/get", {
+      accountId: this.jmapAccount.accountID,
+      ids: [nodeID],
+      fetchParents: true,
+    }) as TJMAPGetResponse<TJMAPFileNode>;
+    let byID = new Map(response.list.map(json => [json.id, json]));
+    let json = byID.get(nodeID);
+    let ancestorID = json?.parentId;
+    for (let i = 0; ancestorID && !this.findDirectory(ancestorID) && i <= byID.size; i++) {
+      ancestorID = byID.get(ancestorID)?.parentId;
+    }
+    if (!json || ancestorID) {
+      return; // In a shared folder that we know, in a folder that the user did not open yet. `listContents()` will get it.
+    }
+    // A new share. It's at our top level, like the others. @see `listChildren()`
+    let hiddenID = sanitize.alphanumdash(json.parentId, null);
+    if (hiddenID) {
+      this.hiddenDirIDs.add(hiddenID);
+    }
+    await this.applyServerNode(json);
+  }
+
   /** For the first sync, and after the server could not tell us the changes:
    * Lists again all directories that we have */
   protected async listKnownDirectories() {
@@ -529,7 +571,17 @@ export class JMAPFileAccount extends FileSharingAccount {
     // <compat for="Stalwart" reason="Doesn't send `principals:owner`. Its account ID is the principal ID.">
     let ownerID = sanitize.alphanumdash(this.jmapAccount.accountCapabilities["urn:ietf:params:jmap:principals:owner"]?.principalId, this.jmapAccount.accountID);
     // </compat>
-    let { nodes } = await this.listChildren(null);
+    // Our top level, which `shareChanged()` keeps up to date. Only our rights may have changed.
+    let ids = [...this.rootDir.subDirs, ...this.rootDir.files].map(node => node.nodeID);
+    let nodes: TJMAPFileNode[] = [];
+    let pageSize = this.jmapAccount.maxObjectsInGet;
+    for (let i = 0; i < ids.length; i += pageSize) {
+      let response = await this.jmapAccount.makeSingleCall("FileNode/get", {
+        accountId: this.jmapAccount.accountID,
+        ids: ids.slice(i, i + pageSize),
+      }) as TJMAPGetResponse<TJMAPFileNode>;
+      nodes.push(...response.list);
+    }
     let shares: ReceivedShare[] = [];
     for (let json of nodes) {
       try {
