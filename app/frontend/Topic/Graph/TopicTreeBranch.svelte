@@ -1,28 +1,33 @@
 <vbox>
-  <Clickable onClick={onSelect}>
-    <hbox class="topic" class:selected={topic == selectedTopic}>
-      <hbox class="name">{$topic.name}</hbox>
-      {#if $imp?.topic == topic}
-        <hbox class="shared" title={!$imp.isShared ? $t`No longer shared` : imp.share.canEdit ? $t`Shared by ${imp.share.ownerName} · Can edit` : $t`Shared by ${imp.share.ownerName} · Can view`}>
-          <svelte:component this={$imp.isShared ? UsersIcon : UnlinkIcon} size="14px" />
-        </hbox>
-      {/if}
-      <hbox flex />
-      {#if !$imp?.readonly}
-        <hbox class="buttons">
-          <RoundButton
-            label={$t`Add sub-topic`}
-            icon={PlusIcon}
-            onClick={() => isAdding = true}
-            iconSize="16px"
-            padding="2px"
-            border={false}
-            classes="plain"
-            />
-        </hbox>
-      {/if}
-    </hbox>
-  </Clickable>
+  <hbox class="row">
+    <Clickable onClick={onSelect}>
+      <hbox class="topic" class:selected={topic == selectedTopic}>
+        <hbox class="name">{$topic.name}</hbox>
+        {#if $imp?.topic == topic}
+          <hbox class="shared" title={!$imp.isShared ? $t`No longer shared` : imp.share.canEdit ? $t`Shared by ${imp.share.ownerName} · Can edit` : $t`Shared by ${imp.share.ownerName} · Can view`}>
+            <svelte:component this={$imp.isShared ? UsersIcon : UnlinkIcon} size="14px" />
+          </hbox>
+        {/if}
+        <hbox flex />
+        {#if !$imp?.readonly}
+          <hbox class="buttons">
+            <RoundButton
+              label={$t`Add sub-topic`}
+              icon={PlusIcon}
+              onClick={() => isAdding = true}
+              iconSize="16px"
+              padding="2px"
+              border={false}
+              classes="plain"
+              />
+          </hbox>
+        {/if}
+      </hbox>
+    </Clickable>
+    {#if $imp?.topic == topic && !$imp.isShared}
+      <hbox class="gone font-small">{$t`No longer shared`}</hbox>
+    {/if}
+  </hbox>
 
   <vbox class="children">
     {#each $children.each as child}
@@ -118,5 +123,12 @@
   .shared {
     margin-inline-start: 6px;
     opacity: 70%;
+  }
+  .row {
+    align-items: center;
+  }
+  .gone {
+    margin-inline-start: 8px;
+    opacity: 60%;
   }
 </style>
