@@ -64,11 +64,11 @@
   /** The chats with messages of the topic
    * @param withSubtopics Also those with messages of the subtopics, like the topic page */
   async function showTopic(topic: Topic | null, withSubtopics: boolean) {
-    let messages = topic ? await topic.linkTargets(TopicLinkType.ChatMessage, withSubtopics) : new ArrayColl();
+    let found = topic ? await topic.linkTargets(TopicLinkType.ChatMessage, withSubtopics) : new ArrayColl();
     if (topic != $selectedTopic) { // User already chose another topic
       return;
     }
-    topicRooms = new ArrayColl([...new Set((messages.contents as ChatMessage[]).map(message => message.room))]);
+    topicRooms = new ArrayColl([...new Set((found.contents as ChatMessage[]).map(message => message.room))]);
   }
 
   $: $selectedRoom && catchErrors(loadMessages)

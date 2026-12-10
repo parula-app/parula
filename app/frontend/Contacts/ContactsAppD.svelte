@@ -55,11 +55,11 @@
   $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.Person]));
   /** @param withSubtopics Also the contacts of the subtopics, like the topic page */
   async function showTopic(topic: Topic | null, withSubtopics: boolean) {
-    let persons = topic ? await topic.linkTargets(TopicLinkType.Person, withSubtopics) : new ArrayColl();
+    let found = topic ? await topic.linkTargets(TopicLinkType.Person, withSubtopics) : new ArrayColl();
     if (topic != $selectedTopic) { // User already chose another topic
       return;
     }
-    topicPersons = persons as ArrayColl<Person>;
+    topicPersons = found as ArrayColl<Person>;
   }
 
   // The user goes to another app
