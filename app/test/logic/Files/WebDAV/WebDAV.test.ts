@@ -364,6 +364,35 @@ test("Move a folder into another folder on the server, with its contents, but do
   expect(await namesOnServer("/Folder target/Moving folder")).toEqual(["inside.txt"]);
 });
 
+test("Move, copy and rename a file on the server, but don't overwrite", async () => {
+  let root = account.rootDirs.first;
+  let target = await root.createSubDirectory("File target");
+  await verify.putFileContents("/File target/taken.txt", "Stays\n");
+  await verify.putFileContents("/taken.txt", "Moving\n");
+  await verify.putFileContents("/other.txt", "Other\n");
+  let file = async (name: string) => {
+    await root.listContents();
+    return root.files.find(f => f.name == name);
+  };
+
+  await expect(target.moveFilesHere(new ArrayColl([await file("taken.txt")]))).rejects.toThrow();
+  await expect((await file("other.txt")).rename("taken.txt")).rejects.toThrow();
+  expect(await verify.getFileContents("/File target/taken.txt", { format: "text" })).toBe("Stays\n");
+  expect(await verify.getFileContents("/taken.txt", { format: "text" })).toBe("Moving\n");
+  expect(await verify.getFileContents("/other.txt", { format: "text" })).toBe("Other\n");
+
+  // The test server copies over the file also with `Overwrite: F`. Real servers refuse, as RFC 4918 says.
+  let overwrite: string;
+  server.beforeRequest((ctx: any, next: () => void) => {
+    if (ctx.request.method == "COPY") {
+      overwrite = ctx.headers.find("overwrite");
+    }
+    next();
+  });
+  await target.copyFilesHere(new ArrayColl([await file("taken.txt")])).catch(() => {});
+  expect(overwrite).toBe("F");
+});
+
 test("Replace the contents of a file, and send the time of the change", async () => {
   let root = account.rootDirs.first;
   await verify.putFileContents("/replaced.txt", "Before\n");

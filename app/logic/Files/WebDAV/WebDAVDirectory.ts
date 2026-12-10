@@ -107,9 +107,9 @@ export class WebDAVDirectory extends Directory {
     for (let file of files) {
       let target = this.childPath(filenameFromPath(file.path));
       if (action == "move") {
-        await this.account.client.moveFile(file.path, target);
+        await this.account.client.moveFile(file.path, target, { overwrite: false });
       } else {
-        await this.account.client.copyFile(file.path, target);
+        await this.account.client.copyFile(file.path, target, { overwrite: false });
       }
     }
     await this.listContents();

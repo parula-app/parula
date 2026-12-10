@@ -143,7 +143,7 @@ export class WebDAVFile extends File {
   async renameOnServer(newName: string) {
     let renamedPath = this.parent.childPath(newName);
     await this.account.login(false);
-    await this.account.client.moveFile(this.path, renamedPath);
+    await this.account.client.moveFile(this.path, renamedPath, { overwrite: false });
     this.setPath(renamedPath);
     await this.parent.listContents();
   }
