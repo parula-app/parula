@@ -171,7 +171,7 @@
     if (loadingTopic != topic) {
       return;
     }
-    let linksOf = (each: Topic) => each.links.contents.filter(link => link.type == type);
+    let linksOf = (each: Topic) => each.links.contents.filter(link => link.isInSection(type));
     groups = (subtopics == "combined"
       ? [{ topic: loadingTopic, links: topics.flatMap(linksOf).filter((link, i, all) => all.findIndex(other => other.targetID == link.targetID) == i) }]
       : topics.map(each => ({ topic: each, links: linksOf(each) }))
