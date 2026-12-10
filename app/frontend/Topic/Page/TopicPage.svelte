@@ -200,6 +200,9 @@
 
   function onScroll(event: UIEvent) {
     let scrollE = event.target as HTMLElement;
+    if (!scrollE.isConnected) {
+      return; // closed right after a scroll, before the browser sent its event
+    }
     if (restoreScrollTop == null) {
       scrollPositions.set(topic, scrollE.scrollTop);
     }
