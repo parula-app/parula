@@ -65,7 +65,7 @@
 
 <script lang="ts">
   import type { Person } from "../../../logic/Abstract/Person";
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { appGlobal } from "../../../logic/app";
   import { shownCalendarEvents } from "../../../frontend/Calendar/selected";
   import { openEvent } from "../../../frontend/Calendar/open";
@@ -96,7 +96,7 @@
     agendaEvents.replaceAll(shownCalendarEvents.contents.filter(isInAgenda));
   }
 
-  function isInAgenda(event: Event): boolean {
+  function isInAgenda(event: CalEvent): boolean {
     let start = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), selectedDay.getDate());
     let end = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), selectedDay.getDate() + kAgendaDays);
     return event.startTime < end && event.endTime > start;

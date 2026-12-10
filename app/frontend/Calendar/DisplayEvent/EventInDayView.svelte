@@ -30,7 +30,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { openEvent } from "../open";
   import { appGlobal } from "../../../logic/app";
   import DayViewGrid from "../DayView/DayViewGrid.svelte";
@@ -42,7 +42,7 @@
   import { t } from "../../../l10n/l10n";
   import { ArrayColl } from "svelte-collections";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let showHours = 4;
 
   $: calendarStart = new Date($event?.startTime?.getTime());
