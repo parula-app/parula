@@ -472,6 +472,31 @@ test("The local copy of a file stays in the folder of the account, even if a san
   expect(await fs.readdir(localDir)).toEqual(["files"]);
 });
 
+test("A local path from the database stays in the folder of the account, even if a sanitizer missed something", async () => {
+  let { SQLFile } = await import("../../../../logic/Files/SQL/SQLFile");
+  let { sanitize } = await import("../../../../../lib/util/sanitizeDatatypes");
+  let root = account.rootDirs.first;
+  let accountFolder = path.join(localDir, "files", "cloud", String(account.id)) + path.sep;
+  async function expectInFolder(pathLocal: string) {
+    let row = { name: "x.txt", path: "/x.txt", pathLocal, size: 1, mimetype: "text/plain", lastMod: 1, lastModOnServer: 1, syncState: null, serverURL: null, json: "{}" };
+    let file = root.newFile("x.txt");
+    await SQLFile.readRow(row, file).catch(() => null);
+    expect(file.filepathLocal == null || path.resolve(file.filepathLocal).startsWith(accountFolder), pathLocal).toBe(true);
+  }
+  let hostile = ["../../../escaped", "/../../x", "a/../../../x", "..", "..\\..\\x", "/etc/passwd", "//etc/passwd"];
+  for (let pathLocal of hostile) {
+    await expectInFolder(pathLocal);
+  }
+  let dirname = vi.spyOn(sanitize, "dirname").mockImplementation(name => name);
+  try {
+    for (let pathLocal of hostile) {
+      await expectInFolder(pathLocal);
+    }
+  } finally {
+    dirname.mockRestore();
+  }
+});
+
 test("The check of local paths also works for the paths of Windows", async () => {
   let { appGlobal } = await import("../../../../logic/app");
   let remotePath = appGlobal.remoteApp.path;

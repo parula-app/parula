@@ -39,7 +39,7 @@
         label-should={$t`Open with ${"PhotoShop"}`}
         tooltip={$t`Open with a local application on your computer`}
         >
-        <FileIcon ext={$file.ext} localFilePath={$file.path} size={20} slot="icon" />
+        <FileIcon ext={$file.ext} localFilePath={$file.filepathLocal} size={20} slot="icon" />
       </Button>
       <RoundButton
         onClick={() => openFileInCloudApp(file)}
