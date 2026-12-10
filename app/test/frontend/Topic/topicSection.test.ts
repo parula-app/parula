@@ -8,8 +8,8 @@ import { filesMustangApp } from "../../../frontend/Files/FilesMustangApp";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
 import type { Topic } from "../../../logic/Topic/Topic";
-import TopicPersonsSection from "../../../frontend/Topic/Link/TopicPersonsSection.svelte";
-import TopicFilesSection from "../../../frontend/Topic/Link/TopicFilesSection.svelte";
+import TopicPersons from "../../../frontend/Topic/Link/TopicPersons.svelte";
+import TopicFiles from "../../../frontend/Topic/Link/TopicFiles.svelte";
 import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount } from "svelte";
@@ -42,7 +42,7 @@ beforeEach(async () => {
 function mountContacts(): HTMLElement {
   let target = document.createElement("div");
   document.body.append(target);
-  mount(TopicPersonsSection, { target, props: { topic: project, app: contactsMustangApp } });
+  mount(TopicPersons, { target, props: { topic: project, app: contactsMustangApp } });
   flushSync();
   return target;
 }
@@ -96,7 +96,7 @@ test("Without contacts, only a button to add contacts, also several at once", as
   let empty = await project.newChild("Empty");
   let target = document.createElement("div");
   document.body.append(target);
-  mount(TopicPersonsSection, { target, props: { topic: empty, app: contactsMustangApp, hasItems: false } });
+  mount(TopicPersons, { target, props: { topic: empty, app: contactsMustangApp, hasItems: false } });
   flushSync();
   expect(target.querySelector(".header")).toBeNull();
   button(target, "People").click();
@@ -152,7 +152,7 @@ test("The Files section has the folders and files of the topic", async () => {
     await project.addLink(offer);
     let target = document.createElement("div");
     document.body.append(target);
-    mount(TopicFilesSection, { target, props: { topic: project, app: filesMustangApp } });
+    mount(TopicFiles, { target, props: { topic: project, app: filesMustangApp } });
     flushSync();
     await waitFor(() => target.textContent.includes("Floor plans"));
     expect(target.textContent).toContain("Offer");

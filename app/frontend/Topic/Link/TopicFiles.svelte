@@ -1,30 +1,37 @@
-<!-- In the view that the user chose in the Files app.
+<!-- The files and folders of the topic, in the view that the user chose in the Files app.
   `Scroll` in the list needs a height. -->
-{#if links.length}
-  <vbox class="files" style="height: {filesView == "gallery" ? 250 : Math.min(links.length, 8) * 24 + 40}px">
-    {#if filesView == "gallery"}
-      <Gallery {files} {dirs} />
-    {:else}
-      <FilesList {files} {dirs} />
-    {/if}
-  </vbox>
-{/if}
+<TopicSection {topic} type={TopicLinkType.File} {app} bind:expanded {hasItems} let:links>
+  {@const files = new ArrayColl<File>(links.map(link => link.target).filter(target => target instanceof File))}
+  {@const dirs = new ArrayColl<Directory>(links.map(link => link.target).filter(target => target instanceof Directory))}
+  {#if links.length}
+    <vbox class="files" style="height: {filesView == "gallery" ? 250 : Math.min(links.length, 8) * 24 + 40}px">
+      {#if filesView == "gallery"}
+        <Gallery {files} {dirs} />
+      {:else}
+        <FilesList {files} {dirs} />
+      {/if}
+    </vbox>
+  {/if}
+</TopicSection>
 
 <script lang="ts">
-  import type { FileLink } from "../../../logic/Topic/Link/FileLink";
+  import type { Topic } from "../../../logic/Topic/Topic";
+  import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
+  import type { MustangApp } from "../../AppsBar/MustangApp";
   import { File } from "../../../logic/Files/File";
   import { Directory } from "../../../logic/Files/Directory";
+  import TopicSection from "./TopicSection.svelte";
   import FilesList from "../../Files/FilesList/FilesList.svelte";
   import Gallery from "../../Files/Gallery/Gallery.svelte";
   import { getLocalStorage } from "../../Util/LocalStorage";
   import { ArrayColl } from "svelte-collections";
 
-  /** Links to files and folders that we found */
-  export let links: FileLink[];
+  export let topic: Topic;
+  export let app: MustangApp;
+  /** in/out */
+  export let expanded = true;
+  export let hasItems = true;
 
   const filesViewSetting = getLocalStorage("files.view", "table");
   $: filesView = $filesViewSetting.value;
-
-  $: files = new ArrayColl<File>(links.map(link => link.target).filter(target => target instanceof File));
-  $: dirs = new ArrayColl<Directory>(links.map(link => link.target).filter(target => target instanceof Directory));
 </script>
