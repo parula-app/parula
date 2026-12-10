@@ -36,16 +36,23 @@
     {#each nodes as node (node.id)}
       {@const pos = $anim[node.id]}
       {#if pos}
+        {@const imp = TopicImport.of(node.topic)}
         <g class="gc-node gc-{node.level}"
           class:gc-highlighted={node.topic == highlightTopic}
           transform="translate({Math.round(pos.x)},{Math.round(pos.y)})"
           style="cursor: {node.clickable ? 'pointer' : 'default'}; opacity: {pos.opacity}"
           on:click={() => node.clickable && catchErrors(() => onNodeClick(node))}
         >
-          <title>{node.topic.name}</title>
+          <title>{imp?.topic == node.topic ? gt`${node.topic.name}, shared by ${imp.share.ownerName}` : node.topic.name}</title>
           <circle class="gc-fill" r={pos.r} />
           <circle class="gc-halo" r={pos.r} />
           <circle class="gc-ring" r={pos.r} />
+          {#if imp?.topic == node.topic && !node.isAddButton}
+            <g class="gc-shared" transform="translate({Math.round(pos.r * 0.7)},{Math.round(-pos.r * 0.7)})">
+              <circle r="9" />
+              <UsersIcon x="-6" y="-6" size="12" />
+            </g>
+          {/if}
         </g>
       {/if}
     {/each}
@@ -77,7 +84,10 @@
   import { cubicOut } from "svelte/easing";
   import { Topic } from "../../../logic/Topic/Topic";
   import { rootTopic } from "../../../logic/Topic/TopicAccounts";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
+  import UsersIcon from "lucide-svelte/icons/users";
   import { catchErrors } from "../../Util/error";
+  import { gt } from "../../../l10n/l10n";
 
   export let selectedTopic: Topic;
   /** The subtopic that the page is scrolled to. It's highlighted, and `selectedTopic` stays in the center. */
@@ -567,5 +577,11 @@
   }
   .graph-container :global(.gc-add .gc-label) {
     fill: var(--gc-c2);
+  }
+  .graph-container :global(.gc-shared circle) {
+    fill: var(--gc-c0);
+  }
+  .graph-container :global(.gc-shared svg) {
+    color: white;
   }
 </style>

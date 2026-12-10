@@ -1,5 +1,5 @@
-<hbox class="link" class:not-found={!link.target}>
-  <Clickable onClick={onOpen} disabled={!link.target}>
+<hbox class="link" class:not-found={!link.target && !content}>
+  <Clickable onClick={onOpen} disabled={!link.target && !content} tooltip={imp && !link.target && !content ? $t`Not shared` : null}>
     <hbox class="target">
       <svelte:component this={icon} size="16px" />
       <hbox class="name">{link.name}</hbox>
@@ -8,12 +8,14 @@
       {/if}
     </hbox>
   </Clickable>
-  <Button plain
-    label={$t`Remove from topic`}
-    icon={RemoveIcon}
-    iconOnly
-    onClick={() => link.topic.removeLink(link)}
-    />
+  {#if !imp?.readonly}
+    <Button plain
+      label={$t`Remove from topic`}
+      icon={RemoveIcon}
+      iconOnly
+      onClick={() => link.topic.removeLink(link)}
+      />
+  {/if}
 </hbox>
 
 <script lang="ts">
@@ -34,6 +36,9 @@
   import FolderIcon from "lucide-svelte/icons/folder";
   import RemoveIcon from "lucide-svelte/icons/x";
   import { getDateTimeString } from "../../../logic/util/date";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
+  import type { File } from "../../../logic/Files/File";
+  import { openFileInternally } from "../../Files/open";
   import { t } from "../../../l10n/l10n";
 
   /** A link to a contact, event or chat message, or a link whose target we did not find */
@@ -48,9 +53,24 @@
     [TopicLinkType.Folder]: FolderIcon,
   };
   $: icon = kIcons[link.type];
+  /** Someone shared the topic with the user */
+  $: imp = TopicImport.of(link.topic);
+  /** The copy of the email, contact etc. that the other user shared with the topic, if the user doesn't have it */
+  let content: File | null = null;
+  $: imp && !link.target && findContent(imp)
+    .catch(console.error);
+  async function findContent(imp: TopicImport) {
+    content = await imp.linkContent(link);
+  }
 
-  function onOpen() {
+  async function onOpen() {
     let target = link.target;
+    if (!target && link.type == TopicLinkType.EMail) {
+      await content.download();
+      await openFileInternally(new Uint8Array(await content.contents.arrayBuffer()), "message/rfc822");
+    } else if (!target) {
+      await content.openOSApp();
+    }
     if (target instanceof Person) {
       openPersonFromOtherApp(target);
     } else if (target instanceof CalEvent) {

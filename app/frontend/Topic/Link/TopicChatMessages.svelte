@@ -33,14 +33,16 @@
               <span class="time font-small">{getTimeString(message.sent)}</span>
             </hbox>
           </Clickable>
-          <Button plain
-            label={$t`Remove from topic`}
-            icon={RemoveIcon}
-            iconOnly
-            iconSize="12px"
-            classes="remove"
-            onClick={() => link.topic.removeLink(link)}
-            />
+          {#if !TopicImport.of(link.topic)?.readonly}
+            <Button plain
+              label={$t`Remove from topic`}
+              icon={RemoveIcon}
+              iconOnly
+              iconSize="12px"
+              classes="remove"
+              onClick={() => link.topic.removeLink(link)}
+              />
+          {/if}
         </hbox>
       {/if}
     {/each}
@@ -62,6 +64,7 @@
   import ListIcon from "lucide-svelte/icons/list";
   import ConversationIcon from "lucide-svelte/icons/messages-square";
   import RemoveIcon from "lucide-svelte/icons/x";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import { getTimeString } from "../../../logic/util/date";
   import { getLocalStorage } from "../../Util/LocalStorage";
   import { t } from "../../../l10n/l10n";

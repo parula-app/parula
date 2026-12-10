@@ -43,7 +43,7 @@
           selected={!!subtopics}
           onClick={() => { subtopics = subtopics ? "" : "grouped"; }}
           />
-        {#if onAdd}
+        {#if onAdd && !TopicImport.of(topic)?.readonly}
           <RoundButton
             icon={AddIcon}
             iconSize="10px"
@@ -79,6 +79,7 @@
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import Button from "../../Shared/Button.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import ExpandIcon from "lucide-svelte/icons/chevron-right";
   import CollapseIcon from "lucide-svelte/icons/chevron-down";
   import SubtopicsIcon from "lucide-svelte/icons/list-tree";
