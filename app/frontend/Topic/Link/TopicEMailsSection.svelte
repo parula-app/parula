@@ -8,7 +8,7 @@
   import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import type { EMailLink } from "../../../logic/Topic/Link/EMailLink";
   import type { MustangApp } from "../../AppsBar/MustangApp";
-  import TopicSection from "../Page/TopicSection.svelte";
+  import TopicSection from "./TopicSection.svelte";
   import TopicEMails from "./TopicEMails.svelte";
 
   export let topic: Topic;

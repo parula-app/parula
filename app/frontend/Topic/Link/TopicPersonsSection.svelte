@@ -24,7 +24,7 @@
   import type { Person } from "../../../logic/Abstract/Person";
   import type { MustangApp } from "../../AppsBar/MustangApp";
   import { appGlobal } from "../../../logic/app";
-  import TopicSection from "../Page/TopicSection.svelte";
+  import TopicSection from "./TopicSection.svelte";
   import TopicPersons from "./TopicPersons.svelte";
   import SmallNewPersonCard from "../../Contacts/Person/SmallNewPersonCard.svelte";
   import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
