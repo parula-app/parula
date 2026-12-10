@@ -147,7 +147,7 @@
   $: topicLinks = $selectedTopic?.links;
   $: $topicLinks, $selectedChatView == ChatView.Topic && catchErrors(() => showTopic($selectedTopic));
   async function showTopic(topic: Topic | null) {
-    let found = topic ? await topic.linkTargets(TopicLinkType.ChatMessage) : new ArrayColl();
+    let found = topic ? await topic.linkTargets(TopicLinkType.ChatMessage, true) : new ArrayColl();
     if (topic != $selectedTopic) { // User already chose another topic
       return;
     }

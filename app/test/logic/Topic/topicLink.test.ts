@@ -302,10 +302,13 @@ test("The emails of a topic and its subtopics, each once", async () => {
   await subtopic.addLink(subtopicEMail);
   let search = vi.spyOn(setStorage, "findMessageByID").mockResolvedValue(undefined);
   try {
-    let emails = await topic.linkTargets(TopicLinkType.EMail);
+    let emails = await topic.linkTargets(TopicLinkType.EMail, true);
     expect(emails.length).toBe(2);
     expect(emails.contains(email)).toBe(true);
     expect(emails.contains(subtopicEMail)).toBe(true);
+    let withoutSubtopics = await topic.linkTargets(TopicLinkType.EMail, false);
+    expect(withoutSubtopics.contains(email)).toBe(true);
+    expect(withoutSubtopics.contains(subtopicEMail)).toBe(false);
   } finally {
     search.mockRestore();
   }
@@ -320,7 +323,7 @@ test("The files of a topic include its folders", async () => {
   await topic.addLink(file);
   await topic.addLink(folder);
   await topic.addLink(newEMail());
-  let files = await topic.linkTargets(TopicLinkType.File);
+  let files = await topic.linkTargets(TopicLinkType.File, true);
   expect(files.length).toBe(2);
   expect(files.contains(file)).toBe(true);
   expect(files.contains(folder)).toBe(true);

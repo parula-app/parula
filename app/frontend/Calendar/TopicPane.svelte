@@ -39,7 +39,7 @@
   $: $topicLinks, catchErrors(() => showTopic($selectedTopic));
   /** The events of the topic and its subtopics */
   async function showTopic(topic: Topic | null) {
-    let found = topic ? await topic.linkTargets(TopicLinkType.Event) : new ArrayColl();
+    let found = topic ? await topic.linkTargets(TopicLinkType.Event, true) : new ArrayColl();
     if (topic != $selectedTopic) { // User already chose another topic
       return;
     }

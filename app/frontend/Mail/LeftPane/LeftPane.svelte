@@ -134,7 +134,7 @@
   /** The emails of the topic and its subtopics */
   async function showTopic(topic: Topic | null) {
     lastTopic = topic;
-    let emails = topic ? await topic.linkTargets(TopicLinkType.EMail) : new ArrayColl();
+    let emails = topic ? await topic.linkTargets(TopicLinkType.EMail, true) : new ArrayColl();
     if (lastTopic != topic) { // User already clicked elsewhere.
       return;
     }

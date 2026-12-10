@@ -28,7 +28,7 @@
   /** The files and folders of the topic and its subtopics */
   async function showTopic(topic: Topic | null) {
     lastTopic = topic;
-    let items = topic ? await topic.linkTargets(TopicLinkType.File) : new ArrayColl();
+    let items = topic ? await topic.linkTargets(TopicLinkType.File, true) : new ArrayColl();
     if (lastTopic != topic) { // User already clicked elsewhere.
       return;
     }

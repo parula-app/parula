@@ -105,7 +105,7 @@
   $: topicLinks = $selectedTopic?.links;
   $: $topicLinks, $selectedContactsView == ContactsView.Topic && catchErrors(() => showTopic($selectedTopic));
   async function showTopic(topic: Topic | null) {
-    let found = topic ? await topic.linkTargets(TopicLinkType.Person) : new ArrayColl();
+    let found = topic ? await topic.linkTargets(TopicLinkType.Person, true) : new ArrayColl();
     if (topic != $selectedTopic) { // User already chose another topic
       return;
     }
