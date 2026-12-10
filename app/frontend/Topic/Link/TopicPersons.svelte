@@ -1,9 +1,8 @@
 <!-- The contacts of the topic as business cards, and new ones that the user fills in -->
 <TopicSection {topic} type={TopicLinkType.Person} {app} bind:expanded {hasItems}
   addLabel={$t`New contact`} onAdd={onOpenNewPerson} let:links>
-  {@const sortedLinks = (links as PersonLink[]).toSorted((a, b) => a.target.name.localeCompare(b.target.name))}
   <grid class="cards">
-    {#each sortedLinks as link (link)}
+    {#each sortByName(links as PersonLink[]) as link (link)}
       <SmallPersonCard person={link.target}>
         <ButtonMenu buttonIcon={DeleteIcon} label={$t`Remove`} slot="top-right">
           <MenuItem
@@ -72,6 +71,10 @@
     newPersonsTopic = topic;
   }
 
+  function sortByName(links: PersonLink[]): PersonLink[] {
+    return links.toSorted((a, b) => a.target.name.localeCompare(b.target.name));
+  }
+
   /** In the address book of the same main account as the topics, if there is one */
   function onOpenNewPerson() {
     let addressbook = appGlobal.addressbooks.find(addressbook => addressbook.mainAccount == topic.account.mainAccount) ?? appGlobal.personalAddressbook;
@@ -89,7 +92,6 @@
 
   async function onDelete(link: PersonLink) {
     await link.target.deleteIt();
-    // Do not leave it as "not found"
     await link.topic.removeLink(link);
   }
 </script>
