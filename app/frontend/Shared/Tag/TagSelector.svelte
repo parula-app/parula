@@ -31,6 +31,7 @@
           classes="small plain"
           iconSize="12px"
           padding="2px"
+          border={false}
           />
       </vbox>
     {/if}

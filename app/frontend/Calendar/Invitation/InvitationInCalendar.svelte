@@ -95,6 +95,7 @@
   }
   .tags {
     flex-wrap: wrap;
+    gap: 4px;
   }
   .cancelled-text,
   .moved-text {
