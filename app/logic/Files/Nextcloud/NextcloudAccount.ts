@@ -172,13 +172,23 @@ export class NextcloudAccount extends WebDAVAccount {
     return share;
   }
 
+  /** OCS Share API, PUT `shares/<share id>` with `permissions` <https://docs.nextcloud.com/server/latest/developer_manual/client_apis/OCS/ocs-share-api.html> */
+  async updateShare(share: Share, canEdit: boolean): Promise<Share> {
+    let json = await this.ocsCall("PUT", "/ocs/v2.php/apps/files_sharing/api/v1/shares/" + encodeURIComponent(share.id), {
+      permissions: String(canEdit ? kPermissionsEdit : kPermissionRead),
+    });
+    let updated = shareFromOCS(json?.ocs?.data, share.item);
+    assert(updated, gt`The server did not confirm the share with ${share.sharee.name}`);
+    return updated;
+  }
+
   /** OCS Share API, DELETE `shares/<share id>` <https://docs.nextcloud.com/server/latest/developer_manual/client_apis/OCS/ocs-share-api.html> */
   async removeShare(share: Share): Promise<void> {
     await this.ocsCall("DELETE", "/ocs/v2.php/apps/files_sharing/api/v1/shares/" + encodeURIComponent(share.id));
   }
 
   /** Generic OCS HTTPS request, with Authorization and OCS-APIRequest headers. */
-  async ocsCall(method: "GET" | "POST" | "DELETE", path: string,
+  async ocsCall(method: "GET" | "POST" | "PUT" | "DELETE", path: string,
                           formBody?: Record<string, string>): Promise<any> {
     let url = new URL(path, this.url).href;
     let headers: Record<string, string> = {
@@ -196,9 +206,9 @@ export class NextcloudAccount extends WebDAVAccount {
     let ky = await appGlobal.remoteApp.kyCreate({ headers, result: "json", timeout: 2000 });
     if (method == "GET") {
       return await ky.get(url, {});
-    } else if (method == "POST") {
+    } else if (method == "POST" || method == "PUT") {
       let body = formBody ? new URLSearchParams(formBody).toString() : "";
-      return await ky.post(url, {
+      return await ky[method.toLowerCase()](url, {
         body,
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
       });

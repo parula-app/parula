@@ -190,6 +190,16 @@ export class OpenCloudAccount extends WebDAVAccount {
     return share;
   }
 
+  /** Libre Graph `PATCH /graph/v1beta1/drives/{drive-id}/items/{item-id}/permissions/{perm-id}` with `roles`. Returns the permission. */
+  async updateShare(share: Share, canEdit: boolean): Promise<Share> {
+    let json = await this.graphCall("PATCH", await this.itemGraphPath(share.item) + "/permissions/" + encodeURIComponent(share.id), {
+      roles: [canEdit ? kRoleEditor : kRoleViewer],
+    });
+    let updated = shareFromGraph(json, share.item);
+    assert(updated, gt`The server did not confirm the share with ${share.sharee.name}`);
+    return updated;
+  }
+
   /** Libre Graph `DELETE /graph/v1beta1/drives/{drive-id}/items/{item-id}/permissions/{perm-id}` */
   async removeShare(share: Share): Promise<void> {
     await this.graphCall("DELETE", await this.itemGraphPath(share.item) + "/permissions/" + encodeURIComponent(share.id));
@@ -229,7 +239,7 @@ export class OpenCloudAccount extends WebDAVAccount {
    * @param path server-absolute
    *  e.g. `/graph/v1beta1/drives/.../createLink` or `/app/list`
    */
-  async graphCall(method: "GET" | "POST" | "DELETE", path: string, jsonBody?: any): Promise<any> {
+  async graphCall(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, jsonBody?: any): Promise<any> {
     let url = new URL(path, this.url).href;
     let headers: Record<string, string> = {
       "Accept": "application/json",
@@ -245,8 +255,8 @@ export class OpenCloudAccount extends WebDAVAccount {
     let ky = await appGlobal.remoteApp.kyCreate({ headers, result: "json", timeout: 10000 });
     if (method == "GET") {
       return await ky.get(url, {});
-    } else if (method == "POST") {
-      return await ky.post(url, {
+    } else if (method == "POST" || method == "PATCH") {
+      return await ky[method.toLowerCase()](url, {
         json: jsonBody ?? {},
       });
     } else if (method == "DELETE") {

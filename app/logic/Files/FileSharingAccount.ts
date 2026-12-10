@@ -73,6 +73,12 @@ export class FileSharingAccount extends Account {
     throw new NotSupported(this.disableShare as string);
   }
 
+  /** Changes whether the sharee may change, add and delete files
+   * @returns the share as the server has it now */
+  async updateShare(share: Share, canEdit: boolean): Promise<Share> {
+    throw new NotSupported(this.disableShare as string);
+  }
+
   async removeShare(share: Share): Promise<void> {
     throw new NotSupported(this.disableShare as string);
   }
