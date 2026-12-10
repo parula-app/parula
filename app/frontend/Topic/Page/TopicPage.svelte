@@ -364,7 +364,6 @@
   }
   .title input {
     margin-block-start: 0px;
-    margin-block-end: 8px;
     margin-inline-end: 16px;
     font-size: 48px;
     font-weight: bold;
