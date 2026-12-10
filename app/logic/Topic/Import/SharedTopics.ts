@@ -4,6 +4,7 @@ import { TopicImport, kPlacementsFile } from "./TopicImport";
 import { textFromJSONLD } from "../Link/TopicLink";
 import type { FileSharingAccount } from "../../Files/FileSharingAccount";
 import { ReceivedShare } from "../../Files/ReceivedShare";
+import { myHarddrive } from "../../Files/Harddrive/HarddriveAccount";
 import type { Directory } from "../../Files/Directory";
 import { appGlobal } from "../../app";
 import { RunOnce } from "../../util/flow/RunOnce";
@@ -185,6 +186,7 @@ export class SharedTopics {
 
   /** Adds the topic in the folder with its sub-topics under `parent`, and keeps them in sync with the folder.
    * E.g. a folder that another user gave us, on a server that doesn't list the shares.
+   * Only on a Files server, not on this computer.
    * Read-only, because we don't know whether we may change it.
    * @param dir with the files of a topic @see `FileTopicStorage.isTopicFolder()`
    * @returns our topic of the folder */
@@ -195,6 +197,8 @@ export class SharedTopics {
     }
     // Else, its files would go into the folder of the other user
     assert(!TopicImport.of(parent), gt`${parent.name} is a topic that another user shared with you`);
+    // This computer only gets the files of `saveAsLocalFiles`
+    assert(dir.account != myHarddrive, gt`Only folders on a Files server can be added to your topics`);
     let account = parent.account;
     // E.g. one that the user removed from the topics before
     let imp = account.imports.find(imp => isSameFolder(imp.share, dir));

@@ -20,6 +20,7 @@ import { TopicPart } from "../../../../logic/Topic/Share/TopicShare";
 import { EMailLink } from "../../../../logic/Topic/Link/EMailLink";
 import { FileLink } from "../../../../logic/Topic/Link/FileLink";
 import { FolderLink } from "../../../../logic/Topic/Link/FolderLink";
+import { myHarddrive } from "../../../../logic/Files/Harddrive/HarddriveAccount";
 import * as webdavServer from "webdav-server";
 import * as webdavClient from "webdav";
 import * as fs from "node:fs/promises";
@@ -73,6 +74,18 @@ beforeEach(async () => {
     },
     readFile: (filePath: string) => fs.readFile(filePath),
     deleteFile: (filePath: string) => fs.unlink(filePath),
+    async listDirectoryContents(dirPath: string, withStats = true, includeHidden = false) {
+      let files = [];
+      for (let entry of await fs.readdir(dirPath, { withFileTypes: true })) {
+        if (!includeHidden && entry.name[0] == "." || !entry.isDirectory() && !entry.isFile()) {
+          continue;
+        }
+        let filePath = path.join(entry.parentPath, entry.name);
+        let stat = withStats ? await fs.stat(filePath) : null;
+        files.push({ name: entry.name, path: filePath, isDirectory: entry.isDirectory(), size: stat?.size, lastMod: stat?.mtime });
+      }
+      return files;
+    },
     fs,
     path: { dirname: path.dirname, join: path.join },
   } as any;
@@ -613,6 +626,17 @@ test("A hostile topic folder in the Files app can't change our topics, and isn't
   await topicFolder("Other", "Other");
   await expect(sharedTopics.importFolder(await filesFolder("Other"), topic)).rejects.toThrow();
   expect(account.imports.length).toBe(1);
+});
+
+test("A topic folder on this computer is not added to the topics", async () => {
+  let sharedTopics = new SharedTopics();
+  await topicFolder("Mine", "Mine");
+  let dir = myHarddrive.newDirectory("Mine");
+  dir.path = path.join(serverDir, "Mine") + "/";
+  expect(sharedTopics.topicOfFolder(dir)).toBeNull();
+  await expect(sharedTopics.importFolder(dir, rootOf())).rejects.toThrow();
+  expect(account.imports.isEmpty).toBe(true);
+  expect(names(rootOf().children.contents)).toEqual([]);
 });
 
 test("A folder of our own topics on the Files account is our topic, not a new one", async () => {
