@@ -1,4 +1,4 @@
-<!-- A section of the topic page: the header and the subtopics. A section per link type fills it, e.g. `TopicPersonsSection`. -->
+<!-- A section of the topic page: the header and the subtopics. A section per link type fills it, e.g. `TopicPersons`. -->
 <vbox class="topic-section">
   {#if hasItems}
     <hbox class="header">
