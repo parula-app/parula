@@ -4,12 +4,13 @@
       onClick={onCopyLink}
       icon={LinkIcon}
       classes=""
+      disabled={file.disableShareURL}
       />
     <RoundButton
       onClick={onShare}
       icon={ShareIcon}
       classes=""
-      disabled={$t`Not yet implemented`}
+      disabled={file.disableShare}
       />
     <RoundButton
       onClick={onOpenMoveMenu}
@@ -18,12 +19,21 @@
       disabled={$t`Not yet implemented`}
       />
     <RoundButton
+      onClick={event => { topicAnchor = event.currentTarget as HTMLElement; isTopicPickerOpen = !isTopicPickerOpen; }}
+      icon={TopicIcon}
+      label={$t`Add to topic`}
+      />
+    <RoundButton
       onClick={onDelete}
       icon={TrashIcon}
       classes="delete danger"
       />
   </Toolbar>
 </hbox>
+<!-- Outside of the toolbar, which styles all buttons in it -->
+<Popup bind:popupOpen={isTopicPickerOpen} popupAnchor={topicAnchor} boundaryElSel="body" topLayer>
+  <TopicPicker target={file} on:close={() => isTopicPickerOpen = false} />
+</Popup>
 {#if toast}
   <hbox class="toast">
     <CheckIcon />
@@ -37,6 +47,9 @@
   import { selectedFile, selectedFolder } from "../selected";
   import Toolbar from "../../Shared/Toolbar/Toolbar.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
+  import Popup from "../../Shared/Popup.svelte";
+  import TopicPicker from "../../Topic/Picker/TopicPicker.svelte";
+  import TopicIcon from "../../Topic/TopicIcon.svelte";
   import LinkIcon from "lucide-svelte/icons/link";
   import ShareIcon from "lucide-svelte/icons/share-2";
   import ShareMacIcon from "lucide-svelte/icons/share";
@@ -46,6 +59,9 @@
   import { t } from "../../../l10n/l10n";
 
   export let file: FileOrDirectory;
+
+  let isTopicPickerOpen = false;
+  let topicAnchor: HTMLElement;
 
   let toast: string | null = null;
   async function onCopyLink() {

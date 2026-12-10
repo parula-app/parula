@@ -1,14 +1,14 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { convertICalToEvent } from "../../../../logic/Calendar/ICal/ICalToEvent";
 import { getICal } from "../../../../logic/Calendar/ICal/ICalGenerator";
 import { getTagByName } from "../../../../logic/Abstract/Tag";
 import { expect, test } from "vitest";
 
 /** @param categories the `CATEGORIES` lines, RFC 5545 3.8.1.2 */
-function eventWithCategories(...categories: string[]): Event {
-  let event = new Event();
+function eventWithCategories(...categories: string[]): CalEvent {
+  let event = new CalEvent();
   convertICalToEvent([
     "BEGIN:VCALENDAR",
     "BEGIN:VEVENT",
@@ -24,12 +24,12 @@ function eventWithCategories(...categories: string[]): Event {
   return event;
 }
 
-function tagNames(event: Event): string[] {
+function tagNames(event: CalEvent): string[] {
   return event.tags.contents.map(tag => tag.name);
 }
 
-function newEvent(): Event {
-  let event = new Event();
+function newEvent(): CalEvent {
+  let event = new CalEvent();
   event.calUID = "2@example.com";
   event.title = "Planning";
   event.startTime = new Date("2026-09-10T10:00:00Z");
@@ -65,7 +65,7 @@ test("The tags survive saving and reading the event, also with a comma in a name
   let event = newEvent();
   event.tags.addAll([getTagByName("Customer"), getTagByName("Smith, John")]);
 
-  let reread = new Event();
+  let reread = new CalEvent();
   convertICalToEvent(await getICal(event), reread);
 
   expect(tagNames(reread)).toContain("Customer");

@@ -49,7 +49,7 @@ export async function openFileInDefaultApp(file: File) {
   await file.openOSApp();
 }
 
-export const kPreviewExt = [...kHTMLExt, ...kOfficeExt, ...kImageExt, ...kVideoExt, ...kAudioExt];
+export const kPreviewExt = [...kHTMLExt, ...kPDFExt, ...kOfficeExt, ...kImageExt, ...kVideoExt, ...kAudioExt];
 
 export function canShowPreview(file: File) {
   if (!file) {

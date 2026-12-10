@@ -2,7 +2,7 @@
 import { appGlobal } from "../../../../logic/app";
 import { Calendar } from "../../../../logic/Calendar/Calendar";
 import { CalDAVCalendar } from "../../../../logic/Calendar/CalDAV/CalDAVCalendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { Frequency, RecurrenceRule } from "../../../../logic/Calendar/RecurrenceRule";
 import { SQLCalendar } from "../../../../logic/Calendar/SQL/SQLCalendar";
 import { SQLCalendarStorage } from "../../../../logic/Calendar/SQL/SQLCalendarStorage";
@@ -31,7 +31,7 @@ beforeAll(async () => {
   appGlobal.calendars.add(calendar);
 });
 
-function newTestEvent(title: string, pID: string | null): Event {
+function newTestEvent(title: string, pID: string | null): CalEvent {
   let event = calendar.newEvent();
   event.title = title;
   event.pID = pID;
@@ -41,7 +41,7 @@ function newTestEvent(title: string, pID: string | null): Event {
 }
 
 /** A daily series, as the sync saved it, with the server ID of its master */
-function newRecurringTestEvent(title: string, pID: string): Event {
+function newRecurringTestEvent(title: string, pID: string): CalEvent {
   let event = newTestEvent(title, pID);
   event.recurrenceRule = new RecurrenceRule({
     masterDuration: 3600,
@@ -53,7 +53,7 @@ function newRecurringTestEvent(title: string, pID: string): Event {
 }
 
 /** A modified occurrence of the series, as the sync saved it, with its own server ID */
-async function saveTestException(series: Event, pID: string): Promise<Event> {
+async function saveTestException(series: CalEvent, pID: string): Promise<CalEvent> {
   let exception = series.instances.getIndex(1);
   exception.pID = pID;
   await exception.saveLocally();

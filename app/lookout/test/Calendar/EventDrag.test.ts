@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../logic/app";
-import { Event } from "../../../logic/Calendar/Event";
+import { CalEvent } from "../../../logic/Calendar/Event";
 import { EventDrag, type EventDragMode } from "../../Calendar/EventDrag";
 import { beforeAll, expect, test } from "vitest";
 
@@ -10,14 +10,14 @@ beforeAll(() => {
   document.elementsFromPoint = () => [];
 });
 
-function newEvent(start: Date, end: Date): Event {
-  let event = new Event();
+function newEvent(start: Date, end: Date): CalEvent {
+  let event = new CalEvent();
   event.startTime = start;
   event.endTime = end;
   return event;
 }
 
-function drag(event: Event, mode: EventDragMode, deltaMinutes: number, deltaDays = 0): EventDrag {
+function drag(event: CalEvent, mode: EventDragMode, deltaMinutes: number, deltaDays = 0): EventDrag {
   let pointer = { clientX: 100, clientY: 100, target: document.body } as unknown as PointerEvent;
   let eventDrag = new EventDrag(event, mode, pointer, 0.8, 15);
   eventDrag.hasMoved = true;
