@@ -1,7 +1,7 @@
 <!-- Contacts as business cards -->
 <grid class="cards">
   {#each sortedLinks as link (link)}
-    <SmallPersonCard person={link.target as Person}>
+    <SmallPersonCard person={link.target}>
       <ButtonMenu buttonIcon={DeleteIcon} label={$t`Remove`} slot="top-right">
         <MenuItem
           label={$t`Remove from topic`}
@@ -20,8 +20,7 @@
 </grid>
 
 <script lang="ts">
-  import type { TopicLink } from "../../../logic/Topic/Link/TopicLink";
-  import type { Person } from "../../../logic/Abstract/Person";
+  import type { PersonLink } from "../../../logic/Topic/Link/PersonLink";
   import SmallPersonCard from "../../Contacts/Person/SmallPersonCard.svelte";
   import ButtonMenu from "../../Shared/Menu/ButtonMenu.svelte";
   import MenuItem from "../../Shared/Menu/MenuItem.svelte";
@@ -30,12 +29,12 @@
   import { t } from "../../../l10n/l10n";
 
   /** Links to contacts that we found */
-  export let links: TopicLink[];
+  export let links: PersonLink[];
 
-  $: sortedLinks = links.toSorted((a, b) => (a.target as Person).name.localeCompare((b.target as Person).name));
+  $: sortedLinks = links.toSorted((a, b) => a.target.name.localeCompare(b.target.name));
 
-  async function onDelete(link: TopicLink) {
-    await (link.target as Person).deleteIt();
+  async function onDelete(link: PersonLink) {
+    await link.target.deleteIt();
     // Do not leave it as "not found"
     await link.topic.removeLink(link);
   }

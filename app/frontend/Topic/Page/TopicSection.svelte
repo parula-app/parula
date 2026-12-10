@@ -81,15 +81,15 @@
         <h4 class="subtopic">{group.topic.name}</h4>
       {/if}
       {#if type == TopicLinkType.Person}
-        <TopicPersons links={found} />
+        <TopicPersons links={found as PersonLink[]} />
       {:else if type == TopicLinkType.Event}
-        <TopicEvents links={found} filter={eventFilter} />
+        <TopicEvents links={found as EventLink[]} filter={eventFilter} />
       {:else if type == TopicLinkType.File}
-        <TopicFiles links={found} />
+        <TopicFiles links={found as FileLink[]} />
       {:else if type == TopicLinkType.EMail}
-        <TopicEMails links={found} />
+        <TopicEMails links={found as EMailLink[]} />
       {:else}
-        <TopicChatMessages links={found} view={$chatViewSetting.value} />
+        <TopicChatMessages links={found as ChatMessageLink[]} view={$chatViewSetting.value} />
       {/if}
       {#each group.links.filter(link => !link.target) as link (link)}
         <TopicLinkRow {link} />
@@ -112,6 +112,11 @@
 <script lang="ts">
   import type { Topic } from "../../../logic/Topic/Topic";
   import { TopicLinkType, type TopicLink } from "../../../logic/Topic/Link/TopicLink";
+  import type { PersonLink } from "../../../logic/Topic/Link/PersonLink";
+  import type { EventLink } from "../../../logic/Topic/Link/EventLink";
+  import type { FileLink } from "../../../logic/Topic/Link/FileLink";
+  import type { EMailLink } from "../../../logic/Topic/Link/EMailLink";
+  import type { ChatMessageLink } from "../../../logic/Topic/Link/ChatMessageLink";
   import type { Person } from "../../../logic/Abstract/Person";
   import type { MustangApp } from "../../AppsBar/MustangApp";
   import { createNewEvent } from "../../Calendar/event";

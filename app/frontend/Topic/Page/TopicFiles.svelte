@@ -11,7 +11,7 @@
 {/if}
 
 <script lang="ts">
-  import type { TopicLink } from "../../../logic/Topic/Link/TopicLink";
+  import type { FileLink } from "../../../logic/Topic/Link/FileLink";
   import { File } from "../../../logic/Files/File";
   import { Directory } from "../../../logic/Files/Directory";
   import FilesList from "../../Files/FilesList/FilesList.svelte";
@@ -20,7 +20,7 @@
   import { ArrayColl } from "svelte-collections";
 
   /** Links to files and folders that we found */
-  export let links: TopicLink[];
+  export let links: FileLink[];
 
   const filesViewSetting = getLocalStorage("files.view", "table");
   $: filesView = $filesViewSetting.value;
