@@ -11,23 +11,26 @@ import { DummyMailStorage } from "../../../logic/Mail/Store/DummyMailStorage";
 import { selectedAccount, selectedSearchTab } from "../../../frontend/Mail/Selected";
 import { SearchView } from "../../../frontend/Mail/LeftPane/SearchSwitcher.svelte";
 import MailApp from "../../../frontend/Mail/MailApp.svelte";
+import { mailMustangApp } from "../../../frontend/Mail/MailMustangApp";
 import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
-import { selectedLeftTab } from "../../../frontend/Files/selected";
-import { FilesView } from "../../../frontend/Files/LeftPane/PaneViewSwitcher.svelte";
 import FilesAppD from "../../../frontend/Files/FilesAppD.svelte";
+import { filesMustangApp } from "../../../frontend/Files/FilesMustangApp";
 import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
 import { isTopicView as isContactsTopicView } from "../../../frontend/Contacts/Person/Selected";
 import ContactsAppD from "../../../frontend/Contacts/ContactsAppD.svelte";
+import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
 import { ChatAccount } from "../../../logic/Chat/ChatAccount";
 import { ChatMessage } from "../../../logic/Chat/ChatMessage";
 import { isTopicView as isChatTopicView, selectedAccount as selectedChatAccount } from "../../../frontend/Chat/selected";
 import ChatAppD from "../../../frontend/Chat/ChatAppD.svelte";
+import { chatMustangApp } from "../../../frontend/Chat/ChatMustangApp";
 import { Calendar } from "../../../logic/Calendar/Calendar";
 import { Frequency, RecurrenceRule } from "../../../logic/Calendar/RecurrenceRule";
 import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
 import { CalendarView, selectedCalendarView } from "../../../frontend/Calendar/selected";
 import CalendarApp from "../../../frontend/Calendar/CalendarApp.svelte";
+import { calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangApp";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
@@ -100,19 +103,19 @@ test("Mail: The topic view shows the emails of the selected topic and its subtop
   appGlobal.emailAccounts.add(account);
   selectedAccount.set(account);
   try {
-    selectedSearchTab.set(SearchView.Topic);
+    selectedSearchTab.set(SearchView.Folder);
     let target = mountApp(MailApp);
     expect(texts(target, ".message-list .subject")).toContain("Newsletter");
 
-    selectedTopic.set(project);
+    mailMustangApp.showTopic(project);
     await waitFor(() => !texts(target, ".message-list .subject").includes("Newsletter"));
     expect(texts(target, ".message-list .subject")).toContain("Offer");
     expect(texts(target, ".message-list .subject")).toContain("Ad campaign");
 
-    selectedSearchTab.set(SearchView.Folder);
-    flushSync();
-    expect(texts(target, ".message-list .subject")).toContain("Newsletter");
+    selectedTopic.set(null); // Without a topic, the folder
+    await waitFor(() => texts(target, ".message-list .subject").includes("Newsletter"));
   } finally {
+    selectedSearchTab.set(SearchView.Folder);
     appGlobal.emailAccounts.remove(account);
     selectedAccount.set(null);
   }
@@ -138,8 +141,7 @@ test("Files: The topic view shows the files and folders of the selected topic an
     await project.addLink(plans);
     await project.addLink(root.files.find(file => file.name == "Offer.pdf"));
     await marketing.addLink(root.files.find(file => file.name == "Campaign.png"));
-    selectedLeftTab.set(FilesView.Topic);
-    selectedTopic.set(project);
+    filesMustangApp.showTopic(project);
     let target = mountApp(FilesAppD);
     await waitFor(() => target.querySelector(".main-pane").textContent.includes("Offer"));
     let list = target.querySelector(".main-pane").textContent;
@@ -167,8 +169,7 @@ test("Contacts: The topic view shows the contacts of the selected topic and its 
     let target = mountApp(ContactsAppD);
     expect(target.querySelector(".left-pane").textContent).toContain("Carla Other");
 
-    isContactsTopicView.set(true);
-    selectedTopic.set(project);
+    contactsMustangApp.showTopic(project);
     await waitFor(() => !target.querySelector(".left-pane").textContent.includes("Carla Other"));
     expect(target.querySelector(".left-pane").textContent).toContain("Anna Project");
     expect(target.querySelector(".left-pane").textContent).toContain("Bob Marketing");
@@ -206,8 +207,7 @@ test("Chat: The topic view lists the chats with messages of the selected topic a
     let target = mountApp(ChatAppD);
     expect(target.querySelector(".left-pane").textContent).toContain("Carla");
 
-    isChatTopicView.set(true);
-    selectedTopic.set(project);
+    chatMustangApp.showTopic(project);
     await waitFor(() => !target.querySelector(".left-pane").textContent.includes("Carla"));
     expect(target.querySelector(".left-pane").textContent).toContain("Anna");
     expect(target.querySelector(".left-pane").textContent).toContain("Bob");
@@ -237,8 +237,7 @@ test("Calendar: The topic view lists the coming events of the selected topic and
     series.recurrenceRule = new RecurrenceRule({ masterDuration: 3600, seriesStartTime: series.startTime, frequency: Frequency.Weekly, count: 3 });
     await project.addLink(series);
     await marketing.addLink(calendar.events.find(event => event.title == "Ad shooting"));
-    selectedCalendarView.set(CalendarView.Topic);
-    selectedTopic.set(project);
+    calendarMustangApp.showTopic(project);
     let target = mountApp(CalendarApp);
     await waitFor(() => target.querySelector(".list-view")?.textContent.includes("Kick-off"));
     expect(texts(target, ".list-view .title").filter(title => title == "Weekly status").length).toBe(3);

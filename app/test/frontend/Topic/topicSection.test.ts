@@ -11,8 +11,12 @@ import type { Topic } from "../../../logic/Topic/Topic";
 import TopicPersons from "../../../frontend/Topic/Link/TopicPersons.svelte";
 import TopicFiles from "../../../frontend/Topic/Link/TopicFiles.svelte";
 import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
+import { isTopicView } from "../../../frontend/Contacts/Person/Selected";
+import { selectedTopic } from "../../../frontend/Topic/selected";
+import { selectedApp } from "../../../frontend/AppsBar/selectedApp";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount } from "svelte";
+import { get } from "svelte/store";
 import { beforeEach, expect, test } from "vitest";
 
 let project: Topic;
@@ -64,6 +68,16 @@ test("The contacts of the subtopics, with a header per subtopic, or in one list"
   await waitFor(() => !target.querySelector(".subtopic"));
   expect(target.textContent).toContain("Anna Project");
   expect(target.textContent).toContain("Bob Marketing");
+});
+
+test("Show in People opens the topic view of the People app, with the topic selected", async () => {
+  let target = mountContacts();
+  await waitFor(() => target.textContent.includes("Anna Project"));
+  button(target, "Show in People").click();
+  expect(get(selectedApp)).toBe(contactsMustangApp);
+  expect(get(isTopicView)).toBe(true);
+  expect(get(selectedTopic)).toBe(project);
+  isTopicView.set(false);
 });
 
 test("A new contact, filled in on the page, is in the address book and in the topic", async () => {
