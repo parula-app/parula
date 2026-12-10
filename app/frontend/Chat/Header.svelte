@@ -140,7 +140,7 @@
 
   export let accounts: Collection<ChatAccount>;
   export let selectedAccount: ChatAccount;
-  /** out: The chats with messages of the selected topic and its subtopics */
+  /** out */
   export let topicRooms: ArrayColl<ChatRoom>;
 
   $: if (!$hasTopicApp && $selectedChatView == ChatView.Topic) { $selectedChatView = ChatView.Accounts; }

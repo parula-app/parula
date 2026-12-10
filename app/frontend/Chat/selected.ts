@@ -11,7 +11,6 @@ export let selectedDraft: Writable<ChatMessage> = AppWindow.perWindow(() => writ
 export let selectedEditor: Writable<Editor> = AppWindow.perWindow(() => writable(null));
 export enum ChatView {
   Accounts,
-  /** Shows the chats with messages of the selected topic */
   Topic,
 }
 export let selectedChatView = AppWindow.perWindow(() => writable<ChatView>(ChatView.Accounts));

@@ -96,7 +96,7 @@
   export let persons: Collection<Person>;
   /** in/out */
   export let selectedAddressbook: Addressbook;
-  /** out: The contacts of the selected topic and its subtopics */
+  /** out */
   export let topicPersons: ArrayColl<Person>;
 
   let pictureSize = appGlobal.isMobile ? 32 : 20;

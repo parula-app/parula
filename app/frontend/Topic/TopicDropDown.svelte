@@ -1,4 +1,3 @@
-<!-- Chooses one topic, e.g. for the topic view of Contacts -->
 <select class="topic-dropdown" bind:value={selectedTopic}>
   {#each topics as topic (topic.id)}
     <!-- Indented like the table of contents. Normal spaces would collapse. -->

@@ -9,7 +9,6 @@ export const selectedContactEntry = AppWindow.perWindow(() => writable<ContactEn
 export const newPerson = AppWindow.perWindow(() => writable<Person>(null));
 export enum ContactsView {
   Addressbooks,
-  /** Shows the contacts of the selected topic */
   Topic,
 }
 export const selectedContactsView = AppWindow.perWindow(() => writable<ContactsView>(ContactsView.Addressbooks));

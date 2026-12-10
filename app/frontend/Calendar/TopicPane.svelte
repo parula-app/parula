@@ -29,7 +29,7 @@
   import { t } from "../../l10n/l10n";
   import { ArrayColl, type Collection } from "svelte-collections";
 
-  /** out: The occurrences of the events of the selected topic and its subtopics */
+  /** out */
   export let events: Collection<CalEvent>;
 
   let filter = EventFilter.All;
@@ -42,7 +42,7 @@
     if (filter == EventFilter.Upcoming) {
       return all.filterObservable(event => event.isUpcoming());
     } else if (filter == EventFilter.Past) {
-      return all.filterObservable(event => !event.isUpcoming()).sortBy(event => -event.startTime.getTime()); // The last one first
+      return all.filterObservable(event => !event.isUpcoming()).sortBy(event => -event.startTime.getTime());
     }
     return all;
   }

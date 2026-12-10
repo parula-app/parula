@@ -25,7 +25,6 @@ export let shownCalendarEvents: Collection<CalEvent> = AppWindow.perWindow(appWi
 export let isCalendarListOpen = AppWindow.perWindow(() => writable(false));
 export enum CalendarView {
   Calendars,
-  /** Shows the topics at the left, and the events of the selected topic */
   Topic,
 }
 export let selectedCalendarView = AppWindow.perWindow(() => writable<CalendarView>(CalendarView.Calendars));
