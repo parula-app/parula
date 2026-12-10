@@ -198,6 +198,7 @@ export class OWAAccount extends ExchangeMailAccount {
 
   async syncOnStartup() {
     await this.startupRunOnce.runOnce(async () => {
+      let firstSync = this.rootFolders.isEmpty;
       try {
         // One-time setup. Server errors should not stop these.
         if (!this.isDependentAccount && !appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
@@ -220,6 +221,10 @@ export class OWAAccount extends ExchangeMailAccount {
           let addressbook = this.createAddressbookAccount(folder, true);
           appGlobal.addressbooks.add(addressbook);
           await addressbook.save();
+        }
+
+        if (firstSync) {
+          await this.addSharedCalendarsFromOutlook();
         }
 
         await this.callOWA(new OWASubscribeToHierarchyNotificationRequest());
@@ -783,7 +788,11 @@ export class OWAAccount extends ExchangeMailAccount {
     return calendar;
   }
 
-  async listSharedAccountsFromOutlook(): Promise<PersonUID[]> {
+  async listSharedCalendarsFromOutlook(): Promise<OWACalendar[]> {
+    return await OWACalendarShortcut.listCalendars(this);
+  }
+
+  async listSharedMailAccountsFromOutlook(): Promise<PersonUID[]> {
     let response = await this.callOWA(new OWAGetOtherMailboxConfigurationRequest());
     return ensureArray(response?.OtherMailboxEntries)
       .map(entry => this.newSharedAccountPerson(entry?.PrincipalSMTPAddress, entry?.DisplayName))
