@@ -2,6 +2,7 @@ import type { CalEvent } from "../Event";
 import { SQLEvent } from "../SQL/SQLEvent";
 import type { Attachment, MessageWithAttachments } from "../../Abstract/Attachment";
 import { RawFilesAttachment } from "../../Mail/Store/RawFilesAttachment";
+import { FileOrDirectory } from "../../Files/FileOrDirectory";
 import { getFilesDir } from "../../util/backend-wrapper";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 
@@ -26,7 +27,9 @@ export class RawFilesEventAttachment extends RawFilesAttachment {
     let filesDir = await getFilesDir();
     let organizer = sanitize.filename(event.organizer?.emailAddress?.replace("@", "-").substring(0, 30), "unknownPerson");
     let title = sanitize.filename(event.title?.substring(0, 30), "unknownEvent");
-    return `${filesDir}/files/calendar/${organizer}/${event.dbID}-${title}`;
+    let dir = `${filesDir}/files/calendar/${organizer}/${event.dbID}-${title}`;
+    await FileOrDirectory.assertInFolder(dir, `${filesDir}/files/calendar`); // Organizer and title come from the invitation
+    return dir;
   }
 
   /** Remove all attachment files of this event from disk */

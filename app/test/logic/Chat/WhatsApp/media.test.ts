@@ -12,6 +12,7 @@ import { RawFilesAttachment } from "../../../../logic/Mail/Store/RawFilesAttachm
 import { Attachment } from "../../../../logic/Abstract/Attachment";
 import { DummyChatStorage } from "../../../../logic/Chat/SQL/DummyChatStorage";
 import { SQLChatMessage } from "../../../../logic/Chat/SQL/SQLChatMessage";
+import path from "node:path";
 import { expect, test, vi } from "vitest";
 
 let peer = JID.parse("412300000000@s.whatsapp.net");
@@ -237,6 +238,7 @@ test("an attachment's bytes are written to disk and read back (RawFilesAttachmen
     writeFile: async (path: string, _mode: number, bytes: Uint8Array) => { written.set(path, new Uint8Array(bytes)); },
     readFile: async (path: string) => written.get(path),
     fs: { mkdir: async () => undefined, chmod: async () => undefined },
+    path: { join: path.join },
   };
   // The DB metadata update isn't under test here (no SQLite in this environment).
   let saveFile = vi.spyOn(SQLChatMessage, "saveAttachmentFilename").mockResolvedValue(undefined);

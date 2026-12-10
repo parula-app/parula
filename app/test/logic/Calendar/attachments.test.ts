@@ -49,6 +49,7 @@ beforeAll(async () => {
     },
     readFile: (filepath: string) => fsPromises.readFile(filepath),
     fs: fsPromises,
+    path: { join: path.join },
     createIMAPFlowConnection: () => {
       throw new Error("The test should not talk to a server");
     },

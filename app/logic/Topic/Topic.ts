@@ -13,8 +13,9 @@ import { escapeHTML } from "../Files/FileType/htmlHelper";
 import { appGlobal } from "../app";
 import { Observable, notifyChangedProperty } from "../util/Observable";
 import { NotReached, NotSupported, assert } from "../util/util";
+import { catchErrors } from "../util/error";
 import { gt } from "../../l10n/l10n";
-import { ArrayColl } from "svelte-collections";
+import { ArrayColl, mergeColls, type Collection } from "svelte-collections";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 
 export class Topic extends Observable {
@@ -53,6 +54,9 @@ export class Topic extends Observable {
   /** Paragraphs and data elements in the page.
    * In the order that they appear on the page. */
   readonly content = new ArrayColl<PageContent>();
+
+  /** Type -> what `linkTargetsObservable()` returned */
+  protected readonly observableLinkTargets = new Map<TopicLinkType, Collection<LinkTarget>>();
 
   trimEnd() {
     let p = this.content.last;
@@ -153,6 +157,20 @@ export class Topic extends Observable {
     return new ArrayColl([...new Set(topics.flatMap(topic => topic.links.contents
       .filter(link => link.isInSection(type) && link.target)
       .map(link => link.target)))]);
+  }
+
+  /** Like `linkTargets(type, true)`, but returns right away. The list fills as the items are found, and follows changes of the links and subtopics. */
+  linkTargetsObservable(type: TopicLinkType): Collection<LinkTarget> {
+    let targets = this.observableLinkTargets.get(type);
+    if (targets) {
+      return targets;
+    }
+    let ownTargets = new ArrayColl<LinkTarget>();
+    this.links.subscribe(() => catchErrors(async () =>
+      ownTargets.replaceAll(await this.linkTargets(type, false)), this.account.errorCallback));
+    targets = ownTargets.merge(mergeColls(this.children.map(child => child.linkTargetsObservable(type))));
+    this.observableLinkTargets.set(type, targets);
+    return targets;
   }
 
   async save() {

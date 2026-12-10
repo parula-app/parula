@@ -22,7 +22,6 @@
     <ViewSwitcher />
   {:else if activeTab == SearchView.Topic}
     <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
-    <TopicLinkTargets type={TopicLinkType.EMail} bind:targets={searchMessages} />
     <ViewSwitcher />
   {:else if activeTab == SearchView.Search}
     <SearchPane bind:searchMessages on:clear={endSearchMode} />
@@ -67,7 +66,6 @@
   import SearchPane from "../Search/SearchPane.svelte";
   import PersonsList from "../../Contacts/Person/PersonsList.svelte";
   import TopicGraphOrTOC from "../../Topic/Graph/TopicGraphOrTOC.svelte";
-  import TopicLinkTargets from "../../Topic/TopicLinkTargets.svelte";
   import GetMailButton from "./GetMailButton.svelte";
   import Button from '../../Shared/Button.svelte';
   import WriteButton from "./WriteButton.svelte";
@@ -77,6 +75,7 @@
   import { catchErrors } from "../../Util/error";
   import { ArrayColl, type Collection } from 'svelte-collections';
   import { t } from '../../../l10n/l10n';
+  import { tick } from 'svelte';
 
   export let accounts: Collection<MailAccount>; /** in */
   export let folders: Collection<Folder>; /** in */
@@ -96,6 +95,10 @@
   }
   $: if (!$hasTopicApp && activeTab == SearchView.Topic) { activeTab = SearchView.Folder; }
   $: activeTab, changeTab();
+  $: activeTab == SearchView.Topic && catchErrors(async () => {
+    await tick(); // After the folder view's `TagsList` ended its search
+    searchMessages = ($selectedTopic?.linkTargetsObservable(TopicLinkType.EMail) ?? new ArrayColl()) as ArrayColl<EMail>;
+  });
   function changeTab() {
     lastPerson = null;
     if (activeTab == SearchView.Search) {
