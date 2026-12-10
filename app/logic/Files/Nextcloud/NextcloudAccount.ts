@@ -1,6 +1,7 @@
 import { WebDAVAccount } from "../WebDAV/WebDAVAccount";
 import { NextcloudDirectory } from "./NextcloudDirectory";
 import type { EditorWebApp } from "../EditorWebApp";
+import { ReceivedShare } from "../ReceivedShare";
 import { AuthMethod } from "../../Abstract/Account";
 import { appGlobal } from "../../app";
 import { assert, NotReached } from "../../util/util";
@@ -82,6 +83,34 @@ export class NextcloudAccount extends WebDAVAccount {
       });
     }
     return this.editorsCache;
+  }
+
+  /** The folders and files that other users and groups shared with us, and which we accepted.
+   * OCS Share API: <https://docs.nextcloud.com/server/latest/developer_manual/client_apis/OCS/ocs-share-api.html> */
+  async listSharedWithMe(): Promise<ReceivedShare[]> {
+    const kUpdate = 2, kCreate = 4, kDelete = 8;
+    let json = await this.ocsCall("GET", "/ocs/v2.php/apps/files_sharing/api/v1/shares?shared_with_me=true");
+    let shares: ReceivedShare[] = [];
+    for (let data of sanitize.array(json?.ocs?.data, [])) {
+      try {
+        let share = new ReceivedShare(this);
+        share.id = sanitize.nonemptystring(data.id);
+        // Relative to our files, as for WebDAV, e.g. `/Marketing`. Not shown, so not sanitized.
+        assert(typeof data.path == "string" && data.path.startsWith("/"), "Share without path");
+        share.path = data.path;
+        share.name = sanitize.filename(data.path.split("/").filter(part => part).pop(), gt`Shared`);
+        share.ownerName = sanitize.nonemptylabel(data.displayname_owner, null) ?? sanitize.nonemptylabel(data.uid_owner, "");
+        share.isFolder = data.item_type == "folder";
+        let permissions = sanitize.integer(data.permissions, 0);
+        share.canEdit = !!(permissions & kUpdate) && !!(permissions & kCreate) && !!(permissions & kDelete);
+        let mtime = sanitize.integer(data.item_mtime, null); // in s
+        share.lastMod = mtime ? new Date(mtime * 1000) : null;
+        shares.push(share);
+      } catch (ex) {
+        this.dataError(ex);
+      }
+    }
+    return shares;
   }
 
   /** Generic OCS HTTPS request, with Authorization and OCS-APIRequest headers. */

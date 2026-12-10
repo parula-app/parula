@@ -2,6 +2,7 @@ import { ArrayColl, Collection } from "svelte-collections";
 import { Account } from "../Abstract/Account";
 import { Directory } from "./Directory";
 import type { File } from "./File";
+import type { ReceivedShare } from "./ReceivedShare";
 import { appGlobal } from "../app";
 
 export class FileSharingAccount extends Account {
@@ -22,6 +23,11 @@ export class FileSharingAccount extends Account {
   }
 
   async sync() {
+  }
+
+  /** The folders and files that other users shared with us. Empty, if the protocol has no sharing. */
+  async listSharedWithMe(): Promise<ReceivedShare[]> {
+    return [];
   }
 
   async readFromDB() {
