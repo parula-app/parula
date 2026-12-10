@@ -137,7 +137,7 @@ export class Topic extends Observable {
 
   /** Finds the emails, contacts etc. of the links in our accounts, as `link.target` */
   async findLinkTargets(type: TopicLinkType): Promise<void> {
-    await Promise.all(this.links.contents.filter(link => link.type == type).map(async link => {
+    await Promise.all(this.links.contents.filter(link => link.isInSection(type)).map(async link => {
       try {
         link.target ??= await link.findTarget();
       } catch (ex) {

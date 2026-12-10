@@ -3,6 +3,8 @@
 import { appGlobal } from "../../../logic/app";
 import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
+import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
+import { filesMustangApp } from "../../../frontend/Files/FilesMustangApp";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
 import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
@@ -148,4 +150,31 @@ test("The trash menu of a contact: remove it from the topic, or delete it from t
   menuItem("Remove from topic").click();
   await waitFor(() => project.links.isEmpty);
   expect(deleted).toEqual(["Anna Project"]);
+});
+
+test("The Files section has the folders and files of the topic", async () => {
+  let account = new WebDAVAccount();
+  account.url = "https://cloud.example.com/remote.php/dav/files/fred/";
+  let root = account.newDirectory("Files");
+  root.path = "/";
+  account.rootDirs.add(root);
+  let plans = root.newDirectory("Floor plans");
+  root.subDirs.add(plans);
+  let offer = root.newFile("Offer.pdf");
+  offer.size = 1000;
+  root.files.add(offer);
+  appGlobal.fileSharingAccounts.add(account);
+  appGlobal.remoteApp = { getIconForFileType: async () => null, getIconForLocalFile: async () => null } as any;
+  try {
+    await project.addLink(plans);
+    await project.addLink(offer);
+    let target = document.createElement("div");
+    document.body.append(target);
+    mount(TopicSection, { target, props: { topic: project, type: TopicLinkType.File, app: filesMustangApp } });
+    flushSync();
+    await waitFor(() => target.textContent.includes("Floor plans"));
+    expect(target.textContent).toContain("Offer");
+  } finally {
+    appGlobal.fileSharingAccounts.remove(account);
+  }
 });
