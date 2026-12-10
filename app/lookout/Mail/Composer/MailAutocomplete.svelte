@@ -84,8 +84,8 @@
             </Menu>
           {/if}
           <button type="button" class="add" tabindex={-1}
-            title={$t`Add this person (Press ENTER)`}
-            aria-label={$t`Add this person (Press ENTER)`}
+            title={$t`Add this person (Press Enter)`}
+            aria-label={$t`Add this person (Press Enter)`}
             on:click={() => catchErrors(onAddNewPerson)}>
             <EnterKeyIcon size={14} />
           </button>

@@ -1,4 +1,6 @@
 import type { Topic, LinkTarget } from "../Topic";
+import type { Directory } from "../../Files/Directory";
+import type { File } from "../../Files/File";
 import { Observable } from "../../util/Observable";
 import { AbstractFunction } from "../../util/util";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
@@ -48,6 +50,55 @@ export class TopicLink extends Observable {
    * @returns null, if not found */
   async findTarget(): Promise<LinkTarget | null> {
     throw new AbstractFunction();
+  }
+
+  /** The name of the content of the target in the folder of a shared topic, without extension:
+   * the first 16 hex digits of SHA-256 of `targetID`. Computed, so that a reader never takes a path from the files. */
+  async contentName(): Promise<string> {
+    let hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(this.targetID));
+    return Array.from(new Uint8Array(hash).slice(0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  /** Saves the content of the target in `dir`, e.g. the MIME source of an email as `<name>.eml`,
+   * for the people with whom the topic is shared, who can't find the target in their own accounts.
+   * Nothing, if the target has no content, or is not found. */
+  async saveContent(dir: Directory, name: string): Promise<void> {
+    let content = await this.content();
+    if (!content) {
+      return;
+    }
+    let file = dir.newFile(name + "." + content.extension);
+    file.contents = content.contents;
+    await dir.addFile(file);
+  }
+
+  /** Reads the content that `saveContent()` wrote, e.g. an `.eml` file into an email, from a topic that another user shared with us.
+   * The item is not in our accounts, and we don't save it. Untrusted: The parsers of the format sanitize it.
+   * @returns null, if the file is too large, or we can't read it */
+  async readContent(file: File): Promise<LinkTarget | null> {
+    const kMaxSize = 32 * 1024 * 1024; // the largest emails, in base64
+    try {
+      if (file.size > kMaxSize) {
+        return null;
+      }
+      await file.download();
+      return file.contents.size <= kMaxSize ? await this.fromContent(file.contents) : null;
+    } catch (ex) {
+      this.topic.account.dataError(ex);
+      return null;
+    }
+  }
+
+  /** @returns the content of the target, with the file extension of its format. null, if it has none, or is not found. */
+  protected async content(): Promise<{ contents: Blob, extension: string } | null> {
+    return null;
+  }
+
+  /** The opposite of `content()`
+   * @returns a new target from `contents`. null, if this type has no content that we read.
+   * @throws if `contents` is not valid */
+  protected async fromContent(contents: Blob): Promise<LinkTarget | null> {
+    return null;
   }
 
   /** Whether the topic page shows it in the section of this type, e.g. a folder with the files */

@@ -1,5 +1,5 @@
 {#if dateInterval == 0 || $globalSearchTerm}
-  <ListViewWithSearch {events}>
+  <ListViewWithSearch events={events.filterObservable(event => event.startTime.getTime() > Date.now())}>
     <slot name="top-left" slot="top-left" />
     <slot name="top-right" slot="top-right" />
   </ListViewWithSearch>

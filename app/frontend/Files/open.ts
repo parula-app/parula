@@ -1,4 +1,4 @@
-import type { File as FileEntry } from "../../logic/Files/File";
+import type { FileOrDirectory } from "../../logic/Files/FileOrDirectory";
 import { filesMustangApp } from "./FilesMustangApp";
 import { selectedFile } from "./selected";
 import { goTo, openApp } from "../AppsBar/selectedApp";
@@ -9,7 +9,7 @@ import { appGlobal } from "../../logic/app";
 import { toCRLFBytes } from "../../logic/Mail/Encryption/MIME";
 import { assert } from "../../logic/util/util";
 
-export function openFileFromOtherApp(file: FileEntry) {
+export function openFileFromOtherApp(file: FileOrDirectory) {
   AppWindow.current().mainWindow.uiState(selectedFile).set(file);
   if (appGlobal.isMobile) {
     goTo("files/file", { file });

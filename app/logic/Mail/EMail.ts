@@ -21,6 +21,7 @@ import { fileExtensionForMIMEType } from "../Files/FileType/MIMETypes";
 import { blobToDataURL } from "../util/blob";
 import { convertTextToHTML } from "../util/convertHTML";
 import { isMobile, webMail } from "../build";
+import { appGlobal } from "../app";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 import { PromiseAllDone } from "../util/flow/PromiseAllDone";
 import { Lock } from "../util/flow/Lock";
@@ -170,6 +171,11 @@ export class EMail extends Message {
     return this.folder.account.storage;
   }
 
+  /** In one of my accounts, not an opened `.eml` file or shared content. Only these emails may change my calendars and contacts. */
+  get isInMyAccounts(): boolean {
+    return appGlobal.emailAccounts.contains(this.folder?.account);
+  }
+
   /** For composer/send only: Sign this email, with our key `signPrivateKey` */
   get shouldSign(): boolean {
     return !!this.signPrivateKey;
@@ -207,8 +213,10 @@ export class EMail extends Message {
    * have it for senders who are not in the addressbook.
    * Only keys that were issued for the `From:` address describe the sender,
    * otherwise the message is not signed.
-   * @param signer null, if the signature did not verify */
-  rememberSigner(signer: PublicKey | null) {
+   * @param signer null, if the signature did not verify
+   * @param encryptionKey The certificate that the signer wants us to encrypt to,
+   *   if it's not the signing one. RFC 8551 section 2.5.3.1 */
+  rememberSigner(signer: PublicKey | null, encryptionKey: PublicKey | null = null) {
     if (!signer?.isForEMailAddress(this.from?.emailAddress)) {
       signer = null;
     }
@@ -217,9 +225,12 @@ export class EMail extends Message {
     if (!signer) {
       return;
     }
+    if (!encryptionKey?.isForEMailAddress(this.from.emailAddress)) {
+      encryptionKey = null;
+    }
     let known = this.from.encryptionPublicKey;
-    if (!known || known.obsolete) {
-      this.from.encryptionPublicKey = signer;
+    if (!known || known.obsolete || encryptionKey) {
+      this.from.encryptionPublicKey = encryptionKey ?? signer;
     }
   }
 

@@ -1,6 +1,6 @@
-import { Any, AuthenticatedSafe, CertBag, Certificate, EncryptedData, EncryptedPrivateKeyInfo, OctetString, PBEParams, PFX, PrivateKeyInfo, SafeContents, type AlgorithmIdentifier } from "./SMIMEASN1";
+import { Any, Attribute, AuthenticatedSafe, CertBag, Certificate, EncryptedData, EncryptedPrivateKeyInfo, Null, OctetString, PBEParams, PFX, PrivateKeyInfo, SafeContents, type AlgorithmIdentifier } from "./SMIMEASN1";
 import { sameName, isOfKey } from "./SMIMEVerify";
-import { decryptPBES2, encryptPrivateKey } from "./PBES2";
+import { decryptPBES2, encryptPBES2, encryptPrivateKey } from "./PBES2";
 import { rc2Decrypt, rc4Decrypt, tripleDESDecrypt } from "./legacyCiphers";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { assert } from "../../../util/util";
@@ -10,9 +10,9 @@ import { sha1 } from "@noble/hashes/legacy.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 
 /**
- * Reads .p12 files, also called .pfx: the private key and the certificates
+ * Reads and writes .p12 files, also called .pfx: the private keys and the certificates
  * of an S/MIME identity, protected by a passphrase. Certificate authorities
- * deliver new certificates in this format, and other mail apps export it.
+ * deliver new certificates in this format, and mail apps import and export it.
  * RFC 7292
  */
 export class PKCS12 {
@@ -48,34 +48,39 @@ export class PKCS12 {
   }
 
   /**
-   * Converts what we read to the PEM format that our S/MIME code reads:
+   * Converts what we read to the PEM format that our S/MIME code reads, one for each key,
+   * e.g. our key for signing and our key for encryption (RFC 8551 section 2.5.3):
    * first the private key, then its certificate, then the CA that issued
    * that, and so on, whatever their order in the file. The key is encrypted
    * again with the same passphrase, so that it is never stored in the clear.
    * A file with an empty passphrase gives an unencrypted key, which is the
    * form that `SMIMEPrivateKey` expects when there is no passphrase.
-   *
-   * A file with several keys is not an S/MIME identity that we could
-   * represent, so only the first key is used. All certificates are kept,
-   * because they form the chain up to the CA.
    */
-  async toPEM(): Promise<string> {
+  async toPEMs(): Promise<string[]> {
     assert(this.keys.length, gt`This file contains no secret key`);
-    let parts = [this.passphrase
-      ? await encryptPrivateKey(this.keys[0], this.passphrase)
-      : Any.encodePEM(this.keys[0], { label: "PRIVATE KEY" })];
-    for (let certificate of this.certificatesSortedByChain()) {
-      parts.push(Certificate.encodePEM(certificate, { label: "CERTIFICATE" }));
+    let pems: string[] = [];
+    for (let key of this.keys) {
+      let parts = [this.passphrase
+        ? await encryptPrivateKey(key, this.passphrase)
+        : Any.encodePEM(key, { label: "PRIVATE KEY" })];
+      for (let certificate of this.certificatesSortedByChain(key)) {
+        parts.push(Certificate.encodePEM(certificate, { label: "CERTIFICATE" }));
+      }
+      pems.push(parts.join("\n") + "\n");
     }
-    return parts.join("\n") + "\n";
+    return pems;
   }
 
   /** The certificate that matches the private key first, then its issuer, and so on up to the root,
-   * then the rest in file order (all of them, for a key that is neither RSA, KEM nor ML-DSA). `addCertificate()` takes
-   * the first as the key's own and the rest as its chain, which `keyStatus()` checks in this order. */
-  protected certificatesSortedByChain(): Certificate[] {
-    let unsorted = this.certificates.map(der => Certificate.decode(der));
-    let privateKeyInfo = PrivateKeyInfo.decode(this.keys[0]);
+   * then the rest in file order (all of them, for a key that is neither RSA, KEM nor ML-DSA), but not the certificates
+   * of the other keys in the file. `addCertificate()` takes the first as the key's own and the rest as its chain,
+   * which `keyStatus()` checks in this order.
+   * @param key one of `keys` */
+  protected certificatesSortedByChain(key: Uint8Array): Certificate[] {
+    let privateKeyInfo = PrivateKeyInfo.decode(key);
+    let privateKeyInfos = this.keys.map(der => PrivateKeyInfo.decode(der));
+    let unsorted = this.certificates.map(der => Certificate.decode(der))
+      .filter(cert => isOfKey(cert.tbsCertificate.publicKey, privateKeyInfo) || !privateKeyInfos.some(other => isOfKey(cert.tbsCertificate.publicKey, other)));
     let sorted: Certificate[] = [];
     let next = unsorted.find(cert => isOfKey(cert.tbsCertificate.publicKey, privateKeyInfo));
     while (next) {
@@ -85,6 +90,49 @@ export class PKCS12 {
       next = unsorted.find(cert => sameName(cert.tbsCertificate.subject, issuer));
     }
     return sorted.concat(unsorted);
+  }
+
+  /**
+   * Writes `keys` and `certificates` as a .p12 file, as OpenSSL 3 writes it by default:
+   * the certificates, and each key, encrypted with PBES2 (`encryptPBES2()`), and the MAC with HMAC-SHA-256.
+   * A key and its certificate have the same `localKeyId`, so that other apps know which certificate is of which key.
+   * Without passphrase, the keys and certificates are in the clear, as `toPEMs()` gives the keys then,
+   * and the MAC is for the empty passphrase. RFC 7292 sections 4 and 5
+   */
+  async write(): Promise<Uint8Array<ArrayBuffer>> {
+    let keyCertificates = this.keys.map(key => PrivateKeyInfo.decode(key)).map(privateKeyInfo =>
+      this.certificates.find(certificate => isOfKey(Certificate.decode(certificate).tbsCertificate.publicKey, privateKeyInfo)));
+    let certBags = this.certificates.map(certificate =>
+      safeBag("certBag", CertBag.encode({ certId: "x509Certificate", certValue: certificate }), keyCertificates.includes(certificate) ? certificate : null));
+    let keyBags = [];
+    for (let [i, key] of this.keys.entries()) {
+      keyBags.push(this.passphrase
+        ? safeBag("pkcs8ShroudedKeyBag", EncryptedPrivateKeyInfo.encode(await encryptPBES2(key, this.passphrase)), keyCertificates[i])
+        : safeBag("keyBag", key, keyCertificates[i]));
+    }
+    let authSafe = AuthenticatedSafe.encode([
+      await this.encryptSafe(SafeContents.encode(certBags) as Uint8Array<ArrayBuffer>),
+      { contentType: "data", content: OctetString.encode(SafeContents.encode(keyBags) as Uint8Array<ArrayBuffer>) },
+    ]) as Uint8Array<ArrayBuffer>;
+    let macSalt = crypto.getRandomValues(new Uint8Array(8));
+    let iterations = 2048n;
+    let macKey = this.deriveKey(KeyPurpose.MAC, sha256.outputLen, macSalt, iterations, sha256);
+    let mac = { digestAlgorithm: { algorithm: "sha256", parameters: Null.encode() }, digest: hmac(sha256, macKey, authSafe) };
+    return PFX.encode({
+      version: 3n,
+      authSafe: { contentType: "data", content: OctetString.encode(authSafe) },
+      macData: { mac, macSalt, iterations },
+    }) as Uint8Array<ArrayBuffer>;
+  }
+
+  /** One part of the file, as `decryptSafe()` reads it: encrypted with our passphrase, or in the clear without one */
+  protected async encryptSafe(safeContents: Uint8Array<ArrayBuffer>): Promise<{ contentType: string, content: Uint8Array }> {
+    if (!this.passphrase) {
+      return { contentType: "data", content: OctetString.encode(safeContents) };
+    }
+    let { encryptionAlgorithm, encryptedData } = await encryptPBES2(safeContents, this.passphrase);
+    let encryptedContentInfo = { contentType: "data", contentEncryptionAlgorithm: encryptionAlgorithm, encryptedContent: encryptedData };
+    return { contentType: "encryptedData", content: EncryptedData.encode({ version: 0n, encryptedContentInfo }) };
   }
 
   /** Whether the user needs to enter the passphrase of this file, before `read()` can read it */
@@ -209,6 +257,19 @@ export class PKCS12 {
     }
     return derived;
   }
+}
+
+/**
+ * A key or certificate for the file. A key and its certificate have the same `localKeyId`:
+ * the SHA-1 hash of the certificate, as OpenSSL and NSS make it. RFC 7292 section 4.2, RFC 2985 section 5.5.2
+ * @param certificate of the key, if this is a key, or a certificate of a key
+ */
+function safeBag(bagId: string, bagValue: Uint8Array, certificate: Uint8Array | null | undefined) {
+  return {
+    bagId,
+    bagValue,
+    bagAttributes: certificate ? [Attribute.encode({ attrType: "localKeyId", attrValue: [OctetString.encode(sha1(certificate))] })] : undefined,
+  };
 }
 
 /** Which value we derive from the passphrase. RFC 7292 appendix B.3 */

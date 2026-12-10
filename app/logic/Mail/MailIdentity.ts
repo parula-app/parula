@@ -5,6 +5,7 @@ import { SMLHTTPAccount } from "./SML/SMLHTTPAccount";
 import type { PublicKey } from "./Encryption/PublicKey";
 import type { PrivateKey } from "./Encryption/PrivateKey";
 import { privateKeyFromJSON } from "./Encryption/KeyFromJSON";
+import { SMIMEPrivateKey } from "./Encryption/SMIME/SMIMEPrivateKey";
 import { appGlobal } from "../app";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 import { Observable, notifyChangedProperty } from "../util/Observable";
@@ -140,6 +141,12 @@ export class MailIdentity extends Observable {
         this.account.errorCallback(ex);
       }
     }
+    // A key for encryption in the list on its own, e.g. as saved before #2063, goes to its signing key
+    for (let key of this.encryptionPrivateKeys.contents) {
+      if (key instanceof SMIMEPrivateKey && key.usableForEncryption() && !key.usableForSigning()) {
+        key.pairUp(this.encryptionPrivateKeys);
+      }
+    }
   }
   toConfigJSON(): any {
     return {
@@ -177,7 +184,7 @@ export class MailIdentity extends Observable {
         }
       }
     }
-    let identity = defaultAccount.identities.first;
+    let identity = defaultAccount.identities.first ?? identities[0]; // e.g. an opened `.eml` file, in All accounts
     // console.log("None match, choosing default account", defaultAccount.name, "identity", identity.emailAddress);
     return { identity, personUID: identity.asPersonUID() };
   }

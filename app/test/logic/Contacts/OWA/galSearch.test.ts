@@ -177,6 +177,23 @@ test("Certificates are optional, and their failure does not disturb the user", a
   expect(errors.map(ex => ex.message)).toEqual(["The operation is not supported"]);
 });
 
+test("Ask again after a failed lookup, e.g. once the VPN is up", async () => {
+  let errors: Error[] = [];
+  let account = fakeAccount();
+  account.errorCallback = (ex: Error) => errors.push(ex);
+  let person = (await search("bucksch", account)).first;
+  let callOWA = account.callOWA;
+  account.callOWA = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  await person.fetchEncryptionKeys();
+  expect(person.encryptionPublicKeys.length).toBe(0);
+  expect(errors.map(ex => ex.message)).toContain("Failed to fetch");
+  account.callOWA = callOWA;
+  await person.fetchEncryptionKeys();
+  expect(person.encryptionPublicKeys.length).toBe(1);
+});
+
 test("The person is no longer in the GAL", async () => {
   let account = fakeAccount();
   let findPeople = account.callOWA;

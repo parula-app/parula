@@ -3,6 +3,7 @@ import { HarddriveDirectory } from "./HarddriveDirectory";
 import type { HarddriveFile } from "./HarddriveFile";
 import type { ArrayColl } from "svelte-collections";
 import { appGlobal } from "../../app";
+import { RunOnce } from "../../util/flow/RunOnce";
 import { UserError } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
 
@@ -10,6 +11,7 @@ export class HarddriveAccount extends FileSharingAccount {
   readonly protocol: string = "harddrive";
   name = gt`My computer *=> My local harddrives`;
   declare readonly rootDirs: ArrayColl<HarddriveDirectory>;
+  protected readonly initRunOnce = new RunOnce<void>();
 
   get isLoggedIn(): boolean {
     return true;
@@ -21,7 +23,7 @@ export class HarddriveAccount extends FileSharingAccount {
 
   async sync() {
     if (this.rootDirs.isEmpty) {
-      await this.init();
+      await this.initRunOnce.runOnce(() => this.init());
     }
   }
 
@@ -33,17 +35,25 @@ export class HarddriveAccount extends FileSharingAccount {
     const isDesktop = isWindows || isMac || isUnix;
 
     if (isDesktop) {
-      if (isUnix) {
+      if (isUnix || isMac) {
         this.addRootDir(gt`Root *=> Highest level of the file system on the Linux computer`, "/");
       }
-      await this.addSpecialDir(gt`Home *=> User directory for his personal files`, "home");
+      await this.addSpecialDir(gt`Home folder *=> The user's personal folder on the computer, not a start page`, "home");
       await this.addSpecialDir(gt`Documents *=> Directory where the user document files are`, "documents");
       await this.addSpecialDir(gt`Downloads *=> Directory where the download files are`, "downloads");
       await this.addSpecialDir(gt`Pictures`, "pictures");
       if (isWindows) {
         await this.addSpecialDir(gt`Recent *=> Recently opened files`, "recent");
+        await this.addDriveLetters();
       }
-      // TODO list drives, e.g. C: etc. - npm drivelist?
+      if (isMac) {
+        await this.addDrivesDir(["/Volumes/"]);
+      }
+      if (isUnix) {
+        // udisks mounts USB sticks etc. at `/media/<user>/` (Debian, Ubuntu) or `/run/media/<user>/` (Fedora, Arch)
+        let user = (await appGlobal.remoteApp.directory("home")).split("/").pop();
+        await this.addDrivesDir([`/media/${user}/`, `/run/media/${user}/`]);
+      }
     }
   }
 
@@ -51,6 +61,27 @@ export class HarddriveAccount extends FileSharingAccount {
     let dir = this.newDirectory(label);
     dir.path = dir.filepathLocal = path.endsWith("/") ? path : path + "/";
     this.rootDirs.add(dir);
+  }
+
+  /** The first of `paths` that exists, as the folder with the mounted drives */
+  protected async addDrivesDir(paths: string[]) {
+    for (let path of paths) {
+      if (await this.exists(path)) {
+        this.addRootDir(gt`Drives *=> Folder with the USB sticks, external disks and other drives`, path);
+        return;
+      }
+    }
+  }
+
+  /** Windows: The drives `C:` to `Z:` that exist */
+  protected async addDriveLetters() {
+    let letters = [..."CDEFGHIJKLMNOPQRSTUVWXYZ"];
+    let results = await Promise.allSettled(letters.map(letter => appGlobal.remoteApp.fs.access(letter + ":/")));
+    for (let [i, result] of results.entries()) {
+      if (result.status == "fulfilled") {
+        this.addRootDir(letters[i] + ":", letters[i] + ":/");
+      }
+    }
   }
 
   protected async addSpecialDir(label: string, dirname: string) {

@@ -6,6 +6,7 @@ import { RawFilesAttachment } from "../../../../logic/Mail/Store/RawFilesAttachm
 import { ExecutableKind } from "../../../../logic/Files/FileType/ExecutableFile";
 import { UserError } from "../../../../logic/util/util";
 import fsPromises from "node:fs/promises";
+import path from "node:path";
 import { beforeAll, expect, test } from "vitest";
 
 let folder: Folder;
@@ -18,6 +19,7 @@ beforeAll(async () => {
     // The attachment files land on the real disk, in the temp dir
     getFilesDir: async () => tempDir,
     fs: fsPromises,
+    path: { join: path.join },
     writeFile: async (path: string, permissions: number, contents: Uint8Array) =>
       await fsPromises.writeFile(path, contents, { mode: permissions }),
     readFile: async (path: string) => await fsPromises.readFile(path),

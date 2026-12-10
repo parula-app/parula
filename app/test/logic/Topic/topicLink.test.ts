@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+// before DOMPurify loads
+import "../../frontend/Util/happyDOMForDOMPurify";
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
-import { Topic } from "../../../logic/Topic/Topic";
+import { Topic, type LinkTarget } from "../../../logic/Topic/Topic";
 import { TopicLinkType, type TopicLink } from "../../../logic/Topic/Link/TopicLink";
 import { newTopicLinkForTarget, topicLinksFromJSONLD, topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
@@ -10,19 +12,30 @@ import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
 import { Calendar } from "../../../logic/Calendar/Calendar";
 import { CalEvent } from "../../../logic/Calendar/Event";
+import { Participant } from "../../../logic/Calendar/Participant";
+import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
+import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
 import { ChatAccount } from "../../../logic/Chat/ChatAccount";
 import { ChatRoom } from "../../../logic/Chat/ChatRoom";
 import { ChatMessage } from "../../../logic/Chat/ChatMessage";
+import { ChatPersonUID } from "../../../logic/Chat/ChatPersonUID";
+import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
+import { MailAccount } from "../../../logic/Mail/MailAccount";
+import { SpecialFolder } from "../../../logic/Mail/Folder";
 import { HarddriveFile } from "../../../logic/Files/Harddrive/HarddriveFile";
+import { File } from "../../../logic/Files/File";
+import { FileLink } from "../../../logic/Topic/Link/FileLink";
+import { EventLink } from "../../../logic/Topic/Link/EventLink";
 import { HarddriveDirectory } from "../../../logic/Files/Harddrive/HarddriveDirectory";
 import { myHarddrive } from "../../../logic/Files/Harddrive/HarddriveAccount";
 import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
 import * as setStorage from "../../../logic/Mail/Store/setStorage";
+import { waitFor } from "../util/waitFor";
 import * as fs from "node:fs/promises";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 let topic: Topic;
 let account: TopicAccount;
@@ -285,5 +298,394 @@ test("Find a folder and a file on a server, in the folders that we already liste
     expect(await readAgain(newTopicLinkForTarget(topic, offer)).findTarget()).toBe(offer);
   } finally {
     appGlobal.fileSharingAccounts.remove(account);
+  }
+});
+
+test("The emails of a topic and its subtopics, each once", async () => {
+  let email = newEMail();
+  let subtopicEMail = newEMail();
+  subtopicEMail.messageID = "def.456@example.com";
+  let notFound = newEMail();
+  notFound.messageID = "not.found@example.com";
+  let subtopic = await topic.newChild("Offers");
+  await topic.addLink(email);
+  await topic.addLink(newPerson());
+  topic.links.add(readAgain(newTopicLinkForTarget(topic, notFound)));
+  await subtopic.addLink(email);
+  await subtopic.addLink(subtopicEMail);
+  let search = vi.spyOn(setStorage, "findMessageByID").mockResolvedValue(undefined);
+  try {
+    let emails = await topic.linkTargets(TopicLinkType.EMail, true);
+    expect(emails.length).toBe(2);
+    expect(emails.contains(email)).toBe(true);
+    expect(emails.contains(subtopicEMail)).toBe(true);
+    let withoutSubtopics = await topic.linkTargets(TopicLinkType.EMail, false);
+    expect(withoutSubtopics.contains(email)).toBe(true);
+    expect(withoutSubtopics.contains(subtopicEMail)).toBe(false);
+  } finally {
+    search.mockRestore();
+  }
+});
+
+test("The observed emails of a topic and its subtopics follow the changes of the links and subtopics", async () => {
+  let email = newEMail();
+  let subtopicEMail = newEMail();
+  subtopicEMail.messageID = "def.456@example.com";
+  let notFound = newEMail();
+  notFound.messageID = "not.found@example.com";
+  let subtopic = await topic.newChild("Offers");
+  await topic.addLink(email);
+  topic.links.add(readAgain(newTopicLinkForTarget(topic, notFound)));
+  await subtopic.addLink(email);
+  await subtopic.addLink(subtopicEMail);
+  let search = vi.spyOn(setStorage, "findMessageByID").mockResolvedValue(undefined);
+  try {
+    let emails = topic.linkTargetsObservable(TopicLinkType.EMail);
+    expect(topic.linkTargetsObservable(TopicLinkType.EMail)).toBe(emails);
+    await waitFor(() => emails.contains(email) && emails.contains(subtopicEMail));
+    expect(emails.length).toBe(2);
+    expect(search).toHaveBeenCalledTimes(1); // Each link only once
+
+    let later = newEMail();
+    later.messageID = "ghi.789@example.com";
+    await subtopic.addLink(later);
+    await waitFor(() => emails.contains(later));
+    await subtopic.removeLink(subtopic.links.find(link => link.target == subtopicEMail));
+    await subtopic.removeLink(subtopic.links.find(link => link.target == email));
+    await waitFor(() => !emails.contains(subtopicEMail));
+    expect(emails.contains(email)).toBe(true); // Still in the topic itself
+
+    let newSubtopic = await topic.newChild("Invoices");
+    let invoice = newEMail();
+    invoice.messageID = "jkl.012@example.com";
+    await newSubtopic.addLink(invoice);
+    await waitFor(() => emails.contains(invoice));
+    expect(search).toHaveBeenCalledTimes(1);
+  } finally {
+    search.mockRestore();
+  }
+});
+
+test("The files of a topic include its folders", async () => {
+  let file = new HarddriveFile();
+  file.setFileName("Offer.pdf");
+  file.path = file.filepathLocal = "/home/fred/Offer.pdf";
+  let folder = myHarddrive.newDirectory("Projects");
+  folder.path = folder.filepathLocal = "/home/fred/Projects/";
+  await topic.addLink(file);
+  await topic.addLink(folder);
+  await topic.addLink(newEMail());
+  let files = await topic.linkTargets(TopicLinkType.File, true);
+  expect(files.length).toBe(2);
+  expect(files.contains(file)).toBe(true);
+  expect(files.contains(folder)).toBe(true);
+});
+
+/** Like `.links/` of a shared topic: keeps the files that `saveContent()` writes */
+function newContentFolder(): { dir: any, files: File[] } {
+  let files: File[] = [];
+  let dir = {
+    newFile: (name: string) => {
+      let file = new File();
+      file.setFileName(name);
+      return file;
+    },
+    addFile: async (file: File) => {
+      files.push(file);
+    },
+  };
+  return { dir, files };
+}
+
+test("The content of a link has a hash of the target ID as name, also for hostile IDs", async () => {
+  let hostile = ["../../etc/passwd", "/etc/passwd", "..\\..\\x", "C:\\Windows", "\\\\server\\share", "CON", "$(id)", "`id`", "a\x01b", "x".repeat(5000)];
+  let names = new Set<string>();
+  for (let targetID of hostile) {
+    let link = new EventLink(topic);
+    link.targetID = targetID;
+    let name = await link.contentName();
+    expect(name).toHaveLength(16);
+    expect(Array.from(name).every(char => "0123456789abcdef".includes(char))).toBe(true);
+    names.add(name);
+  }
+  expect(names.size).toBe(hostile.length);
+});
+
+test("The content of links: vCard, iCalendar, text, MIME source, the file, and nothing for a target that is not found", async () => {
+  let person = newContentFolder();
+  await newTopicLinkForTarget(topic, newPerson()).saveContent(person.dir, "a");
+  expect(person.files[0].name).toBe("a.vcf");
+  expect(await person.files[0].contents.text()).toContain("BEGIN:VCARD");
+
+  let event = newContentFolder();
+  let calEvent = newEvent();
+  calEvent.endTime = new Date("2026-11-04T10:00:00Z");
+  await newTopicLinkForTarget(topic, calEvent).saveContent(event.dir, "b");
+  expect(event.files[0].name).toBe("b.ics");
+  expect(await event.files[0].contents.text()).toContain("uid-4711");
+
+  let chat = newContentFolder();
+  await newTopicLinkForTarget(topic, newChatMessage()).saveContent(chat.dir, "c");
+  expect(chat.files[0].name).toBe("c.txt");
+  expect(await chat.files[0].contents.text()).toContain("See the offer");
+
+  let mail = newContentFolder();
+  let email = newEMail();
+  email.mime = new TextEncoder().encode("Subject: Offer\r\n\r\nHello");
+  await newTopicLinkForTarget(topic, email).saveContent(mail.dir, "d");
+  expect(mail.files[0].name).toBe("d.eml");
+  expect(await mail.files[0].contents.text()).toContain("Hello");
+
+  let missing = newContentFolder();
+  let link = topicLinksFromJSONLD(topic, [{ "@type": TopicLinkType.Event, identifier: "not-there", name: "Gone" }])[0];
+  await link.saveContent(missing.dir, "e");
+  expect(missing.files).toEqual([]);
+});
+
+test("The content of a linked file keeps its extension only with letters and digits", async () => {
+  for (let [name, extension] of [["Offer.PDF", "pdf"], ["x.$(id)", "bin"], ["x.a/b", "bin"], ["noext", "bin"], ["x.verylongext1", "bin"], ["x.", "bin"], ["x.tar.gz", "gz"]]) {
+    let file = new File();
+    file.setFileName(name);
+    file.contents = new Blob(["content"]);
+    file.download = async () => {};
+    let link = new FileLink(topic);
+    link.targetID = "file:///tmp/x";
+    link.target = file;
+    let folder = newContentFolder();
+    await link.saveContent(folder.dir, "f");
+    expect(folder.files[0].name).toBe("f." + extension);
+  }
+});
+
+/** My email account. Emails from shared files must not be in its folders. */
+beforeAll(() => {
+  let mailAccount = new MailAccount();
+  let sent = mailAccount.newFolder();
+  sent.specialFolder = SpecialFolder.Sent;
+  mailAccount.rootFolders.add(sent);
+  appGlobal.emailAccounts.add(mailAccount);
+});
+
+const kMIME = [
+  "From: Fred Test <fred@example.com>",
+  "To: Alice <alice@example.com>",
+  "Subject: Offer",
+  "Message-ID: <abc.123@example.com>",
+  "Date: Tue, 03 Nov 2026 10:00:00 +0000",
+  "Content-Type: text/plain; charset=utf-8",
+  "",
+  "Hello Alice",
+].join("\r\n");
+
+/** Saves the content of the link to `target`, as for a shared topic.
+ * @returns a link from its JSON-LD, without target, as the other user reads it, and the saved file */
+async function exportContent(target: LinkTarget): Promise<{ link: TopicLink, file: File }> {
+  let folder = newContentFolder();
+  let link = newTopicLinkForTarget(topic, target);
+  await link.saveContent(folder.dir, "x");
+  let file = folder.files[0];
+  file.download = async () => {};
+  return { link: readAgain(link), file };
+}
+
+/** A file in `.links/` of a topic that another user shared */
+function receivedFile(contents: string | Blob): File {
+  let file = new File();
+  file.contents = contents instanceof Blob ? contents : new Blob([contents]);
+  file.download = async () => {};
+  return file;
+}
+
+function linkOfType(type: TopicLinkType, targetID: string): TopicLink {
+  return topicLinksFromJSONLD(topic, [{ "@type": type, "@id": targetID, identifier: targetID }])[0];
+}
+
+test("Import: The content of each type of link gives the same item again", async () => {
+  let email = newEMail();
+  email.mime = new TextEncoder().encode(kMIME);
+  let exported = await exportContent(email);
+  let readEMail = await exported.link.readContent(exported.file) as EMail;
+  expect(readEMail).toBeInstanceOf(EMail);
+  expect(readEMail.messageID).toBe(email.messageID);
+  expect(readEMail.subject).toBe("Offer");
+  expect(readEMail.from.emailAddress).toBe("fred@example.com");
+  expect(readEMail.sent.getTime()).toBe(email.sent.getTime());
+  expect(readEMail.text).toContain("Hello Alice");
+
+  let person = newPerson();
+  exported = await exportContent(person);
+  let readPerson = await exported.link.readContent(exported.file) as Person;
+  expect(readPerson).toBeInstanceOf(Person);
+  expect(readPerson.name).toBe(person.name);
+  expect(readPerson.emailAddresses.first.value).toBe(person.emailAddresses.first.value);
+  expect(readPerson.addressbook).toBeFalsy();
+
+  let event = newEvent();
+  event.endTime = new Date("2026-11-04T10:00:00Z");
+  exported = await exportContent(event);
+  let readEvent = await exported.link.readContent(exported.file) as CalEvent;
+  expect(readEvent).toBeInstanceOf(CalEvent);
+  expect(readEvent.calUID).toBe(event.calUID);
+  expect(readEvent.title).toBe(event.title);
+  expect(readEvent.startTime.getTime()).toBe(event.startTime.getTime());
+  expect(readEvent.endTime.getTime()).toBe(event.endTime.getTime());
+  expect(readEvent.calendar).toBeFalsy();
+
+  let message = newChatMessage();
+  message.from = new ChatPersonUID("matrix", "@fred:example.org", "Test, Fred");
+  message.sent = new Date("2026-11-05T08:30:00Z");
+  exported = await exportContent(message);
+  let readMessage = await exported.link.readContent(exported.file) as ChatMessage;
+  expect(readMessage).toBeInstanceOf(ChatMessage);
+  expect(readMessage.text).toBe(message.text);
+  expect(readMessage.from.name).toBe("Test, Fred");
+  expect(readMessage.sent.getTime()).toBe(message.sent.getTime());
+});
+
+test("Import: In a topic that another user shared, the links that we don't have show their shared copy", async () => {
+  let email = newEMail();
+  email.mime = new TextEncoder().encode(kMIME);
+  let exported = await exportContent(email);
+  let mine = newEMail();
+  mine.messageID = "mine@example.com";
+  topic.links.add(exported.link);
+  topic.links.add(readAgain(newTopicLinkForTarget(topic, mine)));
+  let notShared = readAgain(newTopicLinkForTarget(topic, newEMail()));
+  notShared.targetID = "not.shared@example.com";
+  topic.links.add(notShared);
+  account.imports.add({ topic, linkContent: async (link: TopicLink) => link == exported.link ? exported.file : null, linkTarget: TopicImport.prototype.linkTarget } as any);
+  let search = vi.spyOn(setStorage, "findMessageByID").mockImplementation(async id => id == mine.messageID ? mine : undefined);
+  try {
+    let emails = await topic.linkTargets(TopicLinkType.EMail, false);
+    expect(emails.length).toBe(2);
+    expect(emails.contains(mine)).toBe(true);
+    expect((exported.link.target as EMail).subject).toBe("Offer");
+    expect(notShared.target).toBeNull();
+  } finally {
+    search.mockRestore();
+  }
+});
+
+test("Import: Too large content is not read", async () => {
+  let { link, file } = await exportContent(newPerson());
+  file.size = 100 * 1024 * 1024;
+  expect(await link.readContent(file)).toBeNull();
+
+  let chat = linkOfType(TopicLinkType.ChatMessage, "chat:matrix/room/message");
+  let large = receivedFile(new Blob(["Fred, 2026-11-05T08:30:00Z\n\n", "x".repeat(33 * 1024 * 1024)]));
+  expect(await chat.readContent(large)).toBeNull();
+});
+
+test("Import: Broken content is not shared, without error", async () => {
+  let email = linkOfType(TopicLinkType.EMail, "mid:abc.123@example.com");
+  let person = linkOfType(TopicLinkType.Person, "mailto:fred@example.com");
+  let event = linkOfType(TopicLinkType.Event, "uid-4711");
+  let chat = linkOfType(TopicLinkType.ChatMessage, "chat:matrix/room/message");
+  let broken: [TopicLink, string][] = [
+    [email, ""],
+    [person, "Hello"],
+    [person, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"],
+    [event, "Hello"],
+    [event, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"],
+    [event, "BEGIN:VCARD\r\nFN:Fred\r\nEND:VCARD\r\n"],
+    [chat, "Hello"],
+    [chat, ""],
+  ];
+  for (let [link, contents] of broken) {
+    expect(await link.readContent(receivedFile(contents))).toBeNull();
+  }
+  expect(account.dataErrors.length).toBe(broken.length);
+  // Garbage is still an email for the MIME parser, with all as body. The viewer shows it like any received email.
+  expect(await email.readContent(receivedFile(new Blob([new Uint8Array([0, 255, 13, 10, 45, 45, 13, 10, 1, 2, 3])])))).toBeInstanceOf(EMail);
+});
+
+test("Import: HTML of a shared email or event is sanitized", async () => {
+  let evil = `<p>Hello</p><script>alert(1)</script><img src="x" onerror="alert(2)"><a href="javascript:alert(3)">x</a>`;
+  let mime = kMIME.replace("text/plain", "text/html").replace("Hello Alice", evil);
+  let email = await linkOfType(TopicLinkType.EMail, "mid:abc.123@example.com").readContent(receivedFile(mime)) as EMail;
+  expect(email.html).toContain("Hello");
+  expect(email.html).not.toContain("<script");
+  expect(email.html).not.toContain("onerror");
+  expect(email.html).not.toContain("javascript:");
+  let ics = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:uid-4711", "DTSTART:20261104T090000Z", "DTEND:20261104T100000Z", "SUMMARY:Kick-off",
+    "STYLED-DESCRIPTION;VALUE=TEXT;FMTTYPE=text/html:" + evil, "END:VEVENT", "END:VCALENDAR", "",
+  ].join("\r\n");
+  let event = await linkOfType(TopicLinkType.Event, "uid-4711").readContent(receivedFile(ics)) as CalEvent;
+  expect(event.descriptionHTML).toContain("Hello");
+  expect(event.descriptionHTML).not.toContain("<script");
+  expect(event.descriptionHTML).not.toContain("onerror");
+  expect(event.descriptionHTML).not.toContain("javascript:");
+});
+
+test("Import: No local paths from the shared content", async () => {
+  let mime = kMIME.replace("Content-Type: text/plain; charset=utf-8\r\n\r\nHello Alice", [
+    `Content-Type: multipart/mixed; boundary="b"`, "", "--b", "Content-Type: text/plain", "", "Hello", "--b",
+    `Content-Type: application/octet-stream`, `Content-Disposition: attachment; filename="../../../.bashrc"`, "", "evil", "--b",
+    `Content-Type: application/octet-stream`, `Content-Disposition: attachment; filename="C:\\Windows\\evil.exe"`, "", "evil", "--b--", "",
+  ].join("\r\n"));
+  let email = await linkOfType(TopicLinkType.EMail, "mid:abc.123@example.com").readContent(receivedFile(mime)) as EMail;
+  expect(email.attachments.length).toBe(2);
+  for (let attachment of email.attachments) {
+    expect(attachment.filename).not.toContain("/");
+    expect(attachment.filename).not.toContain("\\");
+    expect(attachment.filename.length).toBeGreaterThan(0);
+  }
+
+  let vcard = [
+    "BEGIN:VCARD", "VERSION:4.0", "FN:Fred Test", "EMAIL:fred@example.com",
+    "PHOTO:file:///home/fred/.ssh/id_rsa", "URL:file:///etc/passwd", "URL:https://example.com", "END:VCARD", "",
+  ].join("\r\n");
+  let person = await linkOfType(TopicLinkType.Person, "mailto:fred@example.com").readContent(receivedFile(vcard)) as Person;
+  expect(person.name).toBe("Fred Test");
+  expect(person.picture).toBeNull();
+  expect(person.urls.contents.map(entry => entry.value)).toEqual(["https://example.com"]);
+
+  let ics = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:uid-4711", "DTSTART:20261104T090000Z", "SUMMARY:Kick-off",
+    "ATTACH;VALUE=BINARY;ENCODING=BASE64;FMTTYPE=text/plain;FILENAME=../../../.bashrc:ZXZpbA==", "END:VEVENT", "END:VCALENDAR", "",
+  ].join("\r\n");
+  let event = await linkOfType(TopicLinkType.Event, "uid-4711").readContent(receivedFile(ics)) as CalEvent;
+  expect(event.attachments.first.filename).not.toContain("/");
+});
+
+test.each(["CANCEL", "REQUEST"])("Import: A shared email with an invitation %s for my meeting does not change my calendar", async method => {
+  let calendar = new Calendar();
+  calendar.storage = new DummyCalendarStorage();
+  let event = calendar.newEvent();
+  event.calUID = "planning-4711@example.com";
+  event.title = "Planning";
+  event.startTime = new Date("2027-01-04T09:00:00Z");
+  event.endTime = new Date("2027-01-04T10:00:00Z");
+  event.participants.add(new Participant("chief@example.com", "Chief", InvitationResponse.Organizer));
+  event.participants.add(new Participant("alice@example.com", "Alice", InvitationResponse.Accept));
+  event.myParticipation = InvitationResponse.Accept;
+  calendar.events.add(event);
+  appGlobal.calendars.add(calendar);
+  // From the organizer, and newer, so that it would change the meeting, if it came in by mail
+  let mime = [
+    "From: Chief <chief@example.com>", "To: Alice <alice@example.com>", "Subject: Planning", "Message-ID: <hostile.4711@example.com>",
+    "Date: Tue, 05 Jan 2027 10:00:00 +0000", "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="b"`, "",
+    "--b", "Content-Type: text/plain", "", "Moved", "--b", `Content-Type: text/calendar; method=${method}; charset=utf-8`, "",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:" + method, "BEGIN:VEVENT", "UID:planning-4711@example.com", "SEQUENCE:5",
+    "DTSTAMP:20270105T100000Z", "DTSTART:20270104T150000Z", "DTEND:20270104T160000Z", "SUMMARY:Planning in the attacker's room",
+    "ORGANIZER;CN=Chief:mailto:chief@example.com", "ATTENDEE;PARTSTAT=NEEDS-ACTION;CN=Alice:mailto:alice@example.com",
+    "END:VEVENT", "END:VCALENDAR", "--b--", "",
+  ].join("\r\n");
+  let link = linkOfType(TopicLinkType.EMail, "mid:hostile.4711@example.com");
+  topic.links.add(link);
+  account.imports.add({ topic, linkContent: async () => receivedFile(mime), linkTarget: TopicImport.prototype.linkTarget } as any);
+  let search = vi.spyOn(setStorage, "findMessageByID").mockImplementation(async () => undefined);
+  try {
+    let emails = await topic.linkTargets(TopicLinkType.EMail, false);
+    expect(emails.contains(link.target as EMail)).toBe(true);
+    expect((link.target as EMail).event.calUID).toBe(event.calUID);
+    expect(event.isCancelled).toBe(false);
+    expect(event.title).toBe("Planning");
+    expect(event.startTime.getTime()).toBe(new Date("2027-01-04T09:00:00Z").getTime());
+    expect(event.myParticipation).toBe(InvitationResponse.Accept);
+  } finally {
+    search.mockRestore();
+    appGlobal.calendars.remove(calendar);
   }
 });

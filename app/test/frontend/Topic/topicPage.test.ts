@@ -6,8 +6,10 @@ import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
 import type { Topic } from "../../../logic/Topic/Topic";
+import type { Paragraph } from "../../../logic/Topic/PageContent";
 import TopicPage from "../../../frontend/Topic/Page/TopicPage.svelte";
 import { waitFor } from "../../logic/util/waitFor";
+import type { Editor } from "@tiptap/core";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -41,7 +43,9 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  unmount(component);
+  if (component) {
+    unmount(component);
+  }
   component = null;
   document.body.innerHTML = "";
   vi.restoreAllMocks();
@@ -137,4 +141,36 @@ test("After a click on a section button, the page still finds the subtopic", asy
   tops.set(heading(target, "Social"), 5);
   scroll(target);
   expect(scrolledTopic).toBe(social);
+});
+
+test("A scroll event that comes after the page closed is ignored", async () => {
+  let target = await mountPage();
+  await waitFor(() => !!target.querySelector(".section-buttons"));
+  let scrollE = target.querySelector(".scroll");
+  unmount(component);
+  component = null;
+  // A scroll right before the page closed: the browser sends its event only after the close
+  expect(() => scrollE.dispatchEvent(new Event("scroll"))).not.toThrow();
+});
+
+/** The editor of the page, as the user would change it */
+function pageEditor(target: HTMLElement): Editor {
+  return (target.querySelector(".ProseMirror") as any).editor;
+}
+
+test("Opening the page doesn't save the topic", async () => {
+  let saveTopic = vi.spyOn(project.account.storage, "saveTopic");
+  await mountPage();
+  // after the auto-save would run
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  expect(saveTopic).not.toHaveBeenCalled();
+});
+
+test("An edit right before the page closes is saved", async () => {
+  let target = await mountPage();
+  pageEditor(target).commands.insertContentAt(0, "<p>Last words</p>");
+  unmount(component);
+  component = null;
+  await waitFor(() => project.content.contents.some(content => (content as Paragraph).rawHTMLDangerous?.includes("Last words")), 3);
+  expect(project.children.contents.map(topic => topic.name)).toEqual(["Marketing"]);
 });

@@ -8,6 +8,13 @@
         classes="section-title"
         onClick={() => { expanded = !expanded; }}
         />
+      <Button plain
+        label={$t`Show in ${app.name}`}
+        iconOnly
+        onClick={() => app.showTopic(topic)}
+        >
+        <GoToAppIcon slot="icon" {app} />
+      </Button>
       <slot name="header" />
       <hbox class="actions">
         <slot name="actions" />
@@ -36,7 +43,7 @@
           selected={!!subtopics}
           onClick={() => { subtopics = subtopics ? "" : "grouped"; }}
           />
-        {#if onAdd}
+        {#if onAdd && !TopicImport.of(topic)?.readonly}
           <RoundButton
             icon={AddIcon}
             iconSize="10px"
@@ -68,9 +75,11 @@
   import type { TopicLink, TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import type { MustangApp } from "../../AppsBar/MustangApp";
   import TopicLinkRow from "./TopicLinkRow.svelte";
+  import GoToAppIcon from "../../AppsBar/GoToAppIcon.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import Button from "../../Shared/Button.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import ExpandIcon from "lucide-svelte/icons/chevron-right";
   import CollapseIcon from "lucide-svelte/icons/chevron-down";
   import SubtopicsIcon from "lucide-svelte/icons/list-tree";

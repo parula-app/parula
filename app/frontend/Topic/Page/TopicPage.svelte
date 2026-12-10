@@ -2,15 +2,32 @@
 <vbox class="topic-page-container" flex
   on:wheel|capture={onUserInput} on:pointerdown|capture={onUserInput} on:keydown|capture={onUserInput}>
   <hbox class="toolbar">
-    <HTMLEditorToolbar {editor} />
-    <hbox class="buttons">
-      <RoundButton
-        label={$t`Save`}
-        icon={SaveIcon}
-        onClick={onSave}
-        border={false}
-        iconSize="24px"
-        />
+    {#if !readonly}
+      <HTMLEditorToolbar {editor} />
+    {/if}
+    <hbox class="buttons" bind:this={buttonsE}>
+      {#if !readonly}
+        <!-- The size of the editor buttons on the left -->
+        <RoundButton
+          label={$t`Save`}
+          icon={SaveIcon}
+          onClick={onSave}
+          border={false}
+          iconSize="16px"
+          padding="5px"
+          />
+        <RoundButton
+          label={$t`Share`}
+          tooltip={isShared ? $t`Shared with other people` : null}
+          icon={ShareIcon}
+          selected={isShared}
+          disabled={!topic.parent && $t`Please share the sub-topics`}
+          onClick={event => { shareAnchor = event.currentTarget as HTMLElement; isShareOpen = !isShareOpen; }}
+          border={false}
+          iconSize="16px"
+          padding="5px"
+          />
+      {/if}
       <ButtonMenu bind:isMenuOpen={isMenuOpen}>
         <RoundButton
           slot="control"
@@ -31,20 +48,44 @@
           tooltip={$t`Save this topic as an HTML file`}
           icon={ExportIcon}
           onClick={() => onExport("text/html")} />
-        <MenuItem
-          classes="danger"
-          label={$t`Delete topic`}
-          tooltip={$t`Delete topic ${topic.name} including all contents`}
-          icon={TrashIcon}
-          onClick={onDelete} />
+        {#if topic.canMove}
+          <MenuItem
+            label={$t`Move to another topic…`}
+            icon={MoveIcon}
+            onClick={() => isMoving = true} />
+        {/if}
+        {#if imp?.topic == topic}
+          <MenuItem
+            label={$t`Remove from my topics`}
+            tooltip={$t`${imp.share.ownerName} keeps it.`}
+            icon={RemoveIcon}
+            onClick={onDelete} />
+        {:else if !readonly}
+          <MenuItem
+            classes="danger"
+            label={$t`Delete topic`}
+            tooltip={$t`Delete topic ${topic.name} including all contents`}
+            icon={TrashIcon}
+            onClick={onDelete} />
+        {/if}
       </ButtonMenu>
     </hbox>
   </hbox>
+  <!-- Outside of the toolbar -->
+  <Popup bind:popupOpen={isShareOpen} popupAnchor={shareAnchor} placement="bottom-end" boundaryElSel="body" topLayer>
+    <SharePopup {topic} on:close={() => isShareOpen = false} />
+  </Popup>
+  <Popup bind:popupOpen={isMoving} popupAnchor={buttonsE} placement="bottom-end" boundaryElSel="body" topLayer>
+    <TopicPicker moving={topic} onChoose={parent => topic.moveTo(parent)} on:close={() => isMoving = false} />
+  </Popup>
   <Scroll bind:this={scroll} on:scroll={onScroll}>
     <Paper>
       <vbox class="topic-page" flex bind:offsetHeight={pageHeight}>
+        {#if imp?.topic == topic}
+          <ReceivedShareBar {imp} bind:selectedTopic={topic} onMove={() => isMoving = true} />
+        {/if}
         <hbox class="title">
-          <input type="text" bind:value={topic.name}
+          <input type="text" bind:value={topic.name} readonly={readonly}
             on:keydown={event => catchErrors(() => onKeyEnter(event, onTitleEnter))}/>
         </hbox>
         <!-- Only for the sections that have items. Not "Notes" alone. -->
@@ -86,17 +127,26 @@
   import ButtonMenu from "../../Shared/Menu/ButtonMenu.svelte";
   import MenuItem from "../../Shared/Menu/MenuItem.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
+  import SharePopup from "../Share/SharePopup.svelte";
+  import ShareIcon from "../../Shared/ShareIcon.svelte";
+  import { publishedBranch } from "../../../logic/Topic/Share/TopicShare";
   import SaveIcon from "lucide-svelte/icons/save";
   import MenuIcon from "lucide-svelte/icons/ellipsis";
   import ExportIcon from "lucide-svelte/icons/file-down";
   import TrashIcon from "lucide-svelte/icons/trash-2";
+  import MoveIcon from "lucide-svelte/icons/folder-input";
+  import RemoveIcon from "lucide-svelte/icons/circle-minus";
+  import TopicPicker from "../Picker/TopicPicker.svelte";
+  import Popup from "../../Shared/Popup.svelte";
+  import ReceivedShareBar from "../Import/ReceivedShareBar.svelte";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import { onKeyEnter, saveBlobAsFile } from "../../Util/util";
   import { catchErrors } from "../../Util/error";
   import { gt, t } from "../../../l10n/l10n";
   import type { Editor } from "@tiptap/core";
-  import { DOMSerializer } from "@tiptap/pm/model";
+  import { DOMSerializer, type Node } from "@tiptap/pm/model";
   import debounce from "lodash/debounce";
-  import { mount, tick, unmount } from "svelte";
+  import { mount, onDestroy, tick, unmount } from "svelte";
 
   export let topic: Topic;
   /** out: The subtopic whose heading is the last one above the top of the view, in the notes or in a section */
@@ -104,6 +154,20 @@
 
   let editor: Editor;
   let isMenuOpen = false;
+  let isShareOpen = false;
+  let shareAnchor: HTMLElement;
+  $: publishedBranches = topic.account.publishedBranches;
+  /** The topic or one of its parents is shared */
+  $: isShared = $publishedBranches && !!publishedBranch(topic);
+  let isMoving = false;
+  let buttonsE: HTMLElement;
+
+  $: imports = topic.account.imports;
+  /** Someone shared this topic, or a topic above it, with the user */
+  $: imp = $imports && TopicImport.of(topic);
+  $: readonly = $imp?.readonly;
+  // Without an update event, which would save the topic
+  $: editor?.setEditable(!readonly, false);
 
   $: links = topic.links;
   /** Those that this topic or its subtopics have items for */
@@ -149,6 +213,7 @@
   let pageHTML: string;
   $: topic, reload();
   function reload() {
+    saveDebounced.flush(); // The last change of the topic before
     scrolledTopic = null;
     restoreScrollTop = scrollPositions.get(topic) ?? 0;
     restoreScroll();
@@ -200,6 +265,9 @@
 
   function onScroll(event: UIEvent) {
     let scrollE = event.target as HTMLElement;
+    if (!scrollE.isConnected) {
+      return; // closed right after a scroll, before the browser sent its event
+    }
     if (restoreScrollTop == null) {
       scrollPositions.set(topic, scrollE.scrollTop);
     }
@@ -234,20 +302,28 @@
   }
 
   async function onSave() {
-    let blocks = editorToBlocks();
-    await applyPageBlocks(topic, blocks, (id) => contentRegistry.get(id));
+    await save(topic, editor.state.doc);
+  }
+
+  /** @param doc of the editor, also after it closed or showed another topic */
+  async function save(topic: Topic, doc: Node) {
+    let blocks = editorToBlocks(doc);
+    let embedded = new Map(contentRegistry); // `reload()` clears it, maybe while we wait for a new sub-topic
+    await applyPageBlocks(topic, blocks, (id) => embedded.get(id));
     await topic.save();
   }
 
-  const saveDebounced = debounce(() => onSave(), 1000);
-  // Auto-save
+  // Auto-save, with the topic and document of the change
+  const saveDebounced = debounce((topic: Topic, doc: Node) => save(topic, doc), 1000);
   function onChange() {
-    saveDebounced();
+    saveDebounced(topic, editor.state.doc);
   }
+  // The last change. The editor is already gone.
+  onDestroy(() => saveDebounced.flush());
 
-  /** Converts the current TipTap document to neutral PageBlocks. */
-  function editorToBlocks(): PageBlock[] {
-    let serializer = DOMSerializer.fromSchema(editor.schema);
+  /** Converts the TipTap document to neutral PageBlocks. */
+  function editorToBlocks(doc: Node): PageBlock[] {
+    let serializer = DOMSerializer.fromSchema(doc.type.schema);
     let blocks: PageBlock[] = [];
     // Consecutive plain nodes (paragraphs etc.) are accumulated into a single text block.
     let htmlAccum = "";
@@ -259,7 +335,7 @@
       }
     }
 
-    editor.state.doc.forEach((node) => {
+    doc.forEach((node) => {
       if (node.type.name === "embedded-content") {
         flushText();
         blocks.push({ kind: "embed", contentType: node.attrs.contentType, contentID: node.attrs.contentID });
@@ -281,7 +357,12 @@
   }
 
   async function onDelete() {
-    if (topic.content.hasItems) {
+    if (imp && imp.topic != topic) {
+      let ok = confirm(gt`Do you want to delete topic ${topic.name} for everyone who shares it, including the page and all its contents?`);
+      if (!ok) {
+        return;
+      }
+    } else if (topic.content.hasItems && !imp) {
       let ok = confirm(gt`Do you want to delete topic ${topic.name}, including the page and all its contents?`);
       if (!ok) {
         return;

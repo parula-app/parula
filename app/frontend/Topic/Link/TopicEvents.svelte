@@ -2,11 +2,7 @@
 <TopicSection {topic} type={TopicLinkType.Event} {app} bind:expanded {hasItems}
   addLabel={$t`New event`} onAdd={onNewEvent} let:links>
   <hbox class="event-filter" slot="header">
-    <IslandSwitcher>
-      <Button label={$t`All`} onClick={() => { eventFilter = "all"; }} selected={eventFilter == "all"} />
-      <Button label={$t`Upcoming`} onClick={() => { eventFilter = "upcoming"; }} selected={eventFilter == "upcoming"} />
-      <Button label={$t`Past`} onClick={() => { eventFilter = "past"; }} selected={eventFilter == "past"} />
-    </IslandSwitcher>
+    <EventFilterSwitcher bind:filter={eventFilter} />
   </hbox>
   {#each eventGroups(links as EventLink[], eventFilter) as group}
     {#if group.links.length}
@@ -29,14 +25,16 @@
                 <span class="participants font-small">{participantsSummary(event)}</span>
               </hbox>
             </Clickable>
-            <Button plain
-              label={$t`Remove from topic`}
-              icon={RemoveIcon}
-              iconOnly
-              iconSize="12px"
-              classes="remove"
-              onClick={() => link.topic.removeLink(link)}
-              />
+            {#if !TopicImport.of(link.topic)?.readonly}
+              <Button plain
+                label={$t`Remove from topic`}
+                icon={RemoveIcon}
+                iconOnly
+                iconSize="12px"
+                classes="remove"
+                onClick={() => link.topic.removeLink(link)}
+                />
+            {/if}
           </hbox>
         {/each}
       </vbox>
@@ -54,10 +52,11 @@
   import { openEvent } from "../../Calendar/open";
   import { appGlobal } from "../../../logic/app";
   import TopicSection from "./TopicSection.svelte";
-  import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
+  import EventFilterSwitcher, { EventFilter } from "./EventFilterSwitcher.svelte";
   import Clickable from "../../Shared/Clickable.svelte";
   import Button from "../../Shared/Button.svelte";
   import RemoveIcon from "lucide-svelte/icons/x";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import { getTimeString } from "../../../logic/util/date";
   import { showError } from "../../Util/error";
   import { getDateTimeLocale, gt, t } from "../../../l10n/l10n";
@@ -68,7 +67,7 @@
   export let expanded = true;
   export let hasItems = true;
 
-  let eventFilter: "all" | "upcoming" | "past" = "all";
+  let eventFilter = EventFilter.All;
 
   /** In the calendar of the same main account as the topics, if there is one */
   function onNewEvent() {
@@ -87,7 +86,7 @@
     });
   }
 
-  function eventGroups(links: EventLink[], filter: typeof eventFilter) {
+  function eventGroups(links: EventLink[], filter: EventFilter) {
     // Ongoing events count as upcoming. The next one first.
     let upcoming = links
       .filter(link => link.target.endTime.getTime() >= Date.now())
@@ -97,8 +96,8 @@
       .filter(link => !upcoming.includes(link))
       .sort((a, b) => b.target.startTime.getTime() - a.target.startTime.getTime());
     return [
-      { links: filter == "past" ? [] : upcoming, isPast: false },
-      { links: filter == "upcoming" ? [] : past, isPast: true },
+      { links: filter == EventFilter.Past ? [] : upcoming, isPast: false },
+      { links: filter == EventFilter.Upcoming ? [] : past, isPast: true },
     ];
   }
 
@@ -120,10 +119,6 @@
 <style>
   .event-filter {
     margin-inline-start: 8px;
-  }
-  .event-filter :global(button) {
-    font-size: 12px;
-    padding: 2px 10px;
   }
   .label {
     text-transform: uppercase;

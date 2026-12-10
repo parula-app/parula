@@ -27,10 +27,9 @@
 
   export let events: Collection<CalEvent>;
 
-  let futureEvents = events.filterObservable(event => event.startTime.getTime() > Date.now());
   $: filteredEvents = $globalSearchTerm
-    ? futureEvents.filterObservable(event => event.matchesSearch($globalSearchTerm))
-    : futureEvents;
+    ? events.filterObservable(event => event.matchesSearch($globalSearchTerm))
+    : events;
 </script>
 
 <style>

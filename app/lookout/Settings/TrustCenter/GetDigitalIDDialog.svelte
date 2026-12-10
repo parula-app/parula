@@ -17,28 +17,59 @@
     {#if type == "smime"}
       <MultiStep number={1} {current}
         title={$t`Secret key`}
-        explanation={$t`The secret key of your Digital ID stays on this computer. With it, you sign your messages, and you read encrypted messages.`}>
+        explanation={postQuantumSignatures
+          ? $t`The secret keys of your Digital ID stay on this computer. A post-quantum key can only sign or only decrypt, so your Digital ID gets 2 keys: one with which you sign your messages, and one with which you read encrypted messages.`
+          : $t`The secret key of your Digital ID stays on this computer. With it, you sign your messages, and you read encrypted messages.`}>
         {#if !key}
+          <Checkbox label={$t`Post-quantum signatures and encryption`} bind:checked={postQuantumSignatures} />
+          {#if postQuantumSignatures}
+            <vbox class="types post-quantum">
+              <Radio label={$t`ML-KEM+ML-DSA and ECDH+ECDSA combines traditional and post quantum crypto and is secure as long as one of the two is secure (recommended)`} bind:group={useDualMLDSA} value={true} />
+              <Radio label={$t`Only ML-KEM+ML-DSA: What public certificate authorities issue for now`} bind:group={useDualMLDSA} value={false} />
+            </vbox>
+            <span class="hint">{$t`Thunderbird and many other apps can't read this key yet`}</span>
+          {/if}
           <hbox>
-            <DialogButton label={$t`Create Secret Key`} onClick={onCreateKey} errorCallback={showError} />
+            <DialogButton label={postQuantumSignatures ? $t`Create Post-Quantum Key` : $t`Create Secret Key`} onClick={onCreateKey} errorCallback={showError} />
           </hbox>
         {/if}
       </MultiStep>
       <MultiStep number={2} {current}
-        title={$t`Certificate request`}
+        title={postQuantumSignatures ? $t`Certificate request for signing` : $t`Certificate request`}
         explanation={$t`A certificate confirms that this e-mail address is yours. Certificate authorities issue certificates, e.g. your organization. Save this request, and send it to a certificate authority. The request contains your name, your e-mail address and the public part of your key, but not your secret key.`}>
-        <CertificateRequestFields {request} />
+        {#if key?.isKEM}
+          <span class="hint">{$t`Your S/MIME certificate for signing signs the request, and the request has its name and e-mail address.`}</span>
+        {:else}
+          <CertificateRequestFields {request} />
+        {/if}
         <hbox>
           <DialogButton label={$t`Save Request…`} onClick={onSaveRequest} errorCallback={showError} />
         </hbox>
       </MultiStep>
       <MultiStep number={3} {current}
-        title={$t`Certificate`}
+        title={postQuantumSignatures ? $t`Certificate for signing` : $t`Certificate`}
         explanation={$t`The certificate authority checks that the e-mail address is yours, and then gives you the certificate file.`}>
         <hbox>
-          <DialogButton label={$t`Add Certificate…`} onClick={onAddCertificate} errorCallback={showError} />
+          <DialogButton label={$t`Add Certificate…`} onClick={() => onAddCertificate(key)} errorCallback={showError} />
         </hbox>
       </MultiStep>
+      {#if postQuantumSignatures}
+        <MultiStep number={4} {current}
+          title={$t`Certificate request for encryption`}
+          explanation={$t`Your key for encryption needs its own certificate. Save this request too, and send it to the same certificate authority.`}>
+          <span class="hint">{$t`Your S/MIME certificate for signing signs the request, and the request has its name and e-mail address.`}</span>
+          <hbox>
+            <DialogButton label={$t`Save Request…`} onClick={onSaveKEMRequest} errorCallback={showError} />
+          </hbox>
+        </MultiStep>
+        <MultiStep number={5} {current}
+          title={$t`Certificate for encryption`}
+          explanation={$t`The certificate authority gives you a second certificate file, for encryption.`}>
+          <hbox>
+            <DialogButton label={$t`Add Certificate…`} onClick={() => onAddCertificate(key.encryptionKey)} errorCallback={showError} />
+          </hbox>
+        </MultiStep>
+      {/if}
     {:else}
       <Checkbox label={$t`Post-quantum signatures`} bind:checked={postQuantumSignatures} />
       {#if postQuantumSignatures}
@@ -80,11 +111,16 @@
 
   let type: "openpgp" | "smime" = key ? "smime" : "openpgp";
   let postQuantumSignatures = false;
+  let useDualMLDSA = true;
+  /** One choice for both: dual for signing and single for encryption, or vice versa, makes no sense */
+  $: useDualMLKEM = useDualMLDSA;
   let request = CertificateRequest.forIdentity(identity);
   /** A key from before probably waits for its certificate */
   let requestSaved = !!key;
+  let certificateAdded = false;
+  let kemRequestSaved = false;
   $: identityOptions = identities.map(listed => ({ value: listed, label: identityLabel(listed) }));
-  $: current = !key ? 1 : requestSaved ? 3 : 2;
+  $: current = !key ? 1 : !requestSaved ? 2 : !certificateAdded ? 3 : !kemRequestSaved ? 4 : 5;
 
   let error: Error | null = null;
   let errorBox: HTMLElement;
@@ -110,7 +146,12 @@
 
   async function onCreateKey() {
     error = null;
-    key = await createSMIMEKey(identity);
+    if (postQuantumSignatures) {
+      // The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-384: 192 bits strong, like ML-KEM-768 and ML-DSA-65, and in CA/B Forum ballot SMC019.
+      key = await createSMIMEKey(identity, useDualMLDSA ? "MLDSA65-ECDSA-P384-SHA512" : "mlDsa65", useDualMLKEM ? "MLKEM768-ECDH-P384-SHA3-256" : "mlKem768");
+    } else {
+      key = await createSMIMEKey(identity);
+    }
     dispatch("change", identity);
   }
 
@@ -120,18 +161,28 @@
     requestSaved = true;
   }
 
+  async function onSaveKEMRequest() {
+    error = null;
+    await request.save(key.encryptionKey);
+    kemRequestSaved = true;
+  }
+
   let fileSelector: FileSelector;
   // <copied from="../../../frontend/Settings/Mail/Account/EncryptionSMIMESteps.svelte">
   const acceptFileTypes = [ "application/x-x509-email-cert", "application/x-x509-ca-cert", "application/pkix-cert", ".crt", "application/x-pem-file", ".pem", ".p7b", ".p7c" ];
   // </copied>
-  async function onAddCertificate() {
+  async function onAddCertificate(waitingKey: SMIMEPrivateKey) {
     error = null;
     let file = await fileSelector.selectFile();
     if (!file) {
       return;
     }
-    await addCertificateFile(identity, key, file);
+    await addCertificateFile(identity, waitingKey, file);
     dispatch("change", identity);
+    if (postQuantumSignatures && waitingKey == key) {
+      certificateAdded = true;
+      return;
+    }
     dispatch("close");
   }
 </script>
@@ -142,6 +193,9 @@
   }
   .types {
     gap: 8px;
+  }
+  .post-quantum {
+    padding-inline-start: 24px;
   }
   .hint {
     color: var(--lo-fg-secondary);
