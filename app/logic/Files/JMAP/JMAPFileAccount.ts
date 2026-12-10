@@ -67,6 +67,11 @@ export class JMAPFileAccount extends FileSharingAccount {
     } else {
       await this.listKnownDirectories();
     }
+    // <compat for="Stalwart" reason="FileNode/changes reports neither a share that's new in a folder hidden from us, nor a removed share">
+    if (!this.isMine) {
+      await this.rootDir.listContents(); // Also after a `ShareNotification` @see `JMAPAccount.updateSharedAccount()`
+    }
+    // </compat>
     await this.syncLocalCopies();
   }
 

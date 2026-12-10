@@ -125,8 +125,7 @@ test("The changes of the other user in a shared topic on a JMAP server arrive", 
   expect(plan.children.contents.map(topic => topic.name).sort()).toEqual(["Budget 2027", "Ideas"]);
 });
 
-test("A topic that another user shared on a JMAP server appears right after the start of the app, not only 15 minutes later", async () => {
-  vi.useFakeTimers({ toFake: ["setInterval"] }); // Not the check every 15 minutes
+test("A topic that another user shared on a JMAP server appears right after the start of the app", async () => {
   let { root, errors, account, main, theirs, files } = setup();
   // As read from the database: not yet in `appGlobal`, and not yet connected to their main accounts
   appGlobal.topicAccounts.clear();
@@ -145,6 +144,81 @@ test("A topic that another user shared on a JMAP server appears right after the 
   await vi.waitFor(() => expect(root.children.first?.children.first?.name).toBe("Plan 2027"));
   expect(errors).toEqual([]);
   vi.restoreAllMocks();
-  vi.useRealTimers();
   appGlobal.emailAccounts.clear();
+  stopObserving(sharedTopics);
+});
+
+/** `start()` observes the Files accounts, also in the next tests, which have other ones */
+function stopObserving(sharedTopics: SharedTopics) {
+  appGlobal.fileSharingAccounts.unregisterObserver((sharedTopics as any).accountsObserver);
+}
+
+test("A topic that another user shared on a JMAP server appears right away, when we get the Files account of that user", async () => {
+  let { root, errors, files } = setup();
+  appGlobal.fileSharingAccounts.clear();
+  let sharedTopics = new SharedTopics();
+  sharedTopics.start();
+  await sharedTopics.refresh(); // After the check at the start
+
+  // As `JMAPAccount.addFileSharingAccount()`, after the server told us that the other user shared files with us
+  appGlobal.fileSharingAccounts.add(files);
+
+  await vi.waitFor(() => expect(root.children.first?.children.first?.name).toBe("Plan 2027"));
+  expect(errors).toEqual([]);
+  stopObserving(sharedTopics);
+});
+
+test("A topic that another user shares on a JMAP server while we run appears right away, when the server tells us about the share", async () => {
+  let { server, planID, root, errors, files } = setup();
+  let plan = [...server.nodes.values()].filter(node => node.id == planID || node.parentId == planID);
+  for (let node of plan) {
+    server.hidden.add(node.id); // Not shared yet
+  }
+  let sharedTopics = new SharedTopics();
+  sharedTopics.start();
+  await sharedTopics.refresh(); // After the check at the start
+  expect(root.children.length).toBe(0);
+
+  // The other user shares it. Like Stalwart, the server reports a change of a node in a folder that we can't see.
+  for (let node of plan) {
+    server.hidden.delete(node.id);
+  }
+  server.update(planID, {});
+  await files.syncOnStartup(); // As after a `ShareNotification` @see `JMAPAccount.updateSharedAccount()`
+
+  await vi.waitFor(() => expect(root.children.first?.children.first?.name).toBe("Plan 2027"));
+  expect(errors).toEqual([]);
+  stopObserving(sharedTopics);
+});
+
+test("The changes of the other user in a shared topic on a JMAP server arrive right away, when we list its folder", async () => {
+  let { server, planID, root, errors, files } = setup();
+  let sharedTopics = new SharedTopics();
+  sharedTopics.start();
+  await vi.waitFor(() => expect(root.children.first?.children.first?.name).toBe("Plan 2027"));
+  let plan = root.children.first.children.first;
+
+  server.addFile("Ideas.jsonld", JSON.stringify({ "@id": "urn:uuid:" + crypto.randomUUID(), name: "Ideas" }), planID);
+  server.addFile("Ideas.md", "More\n", planID);
+  await files.findDirectory(planID).listContents(); // e.g. the user opens it in the Files app
+
+  await vi.waitFor(() => expect(plan.children.contents.map(topic => topic.name).sort()).toEqual(["Budget", "Ideas"]));
+  expect(errors).toEqual([]);
+  stopObserving(sharedTopics);
+});
+
+test("When we no longer have the Files account, its shared topics stay, read-only", async () => {
+  let { root, errors, files } = setup();
+  let sharedTopics = new SharedTopics();
+  sharedTopics.start();
+  await vi.waitFor(() => expect(root.children.first?.children.first?.name).toBe("Plan 2027"));
+  let imp = TopicImport.of(root.children.first.children.first);
+
+  appGlobal.fileSharingAccounts.remove(files);
+
+  await vi.waitFor(() => expect(imp.isShared).toBe(false));
+  expect(imp.readonly).toBe(true);
+  expect(root.children.first.children.first.name).toBe("Plan 2027");
+  expect(errors).toEqual([]);
+  stopObserving(sharedTopics);
 });
