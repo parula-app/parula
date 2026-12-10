@@ -4,6 +4,8 @@ import { appGlobal } from "../../../../../logic/app";
 import { MailIdentity } from "../../../../../logic/Mail/MailIdentity";
 import { PGPPrivateKey } from "../../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
 import type { Folder } from "../../../../../logic/Mail/Folder";
+import { EMail } from "../../../../../logic/Mail/EMail";
+import { allAccountsAccount } from "../../../../../logic/Mail/AccountsList/ShowAccounts";
 import { expect, test, describe, beforeAll } from "vitest";
 
 describe("Nested PGP layers", () => {
@@ -68,6 +70,21 @@ describe("Nested PGP layers", () => {
 
   test("A message encrypted twice is read", async () => {
     expect(await read(2)).toEqual({ text: "Hello", errors: [] });
+  });
+
+  test("A message that is not in my accounts, e.g. an opened file, is decrypted, without saving and without error", async () => {
+    let errors: Error[] = [];
+    let errorCallback = allAccountsAccount.errorCallback;
+    allAccountsAccount.errorCallback = (ex) => errors.push(ex);
+    try {
+      let email = new EMail(allAccountsAccount.inbox);
+      email.mime = await encryptedLayers(1);
+      await email.parseMIME();
+      expect(email.text?.trim()).toBe("Hello");
+      expect(errors).toEqual([]);
+    } finally {
+      allAccountsAccount.errorCallback = errorCallback;
+    }
   });
 
   test("Endless layers are not unwrapped, and that is reported", async () => {

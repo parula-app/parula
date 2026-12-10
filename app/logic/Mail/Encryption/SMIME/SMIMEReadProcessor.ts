@@ -207,7 +207,9 @@ export class SMIMEReadProcessor extends EMailProcessor {
     mime.set(content, headerBytes.length);
     email.mime = mime;
     let parsed = await email.parseMIME(); // checks signature recursively
-    await email.saveCompleteMessage();
+    if (email.isInMyAccounts) {
+      await email.saveCompleteMessage();
+    }
     return parsed;
   }
 }
