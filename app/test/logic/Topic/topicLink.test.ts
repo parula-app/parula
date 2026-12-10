@@ -18,6 +18,7 @@ import { HarddriveDirectory } from "../../../logic/Files/Harddrive/HarddriveDire
 import { myHarddrive } from "../../../logic/Files/Harddrive/HarddriveAccount";
 import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
 import * as setStorage from "../../../logic/Mail/Store/setStorage";
+import { waitFor } from "../util/waitFor";
 import * as fs from "node:fs/promises";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -309,6 +310,45 @@ test("The emails of a topic and its subtopics, each once", async () => {
     let withoutSubtopics = await topic.linkTargets(TopicLinkType.EMail, false);
     expect(withoutSubtopics.contains(email)).toBe(true);
     expect(withoutSubtopics.contains(subtopicEMail)).toBe(false);
+  } finally {
+    search.mockRestore();
+  }
+});
+
+test("The observed emails of a topic and its subtopics follow the changes of the links and subtopics", async () => {
+  let email = newEMail();
+  let subtopicEMail = newEMail();
+  subtopicEMail.messageID = "def.456@example.com";
+  let notFound = newEMail();
+  notFound.messageID = "not.found@example.com";
+  let subtopic = await topic.newChild("Offers");
+  await topic.addLink(email);
+  topic.links.add(readAgain(newTopicLinkForTarget(topic, notFound)));
+  await subtopic.addLink(email);
+  await subtopic.addLink(subtopicEMail);
+  let search = vi.spyOn(setStorage, "findMessageByID").mockResolvedValue(undefined);
+  try {
+    let emails = topic.linkTargetsObservable(TopicLinkType.EMail);
+    expect(topic.linkTargetsObservable(TopicLinkType.EMail)).toBe(emails);
+    await waitFor(() => emails.contains(email) && emails.contains(subtopicEMail));
+    expect(emails.length).toBe(2);
+    expect(search).toHaveBeenCalledTimes(1); // Each link only once
+
+    let later = newEMail();
+    later.messageID = "ghi.789@example.com";
+    await subtopic.addLink(later);
+    await waitFor(() => emails.contains(later));
+    await subtopic.removeLink(subtopic.links.find(link => link.target == subtopicEMail));
+    await subtopic.removeLink(subtopic.links.find(link => link.target == email));
+    await waitFor(() => !emails.contains(subtopicEMail));
+    expect(emails.contains(email)).toBe(true); // Still in the topic itself
+
+    let newSubtopic = await topic.newChild("Invoices");
+    let invoice = newEMail();
+    invoice.messageID = "jkl.012@example.com";
+    await newSubtopic.addLink(invoice);
+    await waitFor(() => emails.contains(invoice));
+    expect(search).toHaveBeenCalledTimes(1);
   } finally {
     search.mockRestore();
   }
