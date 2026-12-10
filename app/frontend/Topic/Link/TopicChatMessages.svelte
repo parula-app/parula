@@ -16,7 +16,7 @@
       selected={$chatViewSetting.value == "conversation"}
       />
   </IslandSwitcher>
-  {@const sortedLinks = (links as ChatMessageLink[]).toSorted((a, b) => a.target.sent.getTime() - b.target.sent.getTime())}
+  {@const sortedLinks = sortBySent(links as ChatMessageLink[])}
   <vbox class="chat-messages {$chatViewSetting.value}">
     {#each sortedLinks as link, i (link)}
       {@const message = link.target}
@@ -74,6 +74,10 @@
 
   /** "list": a line per message. "conversation": speech bubbles, as in the Chat app. */
   const chatViewSetting = getLocalStorage("topic.chat.view", "list");
+
+  function sortBySent(links: ChatMessageLink[]): ChatMessageLink[] {
+    return links.toSorted((a, b) => a.target.sent.getTime() - b.target.sent.getTime());
+  }
 </script>
 
 <style>
