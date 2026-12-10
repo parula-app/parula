@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Topic } from "../../../logic/Topic/Topic";
-import type { TopicLink } from "../../../logic/Topic/Link/TopicLink";
+import { TopicLinkType, type TopicLink } from "../../../logic/Topic/Link/TopicLink";
 import { newTopicLinkForTarget, topicLinksFromJSONLD, topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { EMail } from "../../../logic/Mail/EMail";
@@ -14,6 +14,9 @@ import { ChatAccount } from "../../../logic/Chat/ChatAccount";
 import { ChatRoom } from "../../../logic/Chat/ChatRoom";
 import { ChatMessage } from "../../../logic/Chat/ChatMessage";
 import { HarddriveFile } from "../../../logic/Files/Harddrive/HarddriveFile";
+import { HarddriveDirectory } from "../../../logic/Files/Harddrive/HarddriveDirectory";
+import { myHarddrive } from "../../../logic/Files/Harddrive/HarddriveAccount";
+import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
 import * as setStorage from "../../../logic/Mail/Store/setStorage";
 import * as fs from "node:fs/promises";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -78,7 +81,9 @@ test("A link to each type survives JSON-LD", () => {
   let file = new HarddriveFile();
   file.setFileName("Offer 2.pdf");
   file.path = file.filepathLocal = "/home/fred/Offer 2.pdf";
-  for (let target of [newEMail(), newPerson(), newEvent(), newChatMessage(), file]) {
+  let folder = myHarddrive.newDirectory("Projects");
+  folder.path = folder.filepathLocal = "/home/fred/Projects/";
+  for (let target of [newEMail(), newPerson(), newEvent(), newChatMessage(), file, folder]) {
     let link = newTopicLinkForTarget(topic, target);
     let json = JSON.parse(JSON.stringify(link.toJSONLD()));
     expect(json["@type"]).toBeTruthy();
@@ -189,6 +194,9 @@ test("Broken and malicious links from files are skipped", () => {
     { "@type": "DigitalDocument", "@id": "file:///home/fred/Offer%202.pdf" },
     { "@type": "DigitalDocument", "@id": "file://C:%5CUsers%5Cfred%5COffer.pdf" },
     { "@type": "DigitalDocument", "@id": "https://cloud.example.com/remote.php/dav/files/fred/Offer.pdf" },
+    { "@type": "Collection", "@id": "file:///home/fred/Projects/" },
+    { "@type": "Collection", "@id": "file://C:%5CUsers%5Cfred%5CDocuments/Projects/" },
+    { "@type": "Collection", "@id": "https://cloud.example.com/remote.php/dav/files/fred/Projects/" },
   ];
   let invalid = [
     null, "mid:abc@example.com", 42, [], { "@type": "__proto__" },
@@ -220,6 +228,11 @@ test("Broken and malicious links from files are skipped", () => {
     { "@type": "DigitalDocument", "@id": "file:///home/%E0%A4%A" },
     { "@type": "DigitalDocument", "@id": "javascript:alert(1)" },
     { "@type": "DigitalDocument", "@id": "https://" },
+    { "@type": "DigitalDocument", "@id": "file:///home/fred/Projects/" },
+    { "@type": "Collection", "@id": "file:///home/fred/Offer.pdf" },
+    { "@type": "Collection", "@id": "file:///home/fred/../../etc/" },
+    { "@type": "Collection", "@id": "file:////server/share/" },
+    { "@type": "Collection", "@id": "javascript:alert(1)//" },
   ];
   let links = topicLinksFromJSONLD(topic, [...invalid, ...valid]);
   expect(links.map(link => link.targetID)).toEqual(valid.map(json => json["@id"] ?? json.identifier));
@@ -231,4 +244,46 @@ test("Broken and malicious links from files are skipped", () => {
   expect(account.dataErrors.length).toBeGreaterThan(0);
   expect(topicLinksFromJSONLD(topic, { "@type": "Person", "@id": "mailto:fred@example.com" }).length).toBe(1);
   expect(topicLinksFromJSONLD(topic, "Person")).toEqual([]);
+});
+
+test("Find a folder on this computer", async () => {
+  let dir = mkdtempSync(path.join(tmpdir(), "topic-link-test-"));
+  let folder = myHarddrive.newDirectory(path.basename(dir));
+  folder.path = folder.filepathLocal = dir + "/";
+  let link = readAgain(newTopicLinkForTarget(topic, folder));
+  expect(link.type).toBe(TopicLinkType.Folder);
+  expect(link.toJSONLD()["@type"]).toBe("Collection");
+  let found = await link.findTarget() as HarddriveDirectory;
+  expect(found).toBeInstanceOf(HarddriveDirectory);
+  expect(found.filepathLocal).toBe(folder.filepathLocal);
+  expect(found.name).toBe(folder.name);
+
+  let file = path.join(dir, "Offer.pdf");
+  writeFileSync(file, "PDF");
+  let fileAsFolder = topicLinksFromJSONLD(topic, [{ "@type": "Collection", "@id": "file://" + encodeURI(file) + "/" }])[0];
+  expect(await fileAsFolder.findTarget()).toBeNull();
+  await fs.rm(dir, { recursive: true });
+  expect(await link.findTarget()).toBeNull();
+});
+
+test("Find a folder and a file on a server, in the folders that we already listed", async () => {
+  let account = new WebDAVAccount();
+  account.url = "https://cloud.example.com/remote.php/dav/files/fred";
+  let root = account.newDirectory("Files");
+  root.path = "/";
+  account.rootDirs.add(root);
+  let projects = root.newDirectory("Projects");
+  root.subDirs.add(projects);
+  let offer = projects.newFile("Offer.pdf");
+  projects.files.add(offer);
+  appGlobal.fileSharingAccounts.add(account);
+  try {
+    let link = readAgain(newTopicLinkForTarget(topic, projects));
+    expect(link.targetID).toBe("https://cloud.example.com/remote.php/dav/files/fred/Projects/");
+    expect(await link.findTarget()).toBe(projects);
+    expect(await readAgain(newTopicLinkForTarget(topic, root)).findTarget()).toBe(root);
+    expect(await readAgain(newTopicLinkForTarget(topic, offer)).findTarget()).toBe(offer);
+  } finally {
+    appGlobal.fileSharingAccounts.remove(account);
+  }
 });

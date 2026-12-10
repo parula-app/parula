@@ -134,6 +134,9 @@
       <RibbonMenuButton label={$t`Categorize *=> Assign a category to the event`} icon={CategorizeIcon}>
         <EventCategorizeMenuItems {event} onAllCategories={() => { isColorCategoriesOpen = true; }} />
       </RibbonMenuButton>
+      {#if event.calUID}
+        <AddToTopicRibbonButton target={event} size="large" />
+      {/if}
     </RibbonGroup>
   </RibbonTab>
 
@@ -186,6 +189,7 @@
   import RibbonGroup from "../../Shared/Ribbon/RibbonGroup.svelte";
   import RibbonButton from "../../Shared/Ribbon/RibbonButton.svelte";
   import RibbonMenuButton from "../../Shared/Ribbon/RibbonMenuButton.svelte";
+  import AddToTopicRibbonButton from "../../Topic/AddToTopicRibbonButton.svelte";
   import InsertTab from "../../Shared/Editor/InsertTab.svelte";
   import FormatTextTab from "../../Shared/Editor/FormatTextTab.svelte";
   import ReviewTab from "../../Shared/Editor/ReviewTab.svelte";

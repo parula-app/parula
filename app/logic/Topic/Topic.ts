@@ -6,7 +6,7 @@ import type { Person } from "../Abstract/Person";
 import type { Group } from "../Abstract/Group";
 import type { Message } from "../Abstract/Message";
 import type { CalEvent } from "../Calendar/Event";
-import type { File } from "../Files/File";
+import type { FileOrDirectory } from "../Files/FileOrDirectory";
 import { convertHTMLToMarkdown } from "../util/convertHTML";
 import { fileExtensionForMIMEType } from "../Files/FileType/MIMETypes";
 import { escapeHTML } from "../Files/FileType/htmlHelper";
@@ -92,19 +92,24 @@ export class Topic extends Observable {
   }
 
 
-  async newChild(name: string): Promise<Topic> {
+  /** @param position among the sub-topics. By default, the last. */
+  async newChild(name: string, position = this.children.length): Promise<Topic> {
     assert(this.account, "Need account");
     let topic = new Topic();
     topic.account = this.account;
     topic.parent = this;
-    this.children.add(topic);
+    this.children.splice(position, 0, topic);
     this.account.topics.add(topic);
     topic.name = name;
     await topic.save();
+    // The sub-topics after it moved down
+    for (let sibling of this.children.contents.slice(position + 1)) {
+      await sibling.save();
+    }
     return topic;
   }
 
-  /** Links an email, contact, event, chat message or file to this topic */
+  /** Links an email, contact, event, chat message, file or folder to this topic */
   async addLink(target: LinkTarget): Promise<void> {
     let link = newTopicLinkForTarget(this, target);
     if (!link.targetID) {
@@ -144,9 +149,19 @@ export class Topic extends Observable {
       await storage.deleteTopic(this);
     }
   }
+
+  /** The sub-topics, their sub-topics etc., in the order of the page */
+  get descendants(): Topic[] {
+    return this.children.contents.flatMap(child => [child, ...child.descendants]);
+  }
+
+  /** 0 for the root topic, 1 for its sub-topics etc. */
+  get depth(): number {
+    return this.parent ? this.parent.depth + 1 : 0;
+  }
 }
 
-export type LinkTarget = Topic | Person | Group | Message | CalEvent | File;
+export type LinkTarget = Topic | Person | Group | Message | CalEvent | FileOrDirectory;
 
 export type LinkType = string;
 

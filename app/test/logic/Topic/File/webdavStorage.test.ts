@@ -211,3 +211,21 @@ test("WebDAV: Unchanged files are not read into the database again", async () =>
   expect(readProject.lastMod.getTime()).toBe(lastMod);
   expect((readProject.content.first as Paragraph).rawHTMLDangerous).toContain("The plan");
 });
+
+test("WebDAV: A link to a folder on the server is in the .jsonld file, and is found again", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project");
+  let offers = await serverFolder("Offers");
+  await project.addLink(offers);
+  let json = JSON.parse(await onServer(`/${account.id}/Project.jsonld`));
+  expect(json.mentions[0]["@type"]).toBe("Collection");
+  expect(json.mentions[0]["@id"]).toBe(serverURL + "Offers/");
+
+  let link = (await readFromServerOnly(account)).children.first.links.first;
+  appGlobal.fileSharingAccounts.add(offers.account);
+  try {
+    expect(await link.findTarget()).toBe(offers);
+  } finally {
+    appGlobal.fileSharingAccounts.remove(offers.account);
+  }
+});
