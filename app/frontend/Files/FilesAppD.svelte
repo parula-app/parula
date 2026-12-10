@@ -52,7 +52,7 @@
   import FilesList from "./FilesList/FilesList.svelte";
   import Gallery from "./Gallery/Gallery.svelte";
   import FilesHeader from "./MainPane/FilesHeader.svelte";
-  import TopicFolderBar from "./MainPane/TopicFolderBar.svelte";
+  import TopicFolderBar from "../Topic/TopicFolderBar.svelte";
   import WebAppRunner from "../WebApps/Runner/WebAppRunner.svelte";
   import FileViewer from "./FileViewer.svelte";
   import FileThinRightPane from "./RightSidePane/FileThinRightPane.svelte";

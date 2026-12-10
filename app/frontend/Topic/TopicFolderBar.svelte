@@ -24,19 +24,19 @@
 {/if}
 
 <script lang="ts">
-  import type { Directory } from "../../../logic/Files/Directory";
-  import type { Topic } from "../../../logic/Topic/Topic";
-  import { FileTopicStorage } from "../../../logic/Topic/File/FileTopicStorage";
-  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
-  import { sharedTopics } from "../../../logic/Topic/Import/SharedTopics";
-  import { myHarddrive } from "../../../logic/Files/Harddrive/HarddriveAccount";
-  import { appGlobal } from "../../../logic/app";
-  import { topicMustangApp } from "../../Topic/TopicMustangApp";
-  import TopicPicker from "../../Topic/Picker/TopicPicker.svelte";
-  import TopicIcon from "../../Topic/TopicIcon.svelte";
-  import Popup from "../../Shared/Popup.svelte";
-  import Button from "../../Shared/Button.svelte";
-  import { t } from "../../../l10n/l10n";
+  import type { Directory } from "../../logic/Files/Directory";
+  import type { Topic } from "../../logic/Topic/Topic";
+  import { FileTopicStorage } from "../../logic/Topic/File/FileTopicStorage";
+  import { TopicImport } from "../../logic/Topic/Import/TopicImport";
+  import { sharedTopics } from "../../logic/Topic/Import/SharedTopics";
+  import { myHarddrive } from "../../logic/Files/Harddrive/HarddriveAccount";
+  import { appGlobal } from "../../logic/app";
+  import { topicMustangApp } from "./TopicMustangApp";
+  import TopicPicker from "./Picker/TopicPicker.svelte";
+  import TopicIcon from "./TopicIcon.svelte";
+  import Popup from "../Shared/Popup.svelte";
+  import Button from "../Shared/Button.svelte";
+  import { t } from "../../l10n/l10n";
 
   export let dir: Directory;
 
