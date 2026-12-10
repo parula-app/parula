@@ -31,7 +31,7 @@
   import { openTopic } from "../open";
   import Button from "../../Shared/Button.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
-  import TopicIcon from "lucide-svelte/icons/notebook-tabs";
+  import TopicIcon from "../TopicIcon.svelte";
   import RemoveIcon from "lucide-svelte/icons/x";
   import { t } from "../../../l10n/l10n";
 

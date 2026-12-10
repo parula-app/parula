@@ -24,9 +24,6 @@
         <CardButton label={$t`Topic`} icon={TopicIcon} hasMenu
           onClick={event => { topicAnchor = event.currentTarget as HTMLElement; isTopicPickerOpen = true; }} />
       </hbox>
-      <hbox class="topics">
-        <LinkedTopics target={person} />
-      </hbox>
     </vbox>
   </hbox>
 
@@ -109,6 +106,15 @@
       </section>
     {/if}
 
+    {#if $topicLinks.hasItems}
+      <section>
+        <h2>{$t`Topic`}</h2>
+        <hbox class="topics">
+          <LinkedTopics target={person} />
+        </hbox>
+      </section>
+    {/if}
+
     {#if $person.notes?.trim()}
       <section>
         <h2>{$t`Notes`}</h2>
@@ -160,6 +166,7 @@
   import NewEventCalendarMenu from "../../Calendar/NewEventCalendarMenu.svelte";
   import TopicPicker from "../../../frontend/Topic/Picker/TopicPicker.svelte";
   import LinkedTopics from "../../../frontend/Topic/Picker/LinkedTopics.svelte";
+  import { topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
   import Popup from "../../../frontend/Shared/Popup.svelte";
   import { shownCalendars } from "../../../frontend/Calendar/selected";
   import MailIcon from "lucide-svelte/icons/mail";
@@ -189,6 +196,7 @@
   $: streetAddresses = person.streetAddresses;
   $: urls = person.urls;
   $: groups = person.groups;
+  $: topicLinks = topicLinksTo(person);
 
   let newEventMenu: NewEventCalendarMenu;
   let shownPivot: "overview" | ActivityKind = "overview";
@@ -214,7 +222,7 @@
 
 <style>
   .topics {
-    margin-block-start: 8px;
+    margin: 0 8px;
   }
   .address {
     white-space: pre-line;
