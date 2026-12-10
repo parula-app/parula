@@ -108,8 +108,13 @@ export class OpenCloudAccount extends WebDAVAccount {
         assert(sanitize.filename(name, null) == name, `Bad share name ${name}`);
         share.path = "/Shares/" + name;
         share.name = name;
-        share.ownerName = sanitize.nonemptylabel(permission?.invitation?.invitedBy?.user?.displayName, null) ??
-          sanitize.nonemptylabel(remote.createdBy?.user?.displayName, "");
+        let owner = permission?.invitation?.invitedBy?.user ?? remote.createdBy?.user;
+        share.ownerName = sanitize.nonemptylabel(owner?.displayName, "");
+        let group = permission?.grantedToV2?.group;
+        share.from = new Sharee();
+        share.from.isGroup = !!group;
+        share.from.id = sanitize.nonemptystring((group ?? owner)?.id);
+        share.from.name = sanitize.nonemptylabel((group ?? owner)?.displayName, share.from.id);
         share.isFolder = !!remote.folder;
         share.lastMod = sanitize.date(remote.lastModifiedDateTime, null) ?? sanitize.date(item.lastModifiedDateTime, null);
         share.canEdit = await this.canEdit(sanitize.array(permission?.roles, []), sanitize.array(permission?.["@libre.graph.permissions.actions"], []));

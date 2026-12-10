@@ -1,5 +1,6 @@
 import type { FileSharingAccount } from "./FileSharingAccount";
 import type { Directory } from "./Directory";
+import type { Sharee } from "./Share";
 
 /** A folder or file that another user shared with us, on the server of `account`. @see `FileSharingAccount.listSharedWithMe()`
  * All values come from the server. */
@@ -13,6 +14,8 @@ export class ReceivedShare {
   name: string;
   /** Who shared it with us. For display. */
   ownerName: string;
+  /** The person who shared it with us, or the group, if they shared it with a group that we are in. null, if not known. */
+  from: Sharee | null = null;
   isFolder: boolean;
   /** We may change, add and delete files in it. false, if not sure. */
   canEdit = false;

@@ -2,6 +2,7 @@ import type { TopicAccount } from "./TopicAccount";
 import { Paragraph, type PageContent } from "./PageContent";
 import type { TopicLink, TopicLinkType } from "./Link/TopicLink";
 import { newTopicLinkForTarget } from "./Link/TopicLinks";
+import { TopicImport } from "./Import/TopicImport";
 import type { Person } from "../Abstract/Person";
 import type { Group } from "../Abstract/Group";
 import type { Message } from "../Abstract/Message";
@@ -183,10 +184,39 @@ export class Topic extends Observable {
     this.notifyObservers("content");
   }
 
+  /** Makes it the last sub-topic of `parent`, with its sub-topics */
+  async moveTo(parent: Topic): Promise<void> {
+    assert(parent.account == this.account, "A topic can move only within its account");
+    for (let above = parent; above; above = above.parent) {
+      assert(above != this, gt`A topic cannot move into itself`);
+    }
+    let imp = this.account.imports.find(imp => imp.topic == this);
+    // Else, its files would go into the folder that another user shared, or out of it
+    assert(imp ? !TopicImport.of(parent) : TopicImport.of(this.parent) == TopicImport.of(parent),
+      gt`A topic cannot move into or out of a topic that another user shared with you`);
+    let oldParent = this.parent;
+    let index = oldParent.children.indexOf(this);
+    oldParent.children.remove(this);
+    this.parent = parent;
+    parent.children.add(this);
+    if (imp) {
+      await this.account.storage.saveTopic(this); // Only where it is among our topics. The files of the other user stay as they are.
+      await imp.moved();
+    } else {
+      await this.save();
+    }
+    // The sub-topics after it moved up. Those of other users have no position among our topics.
+    for (let sibling of oldParent.children.contents.slice(index)) {
+      if (!this.account.imports.find(imp => imp.topic == sibling)) {
+        await sibling.save();
+      }
+    }
+  }
+
   /** Also deletes the sub-topics */
   async deleteIt() {
     // A topic that another user shared with us stays on the server
-    await this.account.imports.find(imp => imp.topic == this)?.disconnect();
+    await this.account.imports.find(imp => imp.topic == this)?.markRemoved();
     // From the last, so that the others keep their position
     for (let child of this.children.contents.toReversed()) {
       await child.deleteIt();

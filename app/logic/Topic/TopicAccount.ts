@@ -23,7 +23,7 @@ export class TopicAccount extends Account {
   filesAccountID: string | null = null;
 
   readonly topics = new ArrayColl<Topic>();
-  /** Topics that other users shared with us, which the user added to these topics */
+  /** Topics that other users shared with us, in these topics, and those that the user removed from them @see `SharedTopics` */
   readonly imports = new ArrayColl<TopicImport>();
 
   /** The account of `filesAccountID`. null, if none, or if it was removed. */
@@ -48,7 +48,7 @@ export class TopicAccount extends Account {
     this.filesAccountID = sanitize.alphanumdash(json.filesAccountID, null);
     this.imports.replaceAll(sanitize.array(json.imports, []).map(importJSON => {
       try {
-        return TopicImport.fromConfigJSON(importJSON);
+        return TopicImport.fromConfigJSON(importJSON, this);
       } catch (ex) {
         this.dataError(ex);
         return null;

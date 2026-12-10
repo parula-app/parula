@@ -102,11 +102,24 @@ export class NextcloudAccount extends WebDAVAccount {
         share.path = data.path;
         share.name = sanitize.filename(data.path.split("/").filter(part => part).pop(), gt`Shared`);
         share.ownerName = sanitize.nonemptylabel(data.displayname_owner, null) ?? sanitize.nonemptylabel(data.uid_owner, "");
+        share.from = new Sharee();
+        share.from.isGroup = sanitize.integer(data.share_type, null) == kShareTypeGroup;
+        share.from.id = sanitize.nonemptystring(share.from.isGroup ? data.share_with : data.uid_owner);
+        share.from.name = share.from.isGroup ? sanitize.nonemptylabel(data.share_with_displayname, share.from.id) : share.ownerName || share.from.id;
         share.isFolder = data.item_type == "folder";
         let permissions = sanitize.integer(data.permissions, 0);
         share.canEdit = !!(permissions & kUpdate) && !!(permissions & kCreate) && !!(permissions & kDelete);
         let mtime = sanitize.integer(data.item_mtime, null); // in s
         share.lastMod = mtime ? new Date(mtime * 1000) : null;
+        // The same folder, shared with us and with a group that we are in
+        let same = shares.find(other => other.path == share.path);
+        if (same) {
+          same.canEdit ||= share.canEdit;
+          if (same.from.isGroup) {
+            same.from = share.from;
+          }
+          continue;
+        }
         shares.push(share);
       } catch (ex) {
         this.dataError(ex);

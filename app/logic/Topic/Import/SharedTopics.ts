@@ -1,27 +1,36 @@
-import type { Topic } from "../Topic";
+import { Topic } from "../Topic";
 import type { TopicAccount } from "../TopicAccount";
-import { TopicImport } from "./TopicImport";
-import { textFromJSONLD } from "../Link/TopicLink";
+import { TopicImport, kPlacementsFile, sha256Hex } from "./TopicImport";
 import type { FileSharingAccount } from "../../Files/FileSharingAccount";
 import type { ReceivedShare } from "../../Files/ReceivedShare";
+import type { Directory } from "../../Files/Directory";
 import { appGlobal } from "../../app";
 import { RunOnce } from "../../util/flow/RunOnce";
 import { k1MinuteMS } from "../../util/date";
-import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
-import { ArrayColl, type Collection } from "svelte-collections";
+import { gt } from "../../../l10n/l10n";
+import type { Collection } from "svelte-collections";
 
-/** Finds the topics that other users shared with us, on the servers of our Files accounts.
- * Per Files account, it asks the server once for the list of shares,
- * and looks into a shared folder only when it's new or changed. */
+/** Finds the topics that other users shared with us, on the servers of our Files accounts,
+ * and adds them to our topics: under the root topic, in a topic for the person or group who shared it.
+ * Per Files account, it asks the server for the list of shares and for the folders that they are in,
+ * and reads the files of a shared folder only when it's new or changed. */
 export class SharedTopics {
-  /** Shared with us, and not among our topics */
-  readonly available = new ArrayColl<TopicImport>();
-  /** Files account ID + share ID -> what we found in the shared folder, at `lastMod` of the share. `imp` null: not a topic. */
-  protected readonly found = new Map<string, { lastMod: number, imp: TopicImport | null }>();
+  /** Files account ID + share path -> `syncState` of a shared folder that has no topic. We look into it again when it changes. */
+  protected readonly notTopics = new Map<string, string | number>();
+  /** `syncState` of the placements file, when we read it last @see `TopicImport.placementsFolder()` */
+  protected placementsState: string | number | null = null;
   protected readonly refreshOnce = new RunOnce<void>();
+  /** Called by `refresh()` with the topics that others shared with us, which it just added to our topics. For a notification. */
+  onNew: ((imports: TopicImport[]) => void) | null = null;
 
-  /** At the start of the app: Syncs the shared topics that the user added, and then looks for new ones, now and every 15 minutes */
+  /** At the start of the app: Syncs the shared topics in our topics, and then looks for new ones, now and every 15 minutes */
   start(topicAccounts: Collection<TopicAccount>) {
+    // Before our other files of the topics sync, which skip the topics of others
+    for (let account of topicAccounts) {
+      for (let imp of account.imports) {
+        imp.findTopic();
+      }
+    }
     this.syncAll(topicAccounts)
       .catch(console.error);
     setInterval(() => this.refresh()
@@ -32,7 +41,7 @@ export class SharedTopics {
     for (let account of topicAccounts) {
       for (let imp of account.imports.contents) {
         try {
-          await imp.sync(account);
+          await imp.sync();
         } catch (ex) {
           account.errorCallback(ex);
         }
@@ -41,12 +50,23 @@ export class SharedTopics {
     await this.refresh();
   }
 
-  /** Looks for new shared topics, and syncs those that the user added and that changed on the server */
+  /** Adds the topics that others newly shared with us, syncs those that changed on the server,
+   * and follows what the user did with them on other devices */
   async refresh(): Promise<void> {
     await this.refreshOnce.runOnce(async () => {
+      let account = appGlobal.topicAccounts.first;
+      if (!account) {
+        return;
+      }
+      let placements = new Map<string, string>();
+      try {
+        placements = await this.readPlacements(account);
+      } catch (ex) {
+        account.errorCallback(ex);
+      }
       for (let filesAccount of appGlobal.fileSharingAccounts.contents) {
         try {
-          await this.refreshAccount(filesAccount);
+          await this.refreshAccount(filesAccount, account, placements);
         } catch (ex) {
           filesAccount.errorCallback(ex);
         }
@@ -54,72 +74,118 @@ export class SharedTopics {
     });
   }
 
-  protected async refreshAccount(filesAccount: FileSharingAccount): Promise<void> {
-    let shares = await filesAccount.listSharedWithMe();
-    let added = appGlobal.topicAccounts.contents.flatMap(account => account.imports.contents).filter(imp => imp.share.account == filesAccount);
-    for (let imp of added) {
-      let share = shares.find(share => share.id == imp.share.id);
-      imp.isShared = !!share;
-      if (share && (share.lastMod?.getTime() != imp.share.lastMod?.getTime() || share.canEdit != imp.share.canEdit)) {
-        imp.share.lastMod = share.lastMod;
-        imp.share.canEdit = share.canEdit;
-        await imp.sync(imp.topic.account);
-        await imp.topic.account.save();
+  /** @param account gets the new ones */
+  protected async refreshAccount(filesAccount: FileSharingAccount, account: TopicAccount, placements: Map<string, string>): Promise<void> {
+    let shares = (await filesAccount.listSharedWithMe()).filter(share => share.isFolder);
+    let imports = appGlobal.topicAccounts.contents.flatMap(topicAccount => topicAccount.imports.contents).filter(imp => imp.share.account == filesAccount);
+    // `syncState` of a folder, e.g. the etag, changes with every change inside. A fresh one comes with the listing of the folder above.
+    let folders = new Map<ReceivedShare, Directory>();
+    for (let share of shares) {
+      let folder = await share.folder();
+      if (folder) {
+        folders.set(share, folder);
       }
     }
-    let available: TopicImport[] = [];
+    for (let parent of new Set([...folders.values()].map(folder => folder.parent))) {
+      await parent?.listContents();
+    }
+
+    for (let imp of imports) {
+      try {
+        // By the ID of the share, or by its path, e.g. shared again
+        let share = shares.find(share => share.id == imp.share.id) ?? shares.find(share => share.path == imp.share.path);
+        let folder = folders.get(share);
+        if (share && (share.id != imp.share.id || share.canEdit != imp.share.canEdit) || imp.isShared != !!folder) {
+          imp.share.id = share?.id ?? imp.share.id;
+          imp.share.canEdit = share?.canEdit ?? imp.share.canEdit;
+          imp.isShared = !!folder;
+          await imp.account.save();
+        }
+        if (!folder) {
+          imp.disconnect();
+          if (imp.removed) {
+            imp.account.imports.remove(imp);
+            await imp.account.save();
+          }
+          continue;
+        }
+        if (imp.removed) {
+          continue;
+        }
+        if (imp.account == account) {
+          await imp.applyPlacement(placements.get(imp.topicID), () => this.sharerTopic(account, share));
+        }
+        await imp.sync(folder.syncState ?? folder.lastMod?.getTime());
+      } catch (ex) {
+        imp.account.errorCallback(ex);
+      }
+    }
+
+    let newImports: TopicImport[] = [];
     for (let share of shares) {
-      if (!share.isFolder || added.some(imp => imp.share.id == share.id)) {
+      let folder = folders.get(share);
+      let state = folder?.syncState ?? folder?.lastMod?.getTime();
+      let key = filesAccount.id + " " + share.path;
+      if (!folder || imports.some(imp => imp.share.id == share.id || imp.share.path == share.path) || this.notTopics.get(key) == state) {
         continue;
       }
-      let key = filesAccount.id + " " + share.id;
-      let lastMod = share.lastMod?.getTime() ?? 0;
-      let found = this.found.get(key);
-      if (found?.lastMod != lastMod) {
-        let name = await this.topicName(share);
-        found = { lastMod, imp: name ? new TopicImport(share) : null };
-        if (found.imp) {
-          found.imp.name = name;
-        }
-        this.found.set(key, found);
+      await folder.listContents();
+      let imp = await TopicImport.fromFolder(share, folder, account);
+      if (!imp) {
+        this.notTopics.set(key, state);
+        continue;
       }
-      if (found.imp) {
-        available.push(found.imp);
+      account.imports.add(imp);
+      await imp.applyPlacement(placements.get(imp.topicID), () => this.sharerTopic(account, share));
+      await account.save();
+      if (imp.topic) {
+        newImports.push(imp);
       }
     }
-    this.available.removeAll(this.available.contents.filter(imp => imp.share.account == filesAccount && !available.includes(imp)));
-    this.available.addAll(available.filter(imp => !this.available.includes(imp)));
+    if (newImports.length) {
+      this.onNew?.(newImports);
+    }
   }
 
-  /** @returns the name of the topic in the shared folder, or null, if it's not the folder of a topic */
-  protected async topicName(share: ReceivedShare): Promise<string | null> {
-    const kMaxSize = 1000000;
-    let folder = await share.folder();
+  /** @returns where the user put the shared topics on other devices @see `TopicImport.placementsFolder()`. Reads the file only when it changed. */
+  protected async readPlacements(account: TopicAccount): Promise<Map<string, string>> {
+    let folder = TopicImport.placementsFolder(account);
     await folder?.listContents();
-    let file = folder?.files.find(file => file.name == kMainJSONLD);
-    if (!file || file.size > kMaxSize) {
-      return null;
+    let file = folder?.files.find(file => file.name == kPlacementsFile);
+    let state = file?.syncState ?? file?.lastMod?.getTime() ?? null;
+    if (!file || state == this.placementsState) {
+      return new Map();
     }
-    await file.download();
-    if (!file.contents || file.contents.size > kMaxSize) {
-      return null;
-    }
-    let json = sanitize.json(await file.contents.text(), null) as any;
-    if (typeof json?.["@id"] != "string" || !json["@id"].startsWith("urn:uuid:")) {
-      return null;
-    }
-    return textFromJSONLD(json.name, share.name);
+    let placements = await TopicImport.readPlacements(folder);
+    this.placementsState = state;
+    return placements;
   }
 
-  /** Adds the shared topic with its sub-topics under `parent`, and keeps them in sync with the shared folder */
-  async add(imp: TopicImport, parent: Topic): Promise<Topic> {
-    let topic = await imp.addTo(parent);
-    this.available.remove(imp);
+  /** The topic of the person or group who shared it with us, under the root topic.
+   * Its ID is made from the server and their ID there, so that all devices of the user have the same topic. */
+  protected async sharerTopic(account: TopicAccount, share: ReceivedShare): Promise<Topic> {
+    let from = share.from;
+    let server = URL.parse(share.account.url ?? "")?.hostname ?? share.account.id;
+    let hash = await sha256Hex([server, from?.isGroup ? "group" : "user", from?.id ?? share.ownerName].join("\n"));
+    let id = [hash.substring(0, 8), hash.substring(8, 12), hash.substring(12, 16), hash.substring(16, 20), hash.substring(20, 32)].join("-");
+    let topic = account.topics.find(topic => topic.id == id);
+    // Not one that another user shared, which would put this share into theirs
+    if (topic && !TopicImport.of(topic)) {
+      return topic;
+    }
+    let root = account.topics.find(topic => !topic.parent);
+    topic = new Topic();
+    if (!account.topics.find(other => other.id == id)) {
+      topic.id = id;
+    }
+    topic.account = account;
+    topic.name = from?.name || share.ownerName || gt`Shared with me`;
+    topic.parent = root;
+    root.children.add(topic);
+    account.topics.add(topic);
+    await topic.save();
     return topic;
   }
 }
-
-/** The files of a topic with sub-topics in its folder. @see `FileTopicStorage` */
-const kMainJSONLD = "main.jsonld";
 
 export const sharedTopics = new SharedTopics();
