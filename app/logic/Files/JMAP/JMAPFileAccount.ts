@@ -36,7 +36,7 @@ export class JMAPFileAccount extends FileSharingAccount {
   }
 
   /** false: The files of another user, who shared some of them with us */
-  get isPersonal(): boolean {
+  get isMine(): boolean {
     return sanitize.boolean(this.jmapAccount.session?.accounts[this.jmapAccount.accountID]?.isPersonal ?? true, true);
   }
 
@@ -277,7 +277,7 @@ export class JMAPFileAccount extends FileSharingAccount {
     let ancestorID = nodeID;
     for (let i = 0; ancestorID && !this.findDirectory(ancestorID) && !this.hiddenDirIDs.has(ancestorID) && i <= byID.size; i++) {
       let json = byID.get(ancestorID);
-      if (!this.isPersonal && (!json || json.myRights?.mayRead == false)) {
+      if (!this.isMine && (!json || json.myRights?.mayRead == false)) {
         this.hiddenDirIDs.add(ancestorID);
         break;
       }
@@ -352,7 +352,7 @@ export class JMAPFileAccount extends FileSharingAccount {
         [
           "FileNode/query", {
             accountId: this.jmapAccount.accountID,
-            filter: parentID ? { parentId: parentID } : this.isPersonal ? { isTopLevel: true } : null,
+            filter: parentID ? { parentId: parentID } : this.isMine ? { isTopLevel: true } : null,
             position: nodes.length,
             limit: pageSize,
             calculateTotal: true,
@@ -386,7 +386,7 @@ export class JMAPFileAccount extends FileSharingAccount {
         break;
       }
     }
-    if (!parentID && !this.isPersonal) {
+    if (!parentID && !this.isMine) {
       let readable = new Set(nodes.contents.filter(json => json.myRights?.mayRead != false).map(json => json.id));
       nodes = new ArrayColl(nodes.contents.filter(json => readable.has(json.id) && !readable.has(json.parentId)));
       for (let json of nodes) {
@@ -516,7 +516,7 @@ export class JMAPFileAccount extends FileSharingAccount {
   /** In the account of another user: The files and directories that they shared with us, at our top level.
    * The share ID is the node ID. */
   async listSharedWithMe(): Promise<ReceivedShare[]> {
-    if (this.isPersonal) {
+    if (this.isMine) {
       return [];
     }
     await this.readFromDB();
