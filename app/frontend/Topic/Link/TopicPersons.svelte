@@ -1,6 +1,6 @@
 <!-- The contacts of the topic as business cards, and new ones that the user fills in -->
 <TopicSection {topic} type={TopicLinkType.Person} {app} bind:expanded {hasItems}
-  addLabel={$t`New contact`} onAdd={onNewPerson} let:links>
+  addLabel={$t`New contact`} onAdd={onOpenNewPerson} let:links>
   {@const sortedLinks = (links as PersonLink[]).toSorted((a, b) => a.target.name.localeCompare(b.target.name))}
   <grid class="cards">
     {#each sortedLinks as link (link)}
@@ -23,14 +23,14 @@
   </grid>
   <svelte:fragment slot="bottom">
     {#each newPersons as person (person)}
-      <SmallNewPersonCard {person} on:save={event => catchErrors(() => topic.addLink(event.detail))}
-        onClose={() => { newPersons = newPersons.filter(other => other != person); }} />
+      <SmallNewPersonCard {person} on:save={event => catchErrors(() => onSaveNewPerson(event.detail))}
+        onClose={() => onCloseNewPerson(person)} />
     {/each}
     {#if !hasItems}
       <!-- For the first contact. Below the new contacts. -->
       <ExpanderButtons>
         {#key newPersons.length} <!-- The button comes back, for more contacts -->
-          <ExpanderButton label={app.name} icon={app.icon} on:expand={onNewPerson} />
+          <ExpanderButton label={app.name} icon={app.icon} on:expand={onOpenNewPerson} />
         {/key}
       </ExpanderButtons>
     {/if}
@@ -73,10 +73,18 @@
   }
 
   /** In the address book of the same main account as the topics, if there is one */
-  function onNewPerson() {
+  function onOpenNewPerson() {
     let addressbook = appGlobal.addressbooks.find(addressbook => addressbook.mainAccount == topic.account.mainAccount) ?? appGlobal.personalAddressbook;
     assert(addressbook, gt`Please add an address book first`);
     newPersons = [...newPersons, addressbook.newPerson()];
+  }
+
+  async function onSaveNewPerson(person: Person) {
+    await topic.addLink(person);
+  }
+
+  function onCloseNewPerson(person: Person) {
+    newPersons = newPersons.filter(other => other != person);
   }
 
   async function onDelete(link: PersonLink) {
