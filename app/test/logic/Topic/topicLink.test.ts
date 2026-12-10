@@ -12,6 +12,9 @@ import { Person, ContactEntry } from "../../../logic/Abstract/Person";
 import { Addressbook } from "../../../logic/Contacts/Addressbook";
 import { Calendar } from "../../../logic/Calendar/Calendar";
 import { CalEvent } from "../../../logic/Calendar/Event";
+import { Participant } from "../../../logic/Calendar/Participant";
+import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
+import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
 import { ChatAccount } from "../../../logic/Chat/ChatAccount";
 import { ChatRoom } from "../../../logic/Chat/ChatRoom";
 import { ChatMessage } from "../../../logic/Chat/ChatMessage";
@@ -454,7 +457,7 @@ test("The content of a linked file keeps its extension only with letters and dig
   }
 });
 
-/** Emails from files go into the Sent folder of the first email account, like an opened `.eml` file */
+/** My email account. Emails from shared files must not be in its folders. */
 beforeAll(() => {
   let mailAccount = new MailAccount();
   let sent = mailAccount.newFolder();
@@ -644,4 +647,45 @@ test("Import: No local paths from the shared content", async () => {
   ].join("\r\n");
   let event = await linkOfType(TopicLinkType.Event, "uid-4711").readContent(receivedFile(ics)) as CalEvent;
   expect(event.attachments.first.filename).not.toContain("/");
+});
+
+test.each(["CANCEL", "REQUEST"])("Import: A shared email with an invitation %s for my meeting does not change my calendar", async method => {
+  let calendar = new Calendar();
+  calendar.storage = new DummyCalendarStorage();
+  let event = calendar.newEvent();
+  event.calUID = "planning-4711@example.com";
+  event.title = "Planning";
+  event.startTime = new Date("2027-01-04T09:00:00Z");
+  event.endTime = new Date("2027-01-04T10:00:00Z");
+  event.participants.add(new Participant("chief@example.com", "Chief", InvitationResponse.Organizer));
+  event.participants.add(new Participant("alice@example.com", "Alice", InvitationResponse.Accept));
+  event.myParticipation = InvitationResponse.Accept;
+  calendar.events.add(event);
+  appGlobal.calendars.add(calendar);
+  // From the organizer, and newer, so that it would change the meeting, if it came in by mail
+  let mime = [
+    "From: Chief <chief@example.com>", "To: Alice <alice@example.com>", "Subject: Planning", "Message-ID: <hostile.4711@example.com>",
+    "Date: Tue, 05 Jan 2027 10:00:00 +0000", "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="b"`, "",
+    "--b", "Content-Type: text/plain", "", "Moved", "--b", `Content-Type: text/calendar; method=${method}; charset=utf-8`, "",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:" + method, "BEGIN:VEVENT", "UID:planning-4711@example.com", "SEQUENCE:5",
+    "DTSTAMP:20270105T100000Z", "DTSTART:20270104T150000Z", "DTEND:20270104T160000Z", "SUMMARY:Planning in the attacker's room",
+    "ORGANIZER;CN=Chief:mailto:chief@example.com", "ATTENDEE;PARTSTAT=NEEDS-ACTION;CN=Alice:mailto:alice@example.com",
+    "END:VEVENT", "END:VCALENDAR", "--b--", "",
+  ].join("\r\n");
+  let link = linkOfType(TopicLinkType.EMail, "mid:hostile.4711@example.com");
+  topic.links.add(link);
+  account.imports.add({ topic, linkContent: async () => receivedFile(mime), linkTarget: TopicImport.prototype.linkTarget } as any);
+  let search = vi.spyOn(setStorage, "findMessageByID").mockImplementation(async () => undefined);
+  try {
+    let emails = await topic.linkTargets(TopicLinkType.EMail, false);
+    expect(emails.contains(link.target as EMail)).toBe(true);
+    expect((link.target as EMail).event.calUID).toBe(event.calUID);
+    expect(event.isCancelled).toBe(false);
+    expect(event.title).toBe("Planning");
+    expect(event.startTime.getTime()).toBe(new Date("2027-01-04T09:00:00Z").getTime());
+    expect(event.myParticipation).toBe(InvitationResponse.Accept);
+  } finally {
+    search.mockRestore();
+    appGlobal.calendars.remove(calendar);
+  }
 });

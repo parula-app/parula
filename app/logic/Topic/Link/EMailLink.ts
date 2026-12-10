@@ -35,7 +35,7 @@ export class EMailLink extends TopicLink {
 
   /** An email that is in none of our folders, like an opened `.eml` file */
   protected async fromContent(contents: Blob): Promise<EMail> {
-    let email = allAccountsAccount.inbox.newEMail();
+    let email = new EMail(allAccountsAccount.inbox); // not `newEMail()`, which gives an email in the Sent folder of my first account
     email.mime = toCRLFBytes(new Uint8Array(await contents.arrayBuffer()));
     await email.parseMIME();
     for (let attachment of email.attachments) {
