@@ -80,13 +80,15 @@
           <HTMLEditor bind:html={pageHTML} bind:editor {extraExtensions}
             on:change={onChange} />
         </vbox>
-        <!-- Contacts also without items, for the button to add the first -->
-        {#each kSections.filter(section => sections.includes(section) || section.type == TopicLinkType.Person) as section (section.type)}
-          <vbox class="section" bind:this={sectionEs[section.type]}>
-            <TopicSection {topic} type={section.type} app={section.app} hasItems={sections.includes(section)}
-              bind:expanded={expanded[section.type]} />
-          </vbox>
-        {/each}
+        <vbox class="sections">
+          <!-- Contacts also without items, for the button to add the first -->
+          {#each kSections.filter(section => sections.includes(section) || section.type == TopicLinkType.Person) as section (section.type)}
+            <vbox class="section" bind:this={sectionEs[section.type]}>
+              <TopicSection {topic} type={section.type} app={section.app} hasItems={sections.includes(section)}
+                bind:expanded={expanded[section.type]} />
+            </vbox>
+          {/each}
+        </vbox>
         <hbox class="footer font-smallest value">
           {#if $topic.lastMod}
             <hbox>{$topic.lastModBy ? $t`Changed ${getDateTimeString($topic.lastMod)} by ${$topic.lastModBy}` : $t`Changed ${getDateTimeString($topic.lastMod)}`}</hbox>
@@ -399,17 +401,23 @@
     height: auto;
     min-height: 100%;
   }
-  .section {
-    margin-block-start: 24px;
-  }
   .content, .section {
     scroll-margin-block-start: 40px;
   }
-  .footer {
-    gap: 16px;
-    margin-block: 40px 12px;
+  .sections, .footer {
+    margin-block-start: 40px;
     padding-block-start: 12px;
     border-block-start: 1px solid var(--border);
+  }
+  .sections {
+    gap: 24px;
+  }
+  .footer {
+    gap: 16px;
+    margin-block-end: 12px;
+  }
+  /* The texts only, so that the line is the same as above the sections */
+  .footer > hbox {
     opacity: 70%;
   }
 </style>
