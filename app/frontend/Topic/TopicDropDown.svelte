@@ -1,7 +1,8 @@
 <!-- Chooses one topic, e.g. for the topic view of Contacts -->
 <select class="topic-dropdown" bind:value={selectedTopic}>
   {#each topics as topic (topic.id)}
-    <option value={topic}>{"  ".repeat(topic.depth - 1)}{topic.name}</option>
+    <!-- Indented like the table of contents. Normal spaces would collapse. -->
+    <option value={topic}>{"\u00A0\u00A0\u00A0".repeat(topic.depth - 1)}{topic.name}</option>
   {/each}
 </select>
 
@@ -25,6 +26,7 @@
     background-color: transparent;
     overflow-x: hidden;
     text-overflow: ellipsis;
-    max-width: 10em;
+    min-width: 0;
+    max-width: 12em;
   }
 </style>

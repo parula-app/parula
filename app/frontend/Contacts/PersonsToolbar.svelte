@@ -33,13 +33,15 @@
   </vbox>
   <hbox flex />
   <hbox class="buttons">
-    <RoundButton
-      label={$t`Sync from server`}
-      icon={SyncIcon}
-      iconSize="12px" padding="4px" classes="sync small" border={false}
-      onClick={sync}
-      disabled={!$selectedAddressbook?.canSync}
-      />
+    {#if $selectedContactsView != ContactsView.Topic} <!-- It syncs the address book of the dropdown -->
+      <RoundButton
+        label={$t`Sync from server`}
+        icon={SyncIcon}
+        iconSize="12px" padding="4px" classes="sync small" border={false}
+        onClick={sync}
+        disabled={!$selectedAddressbook?.canSync}
+        />
+    {/if}
     <RoundButton
       label={$t`New contact`}
       icon={NewContactIcon}
