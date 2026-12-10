@@ -24,7 +24,6 @@ import { OWAOptionsRequest } from "./Request/OWAOptionsRequest";
 import { owaFindOutlookRulesCopyRequest, owaGetOutlookRulesStreamRequest } from "./Request/OWARulesRequests";
 import { OWACreateItemRequest } from "./Request/OWACreateItemRequest";
 import { OWAUpdateItemRequest } from "./Request/OWAUpdateItemRequest";
-import { OWASubscribeToHierarchyNotificationRequest } from "./Request/OWASubscribeToNotificationRequest";
 import { owaCreateNewTopLevelFolderRequest, owaFindFoldersRequest, owaSharedFolderRequest } from "./Request/OWAFolderRequests";
 import { OWACalendarShortcut } from "../../Calendar/OWA/OWACalendarShortcut";
 import { EWSCalendarShortcut } from "../../Calendar/EWS/EWSCalendarShortcut";
@@ -222,7 +221,6 @@ export class OWAAccount extends ExchangeMailAccount {
           await addressbook.save();
         }
 
-        await this.callOWA(new OWASubscribeToHierarchyNotificationRequest());
         this.listenForNotifications();
       } finally { // Even when the mail folders failed, so that calendar and addressbook still work
         await this.startupDependentAccounts();
