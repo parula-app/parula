@@ -5,19 +5,19 @@
       <filter id="tg-glow-lg" x="-60%" y="-60%" width="220%" height="220%">
         <feGaussianBlur stdDeviation="3" result="blur"/>
         <feComponentTransfer in="blur">
-          <feFuncA type="gamma" amplitude="0.5" exponent="0.8" offset="0"/>
+          <feFuncA type="gamma" amplitude="0.2" exponent="1" offset="0"/>
         </feComponentTransfer>
       </filter>
       <filter id="tg-glow-md" x="-60%" y="-60%" width="220%" height="220%">
         <feGaussianBlur stdDeviation="2.5" result="blur"/>
         <feComponentTransfer in="blur">
-          <feFuncA type="gamma" amplitude="0.5" exponent="1" offset="0"/>
+          <feFuncA type="gamma" amplitude="0.15" exponent="1" offset="0"/>
         </feComponentTransfer>
       </filter>
       <filter id="tg-glow-sm" x="-60%" y="-60%" width="220%" height="220%">
         <feGaussianBlur stdDeviation="1.75" result="blur"/>
         <feComponentTransfer in="blur">
-          <feFuncA type="gamma" amplitude="0.5" exponent="1.2" offset="0"/>
+          <feFuncA type="gamma" amplitude="0.1" exponent="1.2" offset="0"/>
         </feComponentTransfer>
       </filter>
     </defs>
@@ -438,11 +438,11 @@
       --gc-fill:     #0d1f3c;
       --gc-fill-dim: #091628;
       --gc-text:     #ffffff;
-      --gc-line:     #1e4a6e;
+      /*--gc-line:     #1e4a6e;
       --gc-c0:       #4dd9ff;
-      --gc-c2:       #3bbfdd;
+      --gc-c2:       #3bbfdd;*/
       --gc-c3:       #2a9bb5;
-      --gc-c4:       #1a6d80;
+      /*--gc-c4:       #1a6d80;*/
     }
   }
 
