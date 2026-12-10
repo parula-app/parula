@@ -72,6 +72,7 @@ export class EWSGAL extends ExchangeGAL {
         this.errorCallback);
     } catch (ex) {
       if (ex.type != "ErrorNameResolutionNoResults") { // this error is expected
+        this.encryptionKeyLookups.delete(emailAddress); // ask again next time, e.g. once the VPN is up
         this.errorCallback(ex);
       }
       return new ArrayColl<PublicKey>();
