@@ -42,7 +42,7 @@ beforeAll(async () => {
   }
 
   app.appGlobal.remoteApp = {
-    platform: () => "darwin", // Not Linux, so that there is no "Root" directory outside of the temp directory
+    platform: () => "darwin", // The tests use only the special directories, not "Root" or "Drives" outside of the temp directory
     directory: (type: string) => specialDirs[type],
     async readFile(filepath: string): Promise<Uint8Array> {
       let fileHandle = await fs.open(filepath, "r");

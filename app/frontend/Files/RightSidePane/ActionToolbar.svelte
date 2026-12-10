@@ -4,12 +4,13 @@
       onClick={onCopyLink}
       icon={LinkIcon}
       classes=""
+      disabled={file.disableShareURL}
       />
     <RoundButton
       onClick={onShare}
       icon={ShareIcon}
       classes=""
-      disabled={$t`Not yet implemented`}
+      disabled={file.disableShare}
       />
     <RoundButton
       onClick={onOpenMoveMenu}
