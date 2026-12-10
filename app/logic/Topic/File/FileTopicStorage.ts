@@ -42,6 +42,12 @@ export class FileTopicStorage implements TopicAccountStorage {
   parts: TopicPart[];
   /** Never writes, renames, moves or deletes files or folders, only reads them, e.g. a folder that another user shared with us */
   readonly: boolean = false;
+  /** The topics whose folder the user shares with other people: the `branch`, or a topic in `Topics/` of the Files account.
+   * Each keeps its folder, also without sub-topics, and the folder gets the content of the links of the topic and its sub-topics,
+   * in `.links/`. @see `PublishedBranch` */
+  readonly published = new Set<Topic>();
+  /** `.links/` path and `TopicLink.contentName()` of the link contents that we wrote or tried in this session */
+  protected readonly linkContents = new Set<string>();
   /** Topic -> Path of its files, relative to the folder of the account, without extension, as they are now,
    * e.g. `Marketing` or `Marketing/main` */
   protected readonly paths = new Map<Topic, string>();
@@ -128,7 +134,7 @@ export class FileTopicStorage implements TopicAccountStorage {
       }
       for (let topic of account.topics) {
         // e.g. a sub-topic made in another app, or `Marketing.md` next to the folder `Marketing/`
-        if (this.paths.has(topic) && topic != this.branch && isMainFilePath(this.paths.get(topic)) == topic.children.isEmpty) {
+        if (this.paths.has(topic) && topic != this.branch && isMainFilePath(this.paths.get(topic)) != this.hasFolder(topic)) {
           outdated.add(topic);
         }
       }
@@ -333,6 +339,8 @@ export class FileTopicStorage implements TopicAccountStorage {
     } finally {
       lock.release();
     }
+    // Not while others wait for the lock, because it may download emails etc.
+    await this.writeLinkContents(topic);
   }
 
   protected async deleteFiles(topic: Topic): Promise<void> {
@@ -348,7 +356,7 @@ export class FileTopicStorage implements TopicAccountStorage {
       let folder = subTopicsFolderPath(path);
       // A folder next to the files of a topic without sub-topics isn't its folder, e.g. of a topic with the same name.
       // The folder of the branch stays.
-      let hasFolder = (isMainFilePath(path) || !topic.children.isEmpty) && topic != this.branch;
+      let hasFolder = (isMainFilePath(path) || this.hasFolder(topic)) && topic != this.branch;
       await this.remove(path + ".md");
       await this.remove(path + ".jsonld");
       if (hasFolder) {
@@ -506,6 +514,68 @@ export class FileTopicStorage implements TopicAccountStorage {
     ]);
   }
 
+  /** Writes the content of the links of the topic that are not yet in `.links/` of its published folder, e.g. an email as `.eml` file,
+   * so that the people with whom the user shares the topic can read them. @see `published` */
+  async writeLinkContents(topic: Topic): Promise<void> {
+    let published = [...this.published].find(other => isSameOrAbove(other, topic));
+    if (!published || this.readonly) {
+      return;
+    }
+    let linksPath = subTopicsFolderPath(this.paths.get(published) ?? this.newPath(published)) + "/" + kLinksFolder;
+    let dir: Directory | null = null;
+    for (let link of topic.links.contents.filter(link => this.hasPart(link))) {
+      try {
+        let name = await link.contentName();
+        if (this.linkContents.has(linksPath + "/" + name)) {
+          continue;
+        }
+        this.linkContents.add(linksPath + "/" + name);
+        if (!dir) {
+          dir = await this.directory(linksPath, true);
+          await dir.listContents();
+        }
+        if (!findLinkContent(dir, name)) {
+          await link.saveContent(dir, name);
+        }
+      } catch (ex) {
+        topic.account.errorCallback(ex);
+      }
+    }
+  }
+
+  /** The content of the link in `.links/` of the folder, e.g. an email as `.eml` file, in a topic that another user shared.
+   * Untrusted: Open files only with `File.openOSApp()`, and parse them with the parsers for their format.
+   * @returns null, if it's not there */
+  async linkContent(link: TopicLink): Promise<File | Directory | null> {
+    let dir = await this.item(this.folder, kLinksFolder);
+    if (!(dir instanceof Directory)) {
+      return null;
+    }
+    let name = await link.contentName();
+    if (!findLinkContent(dir, name)) {
+      await dir.listContents();
+    }
+    return findLinkContent(dir, name);
+  }
+
+  /** The folder of the topic, from the listings that we have. null, if it has no folder, or is not in this storage. */
+  topicFolder(topic: Topic): Directory | null {
+    let path = this.paths.get(topic);
+    if (!path || !isMainFilePath(path)) {
+      return null;
+    }
+    let dir = this.folder;
+    for (let name of subTopicsFolderPath(path).split("/").filter(name => name)) {
+      dir = dir?.subDirs.find(subDir => subDir.name == name);
+    }
+    return dir ?? null;
+  }
+
+  /** Whether the topic has its own folder, with `main.md` and `main.jsonld`: if it has sub-topics, or is `published` */
+  protected hasFolder(topic: Topic): boolean {
+    return !topic.children.isEmpty || this.published.has(topic);
+  }
+
   /** Whether the link is in one of the `parts` that this storage has */
   protected hasPart(link: TopicLink): boolean {
     return this.parts.includes(topicPartOfLink(link));
@@ -531,7 +601,7 @@ export class FileTopicStorage implements TopicAccountStorage {
         parent.children.find(sibling => sibling != topic && this.paths.has(sibling) && subTopicsFolderPath(this.paths.get(sibling)).toLowerCase() == path.toLowerCase()); i++) {
       path = `${basePath} ${i}`;
     }
-    return topic.children.isEmpty ? path : path + "/" + kMainFile;
+    return this.hasFolder(topic) ? path + "/" + kMainFile : path;
   }
 
   /** Renames or moves the files of the topic and the folder with its sub-topics to `newPath()`.
@@ -548,7 +618,7 @@ export class FileTopicStorage implements TopicAccountStorage {
     let oldFolder = subTopicsFolderPath(oldPath);
     let newFolder = subTopicsFolderPath(newPath);
     // A folder next to the files of a topic without sub-topics isn't its folder, e.g. of a topic with the same name
-    if (oldFolder != newFolder && (isMainFilePath(oldPath) || !topic.children.isEmpty)) {
+    if (oldFolder != newFolder && (isMainFilePath(oldPath) || this.hasFolder(topic))) {
       await this.rename(oldFolder, newFolder);
       for (let [other, path] of this.paths) {
         if (path.startsWith(oldFolder + "/")) {
@@ -575,6 +645,14 @@ export class FileTopicStorage implements TopicAccountStorage {
 
 /** The files of a topic with sub-topics, and of the `branch`, in its folder, without extension */
 export const kMainFile = "main";
+
+/** The hidden folder with the content of the links, in the folder of a shared topic @see `writeLinkContents()` */
+const kLinksFolder = ".links";
+
+/** @returns the file `<name>.<extension>` or the folder `<name>` in the listing of `dir`, or null */
+function findLinkContent(dir: Directory, name: string): File | Directory | null {
+  return dir.files.find(file => file.name.startsWith(name + ".")) ?? dir.subDirs.find(subDir => subDir.name == name) ?? null;
+}
 
 /** @param filesPath of a topic, without extension
  * @returns whether they are `main.md` and `main.jsonld` in its folder, i.e. the topic has sub-topics, or is the `branch` */
@@ -632,7 +710,7 @@ function isSameOrAbove(topic: Topic, other: Topic): boolean {
 
 /** Only with what `sanitize.filename()` keeps, because the Files classes refuse other names, e.g. `HarddriveDirectory.checkChildName()`.
  * Without dots at the start or end, which would hide the file or go to the parent folder. */
-function filenameForTopic(topicName: string): string {
+export function filenameForTopic(topicName: string): string {
   // Most file systems allow 255 bytes: 60 characters of up to 4 bytes, plus ` 2` and the extension
   let name = Array.from(sanitize.filename(topicName, "")).slice(0, 60).join("").trim();
   while (name.startsWith(".") || name.endsWith(".")) {

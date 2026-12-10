@@ -6,7 +6,7 @@ import type { ReceivedShare } from "./ReceivedShare";
 import type { FileOrDirectory } from "./FileOrDirectory";
 import type { Share, Sharee } from "./Share";
 import { appGlobal } from "../app";
-import { NotSupported } from "../util/util";
+import { NotSupported, assert } from "../util/util";
 import { gt } from "../../l10n/l10n";
 
 export class FileSharingAccount extends Account {
@@ -38,6 +38,37 @@ export class FileSharingAccount extends Account {
     if (this.rootDirs.isEmpty) {
       await this.storage?.readDirectoryHierarchy(this);
     }
+  }
+
+  /** The first folder of the account, e.g. the files of the user on a WebDAV server, with its contents listed */
+  async topFolder(): Promise<Directory> {
+    await this.readFromDB();
+    if (this.rootDirs.isEmpty) {
+      await this.sync();
+    }
+    let top = this.rootDirs.first;
+    assert(top, gt`${this.name} has no folders`);
+    await top.listContents();
+    return top;
+  }
+
+  /** @param path `Directory.path` of a folder, as the server has it
+   * @returns the folder, found through the listings of the folders above it. null, if not found. */
+  async findDirectoryByPath(path: string): Promise<Directory | null> {
+    await this.readFromDB();
+    if (this.rootDirs.isEmpty) {
+      await this.sync();
+    }
+    let dir = this.rootDirs.find(root => path.startsWith(root.path));
+    while (dir && dir.path != path) {
+      // Only deeper, also if the server lists a folder in itself
+      let find = () => dir.subDirs.find(subDir => subDir.path.length > dir.path.length && path.startsWith(subDir.path));
+      if (!find()) {
+        await dir.listContents();
+      }
+      dir = find();
+    }
+    return dir ?? null;
   }
 
   async save(): Promise<void> {
