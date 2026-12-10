@@ -1,0 +1,97 @@
+/**
+ * The topics that another user shared with us on a JMAP server (FileNode), like on Stalwart:
+ * the folders above the shared folder are hidden from us.
+ */
+// @vitest-environment happy-dom
+import "../../../frontend/Util/happyDOMForDOMPurify";
+// app first, to resolve the import cycle around Abstract/Account.ts
+import { appGlobal } from "../../../../logic/app";
+import { JMAPAccount } from "../../../../logic/Mail/JMAP/JMAPAccount";
+import { JMAPFileAccount } from "../../../../logic/Files/JMAP/JMAPFileAccount";
+import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
+import { SharedTopics } from "../../../../logic/Topic/Import/SharedTopics";
+import { TopicImport } from "../../../../logic/Topic/Import/TopicImport";
+import { Topic } from "../../../../logic/Topic/Topic";
+import { TopicAccount } from "../../../../logic/Topic/TopicAccount";
+import { FakeFileNodeServer, kSharedAccountID } from "../../Files/JMAP/fakeFileNodeServer";
+import { mkdtempSync } from "node:fs";
+import * as fs from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, expect, test } from "vitest";
+
+const tempDir = mkdtempSync(path.join(tmpdir(), "jmap-shared-topics-"));
+appGlobal.remoteApp = {
+  kyCreate: () => { throw new Error("The test should not talk to a real server") },
+  getFilesDir: async () => tempDir,
+  readFile: async (filePath: string) => new Uint8Array(await fs.readFile(filePath)),
+  async writeFile(filePath: string, permissions: number, contents: Uint8Array) {
+    await fs.rm(filePath, { force: true });
+    await fs.writeFile(filePath, contents, { mode: permissions });
+  },
+  deleteFile: (filePath: string) => fs.unlink(filePath),
+  statFile: async (filePath: string) => {
+    let stat = await fs.stat(filePath);
+    return { size: stat.size, lastMod: stat.mtime };
+  },
+  fs,
+  path: { dirname: path.dirname, join: path.join },
+} as any;
+
+afterAll(async () => {
+  await fs.rm(tempDir, { recursive: true, force: true });
+});
+
+const kRead = { mayRead: true, mayAddChildren: false, mayRename: false, mayDelete: false, mayModifyContent: false, mayShare: false };
+const kNone = { mayRead: false, mayAddChildren: false, mayRename: false, mayDelete: false, mayModifyContent: false, mayShare: false };
+
+test("A topic folder that another user shared on a JMAP server appears under the topic of that user, already at the start of the app", async () => {
+  let server = new FakeFileNodeServer();
+  let projectsID = server.addDirectory("Projects");
+  let planID = server.addDirectory("Plan", projectsID);
+  let topicID = crypto.randomUUID();
+  server.addFile("main.jsonld", JSON.stringify({ "@context": "https://schema.org/", "@type": "CreativeWork", "@id": "urn:uuid:" + topicID, name: "Plan 2027" }), planID);
+  server.addFile("main.md", "The text\n", planID);
+  server.addFile("Budget.jsonld", JSON.stringify({ "@id": "urn:uuid:" + crypto.randomUUID(), name: "Budget" }), planID);
+  server.addFile("Budget.md", "Sub text\n", planID);
+  for (let node of server.nodes.values()) {
+    node.myRights = node.id == projectsID ? kNone : kRead;
+  }
+  server.hidden.add(projectsID);
+
+  let main = server.newAccount();
+  // The account of the other user, as at the start of the app: not started yet, so without session
+  let theirs = new JMAPAccount();
+  theirs.initFromMainAccount(main);
+  theirs.accountID = kSharedAccountID;
+  theirs.httpPost = main.httpPost;
+  theirs.downloadBlob = main.downloadBlob;
+  let files = new JMAPFileAccount();
+  files.storage = new DummyFileStorage();
+  files.initFromMainAccount(theirs);
+  let errors: Error[] = [];
+  files.errorCallback = ex => errors.push(ex);
+  files.dataError = ex => errors.push(ex);
+  appGlobal.fileSharingAccounts.replaceAll([files]);
+
+  let account = new TopicAccount();
+  account.id = "topics" + Math.random().toString().substring(2);
+  account.storage = { saveAccount: async () => {}, deleteAccount: async () => {}, saveTopic: async () => {}, deleteTopic: async () => {} };
+  account.saveAsLocalFiles = false;
+  account.errorCallback = ex => errors.push(ex);
+  let root = new Topic();
+  root.name = "Fred";
+  root.account = account;
+  account.topics.add(root);
+  appGlobal.topicAccounts.replaceAll([account]);
+
+  await new SharedTopics().refresh();
+
+  expect(errors).toEqual([]);
+  let sharer = root.children.first;
+  expect(sharer?.name).toContain("bob@example.com");
+  let plan = sharer.children.first;
+  expect(plan?.name).toBe("Plan 2027");
+  expect(plan.children.contents.map(topic => topic.name)).toEqual(["Budget"]);
+  expect(TopicImport.of(plan).readonly).toBe(true);
+});
