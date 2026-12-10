@@ -17,21 +17,11 @@
           <vbox>
             <label>
               <input type="radio" value={true} bind:group={useDualMLDSA} />
-              {$t`ML-DSA and ECDSA combined: valid as long as one of the two is unbroken (recommended)`}
+              {$t`ML-KEM+ML-DSA and ECDH+ECDSA combines traditional and post quantum crypto and is secure as long as one of the two is secure (recommended)`}
             </label>
             <label>
               <input type="radio" value={false} bind:group={useDualMLDSA} />
-              {$t`Only ML-DSA: what public certificate authorities issue for now`}
-            </label>
-          </vbox>
-          <vbox>
-            <label>
-              <input type="radio" value={true} bind:group={useDualMLKEM} />
-              {$t`ML-KEM and ECDH combined: secret as long as one of the two is unbroken (recommended)`}
-            </label>
-            <label>
-              <input type="radio" value={false} bind:group={useDualMLKEM} />
-              {$t`Only ML-KEM: what public certificate authorities issue for now`}
+              {$t`Only ML-KEM+ML-DSA: What public certificate authorities issue for now`}
             </label>
           </vbox>
           <hbox>{$t`Thunderbird and many other apps can't read this key yet`}</hbox>
@@ -116,7 +106,8 @@
   /** Post-quantum: `key` signs its request, once `key` has its certificate. RFC 9883 */
   let kemKey: SMIMEPrivateKey = null;
   let useDualMLDSA = true;
-  let useDualMLKEM = true;
+  /** One choice for both: dual for signing and single for encryption, or vice versa, makes no sense */
+  $: useDualMLKEM = useDualMLDSA;
 
   /** A key from before probably waits for its certificate */
   let requestSaved = !!key;

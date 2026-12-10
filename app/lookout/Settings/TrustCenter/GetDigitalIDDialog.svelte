@@ -24,12 +24,8 @@
           <Checkbox label={$t`Post-quantum signatures and encryption`} bind:checked={postQuantumSignatures} />
           {#if postQuantumSignatures}
             <vbox class="types post-quantum">
-              <Radio label={$t`ML-DSA and ECDSA combined: valid as long as one of the two is unbroken (recommended)`} bind:group={useDualMLDSA} value={true} />
-              <Radio label={$t`Only ML-DSA: what public certificate authorities issue for now`} bind:group={useDualMLDSA} value={false} />
-            </vbox>
-            <vbox class="types post-quantum">
-              <Radio label={$t`ML-KEM and ECDH combined: secret as long as one of the two is unbroken (recommended)`} bind:group={useDualMLKEM} value={true} />
-              <Radio label={$t`Only ML-KEM: what public certificate authorities issue for now`} bind:group={useDualMLKEM} value={false} />
+              <Radio label={$t`ML-KEM+ML-DSA and ECDH+ECDSA combines traditional and post quantum crypto and is secure as long as one of the two is secure (recommended)`} bind:group={useDualMLDSA} value={true} />
+              <Radio label={$t`Only ML-KEM+ML-DSA: What public certificate authorities issue for now`} bind:group={useDualMLDSA} value={false} />
             </vbox>
             <span class="hint">{$t`Thunderbird and many other apps can't read this key yet`}</span>
           {/if}
@@ -118,7 +114,8 @@
   /** S/MIME post-quantum: `key` signs its request, once `key` has its certificate. RFC 9883 */
   let kemKey: SMIMEPrivateKey = null;
   let useDualMLDSA = true;
-  let useDualMLKEM = true;
+  /** One choice for both: dual for signing and single for encryption, or vice versa, makes no sense */
+  $: useDualMLKEM = useDualMLDSA;
   let request = CertificateRequest.forIdentity(identity);
   /** A key from before probably waits for its certificate */
   let requestSaved = !!key;
