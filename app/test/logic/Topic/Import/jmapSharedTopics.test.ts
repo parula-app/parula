@@ -22,7 +22,7 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ArrayColl } from "svelte-collections";
-import { afterAll, expect, test, vi } from "vitest";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 
 const tempDir = mkdtempSync(path.join(tmpdir(), "jmap-shared-topics-"));
 appGlobal.remoteApp = {
@@ -44,6 +44,15 @@ appGlobal.remoteApp = {
 
 afterAll(async () => {
   await fs.rm(tempDir, { recursive: true, force: true });
+});
+
+/** Stops the push listeners and observers of a test, also when it failed */
+let cleanup: (() => void)[] = [];
+afterEach(() => {
+  for (let stop of cleanup.splice(0)) {
+    stop();
+  }
+  appGlobal.emailAccounts.clear();
 });
 
 const kRead = { mayRead: true, mayAddChildren: false, mayRename: false, mayDelete: false, mayModifyContent: false, mayShare: false };
@@ -107,22 +116,56 @@ test("A topic folder that another user shared on a JMAP server appears under the
   expect(TopicImport.of(plan).readonly).toBe(true);
 });
 
-test("The changes of the other user in a shared topic on a JMAP server arrive", async () => {
-  let { server, planID, root, errors } = setup();
-  let sharedTopics = new SharedTopics();
-  await sharedTopics.refresh();
-  await sharedTopics.refresh();
+/** The push of the server, as `JMAPAccount.startPushListener()` gets it from the event source, with one `StateChange` */
+function push(main: JMAPAccount, changed: Record<string, Record<string, string>>) {
+  globalThis.fetch = (async (url: string, options: RequestInit) => ({
+    ok: true,
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`event: state\ndata: ${JSON.stringify({ "@type": "StateChange", changed })}\n\n`));
+        options.signal.addEventListener("abort", () => controller.error(options.signal.reason));
+      },
+    }),
+  })) as any;
+  main.startPushListener()
+    .catch(console.error);
+  cleanup.push(() => (main as any).pushAbort.abort());
+}
+
+/** Asks the server for the list of the nodes in a folder, or for all nodes */
+function listings(server: FakeFileNodeServer) {
+  return server.calls.filter(([method]) => method == "FileNode/query");
+}
+
+test("An edit of the other user in a shared topic on a JMAP server arrives right away through the push, without listing the folders", async () => {
+  let { server, planID, root, errors, main, theirs, files } = setup();
+  appGlobal.emailAccounts.replaceAll([main, theirs]);
+  await new SharedTopics().refresh();
   let plan = root.children.first.children.first;
   let budgetID = server.find("Budget.jsonld", planID).id;
+  server.calls = [];
 
-  // Stalwart doesn't change the `modified` of a folder when something inside changes
+  server.changeFile(budgetID, JSON.stringify({ "@id": JSON.parse(server.contents(budgetID))["@id"], name: "Budget 2027" }));
+  push(main, { [kSharedAccountID]: { FileNode: "s" + server.state } });
+
+  await vi.waitFor(() => expect(plan.children.contents.map(topic => topic.name)).toEqual(["Budget 2027"]));
+  expect(files.findNode(budgetID).lastMod.getTime()).toBeGreaterThan(new Date("2026-10-01T10:00:00.000Z").getTime());
+  expect(listings(server)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("A sub-topic that the other user adds in a shared topic on a JMAP server arrives right away through the push", async () => {
+  let { server, planID, root, errors, main, theirs } = setup();
+  appGlobal.emailAccounts.replaceAll([main, theirs]);
+  await new SharedTopics().refresh();
+  let plan = root.children.first.children.first;
+
   server.addFile("Ideas.jsonld", JSON.stringify({ "@id": "urn:uuid:" + crypto.randomUUID(), name: "Ideas" }), planID);
   server.addFile("Ideas.md", "More\n", planID);
-  server.changeFile(budgetID, JSON.stringify({ "@id": JSON.parse(server.contents(budgetID))["@id"], name: "Budget 2027" }));
-  await sharedTopics.refresh();
+  push(main, { [kSharedAccountID]: { FileNode: "s" + server.state } });
 
+  await vi.waitFor(() => expect(plan.children.contents.map(topic => topic.name).sort()).toEqual(["Budget", "Ideas"]));
   expect(errors).toEqual([]);
-  expect(plan.children.contents.map(topic => topic.name).sort()).toEqual(["Budget 2027", "Ideas"]);
 });
 
 test("A topic that another user shared on a JMAP server appears right after the start of the app", async () => {
@@ -168,27 +211,82 @@ test("A topic that another user shared on a JMAP server appears right away, when
   stopObserving(sharedTopics);
 });
 
-test("A topic that another user shares on a JMAP server while we run appears right away, when the server tells us about the share", async () => {
-  let { server, planID, root, errors, files } = setup();
+test("A topic that another user shares on a JMAP server while we run appears right away, through the ShareNotification of the push", async () => {
+  let { server, planID, root, errors, main, theirs, files } = setup();
+  appGlobal.emailAccounts.replaceAll([main, theirs]);
+  main.getSession = async () => {};
+  main.syncState.set("ShareNotification", "n0");
   let plan = [...server.nodes.values()].filter(node => node.id == planID || node.parentId == planID);
   for (let node of plan) {
     server.hidden.add(node.id); // Not shared yet
   }
   let sharedTopics = new SharedTopics();
   sharedTopics.start();
+  cleanup.push(() => stopObserving(sharedTopics));
   await sharedTopics.refresh(); // After the check at the start
   expect(root.children.length).toBe(0);
+  server.calls = [];
 
-  // The other user shares it. Like Stalwart, the server reports a change of a node in a folder that we can't see.
+  // The other user shares it. Like Stalwart, the server reports a change of a node in a folder that we can't see, and the push tells only about the `ShareNotification`.
   for (let node of plan) {
     server.hidden.delete(node.id);
   }
   server.update(planID, {});
-  await files.syncOnStartup(); // As after a `ShareNotification` @see `JMAPAccount.updateSharedAccount()`
+  push(main, { [main.accountID]: { ShareNotification: server.notifyShare(planID, true) } });
 
   await vi.waitFor(() => expect(root.children.first?.children.first?.name).toBe("Plan 2027"));
+  expect(files.rootDir.subDirs.contents.map(dir => dir.name)).toEqual(["Plan"]);
+  expect(listings(server).filter(([, args]) => !args.filter)).toEqual([]); // Not all nodes, only the new shared folder
   expect(errors).toEqual([]);
-  stopObserving(sharedTopics);
+});
+
+test("When the other user stops sharing a topic on a JMAP server, the ShareNotification of the push makes it read-only right away", async () => {
+  let { server, planID, root, errors, main, theirs, files } = setup();
+  appGlobal.emailAccounts.replaceAll([main, theirs]);
+  main.getSession = async () => {};
+  main.syncState.set("ShareNotification", "n0");
+  let sharedTopics = new SharedTopics();
+  sharedTopics.start();
+  cleanup.push(() => stopObserving(sharedTopics));
+  await vi.waitFor(() => expect(root.children.first?.children.first?.name).toBe("Plan 2027"));
+  let imp = TopicImport.of(root.children.first.children.first);
+
+  // Like Stalwart: `FileNode/changes` doesn't report it
+  for (let node of [...server.nodes.values()].filter(node => node.id == planID || node.parentId == planID)) {
+    server.hidden.add(node.id);
+  }
+  push(main, { [main.accountID]: { ShareNotification: server.notifyShare(planID, false) } });
+
+  await vi.waitFor(() => expect(imp.isShared).toBe(false));
+  expect(files.rootDir.subDirs.length).toBe(0);
+  expect(root.children.first.children.first.name).toBe("Plan 2027");
+  expect(errors).toEqual([]);
+});
+
+test("At the next start of the app, the shared topics come from what the Files account has stored, without listing the shares or folders on the server", async () => {
+  let { server, root, errors, account } = setup();
+  let first = new SharedTopics();
+  first.start();
+  cleanup.push(() => stopObserving(first));
+  await vi.waitFor(() => expect(root.children.first?.children.first?.name).toBe("Plan 2027"));
+  await first.refresh();
+  stopObserving(first);
+  // As after the start of the app: the topics and the folders and files from the database, not connected yet
+  for (let imp of account.imports) {
+    imp.disconnect();
+  }
+  server.calls = [];
+
+  let sharedTopics = new SharedTopics();
+  sharedTopics.start();
+  cleanup.push(() => stopObserving(sharedTopics));
+  await sharedTopics.refresh(); // After the check at the start
+
+  expect(account.contentStorage.length).toBe(1);
+  expect(listings(server)).toEqual([]);
+  expect(server.calls.filter(([method, args]) => method == "FileNode/get" && !args.ids)).toEqual([]);
+  expect(root.children.first.children.first.children.contents.map(topic => topic.name)).toEqual(["Budget"]);
+  expect(errors).toEqual([]);
 });
 
 test("The changes of the other user in a shared topic on a JMAP server arrive right away, when we list its folder", async () => {

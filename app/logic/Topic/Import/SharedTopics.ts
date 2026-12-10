@@ -1,6 +1,7 @@
 import { Topic } from "../Topic";
 import type { TopicAccount } from "../TopicAccount";
 import { TopicImport, kPlacementsFile } from "./TopicImport";
+import { kMainFile } from "../File/FileTopicStorage";
 import { textFromJSONLD } from "../Link/TopicLink";
 import type { FileTopicStorage } from "../File/FileTopicStorage";
 import type { FileSharingAccount } from "../../Files/FileSharingAccount";
@@ -15,13 +16,13 @@ import type { Collection } from "svelte-collections";
 
 /** Finds the topics that other users shared with us, on the servers of our Files accounts,
  * and adds them to our topics: under the root topic, in a topic for the person or group who shared it.
- * Per Files account, it asks the server for the list of shares and for the folders that they are in,
- * and reads the files of a shared folder only when it's new or changed.
- * It checks at the start of the app, and then whenever a Files account adds or removes a folder or file where shares
- * or shared topics are, e.g. because its server told it about a new share. No polling. @see `observe()` */
+ * A Files account changes its folders and files when its server tells it about a change, e.g. by JMAP push, or when it lists them.
+ * The `FileTopicStorage` of each shared topic observes its folder and files. This observes the folders where new shares appear,
+ * and then checks the shares of that Files account. It checks all at the start of the app, from the folders that the Files accounts have stored.
+ * No polling. @see `observe()` */
 export class SharedTopics {
-  /** Files account ID + share path -> `syncState` of a shared folder that has no topic. We look into it again when it changes. */
-  protected readonly notTopics = new Map<string, string | number>();
+  /** Files account ID + share path -> `syncState` of a shared folder that has no topic, and the time of its main file. We look into it again when it changes. */
+  protected readonly notTopics = new Map<string, string>();
   /** `syncState` of the placements file, when we read it last @see `TopicImport.placementsFolder()` */
   protected placementsState: string | number | null = null;
   /** One check at a time, so that two checks don't add the same share twice */
@@ -47,8 +48,8 @@ export class SharedTopics {
   };
   /** The placements file is for the shared topics of all Files accounts @see `readPlacements()` */
   protected readonly placementsObserver = {
-    added: (files: File[]) => files.length && this.checkChanged(appGlobal.fileSharingAccounts.contents),
-    removed: (files: File[]) => files.length && this.checkChanged(appGlobal.fileSharingAccounts.contents),
+    added: (files: File[]) => files.some(file => file.name == kPlacementsFile) && this.checkChanged(appGlobal.fileSharingAccounts.contents),
+    removed: (files: File[]) => files.some(file => file.name == kPlacementsFile) && this.checkChanged(appGlobal.fileSharingAccounts.contents),
   };
   /** Our topics on a Files account, once they are read, have the placements file @see `setServerStorage()` */
   protected readonly storagesObserver = {
@@ -66,7 +67,7 @@ export class SharedTopics {
   }
 
   /** At the start of the app, once all accounts are in `appGlobal` and connected to their main accounts:
-   * Syncs the shared topics in our topics, looks for new ones, and then observes the Files accounts */
+   * Syncs the shared topics in our topics with what the Files accounts have, looks for new ones, and then observes the Files accounts */
   start() {
     this.observing = true;
     appGlobal.fileSharingAccounts.registerObserver(this.accountsObserver);
@@ -162,11 +163,11 @@ export class SharedTopics {
     }
   }
 
-  /** Observes the folders of the Files account where shares or shared topics can change, until the next check of it:
+  /** Observes the folders of the Files account where shares can appear or go, until the next check of it:
    * its top level, the folders that have the shares, which can also be elsewhere, e.g. `/Shares/` on openCloud,
-   * the shared topics with their sub-topics, and the placements of the shared topics by our other devices.
-   * The Files account changes them when it lists them, e.g. when the user opens them, or when its server tells it about changes.
-   * @param folders The folders that have the shares, and those of the shared topics. null: stops observing. */
+   * the shared folders that have no topic yet, and the placements of the shared topics by our other devices.
+   * The Files account changes them when its server tells it about changes, e.g. JMAP push, or when it lists them, e.g. when the user opens them.
+   * @param folders The folders that have the shares, and the shared folders without topic. null: stops observing. */
   protected observe(filesAccount: FileSharingAccount, folders: Directory[] | null) {
     for (let unobserve of this.unobserve.get(filesAccount) ?? []) {
       unobserve();
@@ -185,15 +186,16 @@ export class SharedTopics {
       for (let folder of new Set([...filesAccount.rootDirs, ...folders])) {
         observe(folder.subDirs, this.foldersObserver);
         observe(folder.files, this.foldersObserver);
-        for (let file of folder.files) { // e.g. a topic that the other user changed
-          unobserve.push(file.subscribe((file, property, oldValue) => property == "lastMod" && oldValue?.getTime() != file.lastMod?.getTime() &&
-            this.checkChanged([filesAccount])));
-        }
       }
     }
     let placements = TopicImport.placementsFolder(appGlobal.topicAccounts.first);
     if (placements?.account == filesAccount) {
       observe(placements.files, this.placementsObserver);
+      let file = placements.files.find(file => file.name == kPlacementsFile); // Changed by our other devices
+      if (file) {
+        unobserve.push(file.subscribe((file, property, oldValue) => property == "lastMod" && oldValue?.getTime() != file.lastMod?.getTime() &&
+          this.checkChanged(appGlobal.fileSharingAccounts.contents)));
+      }
     }
     this.unobserve.set(filesAccount, unobserve);
   }
@@ -212,7 +214,7 @@ export class SharedTopics {
     }
     let parents = new Set([...folders.values()].map(folder => folder.parent).filter(parent => parent));
     for (let parent of parents) {
-      await parent.listContents();
+      await parent.listContentsIfNeeded();
     }
 
     for (let imp of imports) {
@@ -247,17 +249,24 @@ export class SharedTopics {
     }
 
     let newImports: TopicImport[] = [];
+    let notTopicFolders: Directory[] = [];
+    // e.g. the main file arrived through the push of the server
+    let state = (folder: Directory) => (folder.syncState ?? folder.lastMod?.getTime()) + " " + folder.files.find(file => file.name == kMainFile + ".jsonld")?.lastMod.getTime();
     for (let share of shares) {
       let folder = folders.get(share);
-      let state = folder?.syncState ?? folder?.lastMod?.getTime();
       let key = filesAccount.id + " " + share.path;
-      if (!folder || imports.some(imp => imp.share.id == share.id || imp.share.path == share.path) || this.notTopics.get(key) == state) {
+      if (!folder || imports.some(imp => imp.share.id == share.id || imp.share.path == share.path)) {
         continue;
       }
-      await folder.listContents();
+      if (this.notTopics.get(key) == state(folder)) {
+        notTopicFolders.push(folder);
+        continue;
+      }
+      await folder.listContentsIfNeeded();
       let imp = await TopicImport.fromFolder(share, folder, account);
       if (!imp) {
-        this.notTopics.set(key, state);
+        this.notTopics.set(key, state(folder));
+        notTopicFolders.push(folder);
         continue;
       }
       account.imports.add(imp);
@@ -267,10 +276,7 @@ export class SharedTopics {
         newImports.push(imp);
       }
     }
-    let allImports = appGlobal.topicAccounts.contents.flatMap(topicAccount => topicAccount.imports.contents).filter(imp => imp.share.account == filesAccount && !imp.removed);
-    let topicFolders = [...folders].filter(([share]) => allImports.some(imp => imp.share.id == share.id || imp.share.path == share.path)).map(([, folder]) => folder);
-    let withSubFolders = (folder: Directory): Directory[] => [folder, ...folder.subDirs.contents.flatMap(withSubFolders)];
-    this.observe(filesAccount, [...parents, ...topicFolders.flatMap(withSubFolders)]);
+    this.observe(filesAccount, [...parents, ...notTopicFolders]);
     if (newImports.length) {
       this.onNew?.(newImports);
     }
@@ -279,7 +285,7 @@ export class SharedTopics {
   /** @returns where the user put the shared topics on other devices @see `TopicImport.placementsFolder()`. Reads the file only when it changed. */
   protected async readPlacements(account: TopicAccount): Promise<Map<string, string>> {
     let folder = TopicImport.placementsFolder(account);
-    await folder?.listContents();
+    await folder?.listContentsIfNeeded();
     let file = folder?.files.find(file => file.name == kPlacementsFile);
     let state = file?.syncState ?? file?.lastMod?.getTime() ?? null;
     if (!file || state == this.placementsState) {

@@ -70,7 +70,8 @@ export interface TJMAPShareNotification {
   id: TID;
   created: TUTCDateTime;
   changedBy: { name: string, email?: string, principalId?: TID };
-  // `objectType` intentionally omitted: Cyrus hardcodes it to "Calendar", and we don't need it
+  /** Cyrus hardcodes it to "Calendar", so we trust only "FileNode", which Cyrus doesn't have */
+  objectType?: string;
   /** The account that the object is in, i.e. the account shared with us */
   objectAccountId: TID;
   objectId: TID;

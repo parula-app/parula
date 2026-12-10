@@ -1078,6 +1078,11 @@ export class JMAPAccount extends MailAccount {
     for (let notification of notifications) {
       let granted = Object.values(notification.newRights ?? {}).some(right => right);
       let known = this.accountForID(notification.objectAccountId);
+      let files = known?.dependentAccounts().find(account => account instanceof JMAPFileAccount) as JMAPFileAccount;
+      if (known && known != this && notification.objectType == "FileNode" && files) {
+        await files.shareChanged(sanitize.alphanumdash(notification.objectId), granted);
+        continue;
+      }
       if (known && known != this) {
         await known.updateSharedAccount();
         continue;
