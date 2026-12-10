@@ -1,8 +1,8 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { layoutTimeColumn, kRowsPerHour } from "../DayView/DayColumn";
 
 export interface EventInDayRow {
-  event: Event;
+  event: CalEvent;
   startDay: number;
   endDay: number;
   lane: number;
@@ -15,13 +15,13 @@ export interface DayRowLayout {
   lanes: number;
 }
 
-export function layoutDayRow(events: Event[], days: Date[]): DayRowLayout {
+export function layoutDayRow(events: CalEvent[], days: Date[]): DayRowLayout {
   let dayEnds = days.map(day => {
     let dayEnd = new Date(day);
     dayEnd.setDate(dayEnd.getDate() + 1);
     return dayEnd;
   });
-  let isOnDay = (event: Event, i: number) => event.startTime < dayEnds[i] && event.endTime > days[i];
+  let isOnDay = (event: CalEvent, i: number) => event.startTime < dayEnds[i] && event.endTime > days[i];
 
   let items: EventInDayRow[] = [];
   for (let event of events) {
@@ -58,7 +58,7 @@ export function layoutDayRow(events: Event[], days: Date[]): DayRowLayout {
 }
 
 export interface EventInWeekRow {
-  event: Event;
+  event: CalEvent;
   startDay: number;
   endDay: number;
   startRow: number;
@@ -74,9 +74,9 @@ export class WeekRowLayout {
   static readonly kStartHour = 8;
   static readonly kEndHour = 20;
   readonly events: EventInWeekRow[] = [];
-  readonly hiddenEvents: Event[][];
+  readonly hiddenEvents: CalEvent[][];
 
-  constructor(events: Event[], protected readonly days: Date[], protected readonly rows: number) {
+  constructor(events: CalEvent[], protected readonly days: Date[], protected readonly rows: number) {
     let lineRows = WeekRowLayout.kRowsPerLine;
     let bars = layoutDayRow(events.filter(event => event.allDay), days).events;
     let timedEvents = events.filter(event => !event.allDay);
@@ -113,12 +113,12 @@ export class WeekRowLayout {
     });
   }
 
-  protected segmentsOnDay(events: Event[], day: number): EventInWeekRow[] {
+  protected segmentsOnDay(events: CalEvent[], day: number): EventInWeekRow[] {
     let date = this.days[day];
     let dayStart = date.getTime();
     let dayEnd = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
     // At the start or the end of this day
-    const isOverMidnight = (event: Event) => {
+    const isOverMidnight = (event: CalEvent) => {
       let start = event.startTime.getTime();
       let end = event.endTime.getTime();
       return start < dayStart && dayStart < end || start < dayEnd && dayEnd < end;

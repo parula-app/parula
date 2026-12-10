@@ -63,6 +63,10 @@
     </hbox>
 
     <ActionToolbar {file} />
+
+    <hbox class="topics">
+      <LinkedTopics target={file} />
+    </hbox>
   </vbox>
 </vbox>
 
@@ -73,6 +77,7 @@
   import type { WebAppListed } from "../../../logic/WebApps/WebAppListed";
   import Rename from "./Rename.svelte";
   import ActionToolbar from "./ActionToolbar.svelte";
+  import LinkedTopics from "../../Topic/Picker/LinkedTopics.svelte";
   import Thumbnail from "../Thumbnail/Thumbnail.svelte";
   import FileIcon from "../Thumbnail/FileIcon.svelte";
   import ErrorMessageInline from "../../Shared/ErrorMessageInline.svelte";
@@ -134,6 +139,9 @@
   }
   .file-properties {
     opacity: 60%;
+  }
+  .topics {
+    margin-block-start: 12px;
   }
   .buttons {
     align-items: start;

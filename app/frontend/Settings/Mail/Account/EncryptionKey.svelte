@@ -178,7 +178,7 @@
   }
   async function onDelete() {
     if (!key.justCreated) {
-      if (!confirm(`WARNING\nYou will not be able to read your own emails which are encrypted with this key - both old and new emails.\nMake sure that you have a backup of the key.\nDo you want to delete your own private key?`)) {
+      if (!confirm(`Warning:\nYou will not be able to read your own emails which are encrypted with this key - both old and new emails.\nMake sure that you have a backup of the key.\nDo you want to delete your own private key?`)) {
         return;
       }
     }

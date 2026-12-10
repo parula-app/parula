@@ -1,51 +1,14 @@
 import { getBaseDomainFromURL } from "./netUtil";
 import type { URLString } from "./util";
 import DOMPurify from "dompurify"; // https://github.com/cure53/DOMPurify
-import { compile as makeHTMLToText } from "html-to-text";
 import markdownit from "markdown-it";
+import { MarkdownWriter } from "./convert/MarkdownWriter";
+import { PlaintextEMailWriter } from "./convert/PlaintextEMailWriter";
 import { gt } from "../../l10n/l10n";
 
-let htmlToText: (html: string) => string;
-
+/** With the conventions of plaintext emails, a line per paragraph @see `PlaintextEMailWriter` */
 export function convertHTMLToText(html: string): string {
-  if (!htmlToText) {
-    const options = {
-      formatters: {
-        removeFormatter: () => { },
-        signatureFormatter: (elem, walk, builder) => {
-          builder.openBlock({ leadingLineBreaks: 2 });
-          builder.addLiteral("-- ");
-          builder.closeBlock({ trailingLineBreaks: 1 });
-          for (let child of elem.children ?? []) {
-            if (child.type == "tag" && child.name == "p") {
-              builder.openBlock({ leadingLineBreaks: 1 });
-              walk(child.children, builder);
-              builder.closeBlock({ trailingLineBreaks: 1 });
-            } else {
-              walk([child], builder);
-            }
-          }
-        },
-      },
-      selectors: [
-        {
-          selector: "img",
-          format: "removeFormatter",
-        },
-        {
-          selector: "style",
-          format: "removeFormatter",
-        },
-        {
-          selector: "footer.signature",
-          format: "signatureFormatter",
-        },
-      ],
-    };
-    htmlToText = makeHTMLToText(options);
-  }
-  let text = htmlToText(sanitizeHTML(html));
-  return text;
+  return new PlaintextEMailWriter().write(html);
 }
 
 let markdownitInstance;
@@ -96,6 +59,36 @@ export function convertTextToHTML(plaintext: string): string {
 function isQuoteStart(line: string, next = ""): boolean {
   return line.startsWith(">") ||
     /^(-----[^-]+-----|_{32})\s*$/.test(line) && /^[^\s:][^:]*:\s/.test(next);
+}
+
+let markdownFileInstance;
+/** For Markdown files, e.g. the pages of topics. Unlike `convertTextToHTML()`, keeps the line breaks and URLs as they are.
+ * HTML in the Markdown stays text, so the result has only the elements that markdown-it makes.
+ * The width of an image is an attribute, as in Pandoc: `![alt](src){width=200}` */
+export function convertMarkdownToHTML(markdown: string): string {
+  if (!markdownFileInstance) {
+    markdownFileInstance = markdownit();
+    // Before `text_join`, so that an escaped `\{` is no attribute
+    markdownFileInstance.core.ruler.before("text_join", "image_width", state => {
+      for (let block of state.tokens) {
+        let tokens = block.children ?? [];
+        for (let i = 1; i < tokens.length; i++) {
+          let width = tokens[i].content.match(/^\{width=([1-9]\d{0,4})\}/);
+          if (tokens[i - 1].type != "image" || tokens[i].type != "text" || !width) {
+            continue;
+          }
+          tokens[i - 1].attrSet("width", width[1]);
+          tokens[i].content = tokens[i].content.substring(width[0].length);
+        }
+      }
+    });
+  }
+  return markdownFileInstance.render(markdown);
+}
+
+/** For Markdown files, e.g. the pages of topics @see `MarkdownWriter` */
+export function convertHTMLToMarkdown(html: string): string {
+  return new MarkdownWriter().write(html);
 }
 
 export function fixNewlines(text: string): string {

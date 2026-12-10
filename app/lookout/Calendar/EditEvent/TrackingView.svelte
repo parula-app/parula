@@ -41,7 +41,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { responseSummary, attendanceLabel, responseLabel, sortForTracking, type TrackingColumn } from "./EventFormInfo";
   import ParticipantConfirmIcon from "./ParticipantConfirmIcon.svelte";
   import InfoIcon from "lucide-svelte/icons/info";
@@ -50,7 +50,7 @@
   import { derived } from "svelte/store";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   let sortColumn: TrackingColumn = null;
   let ascending = true;
