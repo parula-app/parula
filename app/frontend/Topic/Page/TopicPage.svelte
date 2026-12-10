@@ -336,8 +336,12 @@
 
   /* Only the line below the title, like in Parula, not the box of the Lookout inputs */
   :global(.lookout-window) .title input {
+    padding: 1px 2px;
     border-width: 0 0 1px;
     border-radius: 0;
-    padding-inline: 2px;
+    border-color: var(--border);
+  }
+  :global(.lookout-window) .title input:focus {
+    border-color: var(--input-focus);
   }
 </style>

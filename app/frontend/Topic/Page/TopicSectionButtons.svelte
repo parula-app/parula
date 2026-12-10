@@ -71,4 +71,9 @@
   .section-buttons :global(.expand-all) {
     padding: 3px;
   }
+
+  /* As high as in Parula, not the 32px of the Lookout buttons */
+  :global(.lookout-window) .section-buttons :global(button) {
+    min-height: auto;
+  }
 </style>
