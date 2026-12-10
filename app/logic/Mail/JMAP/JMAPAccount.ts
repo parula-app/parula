@@ -494,13 +494,15 @@ export class JMAPAccount extends MailAccount {
       .replace("{blobId}", encodeURIComponent(blobID))
       .replace("{name}", encodeURIComponent(name))
       .replace("{type}", encodeURIComponent(mimeType));
-    return await retryOnTransientError(() => this.httpGet(url, {
+    // Not `result: "blob"`: From the backend, that's a remote object, not a `Blob`, which `URL.createObjectURL()` rejects
+    let bytes = await retryOnTransientError(() => this.httpGet(url, {
       headers: {
         "Accept": mimeType,
         "Content-Type": undefined, // override
       },
-      result: "blob",
+      result: "arrayBuffer",
     }));
+    return new Blob([bytes], { type: mimeType });
   }
 
   /** Updates the folders that changed on the server, e.g. their counts.
