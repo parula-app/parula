@@ -27,17 +27,16 @@
       onClick={() => active = FilesView.Person}
       selected={active == FilesView.Person}
       />
-    <!--
+    {#if $hasTopicApp}
     <Button
-      label={$t`Projects`}
-      icon={ProjectIcon}
-      classes="vertical"
+      label={$t`Topic`}
+      icon={TopicIcon}
       iconSize="16px"
-      iconOnly={active != FilesView.Project}
-      onClick={() => active = FilesView.Project}
-      selected={active == FilesView.Project}
+      iconOnly={active != FilesView.Topic}
+      onClick={() => active = FilesView.Topic}
+      selected={active == FilesView.Topic}
       />
-      -->
+    {/if}
     {#if $isDemo}
     <Button
       label={$t`Recent`}
@@ -65,7 +64,7 @@
     Harddrive,
     CloudStorage,
     Person,
-    Project,
+    Topic,
     Recent,
     Search,
   }
@@ -78,9 +77,10 @@
   import ComputerIcon from "lucide-svelte/icons/computer";
   import CloudIcon from "lucide-svelte/icons/cloudy";
   import PersonIcon from "lucide-svelte/icons/user";
-  import ProjectIcon from "lucide-svelte/icons/boxes";
   import RecentIcon from "lucide-svelte/icons/clock-arrow-down";
   import SearchIcon from "lucide-svelte/icons/search";
+  import TopicIcon from "../../Topic/TopicIcon.svelte";
+  import { hasTopicApp } from "../../Topic/TopicMustangApp";
   import { t } from "../../../l10n/l10n";
 
   /** in/out */

@@ -1,6 +1,6 @@
 <Splitter name="persons-list" initialRightRatio={4}>
   <vbox flex class="left-pane" slot="left">
-    <PersonsToolbar {persons} bind:selectedAddressbook />
+    <PersonsToolbar {persons} bind:selectedAddressbook bind:topicPersons />
     <PersonsActionToolbar bind:selectedAddressbook {selectedPersons} />
     <PersonsList {persons} bind:selected={$selectedPerson} searchTerm={$globalSearchTerm} bind:selectedPersons />
     <GlobalSearchBar />
@@ -19,7 +19,7 @@
   import { Person } from "../../logic/Abstract/Person";
   import type { PersonOrGroup } from "./Person/PersonOrGroup";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
-  import { newPerson, selectedPerson } from "./Person/Selected";
+  import { ContactsView, newPerson, selectedContactsView, selectedPerson } from "./Person/Selected";
   import { discardNewPerson } from "./open";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -30,7 +30,7 @@
   import PersonsActionToolbar from "./PersonsActionToolbar.svelte";
   import Scroll from "../Shared/Scroll.svelte";
   import Splitter from "../Shared/Splitter.svelte";
-  import type { ArrayColl, Collection } from "svelte-collections";
+  import { ArrayColl, type Collection } from "svelte-collections";
   import { onDestroy } from "svelte";
 
   let selectedAddressbook: Addressbook | null = null; /** null = show all */
@@ -41,10 +41,12 @@
     // This must be above the `$: persons` statement, so that `persons` will be adapted and then the search happens
   }
 
-  $: persons = (selectedAddressbook?.persons ?? ($selectedWorkspace
+  $: persons = ($selectedContactsView == ContactsView.Topic ? topicPersons : selectedAddressbook?.persons ?? ($selectedWorkspace
     ? appGlobal.persons.filterObservable(p => p.addressbook.workspace == $selectedWorkspace)
     : appGlobal.persons)) as Collection<Person>;
   let selectedPersons: ArrayColl<PersonOrGroup>;
+
+  let topicPersons = new ArrayColl<Person>();
 
   // The user goes to another app
   onDestroy(() => {
