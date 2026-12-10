@@ -132,7 +132,7 @@
                   />
               </hbox>
             {:else if keyStatus == KeyStatus.SelfSignedRoot}
-              <hbox>{$t`WARNING This private key uses a self-signed root certificate.`}</hbox>
+              <hbox>{$t`Warning: This private key uses a self-signed root certificate.`}</hbox>
             {:else if keyStatus == KeyStatus.Valid}
               <hbox>{$t`This private key has a valid certificate.`}</hbox>
             {:else if keyStatus == KeyStatus.Expired}
@@ -275,7 +275,7 @@
   }
   async function onDelete() {
     if (!key.justCreated) {
-      if (!confirm(`WARNING\nYou will not be able to read your own emails which are encrypted with this key - both old and new emails.\nMake sure that you have a backup of the key.\nDo you want to delete your own private key?`)) {
+      if (!confirm(`Warning:\nYou will not be able to read your own emails which are encrypted with this key - both old and new emails.\nMake sure that you have a backup of the key.\nDo you want to delete your own private key?`)) {
         return;
       }
     }
