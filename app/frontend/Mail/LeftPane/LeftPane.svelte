@@ -22,6 +22,7 @@
     <ViewSwitcher />
   {:else if activeTab == SearchView.Topic}
     <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
+    <TopicLinkTargets type={TopicLinkType.EMail} bind:targets={searchMessages} />
     <ViewSwitcher />
   {:else if activeTab == SearchView.Search}
     <SearchPane bind:searchMessages on:clear={endSearchMode} />
@@ -51,7 +52,6 @@
   import { Person } from "../../../logic/Abstract/Person";
   import { selectedPerson } from "../../Contacts/Person/Selected";
   import { PersonUID } from "../../../logic/Abstract/PersonUID";
-  import type { Topic } from "../../../logic/Topic/Topic";
   import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import { selectedTopic } from "../../Topic/selected";
   import { hasTopicApp } from "../../Topic/TopicMustangApp";
@@ -67,6 +67,7 @@
   import SearchPane from "../Search/SearchPane.svelte";
   import PersonsList from "../../Contacts/Person/PersonsList.svelte";
   import TopicGraphOrTOC from "../../Topic/Graph/TopicGraphOrTOC.svelte";
+  import TopicLinkTargets from "../../Topic/TopicLinkTargets.svelte";
   import GetMailButton from "./GetMailButton.svelte";
   import Button from '../../Shared/Button.svelte';
   import WriteButton from "./WriteButton.svelte";
@@ -97,7 +98,6 @@
   $: activeTab, changeTab();
   function changeTab() {
     lastPerson = null;
-    lastTopic = null;
     if (activeTab == SearchView.Search) {
       if ($globalSearchTerm == null) {
         $globalSearchTerm = "";
@@ -126,19 +126,6 @@
       return;
     }
     searchMessages = messages;
-  }
-
-  $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, activeTab == SearchView.Topic && catchErrors(() => showTopic($selectedTopic));
-  let lastTopic: Topic;
-  /** The emails of the topic and its subtopics */
-  async function showTopic(topic: Topic | null) {
-    lastTopic = topic;
-    let emails = topic ? await topic.linkTargets(TopicLinkType.EMail, true) : new ArrayColl();
-    if (lastTopic != topic) { // User already clicked elsewhere.
-      return;
-    }
-    searchMessages = emails as ArrayColl<EMail>;
   }
 
   function onFolderSettings(folder: Folder) {

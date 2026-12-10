@@ -20,6 +20,7 @@
   <vbox class="dropdown">
     {#if $selectedContactsView == ContactsView.Topic}
       <TopicDropDown bind:selectedTopic={$selectedTopic} />
+      <TopicLinkTargets type={TopicLinkType.Person} bind:targets={topicPersons} />
     {:else}
       <AccountDropDown
         bind:selectedAccount={selectedAddressbook}
@@ -68,7 +69,6 @@
 <script lang="ts">
   import type { Person } from "../../logic/Abstract/Person";
   import { ContactsView, newPerson, selectedContactsView, selectedPerson } from "./Person/Selected";
-  import type { Topic } from "../../logic/Topic/Topic";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
   import { selectedTopic } from "../Topic/selected";
   import { discardNewPerson } from "./open";
@@ -77,6 +77,7 @@
   import PersonLine from "./Person/PersonLine.svelte";
   import AccountDropDown from "../Shared/AccountDropDown.svelte";
   import TopicDropDown from "../Topic/TopicDropDown.svelte";
+  import TopicLinkTargets from "../Topic/TopicLinkTargets.svelte";
   import TopicIcon from "../Topic/TopicIcon.svelte";
   import { hasTopicApp } from "../Topic/TopicMustangApp";
   import IslandSwitcher from "../Shared/IslandSwitcher.svelte";
@@ -88,7 +89,6 @@
   import AddressbookIcon from "lucide-svelte/icons/book-user";
   import SparklesIcon from "lucide-svelte/icons/sparkles";
   import { assert } from "../../logic/util/util";
-  import { catchErrors } from "../Util/error";
   import { ArrayColl, type Collection } from "svelte-collections";
   import { t } from "../../l10n/l10n";
 
@@ -102,15 +102,6 @@
   let pictureSize = appGlobal.isMobile ? 32 : 20;
 
   $: if (!$hasTopicApp && $selectedContactsView == ContactsView.Topic) { $selectedContactsView = ContactsView.Addressbooks; }
-  $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, $selectedContactsView == ContactsView.Topic && catchErrors(() => showTopic($selectedTopic));
-  async function showTopic(topic: Topic | null) {
-    let found = topic ? await topic.linkTargets(TopicLinkType.Person, true) : new ArrayColl();
-    if (topic != $selectedTopic) { // User already chose another topic
-      return;
-    }
-    topicPersons = found as ArrayColl<Person>;
-  }
 
   function addPerson() {
     let addressbook = selectedAddressbook ?? appGlobal.addressbooks.first;
