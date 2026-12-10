@@ -97,7 +97,7 @@
     {/each}
   {/if}
   {#each newPersons as person (person)}
-    <NewPersonCard {person} {topic} onClose={() => { newPersons = newPersons.filter(other => other != person); }} />
+    <SmallNewPersonCard {person} {topic} onClose={() => { newPersons = newPersons.filter(other => other != person); }} />
   {/each}
   {#if !hasItems}
     <!-- Only for contacts, for the first one. Below the new contacts. -->
@@ -122,7 +122,7 @@
   import TopicEMails from "./TopicEMails.svelte";
   import TopicChatMessages from "./TopicChatMessages.svelte";
   import TopicLinkRow from "./TopicLinkRow.svelte";
-  import NewPersonCard from "./NewPersonCard.svelte";
+  import SmallNewPersonCard from "../../Contacts/Person/SmallNewPersonCard.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
   import ExpanderButton from "../../Shared/ExpanderButton.svelte";
