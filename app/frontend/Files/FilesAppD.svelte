@@ -1,4 +1,4 @@
-<Splitter name="files-list" initialRightRatio={4} hasLeft={!topicFiles}>
+<Splitter name="files-list" initialRightRatio={4} hasLeft={!showOnlyFiles}>
   <vbox class="left-pane" slot="left">
     <LeftPane bind:listFiles bind:listDirs bind:activeTab={$selectedLeftTab} />
   </vbox>
@@ -17,7 +17,7 @@
           <FileViewer file={$viewFile} />
         {/if}
       {:else if listFiles}
-        {#if $selectedFolder && !topicFiles}
+        {#if $selectedFolder && !showOnlyFiles}
           <FilesHeader dir={$selectedFolder} />
         {/if}
         {#if view == "table"}
@@ -61,8 +61,8 @@
   import { ArrayColl, type Collection } from "svelte-collections";
   import { catchErrors } from "../Util/error";
 
-  /** Only these files and folders. From `GoToApp` on the topic page. */
-  export let topicFiles: ArrayColl<FileOrDirectory> | null = null;
+  /** Only these files and folders. From `GoToAppIcon` on the topic page. */
+  export let showOnlyFiles: ArrayColl<FileOrDirectory> | null = null;
 
   /** The list of files to show on the right pane */
   let listFiles: Collection<File>;
@@ -70,17 +70,17 @@
    * Must be in the same logical list (e.g. container) as `listFiles`. */
   let listDirs: Collection<Directory>;
 
-  $: if (topicFiles) {
-    listFiles = new ArrayColl(topicFiles.contents.filter(item => item instanceof File));
-    listDirs = new ArrayColl(topicFiles.contents.filter(item => item instanceof Directory));
+  $: if (showOnlyFiles) {
+    listFiles = new ArrayColl(showOnlyFiles.contents.filter(item => item instanceof File));
+    listDirs = new ArrayColl(showOnlyFiles.contents.filter(item => item instanceof Directory));
   }
-  $: if (topicFiles && !isInTopic($selectedFile)) {
+  $: if (showOnlyFiles && !isInTopic($selectedFile)) {
     $selectedFile = null;
   }
 
   /** In the topic, or in one of its folders */
   function isInTopic(item: FileOrDirectory): boolean {
-    return topicFiles.contains(item) || !!item?.parent && isInTopic(item.parent);
+    return showOnlyFiles.contains(item) || !!item?.parent && isInTopic(item.parent);
   }
 
   let viewSetting = getLocalStorage("files.view", "table");

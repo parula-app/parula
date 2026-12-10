@@ -13,7 +13,7 @@
         iconOnly
         onClick={onGoToApp}
         >
-        <GoToApp slot="icon" {app} />
+        <GoToAppIcon slot="icon" {app} />
       </Button>
       <slot name="header" />
       <hbox class="actions">
@@ -76,7 +76,7 @@
   import type { MustangApp } from "../../AppsBar/MustangApp";
   import { openApp } from "../../AppsBar/selectedApp";
   import TopicLinkRow from "./TopicLinkRow.svelte";
-  import GoToApp from "../../AppsBar/GoToApp.svelte";
+  import GoToAppIcon from "../../AppsBar/GoToAppIcon.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import Button from "../../Shared/Button.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";

@@ -48,13 +48,13 @@
   import { catchErrors } from "../Util/error";
   import { mergeColls, type ArrayColl } from "svelte-collections";
 
-  /** Only these messages, and their chat rooms. From `GoToApp` on the topic page. */
-  export let topicMessages: ArrayColl<ChatMessage> | null = null;
+  /** Only these messages, and their chat rooms. From `GoToAppIcon` on the topic page. */
+  export let showOnlyMessages: ArrayColl<ChatMessage> | null = null;
 
   $: accounts = appGlobal.chatAccounts.filterObservable(acc => acc.workspace == $selectedWorkspace || !$selectedWorkspace);
-  $: rooms = topicMessages ? topicMessages.map(message => message.room).unique()
+  $: rooms = showOnlyMessages ? showOnlyMessages.map(message => message.room).unique()
     : $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
-  $: messages = topicMessages ? $selectedRoom?.messages.filterObservable(msg => topicMessages.contains(msg as ChatMessage))
+  $: messages = showOnlyMessages ? $selectedRoom?.messages.filterObservable(msg => showOnlyMessages.contains(msg as ChatMessage))
     : $globalSearchTerm ? $selectedRoom?.messages.filterObservable(msg => msg.text?.toLowerCase().includes($globalSearchTerm))
     : $selectedRoom?.messages;
 

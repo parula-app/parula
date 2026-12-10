@@ -3,11 +3,11 @@
     bind:folder={$selectedFolder}
     bind:selectedAccount={$selectedAccount}
     {accounts} />
-{:else if view == "chat" && !topicEMails}
+{:else if view == "chat" && !showOnlyEMails}
   <MailChat {accounts} />
 {:else if view == "vertical"}
   <VerticalLayout {accounts} {folders} {messages}
-    showFolders={!topicEMails}
+    showFolders={!showOnlyEMails}
     bind:searchMessages
     bind:selectedAccount={$selectedAccount}
     bind:selectedFolder={$selectedFolder}
@@ -15,7 +15,7 @@
     bind:selectedMessages={$selectedMessages} />
 {:else}
   <ThreePane {accounts} {folders} {messages}
-    showFolders={!topicEMails}
+    showFolders={!showOnlyEMails}
     bind:searchMessages
     bind:selectedAccount={$selectedAccount}
     bind:selectedFolder={$selectedFolder}
@@ -37,13 +37,13 @@
   import FolderPropertiesPage, { openFolderProperties } from "./FolderPropertiesPage.svelte";
   import { ArrayColl } from "svelte-collections";
 
-  /** Only these emails, without the folders. From `GoToApp` on the topic page. */
-  export let topicEMails: ArrayColl<EMail> | null = null;
+  /** Only these emails, without the folders. From `GoToAppIcon` on the topic page. */
+  export let showOnlyEMails: ArrayColl<EMail> | null = null;
 
   $: accounts = showAccounts.filterObservable(acc => acc.workspace == $selectedWorkspace || !$selectedWorkspace); // || acc == allAccountsAccount
   $: folders = $selectedAccount?.rootFolders ?? new ArrayColl<Folder>();
-  $: messages = topicEMails ?? searchMessages ?? $selectedFolder?.messages ?? new ArrayColl<EMail>();
-  $: if (topicEMails && !topicEMails.contains($selectedMessage)) {
+  $: messages = showOnlyEMails ?? searchMessages ?? $selectedFolder?.messages ?? new ArrayColl<EMail>();
+  $: if (showOnlyEMails && !showOnlyEMails.contains($selectedMessage)) {
     $selectedMessage = null;
   }
 

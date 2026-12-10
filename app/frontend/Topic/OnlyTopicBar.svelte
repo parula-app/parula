@@ -1,11 +1,11 @@
-<!-- Above an app that shows only the items of a topic, after `GoToApp` on the topic page -->
+<!-- Above an app that shows only the items of a topic, after `GoToAppIcon` on the topic page -->
 <hbox class="only-topic-bar" role="status">
   <Button plain
     label={topic.name}
     tooltip={$t`Open topic ${topic.name}`}
     onClick={() => openTopic(topic)}
     >
-    <GoToApp slot="icon" app={topicMustangApp} />
+    <GoToAppIcon slot="icon" app={topicMustangApp} />
   </Button>
   <hbox flex />
   <RoundButton
@@ -24,7 +24,7 @@
   import { topicMustangApp } from "./TopicMustangApp";
   import { openTopic } from "./open";
   import { openApp, selectedApp } from "../AppsBar/selectedApp";
-  import GoToApp from "../AppsBar/GoToApp.svelte";
+  import GoToAppIcon from "../AppsBar/GoToAppIcon.svelte";
   import Button from "../Shared/Button.svelte";
   import RoundButton from "../Shared/RoundButton.svelte";
   import CloseIcon from "lucide-svelte/icons/x";

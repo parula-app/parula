@@ -54,13 +54,13 @@
   import type { CalEvent } from "../../logic/Calendar/Event";
   import type { ArrayColl } from "svelte-collections";
 
-  /** Only these events, and their occurrences. From `GoToApp` on the topic page. */
-  export let topicEvents: ArrayColl<CalEvent> | null = null;
+  /** Only these events, and their occurrences. From `GoToAppIcon` on the topic page. */
+  export let showOnlyEvents: ArrayColl<CalEvent> | null = null;
 
-  $: events = topicEvents
-    ? shownCalendarEvents.filterObservable(event => topicEvents.contains(event.parentEvent ?? event))
+  $: events = showOnlyEvents
+    ? shownCalendarEvents.filterObservable(event => showOnlyEvents.contains(event.parentEvent ?? event))
     : shownCalendarEvents;
-  $: if (topicEvents && !events.contains($selectedEvent)) {
+  $: if (showOnlyEvents && !events.contains($selectedEvent)) {
     $selectedEvent = null;
   }
 

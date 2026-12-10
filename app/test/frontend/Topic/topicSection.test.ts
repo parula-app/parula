@@ -213,7 +213,7 @@ test("The Files app shows the folders and files of the topic, and keeps a file i
     selectedFile.set(invoice);
     let target = document.createElement("div");
     document.body.append(target);
-    mount(FilesAppD, { target, props: { topicFiles: getParams(history.location.state).items } });
+    mount(FilesAppD, { target, props: { showOnlyFiles: getParams(history.location.state).items } });
     flushSync();
     expect(target.textContent).toContain("Floor plans");
     expect(target.textContent).toContain("Offer");

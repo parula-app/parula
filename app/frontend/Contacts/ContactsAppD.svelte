@@ -33,8 +33,8 @@
   import type { ArrayColl, Collection } from "svelte-collections";
   import { onDestroy } from "svelte";
 
-  /** Only these contacts. From `GoToApp` on the topic page. */
-  export let topicPersons: ArrayColl<Person> | null = null;
+  /** Only these contacts. From `GoToAppIcon` on the topic page. */
+  export let showOnlyPersons: ArrayColl<Person> | null = null;
 
   let selectedAddressbook: Addressbook | null = null; /** null = show all */
 
@@ -44,10 +44,10 @@
     // This must be above the `$: persons` statement, so that `persons` will be adapted and then the search happens
   }
 
-  $: persons = (topicPersons ?? selectedAddressbook?.persons ?? ($selectedWorkspace
+  $: persons = (showOnlyPersons ?? selectedAddressbook?.persons ?? ($selectedWorkspace
     ? appGlobal.persons.filterObservable(p => p.addressbook.workspace == $selectedWorkspace)
     : appGlobal.persons)) as Collection<Person>;
-  $: if (topicPersons && !topicPersons.contains($selectedPerson)) {
+  $: if (showOnlyPersons && !showOnlyPersons.contains($selectedPerson)) {
     $selectedPerson = null;
   }
   let selectedPersons: ArrayColl<PersonOrGroup>;

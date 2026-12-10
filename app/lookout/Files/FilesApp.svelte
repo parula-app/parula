@@ -24,13 +24,13 @@
   let pageEl: HTMLElement;
 
   $: location = useLocation();
-  /** Only the files and folders of a topic, after `GoToApp` on the topic page. Not the selected folder. */
-  $: topicFiles = getParams($location?.state).items;
+  /** Only the files and folders of a topic, after `GoToAppIcon` on the topic page. Not the selected folder. */
+  $: showOnlyFiles = getParams($location?.state).items;
   $: subDirs = $selectedFolder?.subDirs;
   $: files = $selectedFolder?.files;
   let status: StatusBarContent;
   $: status = {
-    left: $selectedFolder && !topicFiles ? [ { label: $t`Items: ${$subDirs.length + $files.length}` } ] : [],
+    left: $selectedFolder && !showOnlyFiles ? [ { label: $t`Items: ${$subDirs.length + $files.length}` } ] : [],
     right: [],
     views: [],
   };

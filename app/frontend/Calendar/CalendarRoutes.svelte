@@ -11,7 +11,7 @@
   <SearchM searchTerm={params?.searchTerm} />
 </Route>
 <Route path="/">
-  <CalendarApp topicEvents={params.items} />
+  <CalendarApp showOnlyEvents={params.items} />
 </Route>
 
 <script lang="ts">
