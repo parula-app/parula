@@ -28,7 +28,7 @@ import { chatMustangApp } from "../../../frontend/Chat/ChatMustangApp";
 import { Calendar } from "../../../logic/Calendar/Calendar";
 import { Frequency, RecurrenceRule } from "../../../logic/Calendar/RecurrenceRule";
 import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
-import { CalendarView, selectedCalendarView } from "../../../frontend/Calendar/selected";
+import { CalendarView, selectedCalendarView, shownCalendars } from "../../../frontend/Calendar/selected";
 import CalendarApp from "../../../frontend/Calendar/CalendarApp.svelte";
 import { calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangApp";
 import { waitFor } from "../../logic/util/waitFor";
@@ -226,21 +226,23 @@ test("Chat: The topic view lists the chats with messages of the selected topic a
   }
 });
 
-test("Calendar: The topic view lists the coming events of the selected topic and its subtopics, with the occurrences of a series", async () => {
+test("Calendar: The topic view lists all, upcoming or past events of the selected topic and its subtopics, with the occurrences of a series, also of switched off calendars", async () => {
   let calendar = new Calendar();
   calendar.name = "Test calendar";
   calendar.storage = new DummyCalendarStorage();
-  for (let [i, title] of ["Kick-off", "Ad shooting", "Dentist", "Weekly status"].entries()) {
+  for (let [i, title] of ["Retro", "Kick-off", "Ad shooting", "Dentist", "Weekly status"].entries()) {
     let event = calendar.newEvent();
     event.calUID = "uid-" + i;
     event.title = title;
-    event.startTime = new Date(Date.now() + (i + 1) * 24 * 3600 * 1000);
+    event.startTime = new Date(Date.now() + i * 24 * 3600 * 1000 - 12 * 3600 * 1000); // "Retro" 12 hours ago
     event.endTime = new Date(event.startTime.getTime() + 3600 * 1000);
     calendar.events.add(event);
   }
   appGlobal.calendars.add(calendar);
+  shownCalendars.show(calendar, false);
   try {
     await project.addLink(calendar.events.find(event => event.title == "Kick-off"));
+    await project.addLink(calendar.events.find(event => event.title == "Retro"));
     let series = calendar.events.find(event => event.title == "Weekly status");
     series.recurrenceRule = new RecurrenceRule({ masterDuration: 3600, seriesStartTime: series.startTime, frequency: Frequency.Weekly, count: 3 });
     await project.addLink(series);
@@ -250,13 +252,24 @@ test("Calendar: The topic view lists the coming events of the selected topic and
     await waitFor(() => target.querySelector(".list-view")?.textContent.includes("Kick-off"));
     expect(texts(target, ".list-view .title").filter(title => title == "Weekly status").length).toBe(3);
     expect(target.querySelector(".list-view").textContent).toContain("Ad shooting");
+    expect(target.querySelector(".list-view").textContent).toContain("Retro");
     expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");
+
+    let filterButton = (label: string) => [...target.querySelectorAll<HTMLButtonElement>(".event-filter button")].find(button => button.textContent.trim() == label);
+    filterButton("Upcoming").click();
+    flushSync();
+    expect(target.querySelector(".list-view").textContent).toContain("Kick-off");
+    expect(target.querySelector(".list-view").textContent).not.toContain("Retro");
+    filterButton("Past").click();
+    flushSync();
+    expect(texts(target, ".list-view .title")).toEqual(["Retro"]);
 
     target.querySelector<HTMLButtonElement>('.topic-pane button[title="Topic"]').click();
     flushSync();
     expect(get(selectedCalendarView)).toBe(CalendarView.Calendars);
     expect(target.querySelector(".topic-pane")).toBeNull();
   } finally {
+    shownCalendars.show(calendar, true);
     appGlobal.calendars.remove(calendar);
     selectedCalendarView.set(CalendarView.Calendars);
   }
