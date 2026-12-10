@@ -24,6 +24,11 @@ import { ChatAccount } from "../../../logic/Chat/ChatAccount";
 import { ChatMessage } from "../../../logic/Chat/ChatMessage";
 import { isTopicView as isChatTopicView, selectedAccount as selectedChatAccount } from "../../../frontend/Chat/selected";
 import ChatAppD from "../../../frontend/Chat/ChatAppD.svelte";
+import { Calendar } from "../../../logic/Calendar/Calendar";
+import { Frequency, RecurrenceRule } from "../../../logic/Calendar/RecurrenceRule";
+import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
+import { isTopicView as isCalendarTopicView } from "../../../frontend/Calendar/selected";
+import CalendarApp from "../../../frontend/Calendar/CalendarApp.svelte";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
@@ -226,5 +231,41 @@ test("Chat: The topic view lists the chats with messages of the selected topic",
     appGlobal.chatAccounts.remove(account);
     isChatTopicView.set(false);
     selectedChatAccount.set(null); // The chat `Header` selects an account, which outlives the test
+  }
+});
+
+test("Calendar: The topic view lists the coming events of the selected topic, with the occurrences of a series", async () => {
+  let calendar = new Calendar();
+  calendar.name = "Test calendar";
+  calendar.storage = new DummyCalendarStorage();
+  for (let [i, title] of ["Kick-off", "Ad shooting", "Dentist", "Weekly status"].entries()) {
+    let event = calendar.newEvent();
+    event.calUID = "uid-" + i;
+    event.title = title;
+    event.startTime = new Date(Date.now() + (i + 1) * 24 * 3600 * 1000);
+    event.endTime = new Date(event.startTime.getTime() + 3600 * 1000);
+    calendar.events.add(event);
+  }
+  appGlobal.calendars.add(calendar);
+  try {
+    await project.addLink(calendar.events.find(event => event.title == "Kick-off"));
+    let series = calendar.events.find(event => event.title == "Weekly status");
+    series.recurrenceRule = new RecurrenceRule({ masterDuration: 3600, seriesStartTime: series.startTime, frequency: Frequency.Weekly, count: 3 });
+    await project.addLink(series);
+    await marketing.addLink(calendar.events.find(event => event.title == "Ad shooting"));
+    isCalendarTopicView.set(true);
+    selectedTopic.set(project);
+    let target = mountApp(CalendarApp);
+    await waitFor(() => target.querySelector(".list-view")?.textContent.includes("Kick-off"));
+    expect(texts(target, ".list-view .title").filter(title => title == "Weekly status").length).toBe(3);
+    expect(target.querySelector(".list-view").textContent).not.toContain("Ad shooting");
+    expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");
+
+    showSubtopics.set({ [TopicLinkType.Event]: "grouped" });
+    await waitFor(() => target.querySelector(".list-view").textContent.includes("Ad shooting"));
+    expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");
+  } finally {
+    appGlobal.calendars.remove(calendar);
+    isCalendarTopicView.set(false);
   }
 });

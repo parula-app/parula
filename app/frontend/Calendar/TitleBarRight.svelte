@@ -10,10 +10,12 @@
     border={false}
     />
 </hbox>
-<ViewSelector bind:dateInterval />
+{#if !$isTopicView} <!-- always the list -->
+  <ViewSelector bind:dateInterval />
+{/if}
 
 <script lang="ts">
-  import type { DateInterval } from "./selected";
+  import { isTopicView, type DateInterval } from "./selected";
   import ViewSelector from "./ViewSelector.svelte";
   import RoundButton from "../Shared/RoundButton.svelte";
   import SyncIcon from "lucide-svelte/icons/refresh-cw";

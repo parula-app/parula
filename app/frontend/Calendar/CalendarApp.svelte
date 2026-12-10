@@ -1,6 +1,10 @@
 <vbox flex class="calendar-app">
   <hbox flex>
-    {#if $isCalendarListOpen}
+    {#if $isTopicView}
+      <vbox class="topic-pane">
+        <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
+      </vbox>
+    {:else if $isCalendarListOpen}
       <CalendarList {range} />
     {/if}
     <Splitter
@@ -9,7 +13,7 @@
       hasRight={!appGlobal.isMobile}
       >
       <vbox flex class="main" slot="left" class:mobile={$appGlobal.isMobile}>
-        <MainView events={shownCalendarEvents} bind:start={$startDate} dateInterval={$dateIntervalSetting.value} {range}>
+        <MainView {events} bind:start={$startDate} dateInterval={$isTopicView ? 0 : $dateIntervalSetting.value} {range}>
           <hbox slot="top-left">
             {#if !$appGlobal.isMobile}
               <TitleBarLeft />
@@ -38,7 +42,11 @@
 </vbox>
 
 <script lang="ts">
-  import { isCalendarListOpen, kDateIntervalViews, selectedCalendar, selectedDate, selectedEvent, shownCalendarEvents, startDate, type DateInterval } from "./selected";
+  import { isCalendarListOpen, isTopicView, kDateIntervalViews, selectedCalendar, selectedDate, selectedEvent, shownCalendarEvents, startDate, type DateInterval } from "./selected";
+  import type { CalEvent } from "../../logic/Calendar/Event";
+  import type { Topic } from "../../logic/Topic/Topic";
+  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
+  import { selectedTopic, showSubtopics } from "../Topic/selected";
   import { CalendarRange } from "./CalendarRange";
   import { appGlobal } from "../../logic/app";
   import { noTitleBar } from "../MainWindow/Selected";
@@ -49,17 +57,40 @@
   import TitleBarLeft from "./TitleBarLeft.svelte";
   import TitleBarRight from "./TitleBarRight.svelte";
   import ShowEvent from "./DisplayEvent/ShowEvent.svelte";
+  import TopicGraphOrTOC from "../Topic/Graph/TopicGraphOrTOC.svelte";
   import Splitter from "../Shared/Splitter.svelte";
   import { getLocalStorage } from "../Util/LocalStorage";
+  import { catchErrors } from "../Util/error";
+  import { ArrayColl } from "svelte-collections";
 
   $: if (!$selectedCalendar) { $selectedCalendar = appGlobal.calendars.first; }
 
   let dateIntervalSetting = getLocalStorage("calendar.view", 2 as DateInterval);
   $: view = kDateIntervalViews[$dateIntervalSetting.value];
   $: range = new CalendarRange(view, view == "dual" ? $selectedDate : $startDate);
+
+  /** Topic view: The occurrences of the events of the topic, in the List view */
+  $: events = $isTopicView
+    ? shownCalendarEvents.filterObservable(event => topicEvents.contains(event.parentEvent ?? event))
+    : shownCalendarEvents;
+  let topicEvents = new ArrayColl<CalEvent>();
+  $: topicLinks = $selectedTopic?.links;
+  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.Event]));
+  /** @param withSubtopics Also the events of the subtopics, like the topic page */
+  async function showTopic(topic: Topic | null, withSubtopics: boolean) {
+    let found = topic ? await topic.linkTargets(TopicLinkType.Event, withSubtopics) : new ArrayColl();
+    if (topic != $selectedTopic) { // User already chose another topic
+      return;
+    }
+    topicEvents = found as ArrayColl<CalEvent>;
+  }
 </script>
 
 <style>
+  .topic-pane {
+    width: 15em;
+    border-inline-end: 1px solid var(--border);
+  }
   .main {
     margin: 0px 16px 16px 16px;
   }
