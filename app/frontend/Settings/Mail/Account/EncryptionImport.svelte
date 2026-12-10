@@ -44,7 +44,7 @@
     </MultiStep>
     <ErrorMessageInline ex={error} />
   {:else if showCreateSMIME}
-    <EncryptionSMIMESteps {identity} onDone={onClose} />
+    <EncryptionSMIMESteps {identity} postQuantum={postQuantumSignatures} onDone={onClose} />
   {:else}
     <hbox class="import">
       <hbox class="label">{$t`Import from`}</hbox>
@@ -109,7 +109,7 @@
   import { PGPPrivateKey } from "../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
   import { SMIMEPrivateKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
   import { MailIdentity } from "../../../../logic/Mail/MailIdentity";
-  import { importPrivateKey, needsPassphrase, readPrivateKeyFile } from "../../../../logic/Mail/Encryption/KeyUtils";
+  import { importPrivateKey, needsPassphrase, readPrivateKeyFile, getMyPrivateKeys } from "../../../../logic/Mail/Encryption/KeyUtils";
   import MultiStep from "../../../Shared/MultiStep.svelte";
   import EncryptionSMIMESteps from "./EncryptionSMIMESteps.svelte";
   import FileSelector from "../../../Mail/Composer/Attachments/FileSelector.svelte";
@@ -180,17 +180,19 @@
   }
 
   async function importFile(passphrase: string) {
-    let fileContent = await readPrivateKeyFile(file, passphrase);
-    let key = await importPrivateKey(fileContent, passphrase);
-    let existing = identity.encryptionPrivateKeys.find(existing => existing.id == key.id);
-    if (!existing) {
-      identity.encryptionPrivateKeys.add(key);
-    } else if (existing instanceof SMIMEPrivateKey) {
-      // Re-import of the same key, possibly with new certificates in the file
-      await existing.addCertificates(fileContent);
-    }
-    if (key.obsolete) {
-      showObsolete = true;
+    // E.g. our S/MIME key for signing and the one for encryption, which `addToIdentity()` pairs
+    for (let fileContent of await readPrivateKeyFile(file, passphrase)) {
+      let key = await importPrivateKey(fileContent, passphrase);
+      let existing = getMyPrivateKeys(identity).find(existing => existing.id == key.id);
+      if (!existing) {
+        key.addToIdentity(identity);
+      } else if (existing instanceof SMIMEPrivateKey) {
+        // Re-import of the same key, possibly with new certificates in the file
+        await existing.addCertificates(fileContent);
+      }
+      if (key.obsolete) {
+        showObsolete = true;
+      }
     }
     onClose();
     await identity.account.save();

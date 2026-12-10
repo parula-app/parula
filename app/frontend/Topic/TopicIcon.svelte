@@ -15,4 +15,8 @@
   .topic-icon :global(.cls-1) {
     stroke: currentColor;
   }
+  /* The circles too, on the colored background of a selected button */
+  :global(.selected:not(.disabled)) .topic-icon :global(.cls-2) {
+    stroke: currentColor;
+  }
 </style>

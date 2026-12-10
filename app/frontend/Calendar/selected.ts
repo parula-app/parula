@@ -23,3 +23,8 @@ export let shownCalendars = AppWindow.perWindow(appWindow => new ShownCalendars(
 export let shownCalendarEvents: Collection<CalEvent> = AppWindow.perWindow(appWindow =>
   mergeColls(appWindow.uiState(shownCalendars).map(cal => cal.eventsWithRecurrences)).sortBy(ev => ev.startTime.getTime()));
 export let isCalendarListOpen = AppWindow.perWindow(() => writable(false));
+export enum CalendarView {
+  Calendars,
+  Topic,
+}
+export let selectedCalendarView = AppWindow.perWindow(() => writable<CalendarView>(CalendarView.Calendars));

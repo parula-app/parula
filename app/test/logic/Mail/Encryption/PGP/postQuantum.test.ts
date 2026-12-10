@@ -285,7 +285,7 @@ describe("Our new key with post-quantum signatures", () => {
   });
 
   test("protects its secret key with its passphrase and AEAD, also in the backup file, which imports again", async () => {
-    let armored = await newKey.privateKeyAsFile().text();
+    let armored = await (await newKey.privateKeyAsFile()).text();
     let secretKey = await openPGP.readPrivateKey({ armoredKey: armored });
     expect(secretKey.isDecrypted()).toBe(false);
     for (let { keyPacket } of secretKey.getKeys() as any[]) {
@@ -425,7 +425,7 @@ describe("Our existing classic key, after adding post-quantum encryption", () =>
     let loaded = new MailIdentity(folder.account);
     loaded.fromConfigJSON(JSON.parse(JSON.stringify(identity.toConfigJSON())));
     let loadedKey = loaded.encryptionPrivateKeys.find(key => key.fingerprint == fingerprint) as PGPPrivateKey;
-    let saved = await openPGP.readPrivateKey({ armoredKey: await loadedKey.privateKeyAsFile().text() });
+    let saved = await openPGP.readPrivateKey({ armoredKey: await (await loadedKey.privateKeyAsFile()).text() });
     expect(saved.getKeys().map(key => key.keyPacket.isDecrypted())).toEqual([false, false, false]);
     await expect(openPGP.decryptKey({ privateKey: saved, passphrase: "wrong" })).rejects.toThrow();
 
@@ -440,11 +440,11 @@ describe("Our existing classic key, after adding post-quantum encryption", () =>
 
   test("stays as it is, when it already has an ML-KEM-768+X25519 subkey", async () => {
     for (let pqKey of [oldKey, key]) {
-      let privateKeyArmored = await pqKey.privateKeyAsFile().text();
+      let privateKeyArmored = await (await pqKey.privateKeyAsFile()).text();
       let publicKeyArmored = pqKey.publicKeyArmored;
       let cipher = pqKey.cipher;
       await pqKey.addPostQuantumSubkey();
-      expect(await pqKey.privateKeyAsFile().text()).toBe(privateKeyArmored);
+      expect(await (await pqKey.privateKeyAsFile()).text()).toBe(privateKeyArmored);
       expect(pqKey.publicKeyArmored).toBe(publicKeyArmored);
       expect(pqKey.cipher).toBe(cipher);
     }

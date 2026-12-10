@@ -4,12 +4,13 @@
       onClick={onCopyLink}
       icon={LinkIcon}
       classes=""
+      disabled={file.disableShareURL}
       />
     <RoundButton
       onClick={onShare}
       icon={ShareIcon}
       classes=""
-      disabled={$t`Not yet implemented`}
+      disabled={file.disableShare}
       />
     <RoundButton
       onClick={onOpenMoveMenu}
@@ -17,13 +18,11 @@
       classes=""
       disabled={$t`Not yet implemented`}
       />
-    {#if file instanceof File}
-      <RoundButton
-        onClick={event => { topicAnchor = event.currentTarget as HTMLElement; isTopicPickerOpen = !isTopicPickerOpen; }}
-        icon={TopicIcon}
-        label={$t`Add to topic`}
-        />
-    {/if}
+    <RoundButton
+      onClick={event => { topicAnchor = event.currentTarget as HTMLElement; isTopicPickerOpen = !isTopicPickerOpen; }}
+      icon={TopicIcon}
+      label={$t`Add to topic`}
+      />
     <RoundButton
       onClick={onDelete}
       icon={TrashIcon}
@@ -32,11 +31,9 @@
   </Toolbar>
 </hbox>
 <!-- Outside of the toolbar, which styles all buttons in it -->
-{#if file instanceof File}
-  <Popup bind:popupOpen={isTopicPickerOpen} popupAnchor={topicAnchor} boundaryElSel="body" topLayer>
-    <TopicPicker target={file} on:close={() => isTopicPickerOpen = false} />
-  </Popup>
-{/if}
+<Popup bind:popupOpen={isTopicPickerOpen} popupAnchor={topicAnchor} boundaryElSel="body" topLayer>
+  <TopicPicker target={file} on:close={() => isTopicPickerOpen = false} />
+</Popup>
 {#if toast}
   <hbox class="toast">
     <CheckIcon />
@@ -46,7 +43,6 @@
 
 <script lang="ts">
   import type { FileOrDirectory } from "../../../logic/Files/FileOrDirectory";
-  import { File } from "../../../logic/Files/File";
   import { Directory } from "../../../logic/Files/Directory";
   import { selectedFile, selectedFolder } from "../selected";
   import Toolbar from "../../Shared/Toolbar/Toolbar.svelte";

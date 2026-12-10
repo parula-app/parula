@@ -11,7 +11,7 @@
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 let tempDir: string;
 let homeDir: string;
@@ -42,7 +42,7 @@ beforeAll(async () => {
   }
 
   app.appGlobal.remoteApp = {
-    platform: () => "darwin", // Not Linux, so that there is no "Root" directory outside of the temp directory
+    platform: () => "darwin", // The tests use only the special directories, not "Root" or "Drives" outside of the temp directory
     directory: (type: string) => specialDirs[type],
     async readFile(filepath: string): Promise<Uint8Array> {
       let fileHandle = await fs.open(filepath, "r");
@@ -61,15 +61,16 @@ beforeAll(async () => {
         let file = {} as any;
         file.name = entry.name;
         file.path = path.join(entry.parentPath, entry.name);
-        if (entry.isDirectory()) {
+        let type = entry.isSymbolicLink() ? await fs.stat(file.path).catch(() => entry) : entry;
+        if (type.isDirectory()) {
           file.isDirectory = true;
-        } else if (entry.isFile()) {
+        } else if (type.isFile() || type.isSymbolicLink()) {
           file.isDirectory = false;
         } else {
           continue;
         }
         if (withStats) {
-          let stat = await fs.stat(file.path);
+          let stat = await fs.stat(file.path).catch(() => fs.lstat(file.path));
           file.size = stat.size;
           file.lastMod = stat.mtime;
         }
@@ -88,6 +89,10 @@ beforeAll(async () => {
         }
         await fs.rename(from, to);
       },
+    },
+    path: {
+      dirname: path.dirname,
+      join: path.join,
     },
   };
 
@@ -224,6 +229,24 @@ test("Upload of a file whose name is a path, e.g. from a hostile server, writes 
   expect(await fs.readdir(path.join(docsDir, "Hostile"))).toEqual(["sub"]);
 });
 
+test("Upload of a file with a name from a server writes nothing outside the folder, even if a sanitizer missed something", async () => {
+  let { sanitize } = await import("../../../../../lib/util/sanitizeDatatypes");
+  let dir = await folderWith("Sanitizer bug");
+  let filename = vi.spyOn(sanitize, "filename").mockImplementation(name => name);
+  try {
+    for (let name of ["../escaped.txt", "../../escaped.txt", "sub/../../escaped.txt", "/" + path.join(docsDir, "escaped.txt")]) {
+      let file = dir.newFile(name);
+      file.contents = new Blob(["Evil\n"]);
+      await dir.addFile(file).catch(() => null);
+    }
+  } finally {
+    filename.mockRestore();
+  }
+  expect(await exists(path.join(docsDir, "escaped.txt"))).toBe(false);
+  expect(await exists(path.join(homeDir, "escaped.txt"))).toBe(false);
+  expect(await fs.readdir(path.join(docsDir, "Sanitizer bug"))).toEqual([]);
+});
+
 test("Move a file to another folder", async () => {
   let source = await folderWith("Move source", { "move-me.txt": "Moving\n", "stay.txt": "Staying\n" });
   let target = await folderWith("Move target");
@@ -341,6 +364,51 @@ test("Rename a folder, and its files can still be opened", async () => {
   expect(created).toBeDefined();
 });
 
+test("Replace the contents of a file, with the time of the change", async () => {
+  let dir = await folderWith("Replace", { "replaced.txt": "Before\n" });
+  let file = dir.files.find(f => f.name == "replaced.txt");
+  let lastMod = new Date("2025-03-04T05:06:07Z");
+
+  await file.saveContents(new Blob(["After\n"]), lastMod);
+
+  let filePath = path.join(docsDir, "Replace", "replaced.txt");
+  expect(await fs.readFile(filePath, "utf8")).toBe("After\n");
+  expect((await fs.stat(filePath)).mtime.getTime()).toBe(lastMod.getTime());
+  expect(await readText(file)).toBe("After\n");
+});
+
+test("Move a folder into another folder, with its contents", async () => {
+  let folder = await folderWith("Moving folder", { "inside.txt": "Inside\n" });
+  await folder.createSubDirectory("Nested");
+  let target = await folderWith("Folder target");
+  let inside = folder.files.find(f => f.name == "inside.txt");
+
+  await target.moveFolderHere(folder);
+
+  expect(await exists(path.join(docsDir, "Moving folder"))).toBe(false);
+  expect(await fs.readFile(path.join(docsDir, "Folder target", "Moving folder", "inside.txt"), "utf8")).toBe("Inside\n");
+  expect(await exists(path.join(docsDir, "Folder target", "Moving folder", "Nested"))).toBe(true);
+  expect(folder.parent).toBe(target);
+  expect(target.subDirs.contains(folder)).toBe(true);
+  expect(documents.subDirs.contains(folder)).toBe(false);
+  expect(await readText(inside)).toBe("Inside\n");
+});
+
+test("Move a folder doesn't overwrite a folder with the same name, and goes to another drive", async () => {
+  let folder = await folderWith("Same folder name", { "mine.txt": "Mine\n" });
+  let target = await folderWith("Folder clash target");
+  await target.createSubDirectory("Same folder name");
+  await expect(target.moveFolderHere(folder)).rejects.toThrow();
+  expect(await fs.readFile(path.join(docsDir, "Same folder name", "mine.txt"), "utf8")).toBe("Mine\n");
+
+  let farTarget = await folderWith("Folder on another drive");
+  failNextRenameWith = "EXDEV";
+  await farTarget.moveFolderHere(folder);
+  expect(failNextRenameWith).toBeNull();
+  expect(await exists(path.join(docsDir, "Same folder name"))).toBe(false);
+  expect(await fs.readFile(path.join(docsDir, "Folder on another drive", "Same folder name", "mine.txt"), "utf8")).toBe("Mine\n");
+});
+
 test("Saving a file writes its contents to the file on disk", async () => {
   let dir = await folderWith("Save", { "saved.txt": "Before\n" });
   let file = dir.files.find(f => f.name == "saved.txt");
@@ -455,4 +523,54 @@ test("A file or folder by its path, also in a hidden folder, and creating the mi
   let again = await account.getFileOrDirectory(newPath, true);
   await again.listContents();
   expect(again.files.contents.map(file => file.name)).toEqual(["Kept.txt"]);
+});
+
+test("Symlinks: A linked folder is shown as folder, and opening it shows the folder that it points to", async () => {
+  let target = path.join(tempDir, "Elsewhere");
+  await fs.mkdir(target);
+  await fs.writeFile(path.join(target, "plan.txt"), "The plan\n");
+  let dir = await folderWith("Links to folder");
+  await fs.symlink(target, path.join(docsDir, "Links to folder", "Plans"));
+  await dir.listContents();
+  let linked = dir.subDirs.find(d => d.name == "Plans");
+  expect(linked).toBeDefined();
+  expect(dir.files.find(f => f.name == "Plans")).toBeUndefined();
+
+  await linked.listContents();
+  let file = linked.files.find(f => f.name == "plan.txt");
+  expect(file).toBeDefined();
+  expect(await readText(file)).toBe("The plan\n");
+});
+
+test("Symlinks: A linked file is shown as file, and opening it opens the file that it points to", async () => {
+  let target = path.join(tempDir, "letter-target.txt");
+  await fs.writeFile(target, "Dear Fred\n");
+  let dir = await folderWith("Links to file");
+  await fs.symlink(target, path.join(docsDir, "Links to file", "letter.txt"));
+  await dir.listContents();
+  let file = dir.files.find(f => f.name == "letter.txt");
+  expect(file).toBeDefined();
+  expect(file.size).toBe("Dear Fred\n".length);
+  expect(await readText(file)).toBe("Dear Fred\n");
+});
+
+test("Symlinks: A broken link is shown, and the other files too", async () => {
+  let dir = await folderWith("Broken link", { "fine.txt": "Fine\n" });
+  await fs.symlink(path.join(tempDir, "does-not-exist"), path.join(docsDir, "Broken link", "gone.txt"));
+  await dir.listContents();
+  expect(dir.files.find(f => f.name == "fine.txt")).toBeDefined();
+  let broken = dir.files.find(f => f.name == "gone.txt");
+  expect(broken).toBeDefined();
+  await expect(broken.download()).rejects.toThrow();
+});
+
+test("Symlinks: A link to a folder above is opened one level at a time, not endlessly", async () => {
+  let dir = await folderWith("Loop", { "a.txt": "A\n" });
+  await fs.symlink("..", path.join(docsDir, "Loop", "Up"));
+  await dir.listContents();
+  let up = dir.subDirs.find(d => d.name == "Up");
+  expect(up).toBeDefined();
+  expect(up.subDirs.isEmpty).toBe(true); // not listed until opened
+  await up.listContents();
+  expect(up.subDirs.find(d => d.name == "Loop")).toBeDefined();
 });

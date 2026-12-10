@@ -36,7 +36,7 @@ export class SQLTopic {
           ${SQLTopic.saveContents(topic)},
           ${SQLTopic.saveProperties(topic)},
           ${SQLTopic.saveLinks(topic)},
-          ${topic.lastMod?.getTime() ?? null}, null
+          ${topic.lastMod?.getTime() ?? null}, ${SQLTopic.saveJSON(topic)}
         )`);
       topic.dbID = insert.lastInsertRowid;
     } else {
@@ -50,7 +50,7 @@ export class SQLTopic {
           propertiesJSON = ${SQLTopic.saveProperties(topic)},
           linksJSON = ${SQLTopic.saveLinks(topic)},
           lastMod = ${topic.lastMod?.getTime() ?? null},
-          json = null
+          json = ${SQLTopic.saveJSON(topic)}
         WHERE id = ${topic.dbID}
         `);
     }
@@ -75,9 +75,21 @@ export class SQLTopic {
     topic.id = sanitize.nonemptystring(row.idStr);
     topic.name = sanitize.string(row.name, "");
     topic.lastMod = sanitize.date(row.lastMod, null);
+    let json = sanitize.json(row.json, {});
+    topic.lastModBy = sanitize.nonemptylabel(json.lastModBy, null);
+    topic.created = sanitize.date(json.created, null);
+    topic.createdBy = sanitize.nonemptylabel(json.createdBy, null);
     SQLTopic.readContents(topic, sanitize.json(row.contentsJSON, []));
     SQLTopic.readProperties(topic, sanitize.json(row.propertiesJSON, []));
     SQLTopic.readLinks(topic, sanitize.json(row.linksJSON, []));
+  }
+
+  protected static saveJSON(topic: Topic): string {
+    return JSON.stringify({
+      lastModBy: topic.lastModBy,
+      created: topic.created?.getTime(),
+      createdBy: topic.createdBy,
+    });
   }
 
   protected static readContents(topic: Topic, contents: ContentJSON[]) {

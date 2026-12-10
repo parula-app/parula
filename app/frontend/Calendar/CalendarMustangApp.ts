@@ -1,6 +1,8 @@
 import { MustangApp } from "../AppsBar/MustangApp";
 import { openApp } from "../AppsBar/selectedApp";
 import type { CalEvent } from "../../logic/Calendar/Event";
+import type { Topic } from "../../logic/Topic/Topic";
+import { CalendarView, selectedCalendarView } from "./selected";
 import { AppWindow } from "../MainWindow/AppWindow";
 import EventWindow from "./DisplayEvent/EventWindow.svelte";
 import CalendarIcon from "../Calendar/CalendarIcon.svelte";
@@ -23,6 +25,11 @@ export class CalendarMustangApp extends MustangApp {
       calendarMustangApp.subApps.add(edit);
     }
     openApp(edit, edit.windowParams);
+  }
+
+  showTopic(topic: Topic) {
+    AppWindow.current().mainWindow.uiState(selectedCalendarView).set(CalendarView.Topic);
+    super.showTopic(topic);
   }
 
   async showEventInNewWindow(event: CalEvent) {

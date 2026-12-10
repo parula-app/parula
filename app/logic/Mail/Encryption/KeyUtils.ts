@@ -113,24 +113,32 @@ export function isUsableKey<T extends PublicKey>(key: PublicKey | null, keyType?
   return !!key && !key.obsolete && key.usableForEncryption() && (!keyType || key instanceof keyType);
 }
 
-/** For composer, which own key to use for signing the outgoing email */
-export function getMyPrivateKey<T extends PublicKey & PrivateKey>(identity: MailIdentity, keyType?: new () => T): T | null {
+/** For composer, which own key to use for signing the outgoing email
+ * @param forSigning Only a key that can sign, not e.g. an ML-KEM key */
+export function getMyPrivateKey<T extends PublicKey & PrivateKey>(identity: MailIdentity, keyType?: new () => T, forSigning = false): T | null {
   if (!identity || identity.encryptionPrivateKeys.isEmpty) {
     return null;
   }
-  let keys = identity.encryptionPrivateKeys.filterOnce(key => !key.obsolete && (!keyType || key instanceof keyType));
+  let keys = identity.encryptionPrivateKeys.filterOnce(key => !key.obsolete && (!keyType || key instanceof keyType) && (!forSigning || key.usableForSigning()));
   return (keys.find(key => key.encryptByDefault && key.useToSign) ??
     keys.find(key => key.useToSign) ??
     keys.first) as T | null;
 }
 
 /** For sending, which own key signs the outgoing email: the one that the
- * composer chose, `mail.signPrivateKey`, if it is of this type */
+ * composer chose, `mail.signPrivateKey`, if it is of this type.
+ * If that key can't sign, e.g. an ML-KEM key, another key of the identity,
+ * as with separate certificates for signing and encryption (RFC 8551 section 2.5.3). */
 export function getMySigningKey<T extends PublicKey & PrivateKey>(mail: EMail, keyType: new () => T): T | null {
-  if (mail.signPrivateKey instanceof keyType) {
-    return mail.signPrivateKey;
-  }
-  return getMyPrivateKey(mail.identity, keyType);
+  let key = mail.signPrivateKey instanceof keyType ? mail.signPrivateKey : getMyPrivateKey(mail.identity, keyType);
+  return key?.usableForSigning() ? key : getMyPrivateKey(mail.identity, keyType, true) ?? key;
+}
+
+/** All our private keys of this identity, also the separate keys for encryption (`PrivateKey.keyParts`), which are not
+ * in `identity.encryptionPrivateKeys`, e.g. to find the key that a message was encrypted to.
+ * Unlike `getMyPrivateKey()`, which picks the one key that the composer uses for signing. */
+export function getMyPrivateKeys(identity: MailIdentity): (PublicKey & PrivateKey)[] {
+  return identity.encryptionPrivateKeys.contents.flatMap(key => key.keyParts);
 }
 
 /** Our own key with this fingerprint, of any identity,
@@ -140,7 +148,7 @@ export function getMyKeyByFingerprint(fingerprint: string | null): (PublicKey & 
     return null;
   }
   for (let identity of findAllIdentities()) {
-    let key = identity.encryptionPrivateKeys.find(key => key.fingerprint == fingerprint);
+    let key = getMyPrivateKeys(identity).find(key => key.fingerprint == fingerprint);
     if (key) {
       return key;
     }
@@ -162,19 +170,19 @@ export function getEncryptionSystem(mail: EMail): EncryptionSystem | null {
 /**
  * Reads the key file that the user picked.
  * .p12 files, also called .pfx, are binary and encrypted, so they are
- * converted here into the PEM that `importPrivateKey()` reads.
- * @returns the contents of the file, as PEM
+ * converted here into the PEM that `importPrivateKey()` reads, one for each key in the file.
+ * @returns the contents of the file, as PEM, one for each key
  */
-export async function readPrivateKeyFile(file: File, passphrase: string): Promise<string> {
+export async function readPrivateKeyFile(file: File, passphrase: string): Promise<string[]> {
   let fileContents = new Uint8Array(await file.arrayBuffer());
   // PEM and ASCII armor start with the "-----BEGIN " line,
   // whereas a .p12 file starts with the ASN.1 tag for a sequence.
   if (fileContents[0] != 0x30) {
-    return new TextDecoder().decode(fileContents);
+    return [new TextDecoder().decode(fileContents)];
   }
   let p12 = new PKCS12(passphrase);
   await p12.read(fileContents);
-  return await p12.toPEM();
+  return await p12.toPEMs();
 }
 
 /** Whether the user needs to enter the passphrase of the key file that they picked,

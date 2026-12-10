@@ -1,5 +1,7 @@
 import { PGPPublicKey, type OpenPGPModule } from "./PGPPublicKey";
 import type { PrivateKey } from "../PrivateKey";
+import type { PublicKey } from "../PublicKey";
+import type { MailIdentity } from "../../MailIdentity";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { notifyChangedProperty } from "../../../util/Observable";
 import { assert } from "../../../util/util";
@@ -49,13 +51,21 @@ export class PGPPrivateKey extends PGPPublicKey implements PrivateKey {
     return key;
   }
 
+  get keyParts(): (PublicKey & PrivateKey)[] {
+    return [this];
+  }
+
+  addToIdentity(identity: MailIdentity) {
+    identity.encryptionPrivateKeys.add(this);
+  }
+
   publicKey(): PGPPublicKey {
     let publicKey = new PGPPublicKey();
     publicKey.fromJSON(this.toJSON());
     return publicKey;
   }
 
-  privateKeyAsFile(): File {
+  async privateKeyAsFile(): Promise<File> {
     return this.keyAsFile(this.privateKeyArmored, "application/pgp-secret-keys", "SecretKey", "asc");
   }
 

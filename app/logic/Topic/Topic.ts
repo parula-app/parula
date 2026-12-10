@@ -1,6 +1,6 @@
 import type { TopicAccount } from "./TopicAccount";
 import { Paragraph, type PageContent } from "./PageContent";
-import type { TopicLink } from "./Link/TopicLink";
+import type { TopicLink, TopicLinkType } from "./Link/TopicLink";
 import { newTopicLinkForTarget } from "./Link/TopicLinks";
 import type { Person } from "../Abstract/Person";
 import type { Group } from "../Abstract/Group";
@@ -10,6 +10,7 @@ import type { FileOrDirectory } from "../Files/FileOrDirectory";
 import { convertHTMLToMarkdown } from "../util/convertHTML";
 import { fileExtensionForMIMEType } from "../Files/FileType/MIMETypes";
 import { escapeHTML } from "../Files/FileType/htmlHelper";
+import { appGlobal } from "../app";
 import { Observable, notifyChangedProperty } from "../util/Observable";
 import { NotReached, NotSupported, assert } from "../util/util";
 import { gt } from "../../l10n/l10n";
@@ -27,7 +28,14 @@ export class Topic extends Observable {
   name: string;
   dbID: number;
   /** When the topic was last changed, to know whether its files are newer @see `FileTopicStorage` */
+  @notifyChangedProperty
   lastMod: Date | null = null;
+  /** Name of the person who changed the topic last. null, if not known, e.g. another app changed the file. */
+  lastModBy: string | null = null;
+  /** null, if not known, e.g. for topics from before we stored it */
+  created: Date | null = new Date();
+  /** Name of the person who created the topic */
+  createdBy: string | null = appGlobal.me?.name || null;
 
   parent: Topic | null = null;
   /** Sub-topics */
@@ -127,7 +135,28 @@ export class Topic extends Observable {
     await this.save();
   }
 
+  /** Finds the emails, contacts etc. of the links in our accounts, as `link.target` */
+  async findLinkTargets(type: TopicLinkType): Promise<void> {
+    await Promise.all(this.links.contents.filter(link => link.isInSection(type)).map(async link => {
+      try {
+        link.target ??= await link.findTarget();
+      } catch (ex) {
+        this.account.errorCallback(ex);
+      }
+    }));
+  }
+
+  /** Finds the emails, contacts etc. of this type in our accounts, and returns them, each once */
+  async linkTargets(type: TopicLinkType, withSubtopics: boolean): Promise<ArrayColl<LinkTarget>> {
+    let topics = withSubtopics ? [this, ...this.descendants] : [this];
+    await Promise.all(topics.map(topic => topic.findLinkTargets(type)));
+    return new ArrayColl([...new Set(topics.flatMap(topic => topic.links.contents
+      .filter(link => link.isInSection(type) && link.target)
+      .map(link => link.target)))]);
+  }
+
   async save() {
+    this.lastModBy = appGlobal.me?.name || null;
     this.lastMod = new Date();
     await this.account.storage.saveTopic(this);
     for (let storage of this.account.contentStorage) {

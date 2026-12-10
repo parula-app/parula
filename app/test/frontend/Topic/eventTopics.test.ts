@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
@@ -49,7 +49,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function newTestEvent(): Event {
+function newTestEvent(): CalEvent {
   let calendar = new Calendar();
   calendar.storage = new DummyCalendarStorage();
   appGlobal.calendars.add(calendar);
@@ -60,7 +60,7 @@ function newTestEvent(): Event {
   return event;
 }
 
-function show(event: Event) {
+function show(event: CalEvent) {
   shown = mount(ShowEvent, { target: document.body, props: { event }, context: new Map([["appWindow", AppWindow.main]]) });
   flushSync();
 }
@@ -98,4 +98,27 @@ test("An invitation: [+ Topic] next to [+ Tags]", () => {
   expect(tags).toBeTruthy();
   expect(topic).toBeTruthy();
   expect(tags.closest(".tags")).toBe(topic.closest(".tags"));
+});
+
+test("An invitation: Topics above the expanders, with a round [+] after them; without topics, the [+ Topic] expander", async () => {
+  let event = newTestEvent();
+  event.calUID = "invitation@example.com";
+  event.myParticipation = InvitationResponse.NoResponseReceived;
+  show(event);
+  button("Topic").click();
+  flushSync();
+  expect(document.body.querySelector(".topic-picker")).toBeTruthy();
+  button("Cancel").click();
+  await waitFor(() => !document.body.querySelector(".topic-picker"));
+  flushSync();
+  expect(button("Topic")).toBeTruthy();
+  expect(document.body.querySelector(".topics")).toBeFalsy();
+
+  await project.addLink(event);
+  flushSync();
+  let topics = document.body.querySelector(".topics");
+  expect(topics?.textContent).toContain("Project");
+  expect(topics.compareDocumentPosition(button("Tags")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(topics.querySelector(".linked-topics + .add-to-topic .button.border")).toBeTruthy();
+  expect(button("Topic")).toBeFalsy();
 });
