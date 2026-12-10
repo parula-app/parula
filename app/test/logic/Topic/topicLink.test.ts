@@ -183,48 +183,6 @@ test("Find the person, event and file", async () => {
   }
 });
 
-test("Find a folder on this computer", async () => {
-  let dir = mkdtempSync(path.join(tmpdir(), "topic-link-test-"));
-  let folder = myHarddrive.newDirectory(path.basename(dir));
-  folder.path = folder.filepathLocal = dir + "/";
-  let link = readAgain(newTopicLinkForTarget(topic, folder));
-  expect(link.type).toBe(TopicLinkType.Folder);
-  expect(link.toJSONLD()["@type"]).toBe("Collection");
-  let found = await link.findTarget() as HarddriveDirectory;
-  expect(found).toBeInstanceOf(HarddriveDirectory);
-  expect(found.filepathLocal).toBe(folder.filepathLocal);
-  expect(found.name).toBe(folder.name);
-
-  let file = path.join(dir, "Offer.pdf");
-  writeFileSync(file, "PDF");
-  let fileAsFolder = topicLinksFromJSONLD(topic, [{ "@type": "Collection", "@id": "file://" + encodeURI(file) + "/" }])[0];
-  expect(await fileAsFolder.findTarget()).toBeNull();
-  await fs.rm(dir, { recursive: true });
-  expect(await link.findTarget()).toBeNull();
-});
-
-test("Find a folder and a file on a server, in the folders that we already listed", async () => {
-  let account = new WebDAVAccount();
-  account.url = "https://cloud.example.com/remote.php/dav/files/fred";
-  let root = account.newDirectory("Files");
-  root.path = "/";
-  account.rootDirs.add(root);
-  let projects = root.newDirectory("Projects");
-  root.subDirs.add(projects);
-  let offer = projects.newFile("Offer.pdf");
-  projects.files.add(offer);
-  appGlobal.fileSharingAccounts.add(account);
-  try {
-    let link = readAgain(newTopicLinkForTarget(topic, projects));
-    expect(link.targetID).toBe("https://cloud.example.com/remote.php/dav/files/fred/Projects/");
-    expect(await link.findTarget()).toBe(projects);
-    expect(await readAgain(newTopicLinkForTarget(topic, root)).findTarget()).toBe(root);
-    expect(await readAgain(newTopicLinkForTarget(topic, offer)).findTarget()).toBe(offer);
-  } finally {
-    appGlobal.fileSharingAccounts.remove(account);
-  }
-});
-
 test("Broken and malicious links from files are skipped", () => {
   let valid = [
     { "@type": "EmailMessage", "@id": "mid:abc.123@example.com", name: { evil: true }, dateSent: "yesterday" },
@@ -286,4 +244,46 @@ test("Broken and malicious links from files are skipped", () => {
   expect(account.dataErrors.length).toBeGreaterThan(0);
   expect(topicLinksFromJSONLD(topic, { "@type": "Person", "@id": "mailto:fred@example.com" }).length).toBe(1);
   expect(topicLinksFromJSONLD(topic, "Person")).toEqual([]);
+});
+
+test("Find a folder on this computer", async () => {
+  let dir = mkdtempSync(path.join(tmpdir(), "topic-link-test-"));
+  let folder = myHarddrive.newDirectory(path.basename(dir));
+  folder.path = folder.filepathLocal = dir + "/";
+  let link = readAgain(newTopicLinkForTarget(topic, folder));
+  expect(link.type).toBe(TopicLinkType.Folder);
+  expect(link.toJSONLD()["@type"]).toBe("Collection");
+  let found = await link.findTarget() as HarddriveDirectory;
+  expect(found).toBeInstanceOf(HarddriveDirectory);
+  expect(found.filepathLocal).toBe(folder.filepathLocal);
+  expect(found.name).toBe(folder.name);
+
+  let file = path.join(dir, "Offer.pdf");
+  writeFileSync(file, "PDF");
+  let fileAsFolder = topicLinksFromJSONLD(topic, [{ "@type": "Collection", "@id": "file://" + encodeURI(file) + "/" }])[0];
+  expect(await fileAsFolder.findTarget()).toBeNull();
+  await fs.rm(dir, { recursive: true });
+  expect(await link.findTarget()).toBeNull();
+});
+
+test("Find a folder and a file on a server, in the folders that we already listed", async () => {
+  let account = new WebDAVAccount();
+  account.url = "https://cloud.example.com/remote.php/dav/files/fred";
+  let root = account.newDirectory("Files");
+  root.path = "/";
+  account.rootDirs.add(root);
+  let projects = root.newDirectory("Projects");
+  root.subDirs.add(projects);
+  let offer = projects.newFile("Offer.pdf");
+  projects.files.add(offer);
+  appGlobal.fileSharingAccounts.add(account);
+  try {
+    let link = readAgain(newTopicLinkForTarget(topic, projects));
+    expect(link.targetID).toBe("https://cloud.example.com/remote.php/dav/files/fred/Projects/");
+    expect(await link.findTarget()).toBe(projects);
+    expect(await readAgain(newTopicLinkForTarget(topic, root)).findTarget()).toBe(root);
+    expect(await readAgain(newTopicLinkForTarget(topic, offer)).findTarget()).toBe(offer);
+  } finally {
+    appGlobal.fileSharingAccounts.remove(account);
+  }
 });
