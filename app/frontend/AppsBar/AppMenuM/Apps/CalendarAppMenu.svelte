@@ -7,7 +7,7 @@
 {:else}
   <hbox class="empty" />
 {/if}
-<BasicButton label={$t`TODO`} icon={TODOsIcon} onClick={goToTODOs} />
+<BasicButton label={$t`To-dos`} icon={TODOsIcon} onClick={goToTODOs} />
 <AppButton app={calendarMustangApp} page="/calendar/" />
 <BasicButton icon={SearchIcon} page="/calendar/search" />
 <BasicButton icon={PlusIcon} onClick={onCreateEvent} />

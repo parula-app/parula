@@ -92,7 +92,6 @@
     color: #8B8B8B;
     opacity: 50%;
     letter-spacing: 0.378px;
-    text-transform: uppercase;
     font-weight: 300;
   }
   @container (max-height: 400px)  {

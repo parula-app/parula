@@ -118,7 +118,6 @@
     margin-inline-start: 8px;
   }
   .label {
-    text-transform: uppercase;
     font-weight: bold;
     opacity: 60%;
     margin-block: 4px;

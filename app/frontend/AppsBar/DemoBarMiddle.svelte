@@ -21,7 +21,6 @@
   .text {
     transform: rotate(-90deg);
     font-weight: 500;
-    text-transform: uppercase;
     width: 18px;
   }
 </style>

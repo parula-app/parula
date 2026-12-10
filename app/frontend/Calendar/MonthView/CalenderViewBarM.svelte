@@ -6,7 +6,7 @@
         icon={TODOsIcon}
         iconSize="24px"
         iconOnly
-        label={$t`TODO`}
+        label={$t`To-dos`}
         onClick={goToTODOs}
         plain
         />

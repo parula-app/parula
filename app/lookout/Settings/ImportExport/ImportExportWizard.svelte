@@ -166,7 +166,7 @@
     true;
 
   $: actions = [
-    { id: "import-vcard", icon: ImportIcon, label: $t`Import a VCARD file (.vcf)`,
+    { id: "import-vcard", icon: ImportIcon, label: $t`Import a vCard file (.vcf)`,
       description: $t`Import the contacts of a vCard file into one of your address books` },
     { id: "import-ical", icon: ImportIcon, label: $t`Import an iCalendar (.ics) or vCalendar file (.vcs)`,
       description: $t`Import the appointments and meetings of an iCalendar or vCalendar file into one of your calendars` },
