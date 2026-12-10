@@ -169,11 +169,11 @@ test("A file name can't leave its folder", () => {
 });
 
 test("A file name is not a Windows device name, also with an extension or in lower case", () => {
-  for (let name of ["NUL", "nul.txt", "NUL .txt", "con", "Aux.c", "prn.tar.gz", "COM0", "COM3", "com9.log", "LPT5", "lpt9.txt", "COM\u00B9", "LPT\u00B3.txt"]) {
+  for (let name of ["NUL", "nul.txt", "NUL .txt", " CON.txt", "$ nul.txt", "con", "Aux.c", "prn.tar.gz", "COM0", "COM3", "com9.log", "LPT5", "lpt9.txt", "COM\u00B9", "LPT\u00B3.txt"]) {
     let safe = sanitize.filename(name);
     expect(safe, name).not.toBe(name);
-    expect(safe, name).toContain(name);
-    let device = safe.split(".")[0].trimEnd().toUpperCase();
+    expect(safe, name).toContain(name.replace("$", "").trim());
+    let device = safe.split(".")[0].trim().toUpperCase();
     expect(["CON", "PRN", "AUX", "NUL"], name).not.toContain(device);
     expect(device.length == 4 && ["COM", "LPT"].includes(device.substring(0, 3)), name).toBe(false);
   }

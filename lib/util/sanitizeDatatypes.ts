@@ -217,7 +217,7 @@ class Sanitize {
     }
     // Windows opens the device instead of a file, in any case and with any extension, e.g. `nul.txt`.
     // <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>
-    let device = filename.split(".")[0].trimEnd().toUpperCase();
+    let device = filename.split(".")[0].trim().toUpperCase();
     if (["CON", "PRN", "AUX", "NUL"].includes(device) ||
         ["COM", "LPT"].includes(device.substring(0, 3)) && device.length == 4 && "0123456789\u00B9\u00B2\u00B3".includes(device[3])) {
       filename = "_" + filename; // Not an error, because it's a normal name on Linux and macOS, e.g. `aux.c`
