@@ -10,7 +10,8 @@ export class FileOrDirectory extends Observable implements TaggableObject {
   /** Primary key in the local SQL cache. null = not yet saved. */
   dbID: number | null = null;
   /** Full file path and name.
-   * For directories, this must end with `/`. */
+   * For directories, this must end with `/`.
+   * On this computer, the local path. On a server, the server's path, verbatim: only for requests to the server and as lookup key, never for a local path. */
   @notifyChangedProperty
   path: string;
   /** Full path to the local file on user's disk. May be null */
