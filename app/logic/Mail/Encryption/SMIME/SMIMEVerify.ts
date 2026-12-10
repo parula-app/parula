@@ -1,6 +1,10 @@
-import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, type TBSCertificate } from "./SMIMEASN1";
-import { SMIMEPublicKey } from "./SMIMEPublicKey";
+import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMECapabilities, Time, type Certificate, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
+import { SMIMEPublicKey, kContentCiphers } from "./SMIMEPublicKey";
+import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
+import { SignatureKeyAlgorithm, dsaPublicKey } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
+import { shake256 } from "@noble/hashes/sha3.js";
+import { k1DayMS } from "../../../util/date";
 
 /**
  * Verifies the signature of a CMS SignedData over the given content.
@@ -32,16 +36,16 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
   let publicKey = cert.tbsCertificate.publicKey;
   // `verify()` refuses other keys, too, but `addCertificate()` below throws for them first,
   // and the mail would show that error instead of being unsigned
-  if (publicKey.algorithmIdentifier.algorithm != "rsaEncryption" && publicKey.algorithmIdentifier.algorithm != "ecPublicKey") {
-    console.log("certificate does not contain an RSA or EC public key");
+  if (publicKey.algorithmIdentifier.algorithm != "rsaEncryption" && publicKey.algorithmIdentifier.algorithm != "ecPublicKey" &&
+      !sanitize.translate(publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null)) {
+    console.log("certificate does not contain an RSA, EC or ML-DSA public key");
     return null;
   }
-  let digestAlgorithm = sanitize.translate(signerInfo.digestAlgorithm.algorithm, DigestAlgorithm, null);
-  if (!digestAlgorithm) {
+  let messageDigest = await contentDigest(signerInfo.digestAlgorithm.algorithm, content);
+  if (!messageDigest) {
     console.log("message was digested with an algorithm that we do not know");
     return null;
   }
-  let messageDigest = new Uint8Array(await crypto.subtle.digest(digestAlgorithm, content as BufferSource));
   // Without signed attributes, the signature covers the content digest directly.
   let signedContent = content;
   if (signerInfo.signedAttrs) {
@@ -69,11 +73,7 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
     return rsa.n.toString(16);
   }
   */
-  let signer = new SMIMEPublicKey();
-  while (cert && await signer.addCertificate(cert)) {
-    cert = certificates.find(chain =>
-      sameName(chain.tbsCertificate.subject, cert.tbsCertificate.issuer));
-  };
+  let signer = await keyWithChain(cert, certificates);
   if (!await signer.verify(signerInfo.signature, signedContent, signerInfo.signatureAlgorithm, signerInfo.digestAlgorithm)) {
     return null;
   }
@@ -89,7 +89,56 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
   } catch (ex) {
     console.error(ex);
   }
+  try {
+    readContentCiphers(signer, signerInfo.signedAttrs ?? []);
+  } catch (ex) {
+    console.error(ex); // An attribute that we can't decode. The signature is valid nonetheless.
+  }
   return signer;
+}
+
+/** The certificate, with the certificates of its CAs that are in `certificates` */
+export async function keyWithChain(cert: Certificate, certificates: Certificate[]): Promise<SMIMEPublicKey> {
+  let key = new SMIMEPublicKey();
+  while (cert && await key.addCertificate(cert)) {
+    cert = certificates.find(chain =>
+      sameName(chain.tbsCertificate.subject, cert.tbsCertificate.issuer));
+  }
+  return key;
+}
+
+/** Whether the `rid` of a `RecipientInfo` or an `SMIMEEncryptionKeyPreference` identifies `cert`, by issuer and serial number or by subject key ID */
+export function identifiesCertificate(rid: any, cert: Certificate): boolean {
+  switch (rid.type) {
+  case "issuerAndSerialNumber":
+    return rid.value.serialNumber == cert.tbsCertificate.serialNumber &&
+      sameName(rid.value.issuer, cert.tbsCertificate.issuer);
+  case "subjectKeyIdentifier": {
+    let ski = cert.tbsCertificate.extensions?.find(ext => ext.extnID == "subjectKeyIdentifier");
+    return !!ski && !indexedDB.cmp(OctetString.decode(ski.extnValue), rid.value);
+  }
+  default:
+    return false;
+  }
+}
+
+/** Keeps the ciphers that the signer announced, as RFC 8551 section 2.7.1 says: only from a
+ * signature that verified, and with a signing time that is not in the future. Section 2.5.2 and
+ * RFC 5652 section 11.3: a single attribute each, with a single value. */
+function readContentCiphers(signer: SMIMEPublicKey, signedAttrs: any[]) {
+  let capabilities = signedAttrs.filter(attr => attr.attrType == "smimeCapabilities");
+  let signingTime = signedAttrs.filter(attr => attr.attrType == "signingTime");
+  if (capabilities.length != 1 || capabilities[0].attrValue.length != 1 || signingTime.length != 1 || signingTime[0].attrValue.length != 1) {
+    return;
+  }
+  let signed = sanitize.date(Time.decode(signingTime[0].attrValue[0]).value);
+  if (signed.getTime() > Date.now() + k1DayMS) { // allows for clock skew
+    return;
+  }
+  signer.contentCiphers = SMIMECapabilities.decode(capabilities[0].attrValue[0])
+    .filter(capability => !capability.parameters && kContentCiphers.includes(capability.capabilityID))
+    .map(capability => capability.capabilityID);
+  signer.contentCiphersSigned = signed;
 }
 
 /** Compares two X.501 names, e.g. certificate issuer and subject */
@@ -97,4 +146,31 @@ export function sameName(a: TBSCertificate["issuer"], b: TBSCertificate["issuer"
   // Attribute types that our OID map lacks, e.g. domainComponent, decode to number arrays
   return a.length == b.length &&
     a.every((attr, i) => String(attr.type) == String(b[i].type) && attr.value.value == b[i].value.value);
+}
+
+/** The digest of the content, as CMS has it in the messageDigest attribute: also SHAKE256 with 512 bits, RFC 8702 section 3.1
+ * @returns null for a digest algorithm that we do not know */
+export async function contentDigest(digestAlgorithm: string | number[], content: Uint8Array): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (digestAlgorithm == "shake256") {
+    return new Uint8Array(shake256(content, { dkLen: 64 }));
+  }
+  let hash = sanitize.translate(digestAlgorithm, DigestAlgorithm, null);
+  return hash ? new Uint8Array(await crypto.subtle.digest(hash, content as BufferSource)) : null;
+}
+
+/** Whether the public key of a certificate belongs to the private key: the same RSA modulus and exponent, or the same KEM or ML-DSA key */
+export function isOfKey(publicKey: SubjectPublicKeyInfo, privateKeyInfo: PrivateKeyInfo): boolean {
+  let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
+  if (publicKey.algorithmIdentifier.algorithm != algorithm) {
+    return false;
+  }
+  if (algorithm == "rsaEncryption") {
+    let key = RSAPublicKey.decode(publicKey.subjectPublicKey.data);
+    let rawKey = RSAPrivateKey.decode(privateKeyInfo.privateKey);
+    return key.n == rawKey.n && key.e == rawKey.e;
+  }
+  if (sanitize.translate(algorithm, KEMAlgorithm, null)) {
+    return !indexedDB.cmp(kemPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
+  }
+  return !!sanitize.translate(algorithm, SignatureKeyAlgorithm, null) && !indexedDB.cmp(dsaPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
 }

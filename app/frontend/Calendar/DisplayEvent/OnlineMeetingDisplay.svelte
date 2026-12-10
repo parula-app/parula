@@ -24,7 +24,7 @@
 </hbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import Button from "../../Shared/Button.svelte";
   import CopyIcon from "lucide-svelte/icons/copy";
   import BrowserIcon from "lucide-svelte/icons/globe";
@@ -32,7 +32,7 @@
   import type { URLString } from "../../../logic/util/util";
   import { t, gt } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   function getOnlineServiceLabel(url: URLString) {
     let domain: string;

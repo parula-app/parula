@@ -7,7 +7,7 @@
         <hbox class="indention" />
       {/each}
       <button class="icon">
-        <FileIcon ext={$file.ext} localFilePath={$file.path} />
+        <FileIcon ext={$file.ext} localFilePath={$file.filepathLocal} />
       </button>
       <hbox class="name">
         {$file.nameWithoutExt}

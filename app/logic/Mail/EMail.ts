@@ -12,11 +12,12 @@ import type { ExtraData } from "./ExtraData";
 import type { SMLData } from "./SML/SMLData";
 import type { PublicKey } from "./Encryption/PublicKey";
 import type { PrivateKey } from "./Encryption/PrivateKey";
-import { Event } from "../Calendar/Event";
+import { CalEvent } from "../Calendar/Event";
 import { InvitationMessage, type iCalMethod } from "../Calendar/Invitation/InvitationStatus";
 import { FilterMoment } from "./FilterRules/FilterMoments";
 import type { EncryptionSystem } from "./Encryption/enums";
-import { fileExtensionForMIMEType, assert, AbstractFunction, getUserPreference, setUserPreference } from "../util/util";
+import { assert, AbstractFunction, getUserPreference, setUserPreference } from "../util/util";
+import { fileExtensionForMIMEType } from "../Files/FileType/MIMETypes";
 import { blobToDataURL } from "../util/blob";
 import { convertTextToHTML } from "../util/convertHTML";
 import { isMobile, webMail } from "../build";
@@ -146,13 +147,14 @@ export class EMail extends Message {
   @notifyChangedProperty
   invitationMessage: InvitationMessage = InvitationMessage.None;
   @notifyChangedProperty
-  event: Event | null = null;
+  event: CalEvent | null = null;
 
   constructor(folder: Folder) {
     super();
     this.folder = folder;
   }
 
+  /** RFC 822 Message-ID, without <>, @see msgIDWithoutBrackets() */
   get messageID(): string {
     return this.id;
   }
@@ -205,8 +207,10 @@ export class EMail extends Message {
    * have it for senders who are not in the addressbook.
    * Only keys that were issued for the `From:` address describe the sender,
    * otherwise the message is not signed.
-   * @param signer null, if the signature did not verify */
-  rememberSigner(signer: PublicKey | null) {
+   * @param signer null, if the signature did not verify
+   * @param encryptionKey The certificate that the signer wants us to encrypt to,
+   *   if it's not the signing one. RFC 8551 section 2.5.3.1 */
+  rememberSigner(signer: PublicKey | null, encryptionKey: PublicKey | null = null) {
     if (!signer?.isForEMailAddress(this.from?.emailAddress)) {
       signer = null;
     }
@@ -215,9 +219,12 @@ export class EMail extends Message {
     if (!signer) {
       return;
     }
+    if (!encryptionKey?.isForEMailAddress(this.from.emailAddress)) {
+      encryptionKey = null;
+    }
     let known = this.from.encryptionPublicKey;
-    if (!known || known.obsolete) {
-      this.from.encryptionPublicKey = signer;
+    if (!known || known.obsolete || encryptionKey) {
+      this.from.encryptionPublicKey = encryptionKey ?? signer;
     }
   }
 
@@ -387,7 +394,7 @@ export class EMail extends Message {
     let postalMIME = new PostalMIME();
     let mail = await postalMIME.parse(this.mime);
 
-    this.id ??= sanitize.string(mail.messageId, this.id ?? "");
+    this.id ??= msgIDWithoutBrackets(mail.messageId) ?? "";
     this.subject ||= sanitize.string(mail.subject, "");
     this.sent ??= sanitize.date(mail.date, this.sent ?? new Date());
     if (!this.from || this.from.emailAddress == kDummyPerson.emailAddress) {
@@ -409,9 +416,9 @@ export class EMail extends Message {
         sanitize.nonemptylabel(p.name, null));
     }
     if (!this.inReplyTo) {
-      this.inReplyTo = sanitize.string(mail.inReplyTo, null);
+      this.inReplyTo = msgIDWithoutBrackets(mail.inReplyTo);
     }
-    this.references = sanitize.string(mail.references, null)?.split(" ");
+    this.references = sanitize.string(mail.references, null)?.split(" ").map(id => msgIDWithoutBrackets(id));
     // RFC 4021 `Importance:`, RFC 2156 `Priority:`, and the de-facto `X-Priority: 1` = highest
     this.isImportant ||= this.mimeHeader(mail, "importance") == "high" ||
       this.mimeHeader(mail, "priority") == "urgent" ||
@@ -661,9 +668,10 @@ export class EMail extends Message {
   }
 
   /** The user allowed images from the Internet in all mails from the sender.
-   * Not for junk, because spammers forge the sender address. */
+   * Not for junk, because spammers forge the sender address.
+   * Not for encrypted mails, which an attacker can change to load an image with the decrypted text in its URL (EFAIL). */
   loadExternalImagesFromSender(): boolean {
-    if (this.isSpam || this.folder?.specialFolder == SpecialFolder.Spam) {
+    if (this.isSpam || this.folder?.specialFolder == SpecialFolder.Spam || this.wasEncrypted) {
       return false;
     }
     return sanitize.array(getUserPreference("mail.externalImages.senders", []), []).includes(this.from.emailAddress?.toLowerCase());
@@ -676,10 +684,11 @@ export class EMail extends Message {
     if (!emailAddress || emailAddress == kDummyPerson.emailAddress) {
       return;
     }
-    if (allow == this.loadExternalImagesFromSender()) {
+    let senders = sanitize.array(getUserPreference("mail.externalImages.senders", []), []);
+    if (allow == senders.includes(emailAddress)) { // not `loadExternalImagesFromSender()`, which is false for junk and encrypted mails
       return;
     }
-    let otherSenders = sanitize.array(getUserPreference("mail.externalImages.senders", []), []).filter(sender => sender != emailAddress);
+    let otherSenders = senders.filter(sender => sender != emailAddress);
     setUserPreference("mail.externalImages.senders", allow ? [...otherSenders, emailAddress] : otherSenders);
   }
 
@@ -707,7 +716,7 @@ export class EMail extends Message {
     } else if (this.folder.specialFolder == SpecialFolder.Sent) {
       moments = [FilterMoment.Outgoing];
     }
-    let rules = account.filterRuleActions.filterOnce(rule => moments.includes(rule.when));
+    let rules = account.filterRuleActions.filterOnce(rule => !rule.server && moments.includes(rule.when));
     for (let rule of rules) {
       try {
         await rule.run(this);
@@ -862,4 +871,11 @@ export function setPersons(targetList: ArrayColl<PersonUID>, personList: { addre
   targetList.addAll(personList.map(p => findOrCreatePersonUID(
     sanitize.emailAddress(p.address, null),
     sanitize.label(p.name, null))));
+}
+
+/** We store Message-IDs, also in `inReplyTo` and `references`, without <>. Where we write headers, we add them again.
+ * @returns null, if empty */
+export function msgIDWithoutBrackets(messageID: string | null | undefined): string | null {
+  messageID = sanitize.nonemptystring(messageID, null);
+  return messageID?.startsWith("<") && messageID.endsWith(">") ? messageID.slice(1, -1) : messageID;
 }

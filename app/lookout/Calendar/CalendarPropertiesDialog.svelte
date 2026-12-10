@@ -22,10 +22,10 @@
           <span class="label">{$t`Type *=> Type of the folder`}</span>
           <span>{$t`Folder containing Calendar Items`}</span>
           <span class="label">{$t`Location *=> Where the calendar or address book is stored`}</span>
-          <span>{location}</span>
+          <span class="value">{location}</span>
           {#if owner}
             <span class="label">{$t`Owner *=> Person who owns the calendar`}</span>
-            <span>{owner}</span>
+            <span class="value">{owner}</span>
           {/if}
         </div>
         <hbox class="divider" />

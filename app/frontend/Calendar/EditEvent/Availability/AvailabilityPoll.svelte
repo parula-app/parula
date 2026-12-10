@@ -38,7 +38,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../../logic/Calendar/Event";
   import type { Participant } from "../../../../logic/Calendar/Participant";
   import { InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
   import type { FreeBusy } from "../../../../logic/Calendar/FreeBusy";
@@ -58,7 +58,7 @@
   import { t } from "../../../../l10n/l10n";
 
   /** The meeting for which to find a time */
-  export let event: Event;
+  export let event: CalEvent;
   /** The poll, kept while the user switches to other views
    * in/out */
   export let sml: SMLData | null = null;

@@ -224,7 +224,7 @@ function mondays(end: Partial<RecurrenceInit> = {}): RecurrenceRule {
   });
 }
 
-// A new series end must reach the attendees, so `matches()` (used by `Event.hasChanged()`)
+// A new series end must reach the attendees, so `matches()` (used by `CalEvent.hasChanged()`)
 // sees it. But the occurrences stay at the same times, so the exceptions are still valid,
 // and `timesMatch()` (used to ask "Save changes?" and to remove all exceptions) ignores it.
 test("A changed series end is a change, but not of the occurrence times", () => {
@@ -254,7 +254,7 @@ test("The same series end is no change", () => {
   expect(mondays({ count: 5 }).matches(mondays({ count: 5 }))).toBe(true);
   expect(mondays({ seriesEndTime: new Date(Date.UTC(2000, 1, 1)) })
     .matches(mondays({ seriesEndTime: new Date(Date.UTC(2000, 1, 1)) }))).toBe(true);
-  // `Event.newRecurrenceRule()` passes on a missing end as `null` and `Infinity`
+  // `CalEvent.newRecurrenceRule()` passes on a missing end as `null` and `Infinity`
   expect(mondays({ seriesEndTime: null, count: Infinity }).matches(mondays())).toBe(true);
   expect(mondays({ seriesEndTime: undefined }).matches(mondays())).toBe(true);
 });

@@ -1,7 +1,7 @@
 <vbox flex class="tracking">
   <hbox class="summary">
     <InfoIcon size={16} />
-    <span>{summary}</span>
+    <span class="value">{summary}</span>
   </hbox>
   <vbox flex class="table-scroll">
     <table>
@@ -25,9 +25,9 @@
             <td>
               <hbox class="name">
                 <ParticipantConfirmIcon {participant} />
-                <span>{participant.name || participant.emailAddress}</span>
+                <span class="value">{participant.name || participant.emailAddress}</span>
                 {#if participant.name && participant.emailAddress}
-                  <span class="lo-secondary">{participant.emailAddress}</span>
+                  <span class="lo-secondary value">{participant.emailAddress}</span>
                 {/if}
               </hbox>
             </td>
@@ -41,7 +41,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { responseSummary, attendanceLabel, responseLabel, sortForTracking, type TrackingColumn } from "./EventFormInfo";
   import ParticipantConfirmIcon from "./ParticipantConfirmIcon.svelte";
   import InfoIcon from "lucide-svelte/icons/info";
@@ -50,7 +50,7 @@
   import { derived } from "svelte/store";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   let sortColumn: TrackingColumn = null;
   let ascending = true;

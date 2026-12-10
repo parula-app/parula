@@ -78,6 +78,12 @@ export class File extends FileOrDirectory {
     throw new NotImplemented(`Upload of ${this.account?.protocol ?? ""} file not yet implemented`);
   }
 
+  /** Replaces the contents of the file, also on the server.
+   * @param lastMod When the contents were changed. Default: now, or the time of the server. */
+  async saveContents(contents: Blob, lastMod?: Date) {
+    throw new NotImplemented(`Saving ${this.account?.protocol ?? ""} file not yet implemented`);
+  }
+
   /** If the local file is newer than the server file,
    * upload it to the server.
    * @return We did an upload */
@@ -239,21 +245,19 @@ export class File extends FileOrDirectory {
     return editors.first; // may be null
   }
 
+  /** Only from the sanitized names of the file and its folders, never from `path`, which is the server's */
   protected async getLocalFilePath(): Promise<string> {
-    let fullDir = await this.getLocalDirPath();
-    await appGlobal.remoteApp.fs.mkdir(fullDir, { recursive: true, mode: 0o700 });
-    return `${fullDir}/${sanitize.filename(this.name, "file")}`;
-  }
-
-  /** The directory of `this.parent` on disk: The same path as on the server, only sanitized */
-  protected async getLocalDirPath(): Promise<string> {
     filesDir ??= await getFilesDir();
-    let fullDir = `${filesDir}/files/cloud/${this.account.id}`;
-    let dir = sanitize.dirname(this.parent.path, false, "").replace(/\/+$/, "");
-    if (dir) {
-      fullDir += "/" + dir;
+    let accountDir = `${filesDir}/files/cloud/${this.account.id}`;
+    let folders = "";
+    for (let dir = this.parent; dir.parent; dir = dir.parent) { // without the root folder of the account
+      folders = "/" + sanitize.filename(dir.name) + folders;
     }
-    return fullDir;
+    let fullDir = accountDir + folders;
+    let filePath = `${fullDir}/${sanitize.filename(this.name)}`;
+    await File.assertInFolder(filePath, accountDir); // The names come from the server
+    await appGlobal.remoteApp.fs.mkdir(fullDir, { recursive: true, mode: 0o700 });
+    return filePath;
   }
 }
 

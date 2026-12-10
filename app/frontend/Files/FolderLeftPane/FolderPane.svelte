@@ -36,9 +36,15 @@
   $: accounts = activeTab == FilesView.CloudStorage
     ? appGlobal.fileSharingAccounts.filterObservable(acc => acc != myHarddrive)
     : new ArrayColl([myHarddrive]);
-  let selectedAccount: FileSharingAccount = myHarddrive;
+  let selectedAccount: FileSharingAccount;
   let selectedFolders: ArrayColl<Directory>;
   let searchFiles: ArrayColl<FileOrDirectory> | null;
+
+  $: activeTab, catchErrors(changeTab)
+  async function changeTab() {
+    selectedAccount = activeTab == FilesView.Harddrive ? myHarddrive : null;
+    await selectedAccount?.sync();
+  }
 
   $: rootDirs = selectedAccount?.rootDirs ?? new ArrayColl<Directory>();
 

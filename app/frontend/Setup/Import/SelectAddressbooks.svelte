@@ -22,7 +22,7 @@
     </HeaderGroupBox>
   </vbox>
 {:catch ex}
-  {ex?.message ?? ex + ""}
+  <value>{ex?.message ?? ex + ""}</value>
 {/await}
 {#if isThunderbirdRunning}
   <StatusMessage status="error"

@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
 import { Calendar } from "../../../../logic/Calendar/Calendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { MeetAccount } from "../../../../logic/Meet/MeetAccount";
 import type { URLString } from "../../../../logic/util/util";
 import OnlineMeetingBox from "../../../../frontend/Calendar/EditEvent/OnlineMeetingBox.svelte";
@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 /** A new event in a calendar that creates its online meetings with `meetAccount` */
-function newEvent(meetAccount: MeetAccount): Event {
+function newEvent(meetAccount: MeetAccount): CalEvent {
   appGlobal.meetAccounts.add(meetAccount);
   let calendar = new Calendar();
   calendar.meetAccount = meetAccount;
@@ -40,12 +40,12 @@ function newEvent(meetAccount: MeetAccount): Event {
 
 /** What `EditEvent` does when the user turns "Online meeting" on:
  * It sets `isOnline`, and that shows the meeting box. */
-async function turnOnlineMeetingOn(event: Event) {
+async function turnOnlineMeetingOn(event: CalEvent) {
   event.isOnline = true;
   await showBox(event);
 }
 
-async function showBox(event: Event) {
+async function showBox(event: CalEvent) {
   box = mount(OnlineMeetingBox, {
     target: document.body,
     props: { event },

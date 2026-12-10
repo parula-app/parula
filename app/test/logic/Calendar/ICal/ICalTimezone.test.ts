@@ -1,6 +1,6 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { getICal } from "../../../../logic/Calendar/ICal/ICalGenerator";
 import { convertICalToEvent } from "../../../../logic/Calendar/ICal/ICalToEvent";
 import { k1DayMS, k1HourMS } from "../../../../logic/util/date";
@@ -210,13 +210,13 @@ function parseStartTime(vtimezone: string, tzid: string, local: Date): Date | nu
     "END:VEVENT",
     "END:VCALENDAR",
   ].join("\r\n");
-  let event = new Event();
+  let event = new CalEvent();
   convertICalToEvent(iCal, event);
   return event.startTime ?? null;
 }
 
 async function ourVTimezone(timezone: string): Promise<string> {
-  let event = new Event();
+  let event = new CalEvent();
   event.calUID = "icaltimezone-test@example.com";
   event.timezone = timezone;
   event.startTime = new Date(Date.UTC(kYear, 5, 15, 12));

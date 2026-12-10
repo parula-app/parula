@@ -435,13 +435,13 @@
       event.stopPropagation();
       select(shown, current ?? shown[0]);
       return;
-    } else if (event.key == "ArrowLeft" && !event.ctrlKey) {
+    } else if (event.key == "ArrowLeft" && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       if (!(current && setThreadExpanded(current, false)) && showGroupHeaders) {
         setGroupOfSelectionCollapsed(true);
       }
       return;
-    } else if (event.key == "ArrowRight" && !event.ctrlKey) {
+    } else if (event.key == "ArrowRight" && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       if (!(current && setThreadExpanded(current, true)) && showGroupHeaders) {
         setGroupOfSelectionCollapsed(false);
