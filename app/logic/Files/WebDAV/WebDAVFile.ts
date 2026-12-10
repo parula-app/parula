@@ -25,7 +25,7 @@ export class WebDAVFile extends File {
 
   fromDAV(stat: FileStat) {
     this.path = sanitize.nonemptystring(stat.filename);
-    this.setFileName(sanitize.basename(stat.basename));
+    this.setFileName(sanitize.filenameFromServer(stat.basename));
     this.mimetype = sanitize.nonemptystring(stat.mime, this.mimetype ?? "");
     let size = sanitize.integer(stat.size, 0)
     let etag = sanitize.nonemptystring(stat.etag, null);

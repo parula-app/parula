@@ -75,7 +75,7 @@ export class SQLFile {
   }
 
   static readRow(row: any, file: File) {
-    file.setFileName(sanitize.basename(row.name));
+    file.setFileName(sanitize.filenameFromServer(row.name));
     file.path = sanitize.nonemptystring(row.path);
     file.filepathLocal = row.pathLocal ? `${filesDir}/files/cloud/${file.account.id}/${sanitize.dirname(row.pathLocal)}` : null;
     file.size = sanitize.integerRange(row.size, 0, Number.MAX_SAFE_INTEGER, 0);

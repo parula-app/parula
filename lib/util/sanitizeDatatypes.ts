@@ -226,7 +226,7 @@ class Sanitize {
    * Only a name with `/` or `\`, control characters or text direction marks, which could make a path elsewhere
    * or show other text, goes through `filename()`. `.` and `..` aren't names.
    */
-  basename(unchecked: string | null | undefined, fallback: string | null | Symbol = throwErrors): string {
+  filenameFromServer(unchecked: string | null | undefined, fallback: string | null | Symbol = throwErrors): string {
     let name = this.nonemptystring(unchecked, fallback);
     if (name == "." || name == "..") {
       return haveError("Not a file name", unchecked, fallback);

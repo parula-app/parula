@@ -97,7 +97,7 @@ export class WebDAVDirectory extends Directory {
   fromDAV(stat: FileStat) {
     let path = sanitize.nonemptystring(stat.filename);
     this.path = path.endsWith("/") ? path : path + "/";
-    this.name = sanitize.basename(stat.basename);
+    this.name = sanitize.filenameFromServer(stat.basename);
     this.etag = sanitize.string(stat.etag, null);
     this.lastMod = sanitize.date(stat.lastmod, new Date());
   }
