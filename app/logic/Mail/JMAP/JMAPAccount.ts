@@ -1094,6 +1094,9 @@ export class JMAPAccount extends MailAccount {
     if (this.haveCalendar) {
       await this.listCalendars();
     }
+    if (this.haveFiles) {
+      await this.addFileSharingAccount();
+    }
     await this.startupDependentAccounts();
   }
 
@@ -1237,7 +1240,7 @@ export class JMAPAccount extends MailAccount {
 
   /** The account that holds the `Principal` objects, i.e. the other users.
    * @see <https://www.rfc-editor.org/rfc/rfc9670.html#section-1.5.2> */
-  protected get principalsAccountID(): string {
+  get principalsAccountID(): string {
     let accountID = this.accountCapabilities["urn:ietf:params:jmap:principals:owner"]?.accountIdForPrincipal;
     // <compat for="Stalwart, Cyrus" reason="Neither sends `principals:owner` in the session: Stalwart has it only inside `Principal.accounts`, and Cyrus implements the older draft, which has no such capability">
     accountID ??= this.session.primaryAccounts["urn:ietf:params:jmap:principals"];

@@ -1,9 +1,12 @@
 import { FileSharingAccount } from "../FileSharingAccount";
 import { JMAPDirectory } from "./JMAPDirectory";
 import { JMAPFile } from "./JMAPFile";
+import { ReceivedShare } from "../ReceivedShare";
+import { Share, Sharee } from "../Share";
+import type { FileOrDirectory } from "../FileOrDirectory";
 import type { JMAPAccount } from "../../Mail/JMAP/JMAPAccount";
-import type { TJMAPFileNode } from "./TJMAPFileNode";
-import type { TJMAPChangeResponse, TJMAPGetResponse, TJMAPQueryResponse } from "../../Mail/JMAP/TJMAPGeneric";
+import type { TJMAPFileNode, TJMAPFilesRights } from "./TJMAPFileNode";
+import type { TJMAPChangeResponse, TJMAPGetResponse, TJMAPPrincipal, TJMAPQueryResponse } from "../../Mail/JMAP/TJMAPGeneric";
 import { checkChangeError } from "../../Mail/JMAP/JMAPError";
 import { LoopGuard } from "../../util/flow/LoopGuard";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
@@ -19,6 +22,9 @@ export class JMAPFileAccount extends FileSharingAccount {
   readonly protocol: string = "files-jmap";
   declare readonly rootDirs: ArrayColl<JMAPDirectory>;
   protected localChangesPoller: ReturnType<typeof setInterval> | null = null;
+  /** Node IDs of directories in the account of another user that we may not read.
+   * What they shared with us inside them is at our top level. @see `listChildren()` */
+  protected readonly hiddenDirIDs = new Set<string>();
 
   get jmapAccount(): JMAPAccount {
     assert(this.mainAccount, gt`The files of ${this.name} lost the connection to their account`);
@@ -27,6 +33,11 @@ export class JMAPFileAccount extends FileSharingAccount {
 
   get isLoggedIn(): boolean {
     return !!this.mainAccount?.isLoggedIn;
+  }
+
+  /** false: The files of another user, who shared some of them with us */
+  get isPersonal(): boolean {
+    return sanitize.boolean(this.jmapAccount.session?.accounts[this.jmapAccount.accountID]?.isPersonal ?? true, true);
   }
 
   newDirectory(name: string, dir = new JMAPDirectory()): JMAPDirectory {
@@ -227,7 +238,7 @@ export class JMAPFileAccount extends FileSharingAccount {
     }
     let node = this.findNode(sanitize.alphanumdash(json.id));
     let parentID = sanitize.alphanumdash(json.parentId, null);
-    let parent = parentID ? this.findDirectory(parentID) : this.rootDir;
+    let parent = parentID && !this.hiddenDirIDs.has(parentID) ? this.findDirectory(parentID) : this.rootDir;
     if (!parent) {
       if (!node) {
         return null; // In a directory that the user did not open yet. `listContents()` will get it.
@@ -264,8 +275,12 @@ export class JMAPFileAccount extends FileSharingAccount {
     let byID = new Map(response.list.map(json => [json.id, json]));
     let path = new ArrayColl<TJMAPFileNode>();
     let ancestorID = nodeID;
-    for (let i = 0; ancestorID && !this.findDirectory(ancestorID) && i <= byID.size; i++) {
+    for (let i = 0; ancestorID && !this.findDirectory(ancestorID) && !this.hiddenDirIDs.has(ancestorID) && i <= byID.size; i++) {
       let json = byID.get(ancestorID);
+      if (!this.isPersonal && (!json || json.myRights?.mayRead == false)) {
+        this.hiddenDirIDs.add(ancestorID);
+        break;
+      }
       assert(json, `${this.name}: The server did not return the parent directories of ${nodeID}`);
       path.add(json);
       ancestorID = json.parentId;
@@ -273,7 +288,7 @@ export class JMAPFileAccount extends FileSharingAccount {
     for (let json of path.reverse()) {
       await this.applyServerNode(json);
     }
-    let dir = this.findDirectory(nodeID);
+    let dir = this.hiddenDirIDs.has(nodeID) ? this.rootDir : this.findDirectory(nodeID);
     assert(dir, `${this.name}: Directory ${nodeID} not found`);
     return dir;
   }
@@ -320,7 +335,11 @@ export class JMAPFileAccount extends FileSharingAccount {
   }
 
   /** Lists the children of a directory
-   * @param parentID null: top level nodes */
+   * @param parentID null: top level nodes.
+   *   In the account of another user, these are the nodes that they shared with us:
+   *   those that we may read, in a directory that we may not read.
+   *   The draft shows us these directories with `mayRead` false. Stalwart doesn't show them at all,
+   *   so we can find the shared nodes only in the list of all nodes. */
   async listChildren(parentID: string | null): Promise<{ nodes: ArrayColl<TJMAPFileNode>, state: string }> {
     let nodes = new ArrayColl<TJMAPFileNode>();
     let state: string = null;
@@ -333,7 +352,7 @@ export class JMAPFileAccount extends FileSharingAccount {
         [
           "FileNode/query", {
             accountId: this.jmapAccount.accountID,
-            filter: parentID ? { parentId: parentID } : { isTopLevel: true },
+            filter: parentID ? { parentId: parentID } : this.isPersonal ? { isTopLevel: true } : null,
             position: nodes.length,
             limit: pageSize,
             calculateTotal: true,
@@ -365,6 +384,16 @@ export class JMAPFileAccount extends FileSharingAccount {
       let total = sanitize.integer(query.total, null);
       if (total != null ? nodes.length >= total : query.ids.length < pageSize) {
         break;
+      }
+    }
+    if (!parentID && !this.isPersonal) {
+      let readable = new Set(nodes.contents.filter(json => json.myRights?.mayRead != false).map(json => json.id));
+      nodes = new ArrayColl(nodes.contents.filter(json => readable.has(json.id) && !readable.has(json.parentId)));
+      for (let json of nodes) {
+        let hiddenID = sanitize.alphanumdash(json.parentId, null);
+        if (hiddenID) {
+          this.hiddenDirIDs.add(hiddenID);
+        }
       }
     }
     return { nodes, state };
@@ -482,6 +511,186 @@ export class JMAPFileAccount extends FileSharingAccount {
 
   get capability(): Record<string, any> | null {
     return this.jmapAccount.accountCapabilities["urn:ietf:params:jmap:filenode"] ?? null;
+  }
+
+  /** In the account of another user: The files and directories that they shared with us, at our top level.
+   * The share ID is the node ID. */
+  async listSharedWithMe(): Promise<ReceivedShare[]> {
+    if (this.isPersonal) {
+      return [];
+    }
+    await this.readFromDB();
+    if (this.rootDirs.isEmpty) {
+      await this.sync();
+    }
+    let session = this.jmapAccount.session.accounts[this.jmapAccount.accountID];
+    let ownerName = sanitize.label(session.name, "");
+    // <compat for="Stalwart" reason="Doesn't send `principals:owner`. Its account ID is the principal ID.">
+    let ownerID = sanitize.alphanumdash(this.jmapAccount.accountCapabilities["urn:ietf:params:jmap:principals:owner"]?.principalId, this.jmapAccount.accountID);
+    // </compat>
+    let { nodes } = await this.listChildren(null);
+    let shares: ReceivedShare[] = [];
+    for (let json of nodes) {
+      try {
+        let node = await this.applyServerNode(json);
+        if (!node) {
+          continue;
+        }
+        let share = new ReceivedShare(this);
+        share.id = node.nodeID;
+        share.path = node.path;
+        share.name = node.name;
+        share.ownerName = ownerName;
+        share.from = new Sharee();
+        share.from.id = ownerID;
+        share.from.name = ownerName || ownerID;
+        share.isFolder = node instanceof JMAPDirectory;
+        share.canEdit = JMAPFileAccount.canEdit(json.myRights);
+        share.lastMod = node.lastMod;
+        shares.push(share);
+      } catch (ex) {
+        this.dataError(ex);
+      }
+    }
+    return shares;
+  }
+
+  /** JMAP Sharing, RFC 9670. Whether the server has it, we know only after the login. */
+  get disableShare(): false | string {
+    return false;
+  }
+
+  /** `Principal/query` <https://www.rfc-editor.org/rfc/rfc9670.html#section-2.5> */
+  async searchSharees(text: string): Promise<Sharee[]> {
+    let accountID = this.jmapAccount.principalsAccountID;
+    let response = await this.jmapAccount.makeCombinedCall([
+      [
+        "Principal/query", {
+          accountId: accountID,
+          filter: { text: text },
+          limit: this.jmapAccount.maxObjectsInGet,
+        },
+        "query",
+      ], [
+        "Principal/get", {
+          accountId: accountID,
+          "#ids": {
+            resultOf: "query",
+            name: "Principal/query",
+            path: "/ids",
+          },
+          properties: ["type", "name", "description", "email"],
+        },
+        "principals",
+      ],
+    ]);
+    return sanitize.array((response["principals"] as TJMAPGetResponse<TJMAPPrincipal>).list, [])
+      .map(json => JMAPFileAccount.shareeFromJMAP(json))
+      .filter(sharee => sharee);
+  }
+
+  /** From `shareWith` of the node. The share ID is the ID of the principal. */
+  async listShares(item: FileOrDirectory): Promise<Share[]> {
+    let nodeID = JMAPFileAccount.nodeIDOf(item);
+    let response = await this.jmapAccount.makeSingleCall("FileNode/get", {
+      accountId: this.jmapAccount.accountID,
+      ids: [nodeID],
+      properties: ["shareWith"],
+    }) as TJMAPGetResponse<TJMAPFileNode>;
+    let shareWith = Object.entries(response.list.find(json => json.id == nodeID)?.shareWith ?? {})
+      .filter(([principalID, rights]) => sanitize.alphanumdash(principalID, null) && sanitize.boolean(rights?.mayRead, false));
+    if (!shareWith.length) {
+      return [];
+    }
+    let principals = await this.jmapAccount.makeSingleCall("Principal/get", {
+      accountId: this.jmapAccount.principalsAccountID,
+      ids: shareWith.map(([principalID]) => principalID),
+      properties: ["type", "name", "description", "email"],
+    }) as TJMAPGetResponse<TJMAPPrincipal>;
+    let sharees = sanitize.array(principals.list, [])
+      .map(json => JMAPFileAccount.shareeFromJMAP(json))
+      .filter(sharee => sharee);
+    return shareWith.map(([principalID, rights]) => {
+      let sharee = sharees.find(sharee => sharee.id == principalID);
+      if (!sharee) { // e.g. a deleted user, or a resource
+        sharee = new Sharee();
+        sharee.id = principalID;
+        sharee.name = principalID;
+      }
+      return JMAPFileAccount.newShare(item, sharee, JMAPFileAccount.canEdit(rights));
+    });
+  }
+
+  async addShare(item: FileOrDirectory, sharee: Sharee, canEdit: boolean): Promise<Share> {
+    await this.setShareWith(item, sharee, JMAPFileAccount.rights(canEdit));
+    return JMAPFileAccount.newShare(item, sharee, canEdit);
+  }
+
+  async updateShare(share: Share, canEdit: boolean): Promise<Share> {
+    await this.setShareWith(share.item, share.sharee, JMAPFileAccount.rights(canEdit));
+    return JMAPFileAccount.newShare(share.item, share.sharee, canEdit);
+  }
+
+  async removeShare(share: Share): Promise<void> {
+    await this.setShareWith(share.item, share.sharee, null);
+  }
+
+  /** @param rights null: removes the access */
+  protected async setShareWith(item: FileOrDirectory, sharee: Sharee, rights: TJMAPFilesRights | null) {
+    // The ID goes into the patch path, so it must not contain `/` or `~`
+    let principalID = sanitize.alphanumdash(sharee.id);
+    await this.setNodes({
+      update: {
+        [JMAPFileAccount.nodeIDOf(item)]: {
+          ["shareWith/" + principalID]: rights,
+        },
+      },
+    });
+  }
+
+  protected static nodeIDOf(item: FileOrDirectory): string {
+    let nodeID = (item as JMAPFile | JMAPDirectory).nodeID;
+    assert(nodeID, gt`You cannot share ${item.name}`);
+    return nodeID;
+  }
+
+  protected static newShare(item: FileOrDirectory, sharee: Sharee, canEdit: boolean): Share {
+    let share = new Share();
+    share.id = sharee.id;
+    share.item = item;
+    share.sharee = sharee;
+    share.canEdit = canEdit;
+    return share;
+  }
+
+  /** @returns null for rooms and other resources, and for bad IDs */
+  protected static shareeFromJMAP(json: TJMAPPrincipal): Sharee | null {
+    let id = sanitize.alphanumdash(json?.id, null);
+    if (!id || (json.type != "individual" && json.type != "group")) {
+      return null;
+    }
+    let sharee = new Sharee();
+    sharee.id = id;
+    sharee.isGroup = json.type == "group";
+    // Stalwart has the display name in `description`, and the login in `name`
+    sharee.name = sanitize.nonemptylabel(json.description, null) ?? sanitize.nonemptylabel(json.name, id);
+    sharee.detail = sanitize.emailAddress(json.email, "");
+    return sharee;
+  }
+
+  protected static rights(canEdit: boolean): TJMAPFilesRights {
+    return {
+      mayRead: true,
+      mayAddChildren: canEdit,
+      mayRename: canEdit,
+      mayDelete: canEdit,
+      mayModifyContent: canEdit,
+      mayShare: false,
+    };
+  }
+
+  protected static canEdit(rights: TJMAPFilesRights | null | undefined): boolean {
+    return ["mayAddChildren", "mayRename", "mayDelete", "mayModifyContent"].every(right => sanitize.boolean(rights?.[right], false));
   }
 
   findNode(nodeID: string): JMAPFile | JMAPDirectory | null {

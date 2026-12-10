@@ -4,6 +4,8 @@ import { JMAPAccount } from "../../../../logic/Mail/JMAP/JMAPAccount";
 import type { TJMAPSession } from "../../../../logic/Mail/JMAP/TJMAPGeneric";
 
 export const kAccountID = "u1";
+/** The account of another user, who shared some files with us */
+export const kSharedAccountID = "a2";
 
 interface Node {
   "@type": "File" | "Directory" | "SymLink";
@@ -15,6 +17,8 @@ interface Node {
   mediaType?: string;
   modified: string;
   target?: string[];
+  myRights?: Record<string, any>;
+  shareWith?: Record<string, any> | null;
 }
 
 export class FakeFileNodeServer {
@@ -33,6 +37,10 @@ export class FakeFileNodeServer {
   beforeSet: (() => void) | null = null;
   /** Called with the response of each method call, to simulate a buggy or hostile server */
   changeResponse: ((method: string, args: Record<string, any>, response: Record<string, any>) => void) | null = null;
+  /** The users and groups on the server, for `Principal/query` and `Principal/get` */
+  principals: Record<string, any>[] = [];
+  /** Nodes that the user can't see at all, like the parents of shared nodes on Stalwart */
+  hidden = new Set<string>();
   protected nextID = 1;
 
   session(): TJMAPSession {
@@ -71,8 +79,14 @@ export class FakeFileNodeServer {
           isReadOnly: false,
           accountCapabilities: { "urn:ietf:params:jmap:filenode": filenode },
         },
+        [kSharedAccountID]: {
+          name: "bob@example.com",
+          isPersonal: false,
+          isReadOnly: false,
+          accountCapabilities: { "urn:ietf:params:jmap:filenode": filenode },
+        },
       },
-      primaryAccounts: { "urn:ietf:params:jmap:filenode": kAccountID },
+      primaryAccounts: { "urn:ietf:params:jmap:filenode": kAccountID, "urn:ietf:params:jmap:principals": kAccountID },
       username: "alice@example.com",
       state: "s1",
     } as TJMAPSession;
@@ -217,12 +231,29 @@ export class FakeFileNodeServer {
   }
 
   protected call(method: string, args: Record<string, any>): Record<string, any> {
+    if (method == "Principal/query") {
+      let text = args.filter?.text ?? "";
+      let ids = this.principals
+        .filter(principal => [principal.name, principal.description, principal.email].some(value => typeof value == "string" && value.includes(text)))
+        .map(principal => principal.id);
+      return { accountId: kAccountID, queryState: "p1", position: 0, ids, canCalculateChanges: false };
+    }
+    if (method == "Principal/get") {
+      let ids: string[] = args.ids ?? this.principals.map(principal => principal.id);
+      return {
+        accountId: kAccountID,
+        state: "p1",
+        list: this.principals.filter(principal => ids.includes(principal.id)),
+        notFound: ids.filter(id => !this.principals.some(principal => principal.id == id)),
+      };
+    }
+    let visible = (id: string) => this.nodes.has(id) && !this.hidden.has(id);
     if (method == "FileNode/get") {
-      let ids: string[] = args.ids ?? [...this.nodes.keys()];
-      let list = ids.filter(id => this.nodes.has(id)).map(id => this.nodes.get(id));
+      let ids: string[] = args.ids ?? [...this.nodes.keys()].filter(visible);
+      let list = ids.filter(visible).map(id => this.nodes.get(id));
       if (args.fetchParents) {
         for (let node of [...list]) {
-          for (let parent = this.nodes.get(node.parentId); parent && !list.includes(parent); parent = this.nodes.get(parent.parentId)) {
+          for (let parent = this.nodes.get(node.parentId); parent && visible(parent.id) && !list.includes(parent); parent = this.nodes.get(parent.parentId)) {
             list.push(parent);
           }
         }
@@ -231,12 +262,13 @@ export class FakeFileNodeServer {
         accountId: kAccountID,
         state: "s" + this.state,
         list: list.map(node => this.toWire(node)),
-        notFound: ids.filter(id => !this.nodes.has(id)),
+        notFound: ids.filter(id => !visible(id)),
       };
     }
     if (method == "FileNode/query") {
       let all = [...this.nodes.values()]
-        .filter(node => args.filter?.isTopLevel ? node.parentId == null : node.parentId == args.filter?.parentId)
+        .filter(node => visible(node.id))
+        .filter(node => !args.filter || (args.filter.isTopLevel ? node.parentId == null : node.parentId == args.filter.parentId))
         .map(node => node.id);
       let position = args.position ?? 0;
       let ids = all.slice(position, position + (args.limit ?? all.length));
@@ -309,6 +341,20 @@ export class FakeFileNodeServer {
         continue;
       }
       let patch = this.fromWire(json);
+      for (let [path, value] of Object.entries(patch).filter(([path]) => path.includes("/"))) { // RFC 8620 patch, one level
+        let [property, key, ...rest] = path.split("/");
+        if (rest.length) {
+          throw new Error("invalidPatch: " + path);
+        }
+        let map = { ...(this.nodes.get(id) as any)[property] };
+        if (value == null) {
+          delete map[key];
+        } else {
+          map[key] = value;
+        }
+        delete (patch as any)[path];
+        (patch as any)[property] = map;
+      }
       let node = { ...this.nodes.get(id), ...patch };
       let existing = this.find(node.name, node.parentId);
       if (existing && existing.id != id) {

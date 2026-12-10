@@ -35,6 +35,10 @@ export class JMAPDirectory extends Directory {
     this.canDelete = sanitize.boolean(json.myRights?.mayDelete, true);
   }
 
+  get disableShare(): false | string {
+    return this.nodeID ? this.account.disableShare : super.disableShare;
+  }
+
   async listContents() {
     let lock = await this.listLock.lock();
     try {
