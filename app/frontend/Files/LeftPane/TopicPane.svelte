@@ -17,6 +17,11 @@
   export let listFiles: Collection<File>;
   export let listDirs: Collection<Directory>;
 
+  /** Updated step by step, so that the previews of the files that stay don't load again */
+  let files = new ArrayColl<File>();
+  listFiles = files;
+  listDirs = new ArrayColl<Directory>();
+
   $: topicLinks = $selectedTopic?.links;
   $: $topicLinks, catchErrors(() => showTopic($selectedTopic));
   let lastTopic: Topic;
@@ -27,7 +32,7 @@
     if (lastTopic != topic) { // User already clicked elsewhere.
       return;
     }
-    listFiles = items.filterOnce(item => item instanceof File) as Collection<File>;
+    files.replaceAll(items.contents.filter(item => item instanceof File) as File[]);
     listDirs = items.filterOnce(item => item instanceof Directory) as Collection<Directory>;
   }
 </script>
