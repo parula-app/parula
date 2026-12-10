@@ -22,6 +22,7 @@
     <ViewSwitcher />
   {:else if activeTab == SearchView.Topic}
     <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
+    <TopicLinkTargets type={TopicLinkType.EMail} bind:targets={searchMessages} />
     <ViewSwitcher />
   {:else if activeTab == SearchView.Search}
     <SearchPane bind:searchMessages on:clear={endSearchMode} />
@@ -52,7 +53,6 @@
   import { selectedPerson } from "../../Contacts/Person/Selected";
   import { PersonUID } from "../../../logic/Abstract/PersonUID";
   import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
-  import { TopicLinkTargets } from "../../../logic/Topic/TopicLinkTargets";
   import { selectedTopic } from "../../Topic/selected";
   import { hasTopicApp } from "../../Topic/TopicMustangApp";
   import { globalSearchTerm } from "../../AppsBar/selectedApp";
@@ -67,6 +67,7 @@
   import SearchPane from "../Search/SearchPane.svelte";
   import PersonsList from "../../Contacts/Person/PersonsList.svelte";
   import TopicGraphOrTOC from "../../Topic/Graph/TopicGraphOrTOC.svelte";
+  import TopicLinkTargets from "../../Topic/TopicLinkTargets.svelte";
   import GetMailButton from "./GetMailButton.svelte";
   import Button from '../../Shared/Button.svelte';
   import WriteButton from "./WriteButton.svelte";
@@ -125,16 +126,6 @@
       return;
     }
     searchMessages = messages;
-  }
-
-  let topicEMails = new TopicLinkTargets<EMail>(TopicLinkType.EMail);
-  $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, activeTab == SearchView.Topic && catchErrors(showTopic);
-  async function showTopic() {
-    await topicEMails.load($selectedTopic);
-    if (activeTab == SearchView.Topic) { // The user didn't go to another view meanwhile
-      searchMessages = topicEMails;
-    }
   }
 
   function onFolderSettings(folder: Folder) {
