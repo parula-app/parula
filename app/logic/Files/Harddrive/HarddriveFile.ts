@@ -38,6 +38,15 @@ export class HarddriveFile extends File {
     await appGlobal.remoteApp.fs.writeFile(this.path, contents, { mode: 0o600 });
   }
 
+  async saveContents(contents: Blob, lastMod = new Date()) {
+    this.clearURL();
+    this.contents = contents;
+    await appGlobal.remoteApp.fs.writeFile(this.path, new Uint8Array(await contents.arrayBuffer()), { mode: 0o600 });
+    await appGlobal.remoteApp.fs.utimes(this.path, new Date(), lastMod); // access time, last mod
+    this.size = contents.size;
+    this.lastMod = lastMod;
+  }
+
   async renameOnServer(newName: string) {
     await this.parent.renameChild(this, newName);
   }
