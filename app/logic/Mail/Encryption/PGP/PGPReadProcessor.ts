@@ -148,7 +148,9 @@ export class PGPReadProcessor extends EMailProcessor {
     } else if (signer) { // else keep a signature that parseMIME() found inside
       email.rememberSigner(signer);
     }
-    await email.saveCompleteMessage();
+    if (email.isInMyAccounts) {
+      await email.saveCompleteMessage();
+    }
   }
 
   async getPrivateKeysForIdentity(identity: MailIdentity): Promise<Collection<OpenPGP.PrivateKey>> {
@@ -180,11 +182,12 @@ export class PGPReadProcessor extends EMailProcessor {
           continue;
         }
         // Not the secret key: The key that signed is saved with the message and the sender
-        keys.add(await privateKey.publicKey());
+        keys.add(privateKey.publicKey());
       }
     } else if (email && keys.isEmpty) {
       let publicKey = await readAutoCryptKeys(email);
-      if (publicKey) {
+      // Anybody can send this header, so not if the contact has a key that is trusted more, e.g. an S/MIME certificate
+      if (publicKey && (!person || mayUseKeyOf(person, publicKey))) {
         keys.add(publicKey);
       }
     }

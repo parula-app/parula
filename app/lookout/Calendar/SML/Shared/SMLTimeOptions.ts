@@ -1,4 +1,4 @@
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import type { TSMLMeetingTimeVote, TSMLMeetingTimePreference } from "../../../../logic/Mail/SML/TSML";
 import { getDateTimeLocale } from "../../../../l10n/l10n";
 
@@ -30,9 +30,9 @@ export function pollOptionEnd(start: Date, durationMinutes: number): Date {
   return new Date(start.getTime() + durationMinutes * 60000);
 }
 
-export function pollOptionConflicts(start: Date, durationMinutes: number, events: Iterable<Event>): Event[] {
+export function pollOptionConflicts(start: Date, durationMinutes: number, events: Iterable<CalEvent>): CalEvent[] {
   let end = pollOptionEnd(start, durationMinutes);
-  let found: Event[] = [];
+  let found: CalEvent[] = [];
   for (let event of events) {
     if (event.allDay || event.isCancelled || !event.startTime || !event.endTime) {
       continue;

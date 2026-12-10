@@ -121,7 +121,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import DateInput from "./DateInput.svelte";
   import TimeInput from "./TimeInput.svelte";
   import DurationUnit from "./DurationUnit.svelte";
@@ -136,7 +136,7 @@
   import { myTimezone, isSameTimezone } from "../../../logic/util/date";
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: showTimezone = !isSameTimezone($event.timezone, $event.startTime);
   $: $event.endTime, checkEndTime();

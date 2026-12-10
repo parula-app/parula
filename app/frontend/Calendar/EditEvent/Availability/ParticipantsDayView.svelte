@@ -59,7 +59,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../../logic/Calendar/Event";
   import type { Participant } from "../../../../logic/Calendar/Participant";
   import type { AvailabilityStatus, FreeBusy } from "../../../../logic/Calendar/FreeBusy";
   import type { FreeBusyEvent } from "../../../../logic/Calendar/FreeBusyEvent";
@@ -78,7 +78,7 @@
 
   /** The meeting. Clicking a time moves it there.
    * in/out */
-  export let event: Event;
+  export let event: CalEvent;
   /** How many hours fit into the visible height */
   export let showHours = 5;
 
@@ -106,13 +106,13 @@
 
   /** The appointments of the participants are in no calendar,
    * so they are shown as overlay and not as events, which the user could open. */
-  let noEvents = new ArrayColl<Event>();
-  let appointmentEvents = new Map<Participant, ArrayColl<Event>>();
+  let noEvents = new ArrayColl<CalEvent>();
+  let appointmentEvents = new Map<Participant, ArrayColl<CalEvent>>();
   let freeBusy: FreeBusy | null = null;
   $: freeBusy, setAppointments();
   function setAppointments() {
     appointmentEvents = new Map((freeBusy?.rows ?? []).map(row =>
-      [row.participant, new ArrayColl<Event>(row.appointments ?? [])]));
+      [row.participant, new ArrayColl<CalEvent>(row.appointments ?? [])]));
   }
 
   function statusLabel(status: AvailabilityStatus): string {

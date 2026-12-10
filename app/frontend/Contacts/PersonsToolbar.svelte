@@ -1,23 +1,47 @@
 <hbox class="persons-toolbar window-drag">
-  <vbox class="dropdown">
-    <AccountDropDown
-      bind:selectedAccount={selectedAddressbook}
-      accounts={appGlobal.addressbooks}
-      showAllOption={true}
-      filterByWorkspace={true}
-      icon={AddressbookIcon}
-      iconSize="20px"
-      />
-  </vbox>
-  <hbox flex />
+  {#if $hasTopicApp && !appGlobal.isMobile} <!-- `PersonsM` has no topic view -->
+    <IslandSwitcher faint={$selectedContactsView == ContactsView.Addressbooks}>
+      <Button
+        label={$t`Address books`}
+        icon={AddressbookIcon}
+        iconOnly
+        onClick={() => $selectedContactsView = ContactsView.Addressbooks}
+        selected={$selectedContactsView == ContactsView.Addressbooks}
+        />
+      <Button
+        label={$t`Topic`}
+        icon={TopicIcon}
+        iconOnly={$selectedContactsView != ContactsView.Topic}
+        onClick={() => $selectedContactsView = ContactsView.Topic}
+        selected={$selectedContactsView == ContactsView.Topic}
+        />
+    </IslandSwitcher>
+  {/if}
+  {#if $selectedContactsView == ContactsView.Topic}
+    <TopicDropDown bind:selectedTopic={$selectedTopic} />
+  {:else}
+    <vbox class="dropdown">
+      <AccountDropDown
+        bind:selectedAccount={selectedAddressbook}
+        accounts={appGlobal.addressbooks}
+        showAllOption={true}
+        filterByWorkspace={true}
+        icon={AddressbookIcon}
+        iconSize="20px"
+        />
+    </vbox>
+    <hbox flex />
+  {/if}
   <hbox class="buttons">
-    <RoundButton
-      label={$t`Sync from server`}
-      icon={SyncIcon}
-      iconSize="12px" padding="4px" classes="sync small" border={false}
-      onClick={sync}
-      disabled={!$selectedAddressbook?.canSync}
-      />
+    {#if $selectedContactsView != ContactsView.Topic} <!-- It syncs the address book of the dropdown -->
+      <RoundButton
+        label={$t`Sync from server`}
+        icon={SyncIcon}
+        iconSize="12px" padding="4px" classes="sync small" border={false}
+        onClick={sync}
+        disabled={!$selectedAddressbook?.canSync}
+        />
+    {/if}
     <RoundButton
       label={$t`New contact`}
       icon={NewContactIcon}
@@ -28,21 +52,36 @@
 </hbox>
 {#if $newPerson}
   <hbox class="new-person" class:selected={$selectedPerson == $newPerson}>
-    <PersonLine person={$newPerson} {pictureSize}>
+    <PersonLine person={$newPerson} {pictureSize} placeholder={$t`New contact`}
+      on:click={() => $selectedPerson = $newPerson}>
       <SparklesIcon size={pictureSize} slot="icon" />
     </PersonLine>
+    <Button
+      label={$t`Cancel`}
+      icon={CancelIcon}
+      iconOnly plain
+      onClick={discardNewPerson}
+      />
   </hbox>
 {/if}
 
 <script lang="ts">
   import type { Person } from "../../logic/Abstract/Person";
-  import { newPerson, selectedPerson } from "./Person/Selected";
+  import { ContactsView, newPerson, selectedContactsView, selectedPerson } from "./Person/Selected";
+  import { selectedTopic } from "../Topic/selected";
+  import { discardNewPerson } from "./open";
   import type { Addressbook } from "../../logic/Contacts/Addressbook";
   import { appGlobal } from "../../logic/app";
   import PersonLine from "./Person/PersonLine.svelte";
   import AccountDropDown from "../Shared/AccountDropDown.svelte";
+  import TopicDropDown from "../Topic/TopicDropDown.svelte";
+  import TopicIcon from "../Topic/TopicIcon.svelte";
+  import { hasTopicApp } from "../Topic/TopicMustangApp";
+  import IslandSwitcher from "../Shared/IslandSwitcher.svelte";
   import RoundButton from "../Shared/RoundButton.svelte";
+  import Button from "../Shared/Button.svelte";
   import NewContactIcon from "lucide-svelte/icons/plus";
+  import CancelIcon from "lucide-svelte/icons/x";
   import SyncIcon from "lucide-svelte/icons/refresh-cw";
   import AddressbookIcon from "lucide-svelte/icons/book-user";
   import SparklesIcon from "lucide-svelte/icons/sparkles";
@@ -56,6 +95,8 @@
   export let selectedAddressbook: Addressbook;
 
   let pictureSize = appGlobal.isMobile ? 32 : 20;
+
+  $: if (!$hasTopicApp && $selectedContactsView == ContactsView.Topic) { $selectedContactsView = ContactsView.Addressbooks; }
 
   function addPerson() {
     let addressbook = selectedAddressbook ?? appGlobal.addressbooks.first;
@@ -82,17 +123,24 @@
 <style>
   .persons-toolbar {
     margin: 10px 12px 10px 16px;
-    align-items: end;
+    align-items: center;
+  }
+  .persons-toolbar :global(.island) {
+    margin-inline-end: 8px;
   }
   .dropdown {
     margin-block: auto; /* v-center */
     margin-inline-start: 4px;
+    min-width: 0; /* A long name gets cut, not the buttons at the right */
+  }
+  .dropdown :global(select) {
+    min-width: 0;
   }
   .dropdown :global(.icon) {
     margin-inline-end: 4px;
   }
   .buttons {
-    align-items: end;
+    align-items: center;
   }
   .buttons :global(.button) {
     margin-left: 6px;

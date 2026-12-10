@@ -1,5 +1,5 @@
 import type { Calendar } from "./Calendar";
-import type { Event } from "./Event";
+import type { CalEvent } from "./Event";
 import type { Participant } from "./Participant";
 import { FreeBusyEvent, FreeBusyStatus } from "./FreeBusyEvent";
 import type { TimeInterval } from "../util/date";
@@ -62,7 +62,7 @@ export class FreeBusy {
    * @param meeting The meeting that we organize
    * @param myEvents The events of all our calendars
    */
-  withMyEvents(meeting: Event, myEvents: Collection<Event>, from: Date, to: Date): FreeBusy {
+  withMyEvents(meeting: CalEvent, myEvents: Collection<CalEvent>, from: Date, to: Date): FreeBusy {
     let me = meeting.isOutgoingMeeting ? meeting.organizer : null;
     if (!me) {
       return this;

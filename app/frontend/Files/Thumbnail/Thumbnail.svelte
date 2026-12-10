@@ -1,5 +1,5 @@
 {#if !$file.isDownloaded}
-  <FileIcon {ext} localFilePath={$file.path} {size} />
+  <FileIcon {ext} localFilePath={$file.filepathLocal} {size} />
 {:else if $file.url && kHTMLExt.includes(ext)}
   <HTMLThumbnail {file} {preview} />
 {:else if $file.url && kPDFExt.includes(ext)}
@@ -13,7 +13,7 @@
 {:else if $file.url && kImageExt.includes(ext)}
   <ImageThumbnail {file} {preview} />
 {:else}
-  <FileIcon {ext} localFilePath={$file.path} {size} />
+  <FileIcon {ext} localFilePath={$file.filepathLocal} {size} />
 {/if}
 
 <script lang="ts">

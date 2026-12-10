@@ -1,7 +1,7 @@
 {#if showSummary && isSeriesMaster}
   <span class="row-label">{$t`Recurrence *=> Repetition of the event`}</span>
   <vbox class="recurrence-summary">
-    <span>{summary}</span>
+    <span class="value">{summary}</span>
     {#if !readOnly}
       <button class="link-button" on:click={onEditRecurrence}>
         <RecurrenceIcon size={14} /> {$t`Edit Recurrence`}
@@ -45,7 +45,7 @@
 
 <script lang="ts">
   import Checkbox from "../../Shared/Form/Checkbox.svelte";
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { EventEditFlow } from "./EventEditFlow";
   import { EventTimeEditor } from "./EventTimeEditor";
   import { startTimeOptions, endTimeOptions } from "./TimeOptions";
@@ -56,7 +56,7 @@
   import TimezoneIcon from "lucide-svelte/icons/globe";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let editor: EventTimeEditor;
   export let flow: EventEditFlow = null;
   export let readOnly = false;

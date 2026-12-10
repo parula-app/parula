@@ -55,13 +55,13 @@
 </div>
 
 <script lang="ts" context="module">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Calendar } from "../../../logic/Calendar/Calendar";
   import type { Collection } from "svelte-collections";
 
   export interface CalendarColumnGroup {
     calendar: Calendar | null;
-    events: Collection<Event>;
+    events: Collection<CalEvent>;
   }
 </script>
 
@@ -129,12 +129,12 @@
     groupEvents.forEach(group => group.inRange.replaceAll(group.events.contents.filter(isInRange)));
   }
 
-  function isInRange(event: Event): boolean {
+  function isInRange(event: CalEvent): boolean {
     return event.startTime < range.end && event.endTime > range.start;
   }
 
   // <copied to="../DisplayEvent/EventInDayView.ts">
-  function isInAllDayArea(event: Event): boolean {
+  function isInAllDayArea(event: CalEvent): boolean {
     return event.allDay || event.endTime.getTime() - event.startTime.getTime() >= k1DayMS;
   }
   // </copied>

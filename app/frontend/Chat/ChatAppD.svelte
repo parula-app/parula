@@ -32,7 +32,9 @@
   import { ChatPersonUID } from "../../logic/Chat/ChatPersonUID";
   import { ChatMessage } from "../../logic/Chat/ChatMessage";
   import { ChatRoomEvent } from "../../logic/Chat/RoomEvent";
-  import { selectedAccount, selectedRoom } from "./selected";
+  import { ChatView, selectedAccount, selectedChatView, selectedRoom } from "./selected";
+  import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
+  import { selectedTopic } from "../Topic/selected";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { selectedPerson } from "../Contacts/Person/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -46,10 +48,11 @@
   import RoomList from "./RoomList.svelte";
   import Splitter from "../Shared/Splitter.svelte";
   import { catchErrors } from "../Util/error";
-  import { mergeColls } from "svelte-collections";
+  import { ArrayColl, mergeColls } from "svelte-collections";
 
   $: accounts = appGlobal.chatAccounts.filterObservable(acc => acc.workspace == $selectedWorkspace || !$selectedWorkspace);
-  $: rooms = $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
+  $: rooms = $selectedChatView == ChatView.Topic ? ($selectedTopic?.linkTargetsObservable(TopicLinkType.ChatMessage) ?? new ArrayColl()).map(message => (message as ChatMessage).room).filterObservable(room => !!room).unique()
+    : $selectedAccount ? $selectedAccount.rooms : mergeColls(accounts.map(a => a.rooms));
   $: messages = $globalSearchTerm
     ? $selectedRoom?.messages.filterObservable(msg => msg.text?.toLowerCase().includes($globalSearchTerm))
     : $selectedRoom?.messages;

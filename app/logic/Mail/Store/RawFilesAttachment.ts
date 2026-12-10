@@ -6,11 +6,13 @@ import { ChatMessage } from "../../Chat/ChatMessage";
 import { ChatPersonUID } from "../../Chat/ChatPersonUID";
 import { SQLChatMessage } from "../../Chat/SQL/SQLChatMessage";
 import { SQLEMail } from "../SQL/SQLEMail";
+import { FileOrDirectory } from "../../Files/FileOrDirectory";
 import { getFilesDir } from "../../util/backend-wrapper";
 import { appGlobal } from "../../app";
 import { PromiseAllDone } from "../../util/flow/PromiseAllDone";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
-import { fileExtensionForMIMEType, NotReached } from "../../util/util";
+import { NotReached } from "../../util/util";
+import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 
 let filesDir: string = null;
 
@@ -130,16 +132,22 @@ export class RawFilesAttachment implements MailContentStorage {
     let fileparts = attachment.filename.split(".");
     let ext = fileparts.length > 1 ? fileparts.pop() : fileExtensionForMIMEType(attachment.mimeType);
     let filename = fileparts.join(".").substring(0, 40) + "-" + id + "." + ext;
-    return `${dir}/${sanitize.filename(filename, "unknownAttachment")}`;
+    let filepath = `${dir}/${sanitize.filename(filename, "unknownAttachment")}`;
+    await FileOrDirectory.assertInFolder(filepath, dir);
+    return filepath;
   }
 
   async getDirPath(message: MessageWithAttachments): Promise<string> {
     filesDir ??= await getFilesDir();
     if (message instanceof EMail) {
-      return `${filesDir}/files/email/${sanitize.filename(message.from?.emailAddress?.replace("@", "-").substring(0, 30), "unknownPerson")}/${message.dbID}-${sanitize.filename(message.baseSubject.substring(0, 30), "unknownSubject")}`;
+      let dir = `${filesDir}/files/email/${sanitize.filename(message.from?.emailAddress?.replace("@", "-").substring(0, 30), "unknownPerson")}/${message.dbID}-${sanitize.filename(message.baseSubject.substring(0, 30), "unknownSubject")}`;
+      await FileOrDirectory.assertInFolder(dir, `${filesDir}/files/email`); // Sender and subject come from the mail
+      return dir;
     } else if (message instanceof ChatMessage) {
       let chatID = (message.contact instanceof ChatPersonUID ? message.contact : message.from).chatID;
-      return `${filesDir}/files/chat/${sanitize.filename(chatID?.replace("@", "-").substring(0, 30), "unknownPerson")}/${message.dbID}`;
+      let dir = `${filesDir}/files/chat/${sanitize.filename(chatID?.replace("@", "-").substring(0, 30), "unknownPerson")}/${message.dbID}`;
+      await FileOrDirectory.assertInFolder(dir, `${filesDir}/files/chat`); // The chat ID comes from the server
+      return dir;
     } else {
       throw new NotReached();
     }

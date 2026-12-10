@@ -1,4 +1,4 @@
-import { Event } from "../Event";
+import { CalEvent } from "../Event";
 import type { CalDAVCalendar } from "./CalDAVCalendar";
 import { convertICalToEvent, convertICalContainerToEvent, parseDate } from "../ICal/ICalToEvent";
 import { ICalParser } from "../ICal/ICalParser";
@@ -10,7 +10,7 @@ import { gt } from "../../../l10n/l10n";
 import type { ArrayColl } from "svelte-collections";
 import type { DAVObject } from "tsdav";
 
-export class CalDAVEvent extends Event {
+export class CalDAVEvent extends CalEvent {
   declare calendar: CalDAVCalendar;
   declare parentEvent: CalDAVEvent;
   declare readonly exceptions: ArrayColl<CalDAVEvent>;

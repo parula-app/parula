@@ -61,6 +61,12 @@ const oids = {
   "1.2.840.113549.1.9.14": "extensionRequest",
   "1.2.840.113549.1.9.15": "smimeCapabilities",
   "1.2.840.113549.1.9.16.1.23": "authEnvelopedData",
+  "1.2.840.113549.1.9.16.2.11": "encrypKeyPref",
+  "1.2.840.113549.1.9.16.3.28": "hkdfWithSHA256",
+  "1.2.840.113549.1.9.16.3.29": "hkdfWithSHA384",
+  "1.2.840.113549.1.9.16.3.30": "hkdfWithSHA512",
+  "1.2.840.113549.1.9.16.13.3": "oriKEM",
+  "1.2.840.113549.1.9.21": "localKeyId",
   "1.2.840.113549.1.9.22.1": "x509Certificate",
   "1.2.840.113549.1.12.1.1": "pbeWithSHAAnd128BitRC4",
   "1.2.840.113549.1.12.1.2": "pbeWithSHAAnd40BitRC4",
@@ -79,11 +85,44 @@ const oids = {
   "1.2.840.113549.2.10": "hmacWithSHA384",
   "1.2.840.113549.2.11": "hmacWithSHA512",
   "1.2.840.113549.3.7": "desEDE3CBC",
+  "1.3.6.1.4.1.22112.2.1": "statementOfPossession",
   "1.3.6.1.5.5.7.1.1": "authorityInfoAccess",
   "1.3.6.1.5.5.7.3.4": "emailProtection",
+  "1.3.6.1.5.5.7.6.37": "MLDSA44-RSA2048-PSS-SHA256",
+  "1.3.6.1.5.5.7.6.38": "MLDSA44-RSA2048-PKCS15-SHA256",
+  "1.3.6.1.5.5.7.6.39": "MLDSA44-Ed25519-SHA512",
+  "1.3.6.1.5.5.7.6.40": "MLDSA44-ECDSA-P256-SHA256",
+  "1.3.6.1.5.5.7.6.41": "MLDSA65-RSA3072-PSS-SHA512",
+  "1.3.6.1.5.5.7.6.42": "MLDSA65-RSA3072-PKCS15-SHA512",
+  "1.3.6.1.5.5.7.6.43": "MLDSA65-RSA4096-PSS-SHA512",
+  "1.3.6.1.5.5.7.6.44": "MLDSA65-RSA4096-PKCS15-SHA512",
+  "1.3.6.1.5.5.7.6.45": "MLDSA65-ECDSA-P256-SHA512",
+  "1.3.6.1.5.5.7.6.46": "MLDSA65-ECDSA-P384-SHA512",
+  "1.3.6.1.5.5.7.6.47": "MLDSA65-ECDSA-brainpoolP256r1-SHA512",
+  "1.3.6.1.5.5.7.6.48": "MLDSA65-Ed25519-SHA512",
+  "1.3.6.1.5.5.7.6.49": "MLDSA87-ECDSA-P384-SHA512",
+  "1.3.6.1.5.5.7.6.50": "MLDSA87-ECDSA-brainpoolP384r1-SHA512",
+  "1.3.6.1.5.5.7.6.51": "MLDSA87-Ed448-SHAKE256",
+  "1.3.6.1.5.5.7.6.52": "MLDSA87-RSA3072-PSS-SHA512",
+  "1.3.6.1.5.5.7.6.53": "MLDSA87-RSA4096-PSS-SHA512",
+  "1.3.6.1.5.5.7.6.54": "MLDSA87-ECDSA-P521-SHA512",
+  "1.3.6.1.5.5.7.6.55": "MLKEM768-RSA2048-SHA3-256",
+  "1.3.6.1.5.5.7.6.56": "MLKEM768-RSA3072-SHA3-256",
+  "1.3.6.1.5.5.7.6.57": "MLKEM768-RSA4096-SHA3-256",
+  "1.3.6.1.5.5.7.6.58": "MLKEM768-X25519-SHA3-256",
+  "1.3.6.1.5.5.7.6.59": "MLKEM768-ECDH-P256-SHA3-256",
+  "1.3.6.1.5.5.7.6.60": "MLKEM768-ECDH-P384-SHA3-256",
+  "1.3.6.1.5.5.7.6.61": "MLKEM768-ECDH-brainpoolP256r1-SHA3-256",
+  "1.3.6.1.5.5.7.6.62": "MLKEM1024-RSA3072-SHA3-256",
+  "1.3.6.1.5.5.7.6.63": "MLKEM1024-ECDH-P384-SHA3-256",
+  "1.3.6.1.5.5.7.6.64": "MLKEM1024-ECDH-brainpoolP384r1-SHA3-256",
+  "1.3.6.1.5.5.7.6.65": "MLKEM1024-X448-SHA3-256",
+  "1.3.6.1.5.5.7.6.66": "MLKEM1024-ECDH-P521-SHA3-256",
   "1.3.6.1.5.5.7.48.2": "caIssuers",
   //"1.3.6.1.5.5.8.1.2": "hmacWithSHA1",
   "1.3.14.3.2.26": "sha1",
+  "1.3.36.3.3.2.8.1.1.7": "brainpoolP256r1",
+  "1.3.36.3.3.2.8.1.1.11": "brainpoolP384r1",
   "1.3.132.0.34": "secp384r1",
   "1.3.132.0.35": "secp521r1",
   "2.1.0.1.1": "printstr",
@@ -102,14 +141,24 @@ const oids = {
   "2.5.29.37": "extKeyUsage",
   "2.5.29.37.0": "anyExtendedKeyUsage",
   "2.16.840.1.101.3.4.1.2": "aes128cbc",
+  "2.16.840.1.101.3.4.1.5": "aes128wrap",
   "2.16.840.1.101.3.4.1.6": "aes128gcm",
   "2.16.840.1.101.3.4.1.22": "aes192cbc",
+  "2.16.840.1.101.3.4.1.25": "aes192wrap",
   "2.16.840.1.101.3.4.1.26": "aes192gcm",
   "2.16.840.1.101.3.4.1.42": "aes256cbc",
+  "2.16.840.1.101.3.4.1.45": "aes256wrap",
   "2.16.840.1.101.3.4.1.46": "aes256gcm",
   "2.16.840.1.101.3.4.2.1": "sha256",
   "2.16.840.1.101.3.4.2.2": "sha384",
   "2.16.840.1.101.3.4.2.3": "sha512",
+  "2.16.840.1.101.3.4.2.12": "shake256",
+  "2.16.840.1.101.3.4.3.17": "mlDsa44",
+  "2.16.840.1.101.3.4.3.18": "mlDsa65",
+  "2.16.840.1.101.3.4.3.19": "mlDsa87",
+  "2.16.840.1.101.3.4.4.1": "mlKem512",
+  "2.16.840.1.101.3.4.4.2": "mlKem768",
+  "2.16.840.1.101.3.4.4.3": "mlKem1024",
 };
 
 export type WebCryptoAlgorithm = "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512";
@@ -143,6 +192,20 @@ export const NamedCurve: Record<string, number> = {
   secp256r1: 256,
   secp384r1: 384,
   secp521r1: 521,
+}
+
+/** The size in bits of the key of an AES key wrap algorithm. RFC 3565 */
+export const KeyWrapAlgorithm: Record<string, number> = {
+  aes128wrap: 128,
+  aes192wrap: 192,
+  aes256wrap: 256,
+}
+
+/** Extracts the WebCrypto hash algorithm of the key derivation of a `KEMRecipientInfo`. RFC 8619 */
+export const HKDFAlgorithm: Record<string, WebCryptoAlgorithm> = {
+  hkdfWithSHA256: "SHA-256",
+  hkdfWithSHA384: "SHA-384",
+  hkdfWithSHA512: "SHA-512",
 }
 
 /** Extracts the WebCrypto hash algorithm used by a key derivation algorithm. */
@@ -181,6 +244,11 @@ export const GeneralTime = define<number>("GeneralTime", function() {
 
 export const UTCTime = define<number>("UTCTime", function() {
   this.utctime();
+});
+
+/** UTCTime through 2049, GeneralizedTime after, e.g. the signing time, RFC 5652 section 11.3 */
+export const Time = define<{ type: "utctime" | "gentime", value: number }>("Time", function() {
+  this.choice({ utctime: this.utctime(), gentime: this.gentime() });
 });
 
 /** An algorithm */
@@ -259,6 +327,34 @@ export const ECDSASigValue = define<ECDSASigValue>("ECDSASigValue", function() {
     this.key("r").int(),
     this.key("s").int(),
   );
+});
+
+/** An EC private key, inside the `PrivateKeyInfo`. RFC 5915 section 3 */
+export interface ECPrivateKey {
+  version: bigint;
+  privateKey: Uint8Array;
+  parameters?: Uint8Array;
+  publicKey?: BitString;
+}
+export const ECPrivateKey = define<ECPrivateKey>("ECPrivateKey", function() {
+  this.seq().obj(
+    this.key("version").int(),
+    this.key("privateKey").octstr(),
+    this.key("parameters").optional().explicit(0).use(Any),
+    this.key("publicKey").optional().explicit(1).bitstr(),
+  );
+});
+
+/** An ML-KEM or ML-DSA private key, inside the `PrivateKeyInfo`, in one of 3 forms. RFC 9935 section 6, RFC 9881 section 6 */
+export const MLPrivateKey = define("MLPrivateKey", function() {
+  this.choice({
+    seed: this.implicit(0).octstr(),
+    expandedKey: this.octstr(),
+    both: this.seq().obj(
+      this.key("seed").octstr(),
+      this.key("expandedKey").octstr(),
+    ),
+  });
 });
 
 /** A certificate extension */
@@ -422,7 +518,12 @@ export const RSAPrivateKey = define<RSAPrivateKey>("RSAPrivateKey", function() {
   );
 });
 
-export const PrivateKeyInfo = define("PrivateKeyInfo", function() {
+export interface PrivateKeyInfo {
+  version: bigint;
+  privateKeyAlgorithm: AlgorithmIdentifier;
+  privateKey: Uint8Array;
+}
+export const PrivateKeyInfo = define<PrivateKeyInfo>("PrivateKeyInfo", function() {
   this.seq().obj(
     this.key("version").int(),
     this.key("privateKeyAlgorithm").use(AlgorithmIdentifier),
@@ -476,25 +577,72 @@ export const RSAESOAEPParams = define("RSAESOAEPParams", function() {
   );
 });
 
+const IssuerAndSerialNumber = define("IssuerAndSerialNumber", function() {
+  this.seq().obj(
+    this.key("issuer").seqof(AttributeValue),
+    this.key("serialNumber").int(),
+  );
+});
+
+const RecipientIdentifier = define("RecipientIdentifier", function() {
+  this.choice({
+    issuerAndSerialNumber: this.use(IssuerAndSerialNumber),
+    subjectKeyIdentifier: this.implicit(0).octstr(),
+  });
+});
+
 const RecipientInfo = define("RecipientInfo", function() {
   this.choice({
     ktri: this.seq().obj(
       this.key("version").int(),
-      this.key("rid").choice({
-        issuerAndSerialNumber: this.seq().obj(
-          this.key("issuer").seqof(AttributeValue),
-          this.key("serialNumber").int(),
-        ),
-        subjectKeyIdentifier: this.implicit(0).octstr(),
-      }),
+      this.key("rid").use(RecipientIdentifier),
       this.key("keyEncryptionAlgorithm").use(AlgorithmIdentifier),
       this.key("encryptedKey").octstr(),
     ),
     kari: this.explicit(1).any(), // Not supported
     kekri: this.explicit(2).any(), // Not supported
     pwri: this.explicit(3).any(), // Not supported
-    ori: this.explicit(4).any(), // Not supported
+    // `oriValue` is a `KEMRecipientInfo`, if `oriType` is `oriKEM`
+    ori: this.implicit(4).seq().obj(
+      this.key("oriType").objid(oids),
+      this.key("oriValue").any(),
+    ),
   });
+});
+
+/** The content key, encrypted to a recipient with a key encapsulation mechanism (KEM), e.g. ML-KEM. RFC 9629 section 3 */
+export interface KEMRecipientInfo {
+  version: bigint;
+  rid: any;
+  kem: AlgorithmIdentifier;
+  kemct: Uint8Array;
+  kdf: AlgorithmIdentifier;
+  kekLength: bigint;
+  ukm?: Uint8Array;
+  wrap: AlgorithmIdentifier;
+  encryptedKey: Uint8Array;
+}
+export const KEMRecipientInfo = define<KEMRecipientInfo>("KEMRecipientInfo", function() {
+  this.seq().obj(
+    this.key("version").int(),
+    this.key("rid").use(RecipientIdentifier),
+    this.key("kem").use(AlgorithmIdentifier),
+    this.key("kemct").octstr(),
+    this.key("kdf").use(AlgorithmIdentifier),
+    this.key("kekLength").int(),
+    this.key("ukm").optional().explicit(0).octstr(),
+    this.key("wrap").use(AlgorithmIdentifier),
+    this.key("encryptedKey").octstr(),
+  );
+});
+
+/** The `info` of the key derivation of a `KEMRecipientInfo`. RFC 9629 section 5 */
+export const CMSORIforKEMOtherInfo = define("CMSORIforKEMOtherInfo", function() {
+  this.seq().obj(
+    this.key("wrap").use(AlgorithmIdentifier),
+    this.key("kekLength").int(),
+    this.key("ukm").optional().explicit(0).octstr(),
+  );
 });
 
 /** Raw DER, e.g. to keep bytes that we do not need to look into */
@@ -502,7 +650,7 @@ export const Any = define<Uint8Array<ArrayBuffer>>("Any", function() {
   this.any();
 });
 
-const Attribute = define("Attribute", function() {
+export const Attribute = define("Attribute", function() {
   this.seq().obj(
     this.key("attrType").objid(oids),
     this.key("attrValue").setof(Any),
@@ -526,6 +674,17 @@ const SMIMECapability = define("SMIMECapability", function() {
  * to use when they encrypt back. RFC 8551 section 2.5.2. */
 export const SMIMECapabilities = define("SMIMECapabilities", function() {
   this.seqof(SMIMECapability);
+});
+
+/** Which of the signer's certificates the recipients should encrypt to,
+ * when it is not the signing certificate. RFC 8551 section 2.5.3.
+ * The choices are named as in `RecipientIdentifier`, the RFC calls [2] `subjectAltKeyIdentifier`.
+ * We don't support [1] `receipentKeyId`. */
+export const SMIMEEncryptionKeyPreference = define("SMIMEEncryptionKeyPreference", function() {
+  this.choice({
+    issuerAndSerialNumber: this.implicit(0).use(IssuerAndSerialNumber),
+    subjectKeyIdentifier: this.implicit(2).octstr(),
+  });
 });
 
 /** Identifies only the kind of CMS blob, e.g. signedData or envelopedData.
@@ -602,10 +761,7 @@ export const SignerInfo = define("SignerInfo", function() {
   this.seq().obj(
     this.key("version").int(),
     this.key("sid").choice({
-      issuerAndSerialNumber: this.seq().obj(
-        this.key("issuer").seqof(AttributeValue),
-        this.key("serialNumber").int(),
-      ),
+      issuerAndSerialNumber: this.use(IssuerAndSerialNumber),
       subjectKeyIdentifier: this.implicit(0).octstr(), // TODO
     }),
     this.key("digestAlgorithm").use(AlgorithmIdentifier),
@@ -650,6 +806,14 @@ export const CertificationRequest = define("CertificationRequest", function() {
   );
 });
 
+/** In a certificate request for a KEM key: the signer, which has a certificate, states that it has the private key. RFC 9883 section 3 */
+export const PrivateKeyPossessionStatement = define("PrivateKeyPossessionStatement", function() {
+  this.seq().obj(
+    this.key("signer").use(IssuerAndSerialNumber),
+    this.key("cert").optional().use(Certificate),
+  );
+});
+
 /* PKCS#12, RFC 7292 */
 
 /** The contents of a .p12 or .pfx file: private keys and certificates,
@@ -691,7 +855,7 @@ const SafeBag = define("SafeBag", function() {
   this.seq().obj(
     this.key("bagId").objid(oids),
     this.key("bagValue").explicit(0).any(),
-    // Only names and IDs, which we do not need
+    // Names and IDs, e.g. the `localKeyId` that links a key and its certificate, as an `Attribute` each
     this.key("bagAttributes").optional().setof(Any),
   );
 });

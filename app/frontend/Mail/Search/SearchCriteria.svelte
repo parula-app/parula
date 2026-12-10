@@ -6,28 +6,36 @@
     </hbox>
   {/if}
   <Checkbox bind:checked={search.isOutgoing} allowIndetermined={true}
+    disabled={cannotCheck("isOutgoing", true)}
     label={$t`Sent by me`}>
     <OutgoingIcon size="16px" slot="icon" />
   </Checkbox>
   <Checkbox bind:checked={isUnread} allowIndetermined={true}
     on:change={updateUnread}
+    disabled={cannotCheck("isRead", true)}
     label={isUnread === false ? $t`Read *=> State of the message that has been read` : $t`Unread *=> State of the message that has not been read`}
     classes="unread {isUnread ? "is-unread" : ""}">
     <CircleIcon size="16px" slot="icon" />
   </Checkbox>
   <Checkbox bind:checked={search.isStarred} allowIndetermined={true}
+    allowFalse={!cannotCheck("isStarred", false)}
+    disabled={cannotCheck("isStarred", true)}
     label={$t`Starred`}
     classes="star {search.isStarred ? "starred" : ""}">
     <StarIcon size="16px" slot="icon" />
   </Checkbox>
   <Checkbox bind:checked={search.hasAttachment} allowIndetermined={true}
+    allowFalse={!cannotCheck("hasAttachment", false)}
     on:change={updateAttachment}
     label={$t`Attachment`}>
     <AttachmentIcon size="16px" slot="icon" />
   </Checkbox>
   {#if search.hasAttachment}
-    <vbox flex class="listbox">
-      <GenericFileTypesList bind:selectedMIMETypes={search.hasAttachmentMIMETypes} />
+    {@const typesDisabled = cannotCheck("hasAttachmentMIMETypes", true)}
+    <vbox flex class="listbox" title={typesDisabled}>
+      <vbox flex class:disabled={typesDisabled} inert={!!typesDisabled}>
+        <GenericFileTypesList bind:selectedMIMETypes={search.hasAttachmentMIMETypes} />
+      </vbox>
     </vbox>
     <!-- TODO use Slider --
     <grid class="size">
@@ -66,6 +74,7 @@
   {/if}
   <Checkbox bind:checked={hasTag} allowFalse={false} allowIndetermined={true}
     on:change={updateTag}
+    disabled={cannotCheck("tags", true)}
     label={$t`Tags`}>
     <TagIcon size="16px" slot="icon" />
   </Checkbox>
@@ -89,6 +98,7 @@
   {#if search.account}
     <Checkbox bind:checked={hasFolder} allowFalse={false} allowIndetermined={true}
       on:change={updateFolder}
+      disabled={cannotCheck("folderID", true)}
       label={$t`${search.folder?.name} folder only`}>
       <FolderIcon size="16px" slot="icon" />
     </Checkbox>
@@ -102,6 +112,7 @@
 
 <script lang="ts">
   import { SearchEMail } from "../../../logic/Mail/Store/SearchEMail";
+  import type { ServerFilterRule } from "../../../logic/Mail/FilterRules/ServerFilterRule";
   import { availableTags } from "../../../logic/Abstract/Tag";
   import { personsInEMails } from "../../../logic/Mail/Person";
   import { Folder } from "../../../logic/Mail/Folder";
@@ -130,9 +141,16 @@
    * in/out */
   export let search: SearchEMail;
 
+  /** The rule that the mail server runs. Disables the criteria that it can't check.
+   * null, if we run the rule, or for a search. */
+  export let server: ServerFilterRule | null = null;
   export let showSearchTerm = true;
   export let showAccount = true;
   export let searchMessages: Collection<EMail> = null;
+
+  /** Why the user can't set this criterion to this value. null, if they can. */
+  $: cannotCheck = (criterion: string, value: any) =>
+    server && !server.canRun(criterion, value) ? $t`The mail server cannot check this` : null;
 
   // enable/disable fine-grained controls
   let hasAccount: boolean | null = null;
@@ -222,6 +240,9 @@
   }
   .search-criteria :global(.unread.is-unread svg) {
     fill: green;
+  }
+  .disabled {
+    opacity: 50%;
   }
   .listbox {
     margin-block-start: 4px;
