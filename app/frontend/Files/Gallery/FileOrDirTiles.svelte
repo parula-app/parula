@@ -3,7 +3,7 @@
 {/each}
 <hbox class="linebreak" />
 {#each $files?.each as file (file)}
-  <FileTile {file} />
+  <FileTile {file} {onSelected} />
 {/each}
 
 <script lang="ts">
@@ -15,6 +15,7 @@
 
   export let files: Collection<File>;
   export let dirs: Collection<Directory>;
+  export let onSelected: (file: File) => void = null;
 </script>
 
 <style>

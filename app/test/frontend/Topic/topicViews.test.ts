@@ -8,10 +8,11 @@ import { selectedTopic } from "../../../frontend/Topic/selected";
 import { MailAccount } from "../../../logic/Mail/MailAccount";
 import { Folder, SpecialFolder } from "../../../logic/Mail/Folder";
 import { DummyMailStorage } from "../../../logic/Mail/Store/DummyMailStorage";
-import { selectedAccount, selectedSearchTab } from "../../../frontend/Mail/Selected";
+import { selectedAccount, selectedFolder, selectedMessage, selectedSearchTab } from "../../../frontend/Mail/Selected";
 import { SearchView } from "../../../frontend/Mail/LeftPane/SearchSwitcher.svelte";
 import MailApp from "../../../frontend/Mail/MailApp.svelte";
 import { mailMustangApp } from "../../../frontend/Mail/MailMustangApp";
+import TopicEMails from "../../../frontend/Topic/Link/TopicEMails.svelte";
 import { WebDAVAccount } from "../../../logic/Files/WebDAV/WebDAVAccount";
 import FilesAppD from "../../../frontend/Files/FilesAppD.svelte";
 import { filesMustangApp } from "../../../frontend/Files/FilesMustangApp";
@@ -32,7 +33,7 @@ import { CalendarView, selectedCalendarView, shownCalendars } from "../../../fro
 import CalendarApp from "../../../frontend/Calendar/CalendarApp.svelte";
 import { calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangApp";
 import { hasTopicApp, topicMustangApp } from "../../../frontend/Topic/TopicMustangApp";
-import { mustangApps } from "../../../frontend/AppsBar/selectedApp";
+import { mustangApps, selectedApp } from "../../../frontend/AppsBar/selectedApp";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { get } from "svelte/store";
@@ -43,8 +44,10 @@ let marketing: Topic;
 let app: Record<string, any> | null = null;
 
 beforeAll(() => {
-  (globalThis as any).ResizeObserver ??= class {
-    observe() {}
+  // Reports the size once after `observe()`, as browsers do. happy-dom's never reports, so a list that has its items already when it opens would never measure its rows.
+  (globalThis as any).ResizeObserver = class {
+    constructor(protected callback: (entries: any[]) => void) {}
+    observe() { setTimeout(() => this.callback([])); }
     unobserve() {}
     disconnect() {}
   };
@@ -130,6 +133,55 @@ test("Mail: The topic view shows the emails of the selected topic and its subtop
     await waitFor(() => texts(target, ".message-list .subject").includes("Newsletter"));
   } finally {
     selectedSearchTab.set(SearchView.Folder);
+    appGlobal.emailAccounts.remove(account);
+    selectedAccount.set(null);
+  }
+});
+
+test("Mail: A click on an email on the topic page opens the topic view of Mail with that email selected, also when another folder was selected", async () => {
+  let account = new MailAccount();
+  account.storage = new DummyMailStorage();
+  let inbox = new Folder(account);
+  inbox.name = "Inbox";
+  inbox.specialFolder = SpecialFolder.Inbox;
+  account.rootFolders.add(inbox);
+  let sent = new Folder(account);
+  sent.name = "Sent";
+  account.rootFolders.add(sent);
+  for (let [folder, subject] of [[inbox, "Invoice"], [inbox, "Newsletter"], [sent, "Offer"]] as const) {
+    let email = folder.newEMail();
+    email.messageID = subject + "@example.com";
+    email.subject = subject;
+    email.sent = email.received = new Date();
+    folder.messages.add(email);
+  }
+  let offer = sent.messages.first;
+  await project.addLink(inbox.messages.find(email => email.subject == "Invoice"));
+  await project.addLink(offer);
+  appGlobal.emailAccounts.add(account);
+  selectedAccount.set(account);
+  selectedFolder.set(inbox);
+  try {
+    selectedSearchTab.set(SearchView.Folder);
+    let page = mountApp(TopicEMails, { topic: project, app: mailMustangApp });
+    await waitFor(() => texts(page, ".message-list .subject").includes("Offer"));
+    [...page.querySelectorAll<HTMLElement>(".message-list .subject")].find(subject => subject.textContent.includes("Offer")).click();
+    await waitFor(() => get(selectedSearchTab) == SearchView.Topic);
+    expect(get(selectedApp)).toBe(mailMustangApp);
+    expect(get(selectedTopic)).toBe(project);
+
+    // The Mail app opens
+    unmount(app);
+    let target = mountApp(MailApp);
+    await waitFor(() => texts(target, ".message-list .subject").includes("Invoice"));
+    expect(texts(target, ".message-list .subject")).toContain("Offer");
+    expect(texts(target, ".message-list .subject")).not.toContain("Newsletter");
+    expect(get(selectedMessage)).toBe(offer);
+    expect(texts(target, ".message-list .selected .subject")).toEqual(["Offer"]);
+  } finally {
+    selectedSearchTab.set(SearchView.Folder);
+    selectedMessage.set(null);
+    selectedFolder.set(null);
     appGlobal.emailAccounts.remove(account);
     selectedAccount.set(null);
   }
@@ -259,8 +311,8 @@ test("Calendar: The topic view lists all, upcoming or past events of the selecte
     await marketing.addLink(calendar.events.find(event => event.title == "Ad shooting"));
     calendarMustangApp.showTopic(project);
     let target = mountApp(CalendarApp);
-    await waitFor(() => target.querySelector(".list-view")?.textContent.includes("Kick-off"));
-    expect(texts(target, ".list-view .title").filter(title => title == "Weekly status").length).toBe(3);
+    await waitFor(() => texts(target, ".list-view .title").filter(title => title == "Weekly status").length == 3); // after the list measured its rows
+    expect(target.querySelector(".list-view").textContent).toContain("Kick-off");
     expect(target.querySelector(".list-view").textContent).toContain("Ad shooting");
     expect(target.querySelector(".list-view").textContent).toContain("Retro");
     expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");

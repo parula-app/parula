@@ -1,6 +1,6 @@
 <!-- A contact as a small business card -->
 <hbox class="card">
-  <Clickable onClick={() => openPersonFromOtherApp(person)}>
+  <Clickable {onClick}>
     <vbox class="details">
       <hbox class="name">{person.name}</hbox>
       {#if person.company}
@@ -21,12 +21,12 @@
 
 <script lang="ts">
   import type { Person } from "../../../logic/Abstract/Person";
-  import { openPersonFromOtherApp } from "../open";
   import Clickable from "../../Shared/Clickable.svelte";
   import MailIcon from "lucide-svelte/icons/mail";
   import PhoneIcon from "lucide-svelte/icons/phone";
 
   export let person: Person;
+  export let onClick: () => void;
 </script>
 
 <style>
