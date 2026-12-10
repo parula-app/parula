@@ -53,7 +53,7 @@
   import { PersonUID } from "../../../logic/Abstract/PersonUID";
   import type { Topic } from "../../../logic/Topic/Topic";
   import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
-  import { selectedTopic, showSubtopics } from "../../Topic/selected";
+  import { selectedTopic } from "../../Topic/selected";
   import { globalSearchTerm } from "../../AppsBar/selectedApp";
   import { newSearchEMail } from "../../../logic/Mail/Store/setStorage";
   import { selectedWorkspace } from "../../MainWindow/Selected";
@@ -127,12 +127,12 @@
   }
 
   $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, activeTab == SearchView.Topic && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.EMail]));
+  $: $topicLinks, activeTab == SearchView.Topic && catchErrors(() => showTopic($selectedTopic));
   let lastTopic: Topic;
-  /** @param withSubtopics Also the emails of the subtopics, like the topic page */
-  async function showTopic(topic: Topic | null, withSubtopics: boolean) {
+  /** The emails of the topic and its subtopics */
+  async function showTopic(topic: Topic | null) {
     lastTopic = topic;
-    let emails = topic ? await topic.linkTargets(TopicLinkType.EMail, withSubtopics) : null;
+    let emails = topic ? await topic.linkTargets(TopicLinkType.EMail) : null;
     if (lastTopic != topic) { // User already clicked elsewhere.
       return;
     }

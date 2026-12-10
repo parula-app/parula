@@ -3,9 +3,8 @@
 import { appGlobal } from "../../../logic/app";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
-import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
 import type { Topic } from "../../../logic/Topic/Topic";
-import { selectedTopic, showSubtopics } from "../../../frontend/Topic/selected";
+import { selectedTopic } from "../../../frontend/Topic/selected";
 import { MailAccount } from "../../../logic/Mail/MailAccount";
 import { Folder, SpecialFolder } from "../../../logic/Mail/Folder";
 import { DummyMailStorage } from "../../../logic/Mail/Store/DummyMailStorage";
@@ -62,7 +61,6 @@ beforeEach(async () => {
   project = await root.newChild("Project");
   marketing = await project.newChild("Marketing");
   selectedTopic.set(null);
-  showSubtopics.set({});
 });
 
 afterEach(() => {
@@ -83,7 +81,7 @@ function texts(target: HTMLElement, selector: string): string[] {
   return [...target.querySelectorAll(selector)].map(element => element.textContent.trim());
 }
 
-test("Mail: The topic view shows the emails of the selected topic, and those of the subtopics, if the topic page shows them", async () => {
+test("Mail: The topic view shows the emails of the selected topic and its subtopics", async () => {
   let account = new MailAccount();
   account.storage = new DummyMailStorage();
   let inbox = new Folder(account);
@@ -108,12 +106,8 @@ test("Mail: The topic view shows the emails of the selected topic, and those of 
 
     selectedTopic.set(project);
     await waitFor(() => !texts(target, ".message-list .subject").includes("Newsletter"));
-    expect(texts(target, ".message-list .subject")).toEqual(["Offer"]);
-
-    showSubtopics.set({ [TopicLinkType.EMail]: "grouped" });
-    await waitFor(() => texts(target, ".message-list .subject").includes("Ad campaign"));
     expect(texts(target, ".message-list .subject")).toContain("Offer");
-    expect(texts(target, ".message-list .subject")).not.toContain("Newsletter");
+    expect(texts(target, ".message-list .subject")).toContain("Ad campaign");
 
     selectedSearchTab.set(SearchView.Folder);
     flushSync();
@@ -124,7 +118,7 @@ test("Mail: The topic view shows the emails of the selected topic, and those of 
   }
 });
 
-test("Files: The topic view shows the files and folders of the selected topic", async () => {
+test("Files: The topic view shows the files and folders of the selected topic and its subtopics", async () => {
   let account = new WebDAVAccount();
   account.url = "https://cloud.example.com/remote.php/dav/files/fred/";
   let root = account.newDirectory("Files");
@@ -150,18 +144,15 @@ test("Files: The topic view shows the files and folders of the selected topic", 
     await waitFor(() => target.querySelector(".main-pane").textContent.includes("Offer"));
     let list = target.querySelector(".main-pane").textContent;
     expect(list).toContain("Floor plans");
+    expect(list).toContain("Campaign");
     expect(list).not.toContain("Invoice");
-    expect(list).not.toContain("Campaign");
-
-    showSubtopics.set({ [TopicLinkType.File]: "combined" });
-    await waitFor(() => target.querySelector(".main-pane").textContent.includes("Campaign"));
   } finally {
     appGlobal.fileSharingAccounts.remove(account);
     appGlobal.remoteApp = {} as any;
   }
 });
 
-test("Contacts: The topic view shows the contacts of the selected topic", async () => {
+test("Contacts: The topic view shows the contacts of the selected topic and its subtopics", async () => {
   let addressbook = new Addressbook();
   appGlobal.addressbooks.add(addressbook);
   for (let name of ["Anna Project", "Bob Marketing", "Carla Other"]) {
@@ -180,10 +171,7 @@ test("Contacts: The topic view shows the contacts of the selected topic", async 
     selectedTopic.set(project);
     await waitFor(() => !target.querySelector(".left-pane").textContent.includes("Carla Other"));
     expect(target.querySelector(".left-pane").textContent).toContain("Anna Project");
-    expect(target.querySelector(".left-pane").textContent).not.toContain("Bob Marketing");
-
-    showSubtopics.set({ [TopicLinkType.Person]: "grouped" });
-    await waitFor(() => target.querySelector(".left-pane").textContent.includes("Bob Marketing"));
+    expect(target.querySelector(".left-pane").textContent).toContain("Bob Marketing");
 
     isContactsTopicView.set(false);
     flushSync();
@@ -193,7 +181,7 @@ test("Contacts: The topic view shows the contacts of the selected topic", async 
   }
 });
 
-test("Chat: The topic view lists the chats with messages of the selected topic", async () => {
+test("Chat: The topic view lists the chats with messages of the selected topic and its subtopics", async () => {
   let account = new ChatAccount();
   account.name = "Test chat";
   for (let name of ["Anna", "Bob", "Carla"]) {
@@ -222,10 +210,7 @@ test("Chat: The topic view lists the chats with messages of the selected topic",
     selectedTopic.set(project);
     await waitFor(() => !target.querySelector(".left-pane").textContent.includes("Carla"));
     expect(target.querySelector(".left-pane").textContent).toContain("Anna");
-    expect(target.querySelector(".left-pane").textContent).not.toContain("Bob");
-
-    showSubtopics.set({ [TopicLinkType.ChatMessage]: "combined" });
-    await waitFor(() => target.querySelector(".left-pane").textContent.includes("Bob"));
+    expect(target.querySelector(".left-pane").textContent).toContain("Bob");
   } finally {
     appGlobal.chatAccounts.remove(account);
     isChatTopicView.set(false);
@@ -233,7 +218,7 @@ test("Chat: The topic view lists the chats with messages of the selected topic",
   }
 });
 
-test("Calendar: The topic view lists the coming events of the selected topic, with the occurrences of a series", async () => {
+test("Calendar: The topic view lists the coming events of the selected topic and its subtopics, with the occurrences of a series", async () => {
   let calendar = new Calendar();
   calendar.name = "Test calendar";
   calendar.storage = new DummyCalendarStorage();
@@ -257,11 +242,7 @@ test("Calendar: The topic view lists the coming events of the selected topic, wi
     let target = mountApp(CalendarApp);
     await waitFor(() => target.querySelector(".list-view")?.textContent.includes("Kick-off"));
     expect(texts(target, ".list-view .title").filter(title => title == "Weekly status").length).toBe(3);
-    expect(target.querySelector(".list-view").textContent).not.toContain("Ad shooting");
-    expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");
-
-    showSubtopics.set({ [TopicLinkType.Event]: "grouped" });
-    await waitFor(() => target.querySelector(".list-view").textContent.includes("Ad shooting"));
+    expect(target.querySelector(".list-view").textContent).toContain("Ad shooting");
     expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");
   } finally {
     appGlobal.calendars.remove(calendar);

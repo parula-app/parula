@@ -146,10 +146,9 @@ export class Topic extends Observable {
     }));
   }
 
-  /** Finds the emails, contacts etc. of this type in our accounts, and returns them, each once
-   * @param withSubtopics Also those of the subtopics */
-  async linkTargets(type: TopicLinkType, withSubtopics: boolean): Promise<ArrayColl<LinkTarget>> {
-    let topics = withSubtopics ? [this, ...this.descendants] : [this];
+  /** Finds the emails, contacts etc. of this type of this topic and its subtopics in our accounts, and returns them, each once */
+  async linkTargets(type: TopicLinkType): Promise<ArrayColl<LinkTarget>> {
+    let topics = [this, ...this.descendants];
     await Promise.all(topics.map(topic => topic.findLinkTargets(type)));
     return new ArrayColl([...new Set(topics.flatMap(topic => topic.links.contents
       .filter(link => link.isInSection(type) && link.target)

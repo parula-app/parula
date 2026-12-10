@@ -22,7 +22,7 @@
   import { newPerson, selectedPerson, isTopicView } from "./Person/Selected";
   import type { Topic } from "../../logic/Topic/Topic";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
-  import { selectedTopic, showSubtopics } from "../Topic/selected";
+  import { selectedTopic } from "../Topic/selected";
   import { discardNewPerson } from "./open";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -52,10 +52,10 @@
 
   let topicPersons = new ArrayColl<Person>();
   $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.Person]));
-  /** @param withSubtopics Also the contacts of the subtopics, like the topic page */
-  async function showTopic(topic: Topic | null, withSubtopics: boolean) {
-    let found = topic ? await topic.linkTargets(TopicLinkType.Person, withSubtopics) : new ArrayColl();
+  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic));
+  /** The contacts of the topic and its subtopics */
+  async function showTopic(topic: Topic | null) {
+    let found = topic ? await topic.linkTargets(TopicLinkType.Person) : new ArrayColl();
     if (topic != $selectedTopic) { // User already chose another topic
       return;
     }

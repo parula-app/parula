@@ -35,7 +35,7 @@
   import { selectedAccount, selectedRoom, isTopicView } from "./selected";
   import type { Topic } from "../../logic/Topic/Topic";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
-  import { selectedTopic, showSubtopics } from "../Topic/selected";
+  import { selectedTopic } from "../Topic/selected";
   import { selectedWorkspace } from "../MainWindow/Selected";
   import { selectedPerson } from "../Contacts/Person/Selected";
   import { globalSearchTerm } from "../AppsBar/selectedApp";
@@ -60,11 +60,10 @@
 
   let topicRooms = new ArrayColl<ChatRoom>();
   $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.ChatMessage]));
-  /** The chats with messages of the topic
-   * @param withSubtopics Also those with messages of the subtopics, like the topic page */
-  async function showTopic(topic: Topic | null, withSubtopics: boolean) {
-    let found = topic ? await topic.linkTargets(TopicLinkType.ChatMessage, withSubtopics) : new ArrayColl();
+  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic));
+  /** The chats with messages of the topic and its subtopics */
+  async function showTopic(topic: Topic | null) {
+    let found = topic ? await topic.linkTargets(TopicLinkType.ChatMessage) : new ArrayColl();
     if (topic != $selectedTopic) { // User already chose another topic
       return;
     }

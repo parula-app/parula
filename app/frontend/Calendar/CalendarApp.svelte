@@ -46,7 +46,7 @@
   import type { CalEvent } from "../../logic/Calendar/Event";
   import type { Topic } from "../../logic/Topic/Topic";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
-  import { selectedTopic, showSubtopics } from "../Topic/selected";
+  import { selectedTopic } from "../Topic/selected";
   import { CalendarRange } from "./CalendarRange";
   import { appGlobal } from "../../logic/app";
   import { noTitleBar } from "../MainWindow/Selected";
@@ -75,10 +75,10 @@
     : shownCalendarEvents;
   let topicEvents = new ArrayColl<CalEvent>();
   $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, $selectedCalendarView == CalendarView.Topic && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.Event]));
-  /** @param withSubtopics Also the events of the subtopics, like the topic page */
-  async function showTopic(topic: Topic | null, withSubtopics: boolean) {
-    let found = topic ? await topic.linkTargets(TopicLinkType.Event, withSubtopics) : new ArrayColl();
+  $: $topicLinks, $selectedCalendarView == CalendarView.Topic && catchErrors(() => showTopic($selectedTopic));
+  /** The events of the topic and its subtopics */
+  async function showTopic(topic: Topic | null) {
+    let found = topic ? await topic.linkTargets(TopicLinkType.Event) : new ArrayColl();
     if (topic != $selectedTopic) { // User already chose another topic
       return;
     }
