@@ -28,8 +28,8 @@ test("Our secret key is saved only with the identity, not where a public key is 
   expect(loaded.encryptionPrivateKeys.length).toBe(2);
   for (let [i, key] of loaded.encryptionPrivateKeys.contents.entries()) {
     let original = identity.encryptionPrivateKeys.getIndex(i);
-    // The export files differ, because their encryption has a random salt
-    expect(key.toPrivateJSON()).toEqual(original.toPrivateJSON());
+    // Not the export files, which differ, because their encryption has a random salt
+    expect(key.toPrivateJSON().privateKeyArmored).toBe(original.toPrivateJSON().privateKeyArmored);
     expect(key.passphrase).toBe(original.passphrase);
   }
 });
