@@ -4,9 +4,23 @@
       <TagBubble {tag} {compact}
         circle={compact && $tags.length > 2}
         selected={$partialTags?.contains(tag) ? null : $selectedTags?.contains(tag)}
-        on:click={() => catchErrors(() => onSelectToggle(tag))}
+        on:click={expanded ? () => catchErrors(() => onSelectToggle(tag)) : null}
         >
-        <slot name="tag-button" slot="tag-button" {tag} />
+        <svelte:fragment slot="tag-button">
+          {#if expanded}
+            <slot name="tag-button" {tag} />
+          {:else} <!-- Only the (x) removes the tag, like in the mail header -->
+            <RoundButton
+              label={$t`Remove`}
+              onClick={() => onSelectToggle(tag)}
+              icon={RemoveIcon}
+              classes="small remove"
+              iconSize="12px"
+              padding="0px"
+              border={false}
+              />
+          {/if}
+        </svelte:fragment>
       </TagBubble>
     {/each}
 
@@ -52,6 +66,7 @@
   import AddIcon from "lucide-svelte/icons/plus";
   import ExpandIcon from "lucide-svelte/icons/chevron-down";
   import CollapseIcon from "lucide-svelte/icons/chevron-up";
+  import RemoveIcon from "lucide-svelte/icons/x";
   import { catchErrors } from "../../Util/error";
   import type { SetColl } from "svelte-collections";
   import { t } from "../../../l10n/l10n";
@@ -66,7 +81,7 @@
   export let canAdd = true;
   /** For message lists: In one line, with short names, and only colored circles when there are many tags */
   export let compact = false;
-  /** Show only the selected tags, and a chevron that shows all tags until the user picks one */
+  /** Show only the selected tags, each with an (x) that removes it, and a chevron that shows all tags until the user picks one */
   export let collapsible = false;
 
   /** Whether all tags are shown, or only the selected tags */

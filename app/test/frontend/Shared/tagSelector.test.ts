@@ -67,6 +67,25 @@ test("Collapsible: Shows the tags of the event, all tags after the chevron, and 
   expect(shownTagNames()).toContain("Travel");
 });
 
+test("Collapsible: Only the (x) removes a tag of the event, not a click on the tag", async () => {
+  let tags = newTags();
+  let event = new Calendar().newEvent();
+  event.tags.add(tags.find(tag => tag.name == "Travel"));
+  event.tags.add(tags.find(tag => tag.name == "Work"));
+  selector = mount(TagSelector, {
+    target: document.body,
+    props: { tags, selectedTags: event.tags, object: event, collapsible: true },
+  });
+  await update();
+
+  await click(".tag", "Travel");
+  expect(event.tags.contents.map(tag => tag.name)).toContain("Travel");
+
+  await click('.tag button[title="Remove"]');
+  expect(event.tags.length).toBe(1);
+  expect(shownTagNames()).toHaveLength(1);
+});
+
 test("Collapsible: Without tags on the event, shows all tags", async () => {
   let tags = newTags();
   let event = new Calendar().newEvent();
