@@ -8,7 +8,7 @@
   import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import type { FileLink } from "../../../logic/Topic/Link/FileLink";
   import type { MustangApp } from "../../AppsBar/MustangApp";
-  import TopicSection from "../Page/TopicSection.svelte";
+  import TopicSection from "./TopicSection.svelte";
   import TopicFiles from "./TopicFiles.svelte";
 
   export let topic: Topic;

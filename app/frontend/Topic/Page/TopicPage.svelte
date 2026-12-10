@@ -56,14 +56,7 @@
             on:change={onChange} />
         </vbox>
         <TopicSections {topic} {sections} bind:expanded bind:sectionEs />
-        <hbox class="footer font-smallest value">
-          {#if $topic.lastMod}
-            <hbox>{$topic.lastModBy ? $t`Changed ${getDateTimeString($topic.lastMod)} by ${$topic.lastModBy}` : $t`Changed ${getDateTimeString($topic.lastMod)}`}</hbox>
-          {/if}
-          {#if $topic.created}
-            <hbox>{$topic.createdBy ? $t`Created ${getDateTimeString($topic.created)} by ${$topic.createdBy}` : $t`Created ${getDateTimeString($topic.created)}`}</hbox>
-          {/if}
-        </hbox>
+        <TopicFooter {topic} />
       </vbox>
     </Paper>
   </Scroll>
@@ -72,9 +65,9 @@
 <script lang="ts" context="module">
   import type { Topic } from "../../../logic/Topic/Topic";
 
-  /** The last open topic, and where the user was on its page, to come back there. Only at runtime. */
-  let lastTopic: Topic | null = null;
-  let lastScrollTop = 0;
+  /** Where the user was on the page of each topic, to come back there.
+   * Only at runtime. */
+  const scrollPositions = new WeakMap<Topic, number>();
 </script>
 
 <script lang="ts">
@@ -87,6 +80,7 @@
   import ImageEdit from "./ImageEdit.svelte";
   import TopicSections, { kSections } from "./TopicSections.svelte";
   import TopicSectionButtons from "./TopicSectionButtons.svelte";
+  import TopicFooter from "./TopicFooter.svelte";
   import Paper from "../../Shared/Paper.svelte";
   import Scroll from "../../Shared/Scroll.svelte";
   import ButtonMenu from "../../Shared/Menu/ButtonMenu.svelte";
@@ -97,7 +91,6 @@
   import ExportIcon from "lucide-svelte/icons/file-down";
   import TrashIcon from "lucide-svelte/icons/trash-2";
   import { onKeyEnter, saveBlobAsFile } from "../../Util/util";
-  import { getDateTimeString } from "../../../logic/util/date";
   import { catchErrors } from "../../Util/error";
   import { gt, t } from "../../../l10n/l10n";
   import type { Editor } from "@tiptap/core";
@@ -157,11 +150,7 @@
   $: topic, reload();
   function reload() {
     scrolledTopic = null;
-    if (topic != lastTopic) {
-      lastTopic = topic;
-      lastScrollTop = 0;
-    }
-    restoreScrollTop = lastScrollTop;
+    restoreScrollTop = scrollPositions.get(topic) ?? 0;
     restoreScroll();
     contentRegistry.clear();
     pageHTML = blocksToHTML(toPageBlocks(topic, (content) => {
@@ -212,7 +201,7 @@
   function onScroll(event: UIEvent) {
     let scrollE = event.target as HTMLElement;
     if (restoreScrollTop == null) {
-      lastScrollTop = scrollE.scrollTop;
+      scrollPositions.set(topic, scrollE.scrollTop);
     }
     let all = ["notes", ...sections.map(section => section.type)];
     // Under the section buttons, if there are any. Some leeway for the `scroll-margin-block-start` of the sections
@@ -343,15 +332,5 @@
   }
   .content {
     scroll-margin-block-start: 40px;
-  }
-  .footer {
-    gap: 16px;
-    margin-block: 40px 12px;
-    padding-block-start: 12px;
-    border-block-start: 1px solid var(--border);
-  }
-  /* The texts only, so that the line is the same as above the sections */
-  .footer > hbox {
-    opacity: 70%;
   }
 </style>

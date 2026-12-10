@@ -18,7 +18,7 @@
   import type { MustangApp } from "../../AppsBar/MustangApp";
   import { createNewEvent } from "../../Calendar/event";
   import { appGlobal } from "../../../logic/app";
-  import TopicSection from "../Page/TopicSection.svelte";
+  import TopicSection from "./TopicSection.svelte";
   import TopicEvents from "./TopicEvents.svelte";
   import IslandSwitcher from "../../Shared/IslandSwitcher.svelte";
   import Button from "../../Shared/Button.svelte";

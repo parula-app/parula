@@ -3,7 +3,7 @@
   <!-- Contacts also without items, for the button to add the first -->
   {#each kSections.filter(section => sections.includes(section) || section.type == TopicLinkType.Person) as section (section.type)}
     <vbox class="section" bind:this={sectionEs[section.type]}>
-      <svelte:component this={section.component} {topic} app={section.app} hasItems={sections.includes(section)}
+      <svelte:component this={section.section} {topic} app={section.app} hasItems={sections.includes(section)}
         bind:expanded={expanded[section.type]} />
     </vbox>
   {/each}
@@ -24,11 +24,11 @@
 
   /** In the order of the page */
   export const kSections = [
-    { type: TopicLinkType.Person, app: contactsMustangApp, component: TopicPersonsSection },
-    { type: TopicLinkType.Event, app: calendarMustangApp, component: TopicEventsSection },
-    { type: TopicLinkType.File, app: filesMustangApp, component: TopicFilesSection },
-    { type: TopicLinkType.EMail, app: mailMustangApp, component: TopicEMailsSection },
-    { type: TopicLinkType.ChatMessage, app: chatMustangApp, component: TopicChatMessagesSection },
+    { type: TopicLinkType.Person, app: contactsMustangApp, section: TopicPersonsSection },
+    { type: TopicLinkType.Event, app: calendarMustangApp, section: TopicEventsSection },
+    { type: TopicLinkType.File, app: filesMustangApp, section: TopicFilesSection },
+    { type: TopicLinkType.EMail, app: mailMustangApp, section: TopicEMailsSection },
+    { type: TopicLinkType.ChatMessage, app: chatMustangApp, section: TopicChatMessagesSection },
   ];
 </script>
 
@@ -44,7 +44,7 @@
 </script>
 
 <style>
-  /* The same line as above the footer of the `TopicPage` */
+  /* The same line as above the `TopicFooter` */
   .sections {
     gap: 24px;
     margin-block-start: 40px;
