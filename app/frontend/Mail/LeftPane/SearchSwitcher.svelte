@@ -17,7 +17,7 @@
     selected={active == SearchView.Person}
     />
   <Button
-    label={$t`Topics`}
+    label={$t`Topic`}
     icon={TopicIcon}
     iconSize="16px"
     iconOnly={active != SearchView.Topic}

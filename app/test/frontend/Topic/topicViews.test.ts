@@ -245,7 +245,7 @@ test("Calendar: The topic view lists the coming events of the selected topic and
     expect(target.querySelector(".list-view").textContent).toContain("Ad shooting");
     expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");
 
-    target.querySelector<HTMLButtonElement>('.topic-pane button[title="Topic view"]').click();
+    target.querySelector<HTMLButtonElement>('.topic-pane button[title="Topic"]').click();
     flushSync();
     expect(get(selectedCalendarView)).toBe(CalendarView.Calendars);
     expect(target.querySelector(".topic-pane")).toBeNull();

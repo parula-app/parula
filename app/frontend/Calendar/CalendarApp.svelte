@@ -4,7 +4,7 @@
       <vbox class="topic-pane">
         <hbox class="header">
           <RoundButton
-            label={$t`Topic view`}
+            label={$t`Topic`}
             icon={TopicIcon}
             iconSize="18px"
             padding="6px"
