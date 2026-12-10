@@ -1,21 +1,38 @@
 <vbox>
-  <Clickable onClick={onSelect}>
-    <hbox class="topic" class:selected={topic == selectedTopic}>
-      <hbox class="name">{$topic.name}</hbox>
-      <hbox flex />
-      <hbox class="buttons">
-        <RoundButton
-          label={$t`Add sub-topic`}
-          icon={PlusIcon}
-          onClick={() => isAdding = true}
-          iconSize="16px"
-          padding="2px"
-          border={false}
-          classes="plain"
-          />
+  <hbox class="row">
+    <Clickable onClick={onSelect}>
+      <hbox class="topic" class:selected={topic == selectedTopic}>
+        <hbox class="name">{$topic.name}</hbox>
+        {#if $imp?.topic == topic}
+          <hbox class="shared" title={!$imp.isShared ? $t`No longer shared` : imp.share.canEdit ? $t`Shared by ${imp.share.ownerName} · Can edit` : $t`Shared by ${imp.share.ownerName} · Can view`}>
+            <svelte:component this={$imp.isShared ? UsersIcon : UnlinkIcon} size="14px" />
+          </hbox>
+        {/if}
+        {#if isShared}
+          <hbox class="shared" title={$t`Shared with other people`}>
+            <UsersIcon size="14px" />
+          </hbox>
+        {/if}
+        <hbox flex />
+        {#if !$imp?.readonly}
+          <hbox class="buttons">
+            <RoundButton
+              label={$t`Add sub-topic`}
+              icon={PlusIcon}
+              onClick={() => isAdding = true}
+              iconSize="16px"
+              padding="2px"
+              border={false}
+              classes="plain"
+              />
+          </hbox>
+        {/if}
       </hbox>
-    </hbox>
-  </Clickable>
+    </Clickable>
+    {#if $imp?.topic == topic && !$imp.isShared}
+      <hbox class="gone font-small">{$t`No longer shared`}</hbox>
+    {/if}
+  </hbox>
 
   <vbox class="children">
     {#each $children.each as child}
@@ -46,6 +63,10 @@
   import Clickable from "../../Shared/Clickable.svelte";
   import RoundButton from "../../Shared/RoundButton.svelte";
   import PlusIcon from "lucide-svelte/icons/plus";
+  import UsersIcon from "lucide-svelte/icons/users";
+  import UnlinkIcon from "lucide-svelte/icons/unlink";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
+  import { publishedBranch } from "../../../logic/Topic/Share/TopicShare";
   import { onKeyEnter } from "../../Util/util";
   import { catchErrors } from "../../Util/error";
   import { assert } from "../../../logic/util/util";
@@ -56,6 +77,12 @@
   export let selectedTopic: Topic;
 
   $: children = topic.children;
+  $: imports = topic.account?.imports;
+  /** Someone shared this topic, or a topic above it, with the user */
+  $: imp = $imports && TopicImport.of(topic);
+  $: publishedBranches = topic.account?.publishedBranches;
+  /** The user shares this topic with other people */
+  $: isShared = $publishedBranches && publishedBranch(topic)?.topic == topic;
 
   function onSelect() {
     selectedTopic = topic == rootTopic ? null : topic;
@@ -98,7 +125,19 @@
   .new-child input {
     margin-inline-end: 6px;
   }
-  .buttons {
+  .buttons,
+  .shared {
     align-items: center;
+  }
+  .shared {
+    margin-inline-start: 6px;
+    opacity: 70%;
+  }
+  .row {
+    align-items: center;
+  }
+  .gone {
+    margin-inline-start: 8px;
+    opacity: 60%;
   }
 </style>

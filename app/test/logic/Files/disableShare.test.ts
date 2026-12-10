@@ -39,10 +39,10 @@ test("Files and folders: Neither Copy Link nor Share is possible, unless the acc
   }
 });
 
-test("Nextcloud and openCloud files: Copy Link is possible, Share is not", () => {
+test("Nextcloud and openCloud files: Copy Link and Share are possible", () => {
   for (let file of [new NextcloudFile(), new OpenCloudFile()]) {
     expect(file.disableShareURL).toBe(false);
-    expectReason(file.disableShare);
+    expect(file.disableShare).toBe(false);
   }
 });
 

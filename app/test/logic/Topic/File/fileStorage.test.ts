@@ -199,6 +199,26 @@ test("Rename and move a topic, with its sub-topics", async () => {
   expect(read.children.find(topic => topic.id == project.id).children.isEmpty).toBe(true);
 });
 
+test("Move a topic directly under the root topic, with its sub-topics", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project", "<p>The plan</p>");
+  let task = await newTopic(project, "Task", "<p>Do it</p>");
+  await newTopic(task, "Step", "<p>First</p>");
+
+  await task.moveTo(root);
+  expect(task.parent).toBe(root);
+  expect(project.children.isEmpty).toBe(true);
+  let folder = accountFolder(account);
+  expect(await fs.readdir(folder)).toEqual(expect.arrayContaining(["Project.md", "Task"]));
+  expect(await fs.readdir(folder)).not.toContain("Project");
+  expect(await fs.readFile(path.join(folder, "Task", "main.md"), "utf-8")).toContain("Do it");
+  expect(await fs.readFile(path.join(folder, "Task", "Step.md"), "utf-8")).toContain("First");
+
+  let read = await readAgain();
+  expect(read.children.contents.map(topic => topic.name)).toEqual(["Project", "Task"]);
+  expect(read.children.find(topic => topic.id == task.id).children.first.name).toBe("Step");
+});
+
 test("A topic moves into its folder with its first sub-topic, and out of it with its last one", async () => {
   let account = await newAccount();
   let project = await newTopic(root, "Project", "<p>The plan</p>");
@@ -216,6 +236,26 @@ test("A topic moves into its folder with its first sub-topic, and out of it with
   await task.deleteIt();
   expect(await fs.readdir(folder)).toEqual(["Project.jsonld", "Project.md"]);
   expect(await fs.readFile(path.join(folder, "Project.md"), "utf-8")).toContain("The plan");
+});
+
+test("In the folder of its parent, a topic moves out of its folder with its last sub-topic, and is deleted", async () => {
+  let account = await newAccount();
+  let merger = await newTopic(root, "Merger", "<p>The deal</p>");
+  let plan = await newTopic(merger, "Plan", "<p>The steps</p>");
+  let step = await newTopic(plan, "Step");
+  await newTopic(merger, "Stays");
+  let folder = path.join(accountFolder(account), "Merger");
+
+  await step.deleteIt();
+  expect(await fs.readdir(folder)).toEqual(["Plan.jsonld", "Plan.md", "Stays.jsonld", "Stays.md", "main.jsonld", "main.md"]);
+  expect(await fs.readFile(path.join(folder, "Plan.md"), "utf-8")).toContain("The steps");
+  expect(await fs.readFile(path.join(folder, "main.md"), "utf-8")).toContain("The deal");
+
+  await newTopic(plan, "Step");
+  await plan.deleteIt();
+  expect(await fs.readdir(folder)).toEqual(["Stays.jsonld", "Stays.md", "main.jsonld", "main.md"]);
+  expect(await fs.readFile(path.join(folder, "main.md"), "utf-8")).toContain("The deal");
+  expect(merger.children.contents.map(topic => topic.name)).toEqual(["Stays"]);
 });
 
 test("A sub-topic called main doesn't replace the files of its parent", async () => {

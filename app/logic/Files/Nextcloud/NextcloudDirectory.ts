@@ -15,4 +15,8 @@ export class NextcloudDirectory extends WebDAVDirectory {
   newFile(name: string, file = new NextcloudFile()): NextcloudFile {
     return super.newFile(name, file) as NextcloudFile;
   }
+
+  get disableShare(): false | string {
+    return false;
+  }
 }

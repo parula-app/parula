@@ -21,6 +21,7 @@ import { fileExtensionForMIMEType } from "../Files/FileType/MIMETypes";
 import { blobToDataURL } from "../util/blob";
 import { convertTextToHTML } from "../util/convertHTML";
 import { isMobile, webMail } from "../build";
+import { appGlobal } from "../app";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 import { PromiseAllDone } from "../util/flow/PromiseAllDone";
 import { Lock } from "../util/flow/Lock";
@@ -168,6 +169,11 @@ export class EMail extends Message {
 
   get storage(): MailAccountStorage {
     return this.folder.account.storage;
+  }
+
+  /** In one of my accounts, not an opened `.eml` file or shared content. Only these emails may change my calendars and contacts. */
+  get isInMyAccounts(): boolean {
+    return appGlobal.emailAccounts.contains(this.folder?.account);
   }
 
   /** For composer/send only: Sign this email, with our key `signPrivateKey` */

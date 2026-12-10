@@ -15,4 +15,8 @@ export class OpenCloudDirectory extends WebDAVDirectory {
   newFile(name: string, file = new OpenCloudFile()): OpenCloudFile {
     return super.newFile(name, file) as OpenCloudFile;
   }
+
+  get disableShare(): false | string {
+    return false;
+  }
 }

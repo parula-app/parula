@@ -1,5 +1,5 @@
-<hbox class="link" class:not-found={!link.target}>
-  <Clickable onClick={onOpen} disabled={!link.target}>
+<hbox class="link" class:not-found={!link.target && !content}>
+  <Clickable onClick={onOpen} disabled={!link.target && !content} tooltip={imp && !link.target && !content ? $t`Not shared` : null}>
     <hbox class="target">
       <svelte:component this={icon} size="16px" />
       <hbox class="name">{link.name}</hbox>
@@ -8,12 +8,14 @@
       {/if}
     </hbox>
   </Clickable>
-  <Button plain
-    label={$t`Remove from topic`}
-    icon={RemoveIcon}
-    iconOnly
-    onClick={() => link.topic.removeLink(link)}
-    />
+  {#if !imp?.readonly}
+    <Button plain
+      label={$t`Remove from topic`}
+      icon={RemoveIcon}
+      iconOnly
+      onClick={() => link.topic.removeLink(link)}
+      />
+  {/if}
 </hbox>
 
 <script lang="ts">
@@ -24,6 +26,7 @@
   import { openPersonFromOtherApp } from "../../Contacts/open";
   import { openEvent } from "../../Calendar/open";
   import { openChatRoomFromOtherApp } from "../../Chat/open";
+  import { openFileFromOtherApp } from "../../Files/open";
   import Clickable from "../../Shared/Clickable.svelte";
   import Button from "../../Shared/Button.svelte";
   import PersonIcon from "lucide-svelte/icons/user-round";
@@ -34,6 +37,9 @@
   import FolderIcon from "lucide-svelte/icons/folder";
   import RemoveIcon from "lucide-svelte/icons/x";
   import { getDateTimeString } from "../../../logic/util/date";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
+  import type { File } from "../../../logic/Files/File";
+  import { Directory } from "../../../logic/Files/Directory";
   import { t } from "../../../l10n/l10n";
 
   /** A link to a contact, event or chat message, or a link whose target we did not find */
@@ -48,9 +54,23 @@
     [TopicLinkType.Folder]: FolderIcon,
   };
   $: icon = kIcons[link.type];
+  /** Someone shared the topic with the user */
+  $: imp = TopicImport.of(link.topic);
+  /** The copy of the file or folder that the other user shared, if the user doesn't have it. Emails etc. @see `Topic.findLinkTargets()` */
+  let content: File | Directory | null = null;
+  $: imp && !link.target && link.isInSection(TopicLinkType.File) && findContent(imp)
+    .catch(console.error);
+  async function findContent(imp: TopicImport) {
+    content = await imp.linkContent(link);
+  }
 
-  function onOpen() {
+  async function onOpen() {
     let target = link.target;
+    if (content instanceof Directory) {
+      openFileFromOtherApp(content);
+    } else if (!target) {
+      await content.openOSApp();
+    }
     if (target instanceof Person) {
       openPersonFromOtherApp(target);
     } else if (target instanceof CalEvent) {
