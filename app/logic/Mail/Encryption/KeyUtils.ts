@@ -244,10 +244,10 @@ export async function importPublicKey(fileContent: string): Promise<PublicKey> {
   throw new UserError(gt`Could not find a key in this file`);
 }
 
-export function addPublicKeyToPersonUID(uid: PersonUID, key: PublicKey) {
+export async function addPublicKeyToPersonUID(uid: PersonUID, key: PublicKey) {
   let person = uid.createPerson(appGlobal.collectedAddressbook);
   assert(person, "Need person");
-  person.addEncryptionPublicKey(key);
+  await person.addEncryptionPublicKey(key);
 }
 
 

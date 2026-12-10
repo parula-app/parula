@@ -51,7 +51,7 @@
     let person = selected.createPerson(appGlobal.collectedAddressbook);
     let fileContent = await readPublicKeyFile(file);
     let key = await importPublicKey(fileContent);
-    person.addEncryptionPublicKey(key);
+    await person.addEncryptionPublicKey(key);
     await person.save();
     // </copied>
   }

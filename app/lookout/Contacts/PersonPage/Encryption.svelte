@@ -85,7 +85,7 @@
     // <copied from="../../../frontend/Contacts/PersonPage/EncryptionImport.svelte" onImportFile()>, saved with the contact form
     let fileContent = await readPublicKeyFile(file);
     let key = await importPublicKey(fileContent);
-    person.addEncryptionPublicKey(key);
+    await person.addEncryptionPublicKey(key);
     // </copied>
   }
 

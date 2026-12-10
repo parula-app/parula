@@ -4,6 +4,7 @@ import { StreetAddress } from '../Contacts/StreetAddress';
 import type { PublicKey } from '../Mail/Encryption/PublicKey';
 import { publicKeyFromJSON } from '../Mail/Encryption/KeyFromJSON';
 import { getPublicKeyForPerson } from '../Mail/Encryption/KeyUtils';
+import { PGPPublicKey } from '../Mail/Encryption/PGP/PGPPublicKey';
 import { SMIMEPublicKey } from '../Mail/Encryption/SMIME/SMIMEPublicKey';
 import { appGlobal } from '../app';
 import { notifyChangedObservable, notifyChangedProperty, Observable } from '../util/Observable';
@@ -132,18 +133,22 @@ export class Person extends ContactBase {
       ab.fetchEncryptionKeys(emailAddresses)));
     for (let keys of found) {
       for (let key of keys) {
-        this.addEncryptionPublicKey(key);
+        await this.addEncryptionPublicKey(key);
       }
     }
   }
 
-  /** Adds a PGP key or S/MIME certificate for this contact,
-   * unless we already have it. */
-  addEncryptionPublicKey(key: PublicKey) {
-    if (this.encryptionPublicKeys.some(existing => existing.fingerprint == key.fingerprint)) {
-      return;
+  /** Adds a PGP key or S/MIME certificate for this contact.
+   * If we already have it, adds to our PGP key what the received one has in addition,
+   * e.g. a new subkey.
+   * @returns whether the keys of this contact changed */
+  async addEncryptionPublicKey(key: PublicKey): Promise<boolean> {
+    let existing = this.encryptionPublicKeys.find(existing => existing.fingerprint == key.fingerprint);
+    if (!existing) {
+      this.encryptionPublicKeys.add(key);
+      return true;
     }
-    this.encryptionPublicKeys.add(key);
+    return existing instanceof PGPPublicKey && key instanceof PGPPublicKey && await existing.merge(key);
   }
 
   toString() {
