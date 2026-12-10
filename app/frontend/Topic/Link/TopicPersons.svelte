@@ -5,11 +5,13 @@
     {#each sortByName(links as PersonLink[]) as link (link)}
       <SmallPersonCard person={link.target}>
         <ButtonMenu buttonIcon={DeleteIcon} label={$t`Remove`} slot="top-right">
-          <MenuItem
-            label={$t`Remove from topic`}
-            icon={RemoveIcon}
-            onClick={() => link.topic.removeLink(link)}
-            />
+          {#if !TopicImport.of(link.topic)?.readonly}
+            <MenuItem
+              label={$t`Remove from topic`}
+              icon={RemoveIcon}
+              onClick={() => link.topic.removeLink(link)}
+              />
+          {/if}
           <MenuItem
             label={$t`Delete contact from addressbook`}
             icon={DeleteIcon}
@@ -51,6 +53,7 @@
   import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
   import ExpanderButton from "../../Shared/ExpanderButton.svelte";
   import RemoveIcon from "lucide-svelte/icons/x";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
   import DeleteIcon from "lucide-svelte/icons/trash-2";
   import { assert } from "../../../logic/util/util";
   import { catchErrors } from "../../Util/error";
