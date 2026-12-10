@@ -35,17 +35,6 @@
       onClick={() => active = FilesView.Topic}
       selected={active == FilesView.Topic}
       />
-    <!--
-    <Button
-      label={$t`Projects`}
-      icon={ProjectIcon}
-      classes="vertical"
-      iconSize="16px"
-      iconOnly={active != FilesView.Project}
-      onClick={() => active = FilesView.Project}
-      selected={active == FilesView.Project}
-      />
-      -->
     {#if $isDemo}
     <Button
       label={$t`Recent`}
@@ -74,7 +63,6 @@
     CloudStorage,
     Person,
     Topic,
-    Project,
     Recent,
     Search,
   }
@@ -87,7 +75,6 @@
   import ComputerIcon from "lucide-svelte/icons/computer";
   import CloudIcon from "lucide-svelte/icons/cloudy";
   import PersonIcon from "lucide-svelte/icons/user";
-  import ProjectIcon from "lucide-svelte/icons/boxes";
   import RecentIcon from "lucide-svelte/icons/clock-arrow-down";
   import SearchIcon from "lucide-svelte/icons/search";
   import TopicIcon from "../../Topic/TopicIcon.svelte";

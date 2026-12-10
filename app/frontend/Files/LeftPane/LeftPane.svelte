@@ -12,8 +12,6 @@
     <PersonsPane bind:listFiles bind:listDirs />
   {:else if activeTab == FilesView.Topic}
     <TopicPane bind:listFiles bind:listDirs />
-  {:else if activeTab == FilesView.Project}
-    <!---->
   {:else if activeTab == FilesView.Search}
     <SearchPane bind:listFiles bind:listDirs on:clear={endSearchMode} />
   {:else if activeTab == FilesView.CloudStorage || activeTab == FilesView.Harddrive}
