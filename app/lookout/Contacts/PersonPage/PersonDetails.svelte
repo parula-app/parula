@@ -21,6 +21,8 @@
         {/if}
         <CardButton label={$t`Edit`} icon={EditIcon}
           onClick={() => ContactActions.edit(person)} />
+        <CardButton label={$t`Topic`} icon={TopicIcon} hasMenu
+          onClick={event => { topicAnchor = event.currentTarget as HTMLElement; isTopicPickerOpen = true; }} />
       </hbox>
     </vbox>
   </hbox>
@@ -104,6 +106,15 @@
       </section>
     {/if}
 
+    {#if $topicLinks.hasItems}
+      <section>
+        <h2>{$t`Topic`}</h2>
+        <hbox class="topics">
+          <LinkedTopics target={person} />
+        </hbox>
+      </section>
+    {/if}
+
     {#if $person.notes?.trim()}
       <section>
         <h2>{$t`Notes`}</h2>
@@ -139,6 +150,9 @@
   {/if}
 </vbox>
 <NewEventCalendarMenu bind:this={newEventMenu} />
+<Popup bind:popupOpen={isTopicPickerOpen} popupAnchor={topicAnchor} placement="bottom-start" boundaryElSel="body" topLayer>
+  <TopicPicker target={person} on:close={() => isTopicPickerOpen = false} />
+</Popup>
 
 <script lang="ts">
   import type { Person, ContactEntry } from "../../../logic/Abstract/Person";
@@ -150,6 +164,10 @@
   import CardField from "./CardField.svelte";
   import CardButton from "./CardButton.svelte";
   import NewEventCalendarMenu from "../../Calendar/NewEventCalendarMenu.svelte";
+  import TopicPicker from "../../../frontend/Topic/Picker/TopicPicker.svelte";
+  import LinkedTopics from "../../../frontend/Topic/Picker/LinkedTopics.svelte";
+  import { topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
+  import Popup from "../../../frontend/Shared/Popup.svelte";
   import { shownCalendars } from "../../../frontend/Calendar/selected";
   import MailIcon from "lucide-svelte/icons/mail";
   import MeetingIcon from "lucide-svelte/icons/calendar-plus";
@@ -164,9 +182,13 @@
   import DepartmentIcon from "lucide-svelte/icons/network";
   import GroupIcon from "lucide-svelte/icons/users-round";
   import AddressbookIcon from "lucide-svelte/icons/book-user";
+  import TopicIcon from "../../../frontend/Topic/TopicIcon.svelte";
   import { t } from "../../../l10n/l10n";
 
   export let person: Person;
+
+  let isTopicPickerOpen = false;
+  let topicAnchor: HTMLElement;
 
   $: emailAddresses = person.emailAddresses;
   $: phoneNumbers = person.phoneNumbers;
@@ -174,6 +196,7 @@
   $: streetAddresses = person.streetAddresses;
   $: urls = person.urls;
   $: groups = person.groups;
+  $: topicLinks = topicLinksTo(person);
 
   let newEventMenu: NewEventCalendarMenu;
   let shownPivot: "overview" | ActivityKind = "overview";
@@ -198,6 +221,9 @@
 </script>
 
 <style>
+  .topics {
+    margin: 0 8px;
+  }
   .address {
     white-space: pre-line;
   }

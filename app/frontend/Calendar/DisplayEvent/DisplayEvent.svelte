@@ -8,6 +8,7 @@
   <vbox class="details-grid">
     <DetailsGrid {event} />
   </vbox>
+  <LinkedTopics target={event} />
   {#if $tags.hasItems}
     <hbox class="tags">
       <TagSelector tags={$tags} canAdd={false} />
@@ -31,6 +32,7 @@
   import cssBody from "../../Mail/Message/content-body.css?inline";
   import DialogHeader from "./DialogHeader.svelte";
   import DetailsGrid from "./DetailsGrid.svelte";
+  import LinkedTopics from "../../Topic/Picker/LinkedTopics.svelte";
   import Attachments from "../../Mail/Message/AttachmentsUI.svelte";
   import TagSelector from "../../Shared/Tag/TagSelector.svelte";
   import Paper from "../../Shared/Paper.svelte";
@@ -61,7 +63,8 @@
     margin: 20px 16px;
   }
   .attachments,
-  .tags {
+  .tags,
+  .event-display > :global(.linked-topics) {
     margin: 0px 12px 12px 12px;
   }
 </style>
