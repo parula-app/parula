@@ -245,7 +245,7 @@ describe("Our key for encryption", () => {
     let waitingKey = await SMIMEPrivateKey.createNewPrivateKey("bob@example.com", "mlKem768");
     dsaKey.encryptionKey = waitingKey;
     identity.encryptionPrivateKeys.add(dsaKey);
-    addMyKey(identity, bobMLKEM);
+    bobMLKEM.addToIdentity(identity);
     expect(dsaKey.encryptionKey).toBe(waitingKey);
     expect(bobRSA.encryptionKey).toBe(bobMLKEM);
   });
