@@ -3,7 +3,11 @@ import { Account } from "../Abstract/Account";
 import { Directory } from "./Directory";
 import type { File } from "./File";
 import type { ReceivedShare } from "./ReceivedShare";
+import type { FileOrDirectory } from "./FileOrDirectory";
+import type { Share, Sharee } from "./Share";
 import { appGlobal } from "../app";
+import { NotSupported } from "../util/util";
+import { gt } from "../../l10n/l10n";
 
 export class FileSharingAccount extends Account {
   readonly protocol: string = "files";
@@ -45,6 +49,32 @@ export class FileSharingAccount extends Account {
     await this.storage?.deleteAccount(this);
     await super.deleteIt();
     appGlobal.fileSharingAccounts.remove(this);
+  }
+
+  /** @returns false, if this account can share files and folders with other people on the server.
+   * If not, a string with the reason why it's not possible. */
+  get disableShare(): false | string {
+    return gt`Not possible for this type of account`;
+  }
+
+  /** @returns the users and groups on the server whose name, ID or email address contains `text` */
+  async searchSharees(text: string): Promise<Sharee[]> {
+    throw new NotSupported(this.disableShare as string);
+  }
+
+  /** @returns with whom the file or folder is shared, without the shared links */
+  async listShares(item: FileOrDirectory): Promise<Share[]> {
+    throw new NotSupported(this.disableShare as string);
+  }
+
+  /** Shares the file or folder with the user or group
+   * @param canEdit The sharee may change, add and delete files. Else, only read them. */
+  async addShare(item: FileOrDirectory, sharee: Sharee, canEdit: boolean): Promise<Share> {
+    throw new NotSupported(this.disableShare as string);
+  }
+
+  async removeShare(share: Share): Promise<void> {
+    throw new NotSupported(this.disableShare as string);
   }
 }
 

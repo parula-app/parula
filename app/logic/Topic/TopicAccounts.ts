@@ -2,6 +2,7 @@ import { TopicAccount } from './TopicAccount';
 import { SQLTopicStorage } from './SQL/SQLTopicStorage';
 import { FileTopicStorage } from './File/FileTopicStorage';
 import type { Directory } from '../Files/Directory';
+import type { FileSharingAccount } from '../Files/FileSharingAccount';
 import { myHarddrive } from '../Files/Harddrive/HarddriveAccount';
 import { getFilesDir } from '../util/backend-wrapper';
 import { DummyTopicStorage } from './SQL/DummyTopicStorage';
@@ -36,17 +37,30 @@ export async function readTopicAccounts(): Promise<Collection<TopicAccount>> {
   }
   for (let account of topicAccounts) {
     try {
-      await setContentStorage(account);
+      await setLocalStorage(account);
     } catch (ex) {
       account.errorCallback(ex);
     }
+    // The server may be slow or not reachable, so the start doesn't wait for it
+    setServerStorage(account)
+      .catch(account.errorCallback);
   }
   return topicAccounts;
 }
 // #endif
 
+/** Adds or removes the files on this computer and on the Files account, as `account.saveAsLocalFiles`
+ * and `account.filesAccountID` say, and syncs them with the database.
+ * Another Files account gets all topics, so this copies them there. The old one keeps its files.
+ * @param onProgress While writing the topics on the Files account: `done` of `total` topics
+ * @throws if the Files account can't be reached, or if some topics could not be written there */
+export async function setContentStorage(account: TopicAccount, onProgress?: (done: number, total: number) => void) {
+  await setLocalStorage(account);
+  await setServerStorage(account, onProgress);
+}
+
 /** Adds or removes the files on this computer, as `account.saveAsLocalFiles` says, and syncs them with the database */
-export async function setContentStorage(account: TopicAccount) {
+async function setLocalStorage(account: TopicAccount) {
   let local = account.contentStorage.find(storage => storage.folder.account == myHarddrive);
   if (account.saveAsLocalFiles && !local) {
     local = new FileTopicStorage(await localTopicsFolder(account));
@@ -55,6 +69,55 @@ export async function setContentStorage(account: TopicAccount) {
   } else if (!account.saveAsLocalFiles && local) {
     account.contentStorage.remove(local);
   }
+}
+
+/** Adds, removes or replaces the files on the Files account, as `account.filesAccountID` says, and syncs them with the database */
+async function setServerStorage(account: TopicAccount, onProgress?: (done: number, total: number) => void) {
+  let filesAccount = account.filesAccount;
+  let server = account.contentStorage.find(storage => storage.folder.account != myHarddrive);
+  if (server && server.folder.account != filesAccount) {
+    account.contentStorage.remove(server);
+    server = null;
+  }
+  if (!filesAccount || server) {
+    return;
+  }
+  server = new FileTopicStorage(await serverTopicsFolder(filesAccount));
+  account.contentStorage.add(server);
+  await server.sync(account, onProgress);
+  // The topics that the server had newer, e.g. from another device
+  for (let other of account.contentStorage.contents) {
+    if (other != server) {
+      await other.sync(account);
+    }
+  }
+}
+
+/** Reads the changes in the files of all storages, e.g. by other devices, other apps, or other people, and writes ours */
+export async function syncContentStorage(account: TopicAccount) {
+  for (let storage of account.contentStorage.contents) {
+    await storage.sync(account);
+  }
+}
+
+/** The Files accounts that can store the topics, i.e. all except this computer, which `saveAsLocalFiles` is for */
+export function topicFilesAccounts(): Collection<FileSharingAccount> {
+  return appGlobal.fileSharingAccounts.filter(account => account != myHarddrive);
+}
+
+/** `Topics/` at the top of the Files account. Creates it, if needed.
+ * The same on all devices, so that they find the topics of each other. */
+async function serverTopicsFolder(filesAccount: FileSharingAccount): Promise<Directory> {
+  assert(filesAccount != myHarddrive, "This computer is `saveAsLocalFiles`");
+  await filesAccount.readFromDB();
+  if (filesAccount.rootDirs.isEmpty) {
+    await filesAccount.sync();
+  }
+  let top = filesAccount.rootDirs.first;
+  assert(top, gt`${filesAccount.name} has no folders`);
+  await top.listContents();
+  const kFolderName = "Topics";
+  return top.subDirs.find(dir => dir.name == kFolderName) ?? await top.createSubDirectory(kFolderName);
 }
 
 /** `topics/<account ID>/` in the files folder of the app, e.g. `~/.parula/`, in My computer */

@@ -1,5 +1,6 @@
 import type { Topic } from "./Topic";
 import type { FileTopicStorage } from "./File/FileTopicStorage";
+import type { FileSharingAccount } from "../Files/FileSharingAccount";
 import { Account } from "../Abstract/Account";
 import { appGlobal } from "../app";
 import { notifyChangedProperty } from "../util/Observable";
@@ -15,8 +16,17 @@ export class TopicAccount extends Account {
   /** Also save the topics as Markdown files on this computer, for other apps @see `setContentStorage()` */
   @notifyChangedProperty
   saveAsLocalFiles = true;
+  /** The Files account whose folder `Topics/` has all topics, to sync them between the devices of the user.
+   * null = only on this computer. @see `setContentStorage()` */
+  @notifyChangedProperty
+  filesAccountID: string | null = null;
 
   readonly topics = new ArrayColl<Topic>();
+
+  /** The account of `filesAccountID`. null, if none, or if it was removed. */
+  get filesAccount(): FileSharingAccount | null {
+    return this.filesAccountID ? appGlobal.fileSharingAccounts.find(account => account.id == this.filesAccountID) ?? null : null;
+  }
 
   async save(): Promise<void> {
     await super.save();
@@ -32,10 +42,12 @@ export class TopicAccount extends Account {
   fromConfigJSON(json: any) {
     super.fromConfigJSON(json);
     this.saveAsLocalFiles = sanitize.boolean(json.saveAsLocalFiles, true);
+    this.filesAccountID = sanitize.alphanumdash(json.filesAccountID, null);
   }
   toConfigJSON(): any {
     let json = super.toConfigJSON();
     json.saveAsLocalFiles = this.saveAsLocalFiles;
+    json.filesAccountID = this.filesAccountID;
     return json;
   }
 }
