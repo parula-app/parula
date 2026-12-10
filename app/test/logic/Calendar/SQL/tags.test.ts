@@ -1,7 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
 import { Calendar } from "../../../../logic/Calendar/Calendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { SQLCalendar } from "../../../../logic/Calendar/SQL/SQLCalendar";
 import { SQLCalendarStorage } from "../../../../logic/Calendar/SQL/SQLCalendarStorage";
 import { SQLEvent } from "../../../../logic/Calendar/SQL/SQLEvent";
@@ -31,7 +31,7 @@ beforeAll(async () => {
   appGlobal.calendars.add(calendar);
 });
 
-function newTestEvent(...tagNames: string[]): Event {
+function newTestEvent(...tagNames: string[]): CalEvent {
   let event = calendar.newEvent();
   event.title = "Planning";
   event.startTime = new Date("2026-07-14T10:00:00Z");
@@ -41,7 +41,7 @@ function newTestEvent(...tagNames: string[]): Event {
 }
 
 /** What the app does on the next start: read the calendar from the database */
-async function readAgain(event: Event): Promise<string[]> {
+async function readAgain(event: CalEvent): Promise<string[]> {
   let reread = new Calendar();
   reread.dbID = calendar.dbID;
   reread.storage = new SQLCalendarStorage();

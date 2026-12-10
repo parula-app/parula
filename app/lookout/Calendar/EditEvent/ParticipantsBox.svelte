@@ -4,7 +4,7 @@
 </hbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { PersonUID } from "../../../logic/Abstract/PersonUID";
   import type { RibbonLayout } from "../../Shared/Ribbon/RibbonGroup";
   import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
@@ -14,7 +14,7 @@
   import { ArrayColl } from "svelte-collections";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let flow: EventEditFlow;
   export let readOnly = false;
   export let autofocus = false;

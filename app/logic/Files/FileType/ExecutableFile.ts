@@ -99,7 +99,7 @@ const kExecutableFileTypes: { kind: ExecutableKind, extensions: string[], mimeTy
       // Unix and Linux
       "bin", "elf", "out", "run", "appimage", "so", "ko",
       // macOS
-      "app", "action", "workflow", "command", "tool", "terminal", "osax", "dylib",
+      "app", "action", "workflow", "command", "tool", "terminal", "term", "osax", "dylib",
       // Cross-platform runtimes
       "jar", "jnlp", "class", "apk", "dex", "xapk", "ipa",
     ],
@@ -141,6 +141,8 @@ const kExecutableFileTypes: { kind: ExecutableKind, extensions: string[], mimeTy
       "py", "pyc", "pyo", "pyw", "pyz", "pyzw", "pl", "pm", "plx",
       "php", "php3", "php4", "php5", "php7", "phtml", "rb", "rbw", "lua", "tcl", "tk",
       "ahk", "au3", "a3x", "ps", "eps", "applescript", "scpt", "scptd",
+      // macOS Shortcuts, which run shell scripts, and BGInfo settings, which run VBScript
+      "shortcut", "bgi",
       // Server pages, which some editors and browsers execute
       "asp", "aspx", "asx", "cgi", "jsp", "jspx", "cfm",
       // Windows help formats, which contain and run script
@@ -189,10 +191,12 @@ const kExecutableFileTypes: { kind: ExecutableKind, extensions: string[], mimeTy
     kind: ExecutableKind.shortcut,
     extensions: [
       "lnk", "url", "website", "webloc", "desktop", "directory", "scf", "glk",
-      "appref-ms", "application", "settingcontent-ms", "library-ms", "search-ms",
-      "job", "wsb",
-      // Remote Desktop: connects to the sender's server, and can hand it the local drives and clipboard
-      "rdp",
+      "appref-ms", "application", "settingcontent-ms", "appcontent-ms", "library-ms", "search-ms",
+      "searchconnector-ms", "job", "wsb", "kdelnk",
+      // macOS location files. They open what they point to, e.g. a program on this computer, or mount a share of the sender.
+      "fileloc", "inetloc", "afploc", "ftploc",
+      // Remote Desktop and Citrix: connect to the sender's server, and can hand it the local drives and clipboard
+      "rdp", "ica",
     ],
     mimeTypes: [
       "application/x-ms-shortcut",
@@ -210,8 +214,9 @@ const kExecutableFileTypes: { kind: ExecutableKind, extensions: string[], mimeTy
     kind: ExecutableKind.installer,
     extensions: [
       // Installers
-      "msi", "msix", "msixbundle", "appx", "appxbundle", "msp", "mst", "msu",
-      "deb", "rpm", "pkg", "mpkg", "cab", "diagcab",
+      "msi", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "msp", "mst", "msu",
+      "ppkg", "vsto", "deb", "rpm", "pkg", "mpkg", "cab", "diagcab",
+      "flatpak", "flatpakref", "flatpakrepo", "snap",
       // Disk images. They mount as a drive, and the files inside then look local.
       "dmg", "iso", "img", "vhd", "vhdx", "udf",
       // System settings
@@ -225,6 +230,15 @@ const kExecutableFileTypes: { kind: ExecutableKind, extensions: string[], mimeTy
       "application/x-msi",
       "application/x-ms-installer",
       "application/x-msdownload-msi",
+      "application/msix",
+      "application/msixbundle",
+      "application/appx",
+      "application/appxbundle",
+      "application/appinstaller",
+      "application/vnd.flatpak",
+      "application/vnd.flatpak.ref",
+      "application/vnd.flatpak.repo",
+      "application/vnd.snap",
       "application/x-debian-package",
       "application/vnd.debian.binary-package",
       "application/x-rpm",
@@ -273,7 +287,7 @@ const kExecutableFileTypes: { kind: ExecutableKind, extensions: string[], mimeTy
     // Attackers use them to build the actual malware inside the browser ("HTML smuggling"),
     // and to show a login page that looks like it came from the user's own bank.
     kind: ExecutableKind.webPage,
-    extensions: ["html", "htm", "xhtml", "xht", "shtml", "dhtml", "mht", "mhtml", "svg", "svgz"],
+    extensions: ["html", "htm", "xhtml", "xht", "shtml", "dhtml", "mht", "mhtml", "webarchive", "svg", "svgz"],
     mimeTypes: [
       "text/html",
       "application/xhtml+xml",
@@ -317,5 +331,9 @@ const kExecutableFileHeaders: [string, ExecutableKind][] = [
   ["MSCF", ExecutableKind.installer], // Microsoft Cabinet, also `.diagcab`
   ["L\x00\x00\x00\x01\x14\x02\x00", ExecutableKind.shortcut], // Windows shortcut `.lnk`
   ["[Desktop Entry]", ExecutableKind.shortcut], // Linux, runs its `Exec=` line
+  ["[KDE Desktop Entry]", ExecutableKind.shortcut], // Linux, the same in old KDE
+  ["[Flatpak Ref]", ExecutableKind.installer], // Linux, offers to install the app
+  ["[Flatpak Repo]", ExecutableKind.installer], // Linux, adds a source of apps
+  ["FasdUAS", ExecutableKind.script], // macOS, compiled AppleScript
   ["[InternetShortcut]", ExecutableKind.shortcut], // Windows
 ];

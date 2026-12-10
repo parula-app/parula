@@ -132,11 +132,11 @@ function createType3MessageFromType2Message(WWWAuthenticate, username, password)
   return createType3Message(decodeType2Message(WWWAuthenticate), username, password);
 }
 
-async function readFile(path: string): Promise<ArrayBufferLike> {
+async function readFile(path: string): Promise<Uint8Array> {
   let fileHandle = await fsPromises.open(path, "r");
-  let { buffer } = await fileHandle.readFile();
+  let contents = await fileHandle.readFile();
   await fileHandle.close();
-  return buffer;
+  return new Uint8Array(contents.buffer, contents.byteOffset, contents.length);
 }
 async function writeFile(path: string, permissions: number, contents: Uint8Array): Promise<void> {
   await fsPromises.rm(path, { force: true });
@@ -720,9 +720,10 @@ function maximizeMainWindow() {
  * @param sessionID `Account.webSessionID`
  * @param onNavigate Called with each URL that the window loads. It's in the frontend.
  * @param onClosed Called when the window closed, also when the user closed it. It's in the frontend.
+ * @param autofill Script to execute on every did-stop-loading event.
  * @returns Closes the window
  */
-async function openBrowserWindow(url: string, sessionID: string, onNavigate: (url: string) => Promise<void>, onClosed: () => Promise<void>): () => void {
+async function openBrowserWindow(url: string, sessionID: string, onNavigate: (url: string) => Promise<void>, onClosed: () => Promise<void>, autofill?: string): () => void {
   url = sanitize.url(url, undefined, ["https"]);
   sessionID = sanitize.alphanumdash(sessionID);
   let browserWindow = new BrowserWindow({
@@ -740,6 +741,12 @@ async function openBrowserWindow(url: string, sessionID: string, onNavigate: (ur
     onNavigate(url)
       .catch(console.error);
   });
+  if (autofill) {
+    browserWindow.webContents.on('did-stop-loading', () => {
+      browserWindow.webContents.executeJavaScript(autofill)
+        .catch(console.error);
+    });
+  }
   try {
     await browserWindow.loadURL(url);
   } catch (ex) {
@@ -827,15 +834,17 @@ async function listDirectoryContents(dirPath: string, withStats = true, includeH
     let file = {} as FileStat;
     file.name = entry.name;
     file.path = path.join(entry.parentPath, entry.name);
-    if (entry.isDirectory()) {
+    // A symlink as its target, a broken one as a file
+    let type = entry.isSymbolicLink() ? await fsPromises.stat(file.path).catch(() => entry) : entry;
+    if (type.isDirectory()) {
       file.isDirectory = true;
-    } else if (entry.isFile()) {
+    } else if (type.isFile() || type.isSymbolicLink()) {
       file.isDirectory = false;
     } else {
       continue;
     }
     if (withStats) {
-      let stat = await fsPromises.stat(file.path);
+      let stat = await fsPromises.stat(file.path).catch(() => fsPromises.lstat(file.path)); // lstat: broken symlink
       file.size = stat.size;
       file.lastMod = stat.mtime;
     }

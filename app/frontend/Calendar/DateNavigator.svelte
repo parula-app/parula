@@ -59,7 +59,7 @@
 <AppWindowEvents on:mouseup={onDragEnd} />
 
 <script lang="ts">
-  import type { Event } from "../../logic/Calendar/Event";
+  import type { CalEvent } from "../../logic/Calendar/Event";
   import type { CalendarRange } from "./CalendarRange";
   import { DateNavigatorMonth } from "./DateNavigatorMonth";
   import { shownCalendarEvents } from "./selected";
@@ -95,7 +95,7 @@
     monthsEvents.replaceAll(shownCalendarEvents.contents.filter(isInMonths));
   }
 
-  function isInMonths(event: Event): boolean {
+  function isInMonths(event: CalEvent): boolean {
     return event.startTime < months[months.length - 1].end && event.endTime > months[0].start;
   }
 

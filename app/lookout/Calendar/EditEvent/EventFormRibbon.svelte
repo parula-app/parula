@@ -134,6 +134,9 @@
       <RibbonMenuButton label={$t`Categorize *=> Assign a category to the event`} icon={CategorizeIcon}>
         <EventCategorizeMenuItems {event} onAllCategories={() => { isColorCategoriesOpen = true; }} />
       </RibbonMenuButton>
+      {#if event.calUID}
+        <AddToTopicRibbonButton target={event} size="large" />
+      {/if}
     </RibbonGroup>
   </RibbonTab>
 
@@ -176,7 +179,7 @@
 {/if}
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
   import { addFilesAsAttachments } from "../../../logic/Abstract/Attachment";
   import { eventTabLabel, attendanceLabel, responseLabel } from "./EventFormInfo";
@@ -186,6 +189,7 @@
   import RibbonGroup from "../../Shared/Ribbon/RibbonGroup.svelte";
   import RibbonButton from "../../Shared/Ribbon/RibbonButton.svelte";
   import RibbonMenuButton from "../../Shared/Ribbon/RibbonMenuButton.svelte";
+  import AddToTopicRibbonButton from "../../Topic/AddToTopicRibbonButton.svelte";
   import InsertTab from "../../Shared/Editor/InsertTab.svelte";
   import FormatTextTab from "../../Shared/Editor/FormatTextTab.svelte";
   import ReviewTab from "../../Shared/Editor/ReviewTab.svelte";
@@ -236,7 +240,7 @@
   import CategorizeIcon from "lucide-svelte/icons/tag";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let flow: EventEditFlow;
   export let editor: Editor;
   export let openedTool: EditorTool | null = null;

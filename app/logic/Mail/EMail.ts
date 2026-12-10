@@ -12,7 +12,7 @@ import type { ExtraData } from "./ExtraData";
 import type { SMLData } from "./SML/SMLData";
 import type { PublicKey } from "./Encryption/PublicKey";
 import type { PrivateKey } from "./Encryption/PrivateKey";
-import { Event } from "../Calendar/Event";
+import { CalEvent } from "../Calendar/Event";
 import { InvitationMessage, type iCalMethod } from "../Calendar/Invitation/InvitationStatus";
 import { FilterMoment } from "./FilterRules/FilterMoments";
 import type { EncryptionSystem } from "./Encryption/enums";
@@ -147,7 +147,7 @@ export class EMail extends Message {
   @notifyChangedProperty
   invitationMessage: InvitationMessage = InvitationMessage.None;
   @notifyChangedProperty
-  event: Event | null = null;
+  event: CalEvent | null = null;
 
   constructor(folder: Folder) {
     super();
@@ -207,8 +207,10 @@ export class EMail extends Message {
    * have it for senders who are not in the addressbook.
    * Only keys that were issued for the `From:` address describe the sender,
    * otherwise the message is not signed.
-   * @param signer null, if the signature did not verify */
-  rememberSigner(signer: PublicKey | null) {
+   * @param signer null, if the signature did not verify
+   * @param encryptionKey The certificate that the signer wants us to encrypt to,
+   *   if it's not the signing one. RFC 8551 section 2.5.3.1 */
+  rememberSigner(signer: PublicKey | null, encryptionKey: PublicKey | null = null) {
     if (!signer?.isForEMailAddress(this.from?.emailAddress)) {
       signer = null;
     }
@@ -217,9 +219,12 @@ export class EMail extends Message {
     if (!signer) {
       return;
     }
+    if (!encryptionKey?.isForEMailAddress(this.from.emailAddress)) {
+      encryptionKey = null;
+    }
     let known = this.from.encryptionPublicKey;
-    if (!known || known.obsolete) {
-      this.from.encryptionPublicKey = signer;
+    if (!known || known.obsolete || encryptionKey) {
+      this.from.encryptionPublicKey = encryptionKey ?? signer;
     }
   }
 

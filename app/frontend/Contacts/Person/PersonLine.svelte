@@ -5,7 +5,7 @@
     <PersonPicture {person} size={pictureSize} />
   <vbox flex class="main">
     <hbox class="first-row">
-      <hbox flex class="name {fontClass}">{$person.name}</hbox>
+      <hbox flex class="name {fontClass}">{$person.name || placeholder}</hbox>
       <slot name="top-right" {person} />
     </hbox>
     <hbox class="second-row">
@@ -22,6 +22,8 @@
   export let person: PersonOrGroup;
   export let isSelected = false;
   export let pictureSize: number;
+  /** Shown when the name is empty */
+  export let placeholder = "";
 
   $: fontClass = appGlobal.isMobile ? "font-normal" : "font-small";
   $: addressbook = ($person as any).addressbook;

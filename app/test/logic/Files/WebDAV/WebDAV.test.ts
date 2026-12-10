@@ -15,7 +15,7 @@ import * as webdavClient from "webdav";
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 const v2 = (webdavServer as any).v2;
 const USERNAME = "testuser";
@@ -94,6 +94,10 @@ beforeAll(async () => {
       return stat;
     },
     fs,
+    path: {
+      dirname: path.dirname,
+      join: path.join,
+    },
     // </copied>
     async openFileInNativeApp(filepath: string) {
       let contents = filepath ? await fs.readFile(filepath, "utf8").catch(() => null) : null;
@@ -219,6 +223,22 @@ test("saveContents overwrites bytes on the server", async () => {
   expect(new TextDecoder().decode(new Uint8Array(bytes))).toBe("Replaced contents\n");
 });
 
+test("rename renames the file on the server", async () => {
+  let root = account.rootDirs.first;
+  let sub = root.subDirs.find(d => d.name == "subdir");
+  await sub.listContents();
+  let file = sub.files.find(f => f.name == "hello.txt");
+  expect(file).toBeDefined();
+
+  await file.rename("renamed.txt");
+
+  let subOnServer = await verify.getDirectoryContents("/subdir") as webdavClient.FileStat[];
+  expect(subOnServer.map(s => s.basename)).toContain("renamed.txt");
+  expect(subOnServer.map(s => s.basename)).not.toContain("hello.txt");
+  expect(file.name).toBe("renamed.txt");
+  expect(sub.files.contains(file)).toBe(true);
+});
+
 test("deleteIt removes file from the server", async () => {
   let root = account.rootDirs.first;
   await root.listContents();
@@ -296,4 +316,219 @@ test("Refresh uploads a downloaded file that was changed on disk", async () => {
   await root.uploadChangedFiles();
 
   expect(await verify.getFileContents("/edited.txt", { format: "text" })).toBe("Changed on disk\n");
+});
+
+async function namesOnServer(folder: string): Promise<string[]> {
+  return (await verify.getDirectoryContents(folder) as webdavClient.FileStat[]).map(stat => stat.basename);
+}
+
+test("Rename a folder on the server, with its contents", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Old folder name");
+  await verify.putFileContents("/Old folder name/inside.txt", "Inside\n");
+  await verify.createDirectory("/Old folder name/Nested");
+  await folder.listContents();
+  let inside = folder.files.find(f => f.name == "inside.txt");
+  let nested = folder.subDirs.find(d => d.name == "Nested");
+
+  await folder.rename("New folder name");
+
+  expect(await namesOnServer("/")).toContain("New folder name");
+  expect(await namesOnServer("/")).not.toContain("Old folder name");
+  expect(folder.path).toBe("/New folder name/");
+  expect(inside.path).toBe("/New folder name/inside.txt");
+  expect(nested.path).toBe("/New folder name/Nested/");
+  inside.contents = null;
+  await inside.download();
+  expect(await inside.contents.text()).toBe("Inside\n");
+});
+
+test("Move a folder into another folder on the server, with its contents, but don't overwrite", async () => {
+  let root = account.rootDirs.first;
+  let target = await root.createSubDirectory("Folder target");
+  let folder = await root.createSubDirectory("Moving folder");
+  await verify.putFileContents("/Moving folder/inside.txt", "Inside\n");
+  await folder.listContents();
+  let inside = folder.files.find(f => f.name == "inside.txt");
+
+  await target.moveFolderHere(folder);
+
+  expect(await namesOnServer("/")).not.toContain("Moving folder");
+  expect(await namesOnServer("/Folder target/Moving folder")).toEqual(["inside.txt"]);
+  expect(folder.parent).toBe(target);
+  expect(root.subDirs.contains(folder)).toBe(false);
+  expect(inside.path).toBe("/Folder target/Moving folder/inside.txt");
+
+  let other = await root.createSubDirectory("Moving folder");
+  await expect(target.moveFolderHere(other)).rejects.toThrow();
+  expect(await namesOnServer("/Folder target/Moving folder")).toEqual(["inside.txt"]);
+});
+
+test("Replace the contents of a file, and send the time of the change", async () => {
+  let root = account.rootDirs.first;
+  await verify.putFileContents("/replaced.txt", "Before\n");
+  await root.listContents();
+  let file = root.files.find(f => f.name == "replaced.txt");
+  let put = vi.spyOn(account.client, "putFileContents");
+  let lastMod = new Date("2025-03-04T05:06:07Z");
+
+  await file.saveContents(new Blob(["After\n"]), lastMod);
+  let headers = put.mock.calls[0][2].headers;
+  put.mockRestore();
+
+  expect(await verify.getFileContents("/replaced.txt", { format: "text" })).toBe("After\n");
+  expect(headers["X-OC-MTime"]).toBe(String(lastMod.getTime() / 1000));
+});
+
+test("A name from the server goes through sanitize.filename(), and a move keeps the name on the server", async () => {
+  let root = account.rootDirs.first;
+  let name = "Q&A: plan (2)?.txt";
+  await verify.putFileContents("/" + name, "Plan\n");
+  await root.listContents();
+  let file = root.files.find(f => f.path == "/" + name);
+  for (let char of [":", "?"]) {
+    expect(file.name).not.toContain(char);
+    expect(file.nameWithoutExt).not.toContain(char);
+  }
+  expect(file.ext).toBe("txt");
+
+  await file.download();
+  expect(await file.contents.text()).toBe("Plan\n");
+  expect(path.basename(file.filepathLocal)).toBe(file.name);
+
+  let sub = root.subDirs.find(d => d.name == "subdir");
+  await sub.moveFilesHere(new ArrayColl([file]));
+  expect(await namesOnServer("/subdir")).toContain(name);
+});
+
+test("Names from a hostile server can't make a shell command, a path, a device or a URL", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Names");
+  let accountFolder = path.join(localDir, "files", "cloud", String(account.id)) + path.sep;
+  for (let name of ["$(touch x).desktop", "`id`.sh", "a;b|c&d.txt", "<x>.txt", "*?.txt", "x.exe:", "\"q\".txt", "%2e%2e", "#x", "~x",
+      "NUL.txt", "COM5", "../../.bashrc", "/etc/x", "../", "..\\", "..", "C:\\Windows", "\\\\server\\share"]) {
+    let list = vi.spyOn(account.client, "getDirectoryContents").mockResolvedValue([{
+      filename: "/Names/" + name,
+      basename: name,
+      type: "file",
+      size: 1,
+      etag: null,
+      lastmod: new Date().toUTCString(),
+      mime: "text/plain",
+    }]);
+    await folder.listContents().catch(() => null); // Refusing the whole folder is OK, too
+    list.mockRestore();
+    for (let file of folder.files) {
+      for (let text of [file.name, file.nameWithoutExt, file.ext]) {
+        for (let char of ["$", "`", ";", "|", "<", ">", "*", "?", ":", "\"", "%", "#", "~", "/", "\\"]) {
+          expect(text, name).not.toContain(char);
+        }
+      }
+      expect([".", "..", "NUL.txt", "COM5"], name).not.toContain(file.name);
+      expect(path.resolve(await file.getLocalFilePath()).startsWith(accountFolder), name).toBe(true);
+    }
+  }
+});
+
+test("Rename a folder: Its files keep their own paths on the server, also if their names had to change", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Changed names");
+  await verify.putFileContents("/Changed names/a\u200Eb.txt", "With direction mark\n");
+  await verify.putFileContents("/Changed names/ab.txt", "Other file\n");
+  await folder.listContents();
+  let marked = folder.files.find(f => f.path.endsWith("/a\u200Eb.txt"));
+  expect(marked.name).toBe("ab.txt");
+
+  await folder.rename("Changed names, renamed");
+
+  expect(marked.path).toBe("/Changed names, renamed/a\u200Eb.txt");
+  marked.contents = null;
+  marked.filepathLocal = null;
+  await marked.download();
+  expect(await marked.contents.text()).toBe("With direction mark\n");
+});
+
+test("The local copy of a file stays in the folder of the account, even if a sanitizer missed something", async () => {
+  let { sanitize } = await import("../../../../../lib/util/sanitizeDatatypes");
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Sanitizer bug");
+  let accountFolder = path.join(localDir, "files", "cloud", String(account.id)) + path.sep;
+  let filename = vi.spyOn(sanitize, "filename").mockImplementation(name => name);
+  try {
+    for (let [folderName, name] of [["x", "../../x"], ["x", "../"], ["x", ".."], ["x", "/etc/x"], ["../../../escaped", "x"],
+        ["..", "../../x"], ["x", "..\\"], ["x", "C:\\x"], ["C:\\x", "x"], ["x", "\\\\server\\x"]]) {
+      let dir = folder.newDirectory(folderName);
+      let file = dir.newFile("x");
+      file.name = name;
+      let filePath = await file.getLocalFilePath().catch(() => null);
+      expect(filePath == null || path.resolve(filePath).startsWith(accountFolder), folderName + " " + name).toBe(true);
+    }
+  } finally {
+    filename.mockRestore();
+  }
+  expect(await fs.readdir(localDir)).toEqual(["files"]);
+});
+
+test("The local path of a file comes only from the sanitized names, never from the path on the server", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Server paths");
+  let accountFolder = path.join(localDir, "files", "cloud", String(account.id)) + path.sep;
+  let stat = { size: 1, etag: null, lastmod: new Date().toUTCString(), mime: "text/plain" };
+  async function localPath(dirPath: string, filePath: string): Promise<string> {
+    let list = vi.spyOn(account.client, "getDirectoryContents")
+      .mockResolvedValueOnce([{ ...stat, filename: dirPath, basename: "Harmless", type: "directory" }])
+      .mockResolvedValueOnce([{ ...stat, filename: filePath, basename: "x.txt", type: "file" }]);
+    await folder.listContents();
+    let dir = folder.subDirs.find(d => d.name == "Harmless");
+    await dir.listContents();
+    list.mockRestore();
+    return await dir.files.find(f => f.name == "x.txt").getLocalFilePath();
+  }
+  let harmless = await localPath("/Server paths/Harmless/", "/Server paths/Harmless/x.txt");
+  expect(path.resolve(harmless).startsWith(accountFolder)).toBe(true);
+  for (let hostile of ["/../../etc/", "/\\\\host\\share/", "C:\\x\\", "/a/../../../b/", "/../", "//host/share/",
+      "/a\x00b/\x1B[31m/\n/", "/$(id)/`id`/", "/CON/NUL/", "/" + "x".repeat(300) + "/"]) {
+    expect(await localPath(hostile, hostile + "passwd"), hostile).toBe(harmless);
+  }
+  expect(await fs.readdir(localDir)).toEqual(["files"]);
+});
+
+test("A local path from the database stays in the folder of the account, even if a sanitizer missed something", async () => {
+  let { SQLFile } = await import("../../../../logic/Files/SQL/SQLFile");
+  let { sanitize } = await import("../../../../../lib/util/sanitizeDatatypes");
+  let root = account.rootDirs.first;
+  let accountFolder = path.join(localDir, "files", "cloud", String(account.id)) + path.sep;
+  async function expectInFolder(pathLocal: string) {
+    let row = { name: "x.txt", path: "/x.txt", pathLocal, size: 1, mimetype: "text/plain", lastMod: 1, lastModOnServer: 1, syncState: null, serverURL: null, json: "{}" };
+    let file = root.newFile("x.txt");
+    await SQLFile.readRow(row, file).catch(() => null);
+    expect(file.filepathLocal == null || path.resolve(file.filepathLocal).startsWith(accountFolder), pathLocal).toBe(true);
+  }
+  let hostile = ["../../../escaped", "/../../x", "a/../../../x", "..", "..\\..\\x", "/etc/passwd", "//etc/passwd"];
+  for (let pathLocal of hostile) {
+    await expectInFolder(pathLocal);
+  }
+  let dirname = vi.spyOn(sanitize, "dirname").mockImplementation(name => name);
+  try {
+    for (let pathLocal of hostile) {
+      await expectInFolder(pathLocal);
+    }
+  } finally {
+    dirname.mockRestore();
+  }
+});
+
+test("The check of local paths also works for the paths of Windows", async () => {
+  let { appGlobal } = await import("../../../../logic/app");
+  let remotePath = appGlobal.remoteApp.path;
+  appGlobal.remoteApp.path = path.win32;
+  try {
+    let folder = "C:\\Users\\u\\files\\cloud\\1";
+    for (let filePath of [folder + "/Names/../../x", folder + "/..\\x", folder + "/Names/..\\", folder, "C:\\x", "\\\\server\\share\\x", "D:\\x", "/etc/x"]) {
+      await expect(WebDAVDirectoryCls.assertInFolder(filePath, folder), filePath).rejects.toThrow();
+    }
+    await WebDAVDirectoryCls.assertInFolder(folder + "/Names/x.txt", folder);
+  } finally {
+    appGlobal.remoteApp.path = remotePath;
+  }
 });

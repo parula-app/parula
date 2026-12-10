@@ -39,7 +39,7 @@ export class OWAGAL extends ExchangeGAL {
   protected async requestEncryptionKeys(emailAddress: string): Promise<Collection<PublicKey>> {
     try {
       let response = await this.account.callOWA(owaResolveNamesRequest("smtp:" + emailAddress));
-      let resolution = ensureArray(response.ResolutionSet).find(candidate =>
+      let resolution = ensureArray(response.ResolutionSet?.Resolutions).find(candidate =>
         candidate.Mailbox?.EmailAddress?.toLowerCase() == emailAddress.toLowerCase());
       // `UserSMIMECertificate` and `MSExchangeCertificate` are the AD
       // attributes `userSMIMECertificate` and `userCertificate`, resp.
@@ -49,6 +49,7 @@ export class OWAGAL extends ExchangeGAL {
         this.errorCallback);
     } catch (ex) {
       if (ex.type != "ErrorNameResolutionNoResults") { // this error is expected
+        this.encryptionKeyLookups.delete(emailAddress); // ask again next time, e.g. once the VPN is up
         this.errorCallback(ex);
       }
       return new ArrayColl<PublicKey>();

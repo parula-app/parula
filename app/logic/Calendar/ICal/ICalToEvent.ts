@@ -1,4 +1,4 @@
-import type { Event } from "../Event";
+import type { CalEvent } from "../Event";
 import { Participant } from "../Participant";
 import { RecurrenceRule } from "../RecurrenceRule";
 import { ParticipationStatus, InvitationResponse } from "../Invitation/InvitationStatus";
@@ -19,7 +19,7 @@ import type { ArrayColl } from "svelte-collections";
  * @param event Output: Put the iCal data into this object
  * @returns whether an iCal event is indeed contained an event
  */
-export function convertICalToEvent(ics: string, event: Event): boolean {
+export function convertICalToEvent(ics: string, event: CalEvent): boolean {
   let parsed = new ICalParser(ics);
   let vevents = parsed.containers.vcalendar?.[0].containers.vevent;
   if (!vevents?.length) {
@@ -34,11 +34,11 @@ export function convertICalToEvent(ics: string, event: Event): boolean {
 
 /**
  * Takes a iCal .ics calendar file with events (multiple iCal events concatenated) and
- * returns Event objects for it.
+ * returns CalEvent objects for it.
  * @param iCalFile file contents
- * @param newEvent Factory function to create the subclass of Event that you need
+ * @param newEvent Factory function to create the subclass of CalEvent that you need
  */
-export function convertICalToEvents(iCalFile: string, newEvent: () => Event, errorCallback: (ex: Error) => void): Event[] {
+export function convertICalToEvents(iCalFile: string, newEvent: () => CalEvent, errorCallback: (ex: Error) => void): CalEvent[] {
   let events = [];
   let vevents = new ICalParser(iCalFile).containers.vcalendar?.flatMap(vcalendar => vcalendar.containers.vevent ?? []) ?? [];
   if (!vevents.length) {
@@ -61,7 +61,7 @@ export function convertICalToEvents(iCalFile: string, newEvent: () => Event, err
  * @param event Output: Put the ics data into this object
  * TODO need to handle more removed properties
  */
-export function convertICalContainerToEvent(vevent: ICalContainer, event: Event): void {
+export function convertICalContainerToEvent(vevent: ICalContainer, event: CalEvent): void {
   if (vevent.entries.uid) {
     event.calUID = vevent.entries.uid[0].value;
   }
@@ -177,7 +177,7 @@ function emailAddressFromCalAddress(calAddress: string): string {
 
 /** Inline attachments, RFC 5545 3.8.1.1.
  * Attachments that are only referenced by URI are not supported. */
-function readAttachments(vevent: ICalContainer, event: Event): void {
+function readAttachments(vevent: ICalContainer, event: CalEvent): void {
   event.attachments.clear(); // in case we're updating an existing event
   let fallbackID = 0;
   for (let entry of vevent.entries.attach ?? []) {
