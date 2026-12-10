@@ -50,7 +50,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { EventEditFlow } from "../EditEvent/EventEditFlow";
   import { eventWhenText, type InfoMessage } from "../EditEvent/EventFormInfo";
   import InfoBar from "../EditEvent/InfoBar.svelte";
@@ -69,7 +69,7 @@
   import JoinIcon from "lucide-svelte/icons/video";
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let flow: EventEditFlow;
   export let messages: InfoMessage[];
 

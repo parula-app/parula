@@ -1,21 +1,21 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { Participant } from "../../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { EventLook } from "../../../Calendar/DisplayEvent/EventLook";
 import { getTagByName } from "../../../../logic/Abstract/Tag";
 import { expect, test } from "vitest";
 
-function newEvent(start = new Date(2026, 9, 15, 9), end = new Date(2026, 9, 15, 10)): Event {
-  let event = new Event();
+function newEvent(start = new Date(2026, 9, 15, 9), end = new Date(2026, 9, 15, 10)): CalEvent {
+  let event = new CalEvent();
   event.title = "Design review";
   event.startTime = start;
   event.endTime = end;
   return event;
 }
 
-function invitation(response: InvitationResponse): Event {
+function invitation(response: InvitationResponse): CalEvent {
   let event = newEvent();
   event.participants.add(new Participant("wanda@example.com", "Wanda Howard", InvitationResponse.Organizer));
   event.participants.add(new Participant("me@example.com", "Me", response));

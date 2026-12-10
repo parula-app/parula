@@ -48,7 +48,7 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { EventLook } from "./EventLook";
   import { CalendarActions } from "../CalendarActions";
   import AddToTopicButton from "../../../frontend/Topic/Picker/AddToTopicButton.svelte";
@@ -65,7 +65,7 @@
   import CalendarIcon from "lucide-svelte/icons/calendar";
   import { t } from "../../../l10n/l10n";
 
-  export let event: Event | null;
+  export let event: CalEvent | null;
 
   $: calendar = $event?.calendar;
   $: look = event ? new EventLook($event) : null;

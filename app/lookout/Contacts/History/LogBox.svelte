@@ -39,7 +39,7 @@
 
 <script lang="ts">
   import { EMail } from "../../../logic/Mail/EMail";
-  import { Event } from "../../../logic/Calendar/Event";
+  import { CalEvent } from "../../../logic/Calendar/Event";
   import { File } from "../../../logic/Files/File";
   import type { LogEntry } from "../../../logic/Contacts/History/History";
   import { ContactActivities } from "./ContactActivities";
@@ -58,16 +58,16 @@
 
   $: email = message instanceof EMail ? message : null;
   $: file = message instanceof File ? message : null;
-  $: event = message instanceof Event ? message : null;
+  $: event = message instanceof CalEvent ? message : null;
   $: time = ContactActivities.timeOf(message);
   $: preview = message instanceof EMail ? (message.text ?? "").replace(/\s+/g, " ").trim().substring(0, 200) : "";
-  $: eventDate = message instanceof Event && message.startTime
+  $: eventDate = message instanceof CalEvent && message.startTime
     ? message.startTime.toLocaleString(getDateTimeLocale(), message.allDay
       ? { weekday: "short", year: "numeric", month: "numeric", day: "numeric" }
       : { weekday: "short", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })
     : "";
   $: tooltip = message instanceof EMail ? `${message.subject ?? ""}\n${getFullDateString(time)}`
-    : message instanceof Event ? `${message.title ?? ""}\n${eventDate}`
+    : message instanceof CalEvent ? `${message.title ?? ""}\n${eventDate}`
     : message instanceof File ? `${message.name ?? ""}\n${getFullDateString(time)}`
     : "";
 
@@ -76,7 +76,7 @@
       await openEMailMessage(message);
     } else if (message instanceof File) {
       await message.openOSApp();
-    } else if (message instanceof Event) {
+    } else if (message instanceof CalEvent) {
       openEvent(message, true);
     }
   }

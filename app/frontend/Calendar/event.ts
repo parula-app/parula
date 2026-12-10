@@ -1,4 +1,4 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
 import { selectedCalendar } from "./selected";
 import { openEvent } from "./open";
@@ -8,7 +8,7 @@ import { gt } from "../../l10n/l10n";
 import { assert } from "../../logic/util/util";
 
 /** Creates a new event in the calendar, and opens it for editing. */
-export function createNewEvent(calendar: Calendar, startTime: Date, exact: boolean = true): Event {
+export function createNewEvent(calendar: Calendar, startTime: Date, exact: boolean = true): CalEvent {
   calendar ??= appGlobal.calendars.first;
   assert(calendar, gt`Please set up a calendar first`);
   selectedCalendar.set(calendar);
@@ -18,7 +18,7 @@ export function createNewEvent(calendar: Calendar, startTime: Date, exact: boole
   return event;
 }
 
-export function setNewEventTime(event: Event, exact: boolean = true, startTime: Date, endTime?: Date): void {
+export function setNewEventTime(event: CalEvent, exact: boolean = true, startTime: Date, endTime?: Date): void {
   event.startTime = new Date(startTime);
   if (!exact) {
     event.startTime.setHours(event.startTime.getHours() + 1, 0, 0, 0);

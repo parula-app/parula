@@ -1,14 +1,14 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import { Event } from "../../../logic/Calendar/Event";
+import { CalEvent } from "../../../logic/Calendar/Event";
 import { Frequency, RecurrenceRule } from "../../../logic/Calendar/RecurrenceRule";
 import { expect, test } from "vitest";
 
 const k1HourMS = 3600 * 1000;
 const k1DayMS = 24 * k1HourMS;
 
-class TestEvent extends Event {
+class TestEvent extends CalEvent {
   declare calendar: TestCalendar;
 
   protected async downloadAttachmentsFromServer(): Promise<void> {
@@ -64,7 +64,7 @@ test("An event is upcoming until it has ended", () => {
 test("A recurring event is upcoming while occurrences are still to come", () => {
   let lastYear = new Date(Date.now() - 365 * k1DayMS);
   // No calendar, so that we don't generate a year of instances
-  let stillRunning = new Event();
+  let stillRunning = new CalEvent();
   stillRunning.startTime = lastYear;
   stillRunning.endTime = new Date(lastYear.getTime() + k1HourMS);
   stillRunning.recurrenceRule = new RecurrenceRule({
@@ -74,7 +74,7 @@ test("A recurring event is upcoming while occurrences are still to come", () => 
   });
   expect(stillRunning.isUpcoming()).toBe(true);
 
-  let ended = new Event();
+  let ended = new CalEvent();
   ended.startTime = lastYear;
   ended.endTime = new Date(lastYear.getTime() + k1HourMS);
   ended.recurrenceRule = new RecurrenceRule({

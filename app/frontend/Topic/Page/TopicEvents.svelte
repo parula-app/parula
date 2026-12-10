@@ -3,7 +3,7 @@
     <hbox class="label font-smallest">{group.label}</hbox>
     <vbox class="events" class:past={group.isPast}>
       {#each group.links as link (link)}
-        {@const event = link.target as Event}
+        {@const event = link.target as CalEvent}
         <hbox class="event">
           <Clickable onClick={() => openEvent(event, false)}>
             <hbox class="row">
@@ -35,7 +35,7 @@
 
 <script lang="ts">
   import type { TopicLink } from "../../../logic/Topic/Link/TopicLink";
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { openEvent } from "../../Calendar/open";
   import Clickable from "../../Shared/Clickable.svelte";
   import Button from "../../Shared/Button.svelte";
@@ -49,12 +49,12 @@
 
   /** Ongoing events count as upcoming. The next one first. */
   $: upcoming = links
-    .filter(link => (link.target as Event).endTime.getTime() >= Date.now())
-    .sort((a, b) => (a.target as Event).startTime.getTime() - (b.target as Event).startTime.getTime());
+    .filter(link => (link.target as CalEvent).endTime.getTime() >= Date.now())
+    .sort((a, b) => (a.target as CalEvent).startTime.getTime() - (b.target as CalEvent).startTime.getTime());
   /** The last one first */
   $: past = links
     .filter(link => !upcoming.includes(link))
-    .sort((a, b) => (b.target as Event).startTime.getTime() - (a.target as Event).startTime.getTime());
+    .sort((a, b) => (b.target as CalEvent).startTime.getTime() - (a.target as CalEvent).startTime.getTime());
   $: groups = [
     { label: $t`Upcoming`, links: filter == "past" ? [] : upcoming, isPast: false },
     { label: $t`Past`, links: filter == "upcoming" ? [] : past, isPast: true },
@@ -67,7 +67,7 @@
     return date.toLocaleDateString(getDateTimeLocale(), { day: "numeric", month: thisMonth && !isPast ? undefined : "short" });
   }
 
-  function participantsSummary(event: Event): string {
+  function participantsSummary(event: CalEvent): string {
     let participants = event.participants.contents;
     return participants.length > 2
       ? gt`${participants.length} people`

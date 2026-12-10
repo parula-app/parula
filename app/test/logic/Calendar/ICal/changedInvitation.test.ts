@@ -1,7 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
 import { Calendar } from "../../../../logic/Calendar/Calendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { ICalEMailProcessor } from "../../../../logic/Calendar/ICal/ICalEMailProcessor";
 import { getICal } from "../../../../logic/Calendar/ICal/ICalGenerator";
 import { InvitationMessage, InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
@@ -142,7 +142,7 @@ async function acceptedMeeting(version: Partial<Version> = {}) {
   return { ...setupResult, event };
 }
 
-function myParticipant(event: Event) {
+function myParticipant(event: CalEvent) {
   return event.participants.find(participant => participant.emailAddress == kMe);
 }
 

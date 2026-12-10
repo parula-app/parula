@@ -1,6 +1,6 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { ICalParser } from "../../../../logic/Calendar/ICal/ICalParser";
 import { convertICalToEvents } from "../../../../logic/Calendar/ICal/ICalToEvent";
 import { expect, test } from "vitest";
@@ -50,7 +50,7 @@ test("The import reads the events of all VCALENDARs", () => {
     "UID:event-3",
     "END:VEVENT",
     "END:VCALENDAR",
-  ].join("\r\n"), () => new Event(), ex => { throw ex; });
+  ].join("\r\n"), () => new CalEvent(), ex => { throw ex; });
   expect(events.map(event => event.calUID).sort()).toEqual(["event-1", "event-2", "event-3"]);
 });
 
