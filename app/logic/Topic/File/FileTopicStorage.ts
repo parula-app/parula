@@ -55,13 +55,10 @@ export class FileTopicStorage implements TopicAccountStorage {
     this.parts = parts;
   }
 
-  /** Whether the folder has the files of a topic, e.g. a folder that another user shared @see `readBranch()` */
-  static async isTopicFolder(dir: Directory): Promise<boolean> {
-    let find = () => dir.files.find(file => file.name == kMainFile + ".jsonld");
-    if (!find()) {
-      await dir.listContents();
-    }
-    return !!find();
+  /** Whether the folder has the files of a topic, e.g. a folder that another user shared @see `readBranch()`
+   * @param dir with its contents listed */
+  static isTopicFolder(dir: Directory): boolean {
+    return !!dir.files.find(file => file.name == kMainFile + ".jsonld");
   }
 
   /** Reads the topic of the folder and its sub-topics, as a new sub-topic of `parent`, and makes it the `branch`.

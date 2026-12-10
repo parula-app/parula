@@ -158,7 +158,7 @@ test("A branch is main.md and main.jsonld at the top of its folder, with its sub
   expect(json.name).toBe("Project");
   expect(json.sharedParts).toEqual(expect.arrayContaining([TopicPart.Notes, TopicPart.Subtopics, TopicPart.EMails]));
   expect((await readJSON(path.join(dirPath, "Task.jsonld"))).sharedParts).toBeUndefined();
-  expect(await FileTopicStorage.isTopicFolder(dir)).toBe(true);
+  expect(FileTopicStorage.isTopicFolder(dir)).toBe(true);
   expect(kMainFile + ".jsonld").toBe("main.jsonld");
 
   // Later changes inside the branch go there, those outside don't
@@ -192,7 +192,8 @@ test("A branch is main.md and main.jsonld at the top of its folder, with its sub
 test("A folder without main.jsonld is not a topic folder", async () => {
   let { dir, dirPath } = await newFolder();
   await fs.writeFile(path.join(dirPath, "Notes.md"), "Hello");
-  expect(await FileTopicStorage.isTopicFolder(dir)).toBe(false);
+  await dir.listContents();
+  expect(FileTopicStorage.isTopicFolder(dir)).toBe(false);
 });
 
 test("readBranch(): A shared folder becomes a sub-topic anywhere, also deep, with its sub-topics and links, and syncing again makes no copies", async () => {
