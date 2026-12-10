@@ -99,6 +99,8 @@
   import { mount, tick, unmount } from "svelte";
 
   export let topic: Topic;
+  /** out: The subtopic whose heading is the last one above the top of the view, in the notes or in a section */
+  export let scrolledTopic: Topic | null = null;
 
   let editor: Editor;
   let isMenuOpen = false;
@@ -147,6 +149,7 @@
   let pageHTML: string;
   $: topic, reload();
   function reload() {
+    scrolledTopic = null;
     restoreScrollTop = scrollPositions.get(topic) ?? 0;
     restoreScroll();
     contentRegistry.clear();
@@ -200,16 +203,25 @@
     if (restoreScrollTop == null) {
       scrollPositions.set(topic, scrollE.scrollTop);
     }
+    let all = ["notes", ...sections.map(section => section.type)];
+    // Under the section buttons, if there are any. Some leeway for the `scroll-margin-block-start` of the sections
+    let top = (sections.length ? sectionButtonsE.getBoundingClientRect().bottom : scrollE.getBoundingClientRect().top) + 10;
+    /** The section at the top of the view */
+    let topSection = all.findLast(section => sectionEs[section]?.getBoundingClientRect().top <= top) ?? "notes";
+    let heading = [...sectionEs[topSection].querySelectorAll<HTMLElement>("[data-topic-id]")]
+      .findLast(heading => heading.getBoundingClientRect().top <= top);
+    let scrolled = topic.descendants.find(each => each.id == heading?.dataset.topicId) ?? null;
+    // Svelte counts every assignment of an object as a change, which would restart the graph's animation
+    if (scrolled != scrolledTopic) {
+      scrolledTopic = scrolled;
+    }
     if (!sections.length || clickedSection) {
       return; // no section buttons, or the button decides
     }
-    let all = ["notes", ...sections.map(section => section.type)];
-    // Some leeway for the `scroll-margin-block-start` of the sections
-    let top = sectionButtonsE.getBoundingClientRect().bottom + 10;
     // At the end, the last section, because it often cannot scroll up to the top
     currentSection = scrollE.scrollTop > 0 && scrollE.scrollTop + scrollE.clientHeight >= scrollE.scrollHeight - 1
       ? all.at(-1)
-      : all.findLast(section => sectionEs[section]?.getBoundingClientRect().top <= top) ?? "notes";
+      : topSection;
   }
 
   async function onExport(mimeType: string) {

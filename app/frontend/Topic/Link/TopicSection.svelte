@@ -52,7 +52,7 @@
   {#if hasItems && expanded}
     {#each groups as group (group.topic)}
       {#if group.topic != topic}
-        <h4 class="subtopic">{group.topic.name}</h4>
+        <h4 class="subtopic" data-topic-id={group.topic.id}>{group.topic.name}</h4>
       {/if}
       <slot links={group.links.filter(link => link.target)} />
       {#each group.links.filter(link => !link.target) as link (link)}
