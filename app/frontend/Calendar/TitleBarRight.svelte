@@ -10,12 +10,12 @@
     border={false}
     />
 </hbox>
-{#if !$isTopicView} <!-- always the list -->
+{#if $selectedCalendarView != CalendarView.Topic} <!-- always the list -->
   <ViewSelector bind:dateInterval />
 {/if}
 
 <script lang="ts">
-  import { isTopicView, type DateInterval } from "./selected";
+  import { CalendarView, selectedCalendarView, type DateInterval } from "./selected";
   import ViewSelector from "./ViewSelector.svelte";
   import RoundButton from "../Shared/RoundButton.svelte";
   import SyncIcon from "lucide-svelte/icons/refresh-cw";

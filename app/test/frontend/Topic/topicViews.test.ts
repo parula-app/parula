@@ -27,7 +27,7 @@ import ChatAppD from "../../../frontend/Chat/ChatAppD.svelte";
 import { Calendar } from "../../../logic/Calendar/Calendar";
 import { Frequency, RecurrenceRule } from "../../../logic/Calendar/RecurrenceRule";
 import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
-import { isTopicView as isCalendarTopicView } from "../../../frontend/Calendar/selected";
+import { CalendarView, selectedCalendarView } from "../../../frontend/Calendar/selected";
 import CalendarApp from "../../../frontend/Calendar/CalendarApp.svelte";
 import { waitFor } from "../../logic/util/waitFor";
 import { flushSync, mount, unmount, type Component } from "svelte";
@@ -252,7 +252,7 @@ test("Calendar: The topic view lists the coming events of the selected topic, wi
     series.recurrenceRule = new RecurrenceRule({ masterDuration: 3600, seriesStartTime: series.startTime, frequency: Frequency.Weekly, count: 3 });
     await project.addLink(series);
     await marketing.addLink(calendar.events.find(event => event.title == "Ad shooting"));
-    isCalendarTopicView.set(true);
+    selectedCalendarView.set(CalendarView.Topic);
     selectedTopic.set(project);
     let target = mountApp(CalendarApp);
     await waitFor(() => target.querySelector(".list-view")?.textContent.includes("Kick-off"));
@@ -265,6 +265,6 @@ test("Calendar: The topic view lists the coming events of the selected topic, wi
     expect(target.querySelector(".list-view").textContent).not.toContain("Dentist");
   } finally {
     appGlobal.calendars.remove(calendar);
-    isCalendarTopicView.set(false);
+    selectedCalendarView.set(CalendarView.Calendars);
   }
 });

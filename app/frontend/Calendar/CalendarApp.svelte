@@ -1,6 +1,6 @@
 <vbox flex class="calendar-app">
   <hbox flex>
-    {#if $isTopicView}
+    {#if $selectedCalendarView == CalendarView.Topic}
       <vbox class="topic-pane">
         <TopicGraphOrTOC bind:selectedTopic={$selectedTopic} />
       </vbox>
@@ -13,7 +13,7 @@
       hasRight={!appGlobal.isMobile}
       >
       <vbox flex class="main" slot="left" class:mobile={$appGlobal.isMobile}>
-        <MainView {events} bind:start={$startDate} dateInterval={$isTopicView ? 0 : $dateIntervalSetting.value} {range}>
+        <MainView {events} bind:start={$startDate} dateInterval={$selectedCalendarView == CalendarView.Topic ? 0 : $dateIntervalSetting.value} {range}>
           <hbox slot="top-left">
             {#if !$appGlobal.isMobile}
               <TitleBarLeft />
@@ -42,7 +42,7 @@
 </vbox>
 
 <script lang="ts">
-  import { isCalendarListOpen, isTopicView, kDateIntervalViews, selectedCalendar, selectedDate, selectedEvent, shownCalendarEvents, startDate, type DateInterval } from "./selected";
+  import { CalendarView, isCalendarListOpen, kDateIntervalViews, selectedCalendar, selectedCalendarView, selectedDate, selectedEvent, shownCalendarEvents, startDate, type DateInterval } from "./selected";
   import type { CalEvent } from "../../logic/Calendar/Event";
   import type { Topic } from "../../logic/Topic/Topic";
   import { TopicLinkType } from "../../logic/Topic/Link/TopicLink";
@@ -70,12 +70,12 @@
   $: range = new CalendarRange(view, view == "dual" ? $selectedDate : $startDate);
 
   /** Topic view: The occurrences of the events of the topic, in the List view */
-  $: events = $isTopicView
+  $: events = $selectedCalendarView == CalendarView.Topic
     ? shownCalendarEvents.filterObservable(event => topicEvents.contains(event.parentEvent ?? event))
     : shownCalendarEvents;
   let topicEvents = new ArrayColl<CalEvent>();
   $: topicLinks = $selectedTopic?.links;
-  $: $topicLinks, $isTopicView && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.Event]));
+  $: $topicLinks, $selectedCalendarView == CalendarView.Topic && catchErrors(() => showTopic($selectedTopic, !!$showSubtopics[TopicLinkType.Event]));
   /** @param withSubtopics Also the events of the subtopics, like the topic page */
   async function showTopic(topic: Topic | null, withSubtopics: boolean) {
     let found = topic ? await topic.linkTargets(TopicLinkType.Event, withSubtopics) : new ArrayColl();

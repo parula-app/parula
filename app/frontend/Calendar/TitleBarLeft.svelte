@@ -1,5 +1,5 @@
 <hbox class="title-bar">
-  {#if $calendars.length > 1 && !$isCalendarListOpen && !$isTopicView}
+  {#if $calendars.length > 1 && !$isCalendarListOpen && $selectedCalendarView != CalendarView.Topic}
     <ShowCalendarsButton />
   {/if}
   <RoundButton
@@ -7,16 +7,16 @@
     icon={TopicIcon}
     iconSize="18px"
     padding="6px"
-    selected={$isTopicView}
-    onClick={() => $isTopicView = !$isTopicView}
+    selected={$selectedCalendarView == CalendarView.Topic}
+    onClick={() => $selectedCalendarView = $selectedCalendarView != CalendarView.Topic ? CalendarView.Topic : CalendarView.Calendars}
     />
-  {#if !$isCalendarListOpen || $isTopicView}
+  {#if !$isCalendarListOpen || $selectedCalendarView == CalendarView.Topic}
     <NewEventButton />
   {/if}
 </hbox>
 
 <script lang="ts">
-  import { isCalendarListOpen, isTopicView } from "./selected";
+  import { CalendarView, isCalendarListOpen, selectedCalendarView } from "./selected";
   import { appGlobal } from "../../logic/app";
   import ShowCalendarsButton from "./ShowCalendarsButton.svelte";
   import NewEventButton from "./NewEventButton.svelte";
