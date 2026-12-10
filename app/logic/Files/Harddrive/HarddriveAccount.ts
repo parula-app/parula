@@ -38,7 +38,7 @@ export class HarddriveAccount extends FileSharingAccount {
       if (isUnix || isMac) {
         this.addRootDir(gt`Root *=> Highest level of the file system on the Linux computer`, "/");
       }
-      await this.addSpecialDir(gt`Home *=> User directory for his personal files`, "home");
+      await this.addSpecialDir(gt`Home folder *=> The user's personal folder on the computer, not a start page`, "home");
       await this.addSpecialDir(gt`Documents *=> Directory where the user document files are`, "documents");
       await this.addSpecialDir(gt`Downloads *=> Directory where the download files are`, "downloads");
       await this.addSpecialDir(gt`Pictures`, "pictures");

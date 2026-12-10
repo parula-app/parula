@@ -58,7 +58,7 @@ test("Linux: Root, home, the special folders with files, and the mounted drives"
     home: "/home/fred",
     documents: "/home/fred/Documents",
     downloads: "/home/fred/Downloads",
-    pictures: "/home/fred", // without the XDG user dirs, the OS gives the home folder
+    pictures: "/home/fred", // same as home: shown once
   }, {
     "/": ["vmlinuz"],
     "/home/fred": ["notes.txt"],
@@ -73,6 +73,38 @@ test("Linux: Root, home, the special folders with files, and the mounted drives"
   expect(paths).toContain("/media/fred/");
   expect(paths).not.toContain("/home/fred/Downloads/"); // empty
   expect(new Set(paths).size).toBe(paths.length);
+});
+
+test("Linux in German: The special folders of the XDG user dirs, e.g. Dokumente and Bilder", async () => {
+  // What Electron's `app.getPath()` returns with `XDG_DOCUMENTS_DIR="$HOME/Dokumente"` etc. in `~/.config/user-dirs.dirs`
+  fakeComputer("linux", {
+    home: "/home/fred",
+    documents: "/home/fred/Dokumente",
+    downloads: "/home/fred/Downloads",
+    pictures: "/home/fred/Bilder",
+  }, {
+    "/home/fred": ["notes.txt"],
+    "/home/fred/Dokumente": ["brief.odt"],
+    "/home/fred/Downloads": ["setup.zip"],
+    "/home/fred/Bilder": ["urlaub.jpg"],
+  });
+  let paths = await rootPaths();
+  expect(paths).toContain("/home/fred/Dokumente/");
+  expect(paths).toContain("/home/fred/Downloads/");
+  expect(paths).toContain("/home/fred/Bilder/");
+});
+
+test("Linux without XDG user dirs: Only Root and Home, because Documents and Downloads are the home folder", async () => {
+  // What Electron's `app.getPath()` returns without `~/.config/user-dirs.dirs`
+  fakeComputer("linux", {
+    home: "/home/fred",
+    documents: "/home/fred",
+    downloads: "/home/fred",
+    pictures: "/home/fred/Pictures",
+  }, {
+    "/home/fred": ["Documents", "notes.txt"],
+  });
+  expect(await rootPaths()).toEqual(["/", "/home/fred/"]);
 });
 
 test("Linux: The mounted drives in /run/media/", async () => {
