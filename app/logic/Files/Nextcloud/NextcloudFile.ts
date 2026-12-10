@@ -33,6 +33,10 @@ export class NextcloudFile extends WebDAVFile {
     return false;
   }
 
+  get disableShare(): false | string {
+    return false;
+  }
+
   protected async getFileID(): Promise<number> {
     if (this.fileID) {
       return this.fileID;

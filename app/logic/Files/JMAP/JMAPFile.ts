@@ -36,6 +36,12 @@ export class JMAPFile extends File {
     this.syncState = val;
   }
 
+  get disableShare(): false | string {
+    return this.nodeID
+      ? this.account.disableShare // can probably share
+      : super.disableShare; // cannot share
+  }
+
   fromJMAP(json: TJMAPFileNode) {
     this.nodeID = sanitize.alphanumdash(json.id);
     this.setFileName(sanitize.filename(json.name));

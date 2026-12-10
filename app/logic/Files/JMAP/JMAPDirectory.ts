@@ -35,6 +35,12 @@ export class JMAPDirectory extends Directory {
     this.canDelete = sanitize.boolean(json.myRights?.mayDelete, true);
   }
 
+  get disableShare(): false | string {
+    return this.nodeID
+      ? this.account.disableShare // can probably share
+      : super.disableShare; // cannot share
+  }
+
   async listContents() {
     let lock = await this.listLock.lock();
     try {
@@ -47,6 +53,9 @@ export class JMAPDirectory extends Directory {
           let node = await this.account.applyServerNode(json);
           if (node) {
             listed.add(node.nodeID);
+          }
+          if (node instanceof JMAPDirectory) {
+            node.syncState = sanitize.nonemptystring(state, null); // Changes also with the files inside, unlike `modified`. The shared topics sync by it.
           }
         } catch (ex) {
           this.account.dataError(ex);

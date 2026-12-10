@@ -173,7 +173,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
    * that we already have, if this mail is newer. RFC 8551 section 2.7.1 */
   protected async rememberContentCiphers(email: EMail) {
     let signer = email.signedPublicKey;
-    if (!(signer instanceof SMIMEPublicKey)) {
+    if (!(signer instanceof SMIMEPublicKey) || !email.isInMyAccounts) {
       return;
     }
     let known = email.from.encryptionPublicKey;
@@ -207,7 +207,9 @@ export class SMIMEReadProcessor extends EMailProcessor {
     mime.set(content, headerBytes.length);
     email.mime = mime;
     let parsed = await email.parseMIME(); // checks signature recursively
-    await email.saveCompleteMessage();
+    if (email.isInMyAccounts) {
+      await email.saveCompleteMessage();
+    }
     return parsed;
   }
 }

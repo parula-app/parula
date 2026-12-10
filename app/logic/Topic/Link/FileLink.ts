@@ -48,6 +48,18 @@ export class FileLink extends TopicLink {
       !Array.from(path).some(char => char < " " || char == "\x7F");
   }
 
+  /** The file itself. The extension only with letters and digits, else `bin`. */
+  protected async content() {
+    let file = this.target ?? await this.findTarget();
+    if (!(file instanceof File)) {
+      return null;
+    }
+    await file.download();
+    let extension = file.ext?.toLowerCase() ?? "";
+    let isSafe = extension.length <= 10 && Array.from(extension).every(char => char >= "a" && char <= "z" || char >= "0" && char <= "9");
+    return { contents: file.contents, extension: isSafe && extension || "bin" };
+  }
+
   async findTarget(): Promise<File | Directory | null> {
     if (this.targetID.startsWith("file://")) {
       let path = decodeURI(this.targetID.substring("file://".length));

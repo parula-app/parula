@@ -184,7 +184,7 @@ export class MailIdentity extends Observable {
         }
       }
     }
-    let identity = defaultAccount.identities.first;
+    let identity = defaultAccount.identities.first ?? identities[0]; // e.g. an opened `.eml` file, in All accounts
     // console.log("None match, choosing default account", defaultAccount.name, "identity", identity.emailAddress);
     return { identity, personUID: identity.asPersonUID() };
   }
