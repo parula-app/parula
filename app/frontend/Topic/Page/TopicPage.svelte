@@ -142,9 +142,9 @@
   import { catchErrors } from "../../Util/error";
   import { gt, t } from "../../../l10n/l10n";
   import type { Editor } from "@tiptap/core";
-  import { DOMSerializer } from "@tiptap/pm/model";
+  import { DOMSerializer, type Node } from "@tiptap/pm/model";
   import debounce from "lodash/debounce";
-  import { mount, tick, unmount } from "svelte";
+  import { mount, onDestroy, tick, unmount } from "svelte";
 
   export let topic: Topic;
   /** out: The subtopic whose heading is the last one above the top of the view, in the notes or in a section */
@@ -164,7 +164,8 @@
   /** Someone shared this topic, or a topic above it, with the user */
   $: imp = $imports && TopicImport.of(topic);
   $: readonly = $imp?.readonly;
-  $: editor?.setEditable(!readonly);
+  // Without an update event, which would save the topic
+  $: editor?.setEditable(!readonly, false);
 
   $: links = topic.links;
   /** Those that this topic or its subtopics have items for */
@@ -210,6 +211,7 @@
   let pageHTML: string;
   $: topic, reload();
   function reload() {
+    saveDebounced.flush(); // The last change of the topic before
     scrolledTopic = null;
     restoreScrollTop = scrollPositions.get(topic) ?? 0;
     restoreScroll();
@@ -298,20 +300,28 @@
   }
 
   async function onSave() {
-    let blocks = editorToBlocks();
-    await applyPageBlocks(topic, blocks, (id) => contentRegistry.get(id));
+    await save(topic, editor.state.doc);
+  }
+
+  /** @param doc of the editor, also after it closed or showed another topic */
+  async function save(topic: Topic, doc: Node) {
+    let blocks = editorToBlocks(doc);
+    let embedded = new Map(contentRegistry); // `reload()` clears it, maybe while we wait for a new sub-topic
+    await applyPageBlocks(topic, blocks, (id) => embedded.get(id));
     await topic.save();
   }
 
-  const saveDebounced = debounce(() => onSave(), 1000);
-  // Auto-save
+  // Auto-save, with the topic and document of the change
+  const saveDebounced = debounce((topic: Topic, doc: Node) => save(topic, doc), 1000);
   function onChange() {
-    saveDebounced();
+    saveDebounced(topic, editor.state.doc);
   }
+  // The last change. The editor is already gone.
+  onDestroy(() => saveDebounced.flush());
 
-  /** Converts the current TipTap document to neutral PageBlocks. */
-  function editorToBlocks(): PageBlock[] {
-    let serializer = DOMSerializer.fromSchema(editor.schema);
+  /** Converts the TipTap document to neutral PageBlocks. */
+  function editorToBlocks(doc: Node): PageBlock[] {
+    let serializer = DOMSerializer.fromSchema(doc.type.schema);
     let blocks: PageBlock[] = [];
     // Consecutive plain nodes (paragraphs etc.) are accumulated into a single text block.
     let htmlAccum = "";
@@ -323,7 +333,7 @@
       }
     }
 
-    editor.state.doc.forEach((node) => {
+    doc.forEach((node) => {
       if (node.type.name === "embedded-content") {
         flushText();
         blocks.push({ kind: "embed", contentType: node.attrs.contentType, contentID: node.attrs.contentID });
