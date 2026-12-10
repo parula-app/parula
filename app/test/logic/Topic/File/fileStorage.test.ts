@@ -532,3 +532,30 @@ test("Links to emails etc. are in the .jsonld file", async () => {
   expect(link.topic).toBe(read.children.first);
   expect(appGlobal.topicLinks.contains(link)).toBe(true);
 });
+
+test("Who created and changed the topic, and when, also in the files", async () => {
+  let account = await newAccount();
+  let project = await newTopic(root, "Project");
+  let created = project.created.getTime();
+  let json = JSON.parse(await fs.readFile(path.join(accountFolder(account), "Project.jsonld"), "utf-8"));
+  expect(json.creator.name).toBe("Fred Test");
+  expect(json.editor.name).toBe("Fred Test");
+  expect(new Date(json.dateCreated).getTime()).toBe(created);
+
+  let read = await readAgain();
+  expect(read.children.first.created.getTime()).toBe(created);
+  expect(read.children.first.createdBy).toBe("Fred Test");
+  expect(read.children.first.lastModBy).toBe("Fred Test");
+
+  // Only the files
+  await deleteFromDatabase(account);
+  read = await readAgain();
+  expect(read.children.first.created.getTime()).toBe(created);
+  expect(read.children.first.createdBy).toBe("Fred Test");
+
+  // We don't know who changed it in another app
+  await writeLater(path.join(accountFolder(account), "Project.md"), "Their text\n");
+  read = await readAgain();
+  expect(read.children.first.lastModBy).toBeNull();
+  expect(read.children.first.createdBy).toBe("Fred Test");
+});

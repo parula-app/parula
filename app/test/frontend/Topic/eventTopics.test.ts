@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../logic/app";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { DummyCalendarStorage } from "../../../logic/Calendar/SQL/DummyCalendarStorage";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { TopicAccount } from "../../../logic/Topic/TopicAccount";
@@ -49,7 +49,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function newTestEvent(): Event {
+function newTestEvent(): CalEvent {
   let calendar = new Calendar();
   calendar.storage = new DummyCalendarStorage();
   appGlobal.calendars.add(calendar);
@@ -60,7 +60,7 @@ function newTestEvent(): Event {
   return event;
 }
 
-function show(event: Event) {
+function show(event: CalEvent) {
   shown = mount(ShowEvent, { target: document.body, props: { event }, context: new Map([["appWindow", AppWindow.main]]) });
   flushSync();
 }

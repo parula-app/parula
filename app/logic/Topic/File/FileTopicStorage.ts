@@ -198,6 +198,9 @@ export class FileTopicStorage implements TopicAccountStorage {
       }
     }
     topic.lastMod = new Date(fileTime || Date.now());
+    if (mdTime > jsonTime) {
+      topic.lastModBy = null; // another app
+    }
     this.paths.set(topic, filesPath);
     this.positions.set(topic, sanitize.integer(json.position, -1));
     if (!isNew) {
@@ -374,6 +377,9 @@ export class FileTopicStorage implements TopicAccountStorage {
       name: topic.name,
       position: this.positions.get(topic),
       dateModified: topic.lastMod?.toISOString(),
+      editor: topic.lastModBy ? { "@type": "Person", name: topic.lastModBy } : undefined,
+      dateCreated: topic.created?.toISOString(),
+      creator: topic.createdBy ? { "@type": "Person", name: topic.createdBy } : undefined,
       additionalProperty: topic.properties.contents.map(property => ({
         "@type": "PropertyValue",
         name: property.name,
@@ -390,6 +396,9 @@ export class FileTopicStorage implements TopicAccountStorage {
       topic.id = id;
     }
     topic.name = textFromJSONLD(json.name, filename);
+    topic.lastModBy = textFromJSONLD(json.editor?.name, null);
+    topic.created = sanitize.date(json.dateCreated, null);
+    topic.createdBy = textFromJSONLD(json.creator?.name, null);
     topic.properties.clear();
     for (let property of Array.isArray(json.additionalProperty) ? json.additionalProperty : []) {
       let name = textFromJSONLD(property?.name, null);
