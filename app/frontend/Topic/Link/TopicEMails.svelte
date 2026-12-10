@@ -2,7 +2,7 @@
   The message list needs a height.
   Without its keyboard shortcuts, because they work on the emails selected in the Mail app. -->
 <TopicSection {topic} type={TopicLinkType.EMail} {app} bind:expanded {hasItems} let:links>
-  {@const emails = new ArrayColl<EMail>((links as EMailLink[]).map(link => link.target))}
+  {@const emails = emailsOf(links as EMailLink[])}
   {#if links.length}
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
     <vbox class="emails" style="height: {Math.min(links.length, 8) * (mailView == "vertical" ? 56 : 24) + 24}px"
@@ -40,6 +40,10 @@
 
   const mailViewSetting = getLocalStorage("mail.view", "vertical");
   $: mailView = $mailViewSetting.value;
+
+  function emailsOf(links: EMailLink[]): ArrayColl<EMail> {
+    return new ArrayColl<EMail>(links.map(link => link.target));
+  }
 
   /** With subtopics grouped, all lists share the selection */
   let selectedMessage: EMail;

@@ -8,18 +8,7 @@
       <Button label={$t`Past`} onClick={() => { eventFilter = "past"; }} selected={eventFilter == "past"} />
     </IslandSwitcher>
   </hbox>
-  <!-- Upcoming: Ongoing events count as upcoming. The next one first. Past: The last one first. -->
-  {@const upcoming = (links as EventLink[])
-    .filter(link => link.target.endTime.getTime() >= Date.now())
-    .sort((a, b) => a.target.startTime.getTime() - b.target.startTime.getTime())}
-  {@const past = (links as EventLink[])
-    .filter(link => !upcoming.includes(link))
-    .sort((a, b) => b.target.startTime.getTime() - a.target.startTime.getTime())}
-  {@const groups = [
-    { label: $t`Upcoming`, links: eventFilter == "past" ? [] : upcoming, isPast: false },
-    { label: $t`Past`, links: eventFilter == "upcoming" ? [] : past, isPast: true },
-  ]}
-  {#each groups as group}
+  {#each eventGroups(links as EventLink[], eventFilter) as group}
     {#if group.links.length}
       <hbox class="label font-smallest">{group.label}</hbox>
       <vbox class="events" class:past={group.isPast}>
@@ -96,6 +85,21 @@
           .catch(showError);
       }
     });
+  }
+
+  function eventGroups(links: EventLink[], filter: typeof eventFilter) {
+    // Ongoing events count as upcoming. The next one first.
+    let upcoming = links
+      .filter(link => link.target.endTime.getTime() >= Date.now())
+      .sort((a, b) => a.target.startTime.getTime() - b.target.startTime.getTime());
+    // The last one first
+    let past = links
+      .filter(link => !upcoming.includes(link))
+      .sort((a, b) => b.target.startTime.getTime() - a.target.startTime.getTime());
+    return [
+      { label: gt`Upcoming`, links: filter == "past" ? [] : upcoming, isPast: false },
+      { label: gt`Past`, links: filter == "upcoming" ? [] : past, isPast: true },
+    ];
   }
 
   /** Upcoming events this month without the month */
