@@ -1,5 +1,6 @@
 import { MailAccount, DeleteStrategy } from "../MailAccount";
 import { TLSSocketType } from "../../Abstract/TCPAccount";
+import type { Account } from "../../Abstract/Account";
 import { Calendar } from "../../Calendar/Calendar";
 import { ExchangeCalendar } from "../../Calendar/EWS/ExchangeCalendar";
 import { PersonUID } from "../../Abstract/PersonUID";
@@ -27,7 +28,7 @@ export class ExchangeMailAccount extends MailAccount {
       return mailboxCalendars;
     }
     if (this.isDependentAccount) {
-      let delegateCalendars = this.calendarsOfMailbox(this.mainAccount as MailAccount);
+      let delegateCalendars = this.calendarsOfMailbox(this.mainAccount);
       if (delegateCalendars.hasItems) {
         return delegateCalendars;
       }
@@ -36,7 +37,7 @@ export class ExchangeMailAccount extends MailAccount {
   }
 
   /** A mailbox shared with us and its calendars are siblings, not our dependent accounts, see `Calendar.mailAccount`. */
-  protected calendarsOfMailbox(account: MailAccount): ArrayColl<Calendar> {
+  protected calendarsOfMailbox(account: Account): ArrayColl<Calendar> {
     return (this.mainAccount ?? this).dependentAccounts().filterObservable(acc =>
       acc instanceof ExchangeCalendar &&
       acc.useForInvitations &&
