@@ -158,8 +158,9 @@ export class OutgoingInvitation {
 }
 
 export function identityForCalendar(calendar: Calendar): MailIdentity {
-  if (calendar?.mainAccount instanceof MailAccount) {
-    return calendar.mainAccount.identities.first;
+  let account = calendar?.mailAccount ?? calendar?.mainAccount;
+  if (account instanceof MailAccount) {
+    return account.identities.first;
   }
   let identity = findIdentityForEMailAddress(calendar?.username);
   identity ??= appGlobal.emailAccounts.first?.identities.first;
