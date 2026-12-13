@@ -96,6 +96,28 @@ export class File extends FileOrDirectory {
     }
   }
 
+  /** Another app wrote, renamed or deleted our file on disk.
+   * Uploads the changes, and gets the new `contents`, if the UI shows them. */
+  async changedOnDisk() {
+    if (!this.filepathLocal) {
+      return;
+    }
+    let shown = !!this.url;
+    try {
+      await this.uploadIfChanged();
+    } catch (ex) {
+      if (ex.code != "ENOENT") {
+        throw ex;
+      }
+      // The user deleted our file on disk. It was only our copy, as in `JMAPFile.syncLocalCopyStep()`.
+      await this.deleteLocalCache();
+      await this.saveLocally();
+    }
+    if (shown && !this.url && this.filepathLocal) {
+      await this.getURL(); // The preview shows the new contents
+    }
+  }
+
   /**
    * stat()s the locally cached file, whether it has been changed.
    * If so, writes the `lastMod` to that of the local file.
@@ -128,6 +150,7 @@ export class File extends FileOrDirectory {
       if (!array.length) {
         return;
       }
+      this.clearURL();
       this.contents = new globalThis.File([array], this.name, { type: this.mimetype });
     });
   }
@@ -138,7 +161,7 @@ export class File extends FileOrDirectory {
     let contents = new Uint8Array(await this.contents.arrayBuffer());
     await appGlobal.remoteApp.writeFile(this.filepathLocal, 0o600, contents);
     await this.saveLocally(); // file path as marker that we have the file on disk
-    // TODO Watch local file for changes, in case user edited, and then trigger upload
+    await this.account.localCopyWatcher.watch(this);
   }
 
   async getURL(): Promise<URLString | null> {
@@ -177,10 +200,11 @@ export class File extends FileOrDirectory {
     this.clearURL();
     this.contents = null;
     this.executable = undefined;
+    await this.account.localCopyWatcher.unwatch(this);
     let filepathLocal = this.filepathLocal;
     this.filepathLocal = null; // the "on disk" marker, @see saveAsLocalFile()
     if (filepathLocal) {
-      await appGlobal.remoteApp.deleteFile(filepathLocal);
+      await appGlobal.remoteApp.fs.rm(filepathLocal, { force: true }); // force: The user may have deleted it already
     }
   }
 

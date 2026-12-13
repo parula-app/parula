@@ -21,7 +21,6 @@ import { ArrayColl, SetColl } from "svelte-collections";
 export class JMAPFileAccount extends FileSharingAccount {
   readonly protocol: string = "files-jmap";
   declare readonly rootDirs: ArrayColl<JMAPDirectory>;
-  protected localChangesPoller: ReturnType<typeof setInterval> | null = null;
   /** Node IDs of directories in the account of another user that we may not read.
    * What they shared with us inside them is at our top level. @see `listChildren()` */
   protected readonly hiddenDirIDs = new Set<string>();
@@ -50,7 +49,7 @@ export class JMAPFileAccount extends FileSharingAccount {
   }
 
   async syncOnStartup() {
-    this.startPolling();
+    await this.watchLocalCopies();
     await super.syncOnStartup();
   }
 
@@ -68,35 +67,6 @@ export class JMAPFileAccount extends FileSharingAccount {
       await this.listKnownDirectories();
     }
     await this.syncLocalCopies();
-  }
-
-  async disconnect() {
-    this.stopPolling();
-    await super.disconnect();
-  }
-
-  /** The local copies are edited by other apps, and we don't get events for that */
-  protected startPolling() {
-    this.stopPolling();
-    const kIntervalSeconds = 60;
-    this.localChangesPoller = setInterval(async () => {
-      if (!this.isLoggedIn) {
-        return;
-      }
-      try {
-        await this.syncLocalCopies();
-      } catch (ex) {
-        this.errorCallback(ex);
-      }
-    }, kIntervalSeconds * 1000);
-  }
-
-  protected stopPolling() {
-    if (!this.localChangesPoller) {
-      return;
-    }
-    clearInterval(this.localChangesPoller);
-    this.localChangesPoller = null;
   }
 
   async syncLocalCopies() {

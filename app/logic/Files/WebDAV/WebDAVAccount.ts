@@ -20,6 +20,11 @@ export class WebDAVAccount extends FileSharingAccount {
     return super.newDirectory(name, dir) as WebDAVDirectory;
   }
 
+  async syncOnStartup() {
+    await this.watchLocalCopies();
+    await super.syncOnStartup();
+  }
+
   async login(interactive: boolean) {
     if (this.isLoggedIn) {
       return;
