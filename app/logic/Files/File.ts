@@ -96,6 +96,21 @@ export class File extends FileOrDirectory {
     }
   }
 
+  /**
+   * stat()s the locally cached file, whether it has been changed.
+   * If so, writes the `lastMod` to that of the local file.
+   * @returns Has changed: Local file is newer than the server file.
+   */
+  async isLocalFileChanged(): Promise<boolean> {
+    let stat = await appGlobal.remoteApp.statFile(this.filepathLocal);
+    this.size = stat.size;
+    if (this.lastMod.getTime() != stat.lastMod.getTime()) {
+      this.lastMod = stat.lastMod;
+    }
+    return this.lastModOnServer &&
+      this.lastMod.getTime() > this.lastModOnServer.getTime();
+  }
+
   /** Another app wrote, renamed or deleted our file on disk.
    * Uploads the changes, and gets the new `contents`, if the UI shows them. */
   async changedOnDisk() {
@@ -116,21 +131,6 @@ export class File extends FileOrDirectory {
     if (shown && !this.url && this.filepathLocal) {
       await this.getURL(); // The preview shows the new contents
     }
-  }
-
-  /**
-   * stat()s the locally cached file, whether it has been changed.
-   * If so, writes the `lastMod` to that of the local file.
-   * @returns Has changed: Local file is newer than the server file.
-   */
-  async isLocalFileChanged(): Promise<boolean> {
-    let stat = await appGlobal.remoteApp.statFile(this.filepathLocal);
-    this.size = stat.size;
-    if (this.lastMod.getTime() != stat.lastMod.getTime()) {
-      this.lastMod = stat.lastMod;
-    }
-    return this.lastModOnServer &&
-      this.lastMod.getTime() > this.lastModOnServer.getTime();
   }
 
   /** Reads the local cached file from disk into `this.contents`.
