@@ -114,6 +114,7 @@ async function createSharedAppObject() {
     askWhereToSaveFile,
     deleteFile,
     statFile,
+    watchDirectory,
     getIconForLocalFile,
     getIconForFileType,
     getThumbnailForLocalFile,
@@ -165,6 +166,34 @@ async function statFile(path: string): Promise<FileStat> {
   stat.size = s.size;
   stat.lastMod = s.mtime;
   return stat;
+}
+/** Tells the frontend when a file directly in `dirPath` was written, created, deleted or renamed.
+ * Needs the backend: The `watch()` of `remoteApp.fs` makes one JPC call per event, and stops only with an `AbortSignal`, which JPC can't pass.
+ * One OS watch per directory. On Linux, `recursive` would make one per file.
+ * @param onChange Gets the file name. null = unknown, or the watch failed.
+ *   Apps write a file in many pieces, so while a call for a file is running, more events for that file are dropped.
+ * @returns Stops watching */
+function watchDirectory(dirPath: string, onChange: (filename: string | null) => Promise<void>): () => void {
+  let running = new Set<string | null>();
+  let watcher = fs.watch(dirPath, async (eventType, filename) => {
+    if (running.has(filename)) {
+      return;
+    }
+    running.add(filename);
+    try {
+      await onChange(filename);
+    } catch (ex) {
+      console.error(ex);
+    } finally {
+      running.delete(filename);
+    }
+  });
+  watcher.on("error", ex => {
+    console.error(ex);
+    onChange(null)
+      .catch(console.error);
+  });
+  return () => watcher.close();
 }
 /**
  * E.g. ```
