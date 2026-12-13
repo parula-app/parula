@@ -6,7 +6,7 @@ import { TLSSocketType } from "../../../../logic/Abstract/TCPAccount";
 import nodemailer from "../../../../../desktop/backend/node_modules/nodemailer/lib/nodemailer.js";
 import net from "node:net";
 import os from "node:os";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 /** The EHLO lines that the server received */
 let ehlos: string[] = [];
@@ -39,18 +39,32 @@ beforeAll(async () => {
   };
 });
 
+beforeEach(() => {
+  ehlos = [];
+});
+
 afterAll(() => {
   server.close();
   vi.restoreAllMocks();
 });
 
-test("SMTP does not send the name of the computer", async () => {
+test("SMTP sends the domain of the email address instead of the name of the computer", async () => {
   vi.spyOn(os, "hostname").mockReturnValue("bens-laptop.example.com");
-  let smtp = new SMTPAccount();
-  smtp.hostname = "127.0.0.1";
-  smtp.port = (server.address() as net.AddressInfo).port;
-  smtp.tls = TLSSocketType.Plain;
-  smtp.authMethod = AuthMethod.None;
+  let smtp = newSMTPAccount();
+  smtp.emailAddress = "fred@example.net";
+
+  await smtp.verifyLogin();
+
+  expect(ehlos.length).toBeGreaterThan(0);
+  for (let ehlo of ehlos) {
+    expect(ehlo).toContain("example.net");
+    expect(ehlo).not.toContain("bens-laptop");
+  }
+});
+
+test("SMTP without email address does not send the name of the computer either", async () => {
+  vi.spyOn(os, "hostname").mockReturnValue("bens-laptop.example.com");
+  let smtp = newSMTPAccount();
 
   await smtp.verifyLogin();
 
@@ -59,3 +73,12 @@ test("SMTP does not send the name of the computer", async () => {
     expect(ehlo).not.toContain("bens-laptop");
   }
 });
+
+function newSMTPAccount(): SMTPAccount {
+  let smtp = new SMTPAccount();
+  smtp.hostname = "127.0.0.1";
+  smtp.port = (server.address() as net.AddressInfo).port;
+  smtp.tls = TLSSocketType.Plain;
+  smtp.authMethod = AuthMethod.None;
+  return smtp;
+}

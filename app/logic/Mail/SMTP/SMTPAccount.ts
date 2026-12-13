@@ -4,6 +4,7 @@ import { TLSSocketType } from "../../Abstract/TCPAccount";
 import type { EMail } from "../EMail";
 import { CreateMIME } from "./CreateMIME";
 import { appGlobal } from "../../app";
+import { siteRoot } from "../../build";
 import { internalError } from "../../util/error";
 import { assert } from "../../util/util";
 
@@ -51,8 +52,8 @@ export class SMTPAccount extends MailAccount {
     let noAuth = this.authMethod == AuthMethod.None;
 
     return {
-      // EHLO. nodemailer would send the computer's name, which links all accounts of the user at their servers.
-      name: "[127.0.0.1]",
+      // EHLO, the domain like in `generateMessageID()`. nodemailer would send the computer's name, which links all accounts of the user.
+      name: this.emailAddress?.split("@")[1] ?? "msgid." + new URL(siteRoot).hostname,
       host: this.hostname,
       port: this.port,
       secure: this.tls == TLSSocketType.TLS,
