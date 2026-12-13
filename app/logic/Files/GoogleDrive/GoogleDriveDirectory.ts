@@ -113,7 +113,9 @@ export class GoogleDriveDirectory extends Directory {
 
   async addFile(file: File) {
     assert(this.fileID, gt`You cannot add files to ${this.name}`);
-    await file.download();
+    if (!file.contents) {
+      await file.download();
+    }
     assert(file.contents, `${file.name}: Could not read the file`);
     let json = await this.account.uploadContents(null, {
       name: file.name,

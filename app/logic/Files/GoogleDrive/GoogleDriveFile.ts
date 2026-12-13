@@ -331,7 +331,11 @@ export class GoogleDriveFile extends File {
   protected async getLocalFilePath(): Promise<string> {
     let accountDir = `${await getFilesDir()}/files/cloud/${this.account.id}`;
     let dir = `${accountDir}/${sanitize.alphanumdash(this.fileID)}`;
-    let filePath = `${dir}/${sanitize.filename(this.name)}`;
+    let name = sanitize.filename(this.name);
+    if (name.length > 60) { // File systems allow 255 bytes, and a character can have 4
+      name = sanitize.filename(name.substring(0, 45) + name.substring(name.length - 15));
+    }
+    let filePath = `${dir}/${name}`;
     await GoogleDriveFile.assertInFolder(filePath, accountDir); // The name comes from the server
     await appGlobal.remoteApp.fs.mkdir(dir, { recursive: true, mode: 0o700 });
     return filePath;

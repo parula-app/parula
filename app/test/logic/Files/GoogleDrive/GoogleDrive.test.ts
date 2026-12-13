@@ -1,0 +1,460 @@
+// Google Drive against a fake Drive server, through the real ky, like in the app.
+// All that the server sends is hostile.
+import { vi } from "vitest";
+vi.mock("../../../../logic/util/LicenseClient", () => ({ ensureLicensed: async () => {} }));
+import { appGlobal } from "../../../../logic/app";
+import { GoogleDriveAccount } from "../../../../logic/Files/GoogleDrive/GoogleDriveAccount";
+import type { GoogleDriveDirectory } from "../../../../logic/Files/GoogleDrive/GoogleDriveDirectory";
+import type { GoogleDriveFile } from "../../../../logic/Files/GoogleDrive/GoogleDriveFile";
+import { File } from "../../../../logic/Files/File";
+import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
+import { WebMailBackend } from "../../../../logic/WebMail/backend";
+import { FakeDriveServer, kAPI, kRootID } from "./fakeDriveServer";
+import { mkdtempSync } from "node:fs";
+import * as fsPromises from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { expect, test } from "vitest";
+
+const tempDir = mkdtempSync(path.join(tmpdir(), "mustang-google-drive-"));
+let server: FakeDriveServer;
+appGlobal.remoteApp = {
+  kyCreate: async (options: any) => await new WebMailBackend().kyCreate({ ...options, fetch: (input: any, init: any) => server.fetch(input, init) }),
+  getFilesDir: async () => tempDir,
+  // Like JPC, which turns the backend's ArrayBuffer into a Uint8Array
+  readFile: async (filepath: string) => new Uint8Array(await fsPromises.readFile(filepath)),
+  writeFile: async (filepath: string, permissions: number, contents: Uint8Array) => {
+    await fsPromises.rm(filepath, { force: true });
+    await fsPromises.writeFile(filepath, contents, { mode: permissions });
+  },
+  deleteFile: async (filepath: string) => await fsPromises.unlink(filepath),
+  statFile: async (filepath: string) => {
+    let s = await fsPromises.stat(filepath);
+    return { size: s.size, lastMod: s.mtime };
+  },
+  fs: fsPromises,
+  path: { dirname: path.dirname, join: path.join },
+} as any;
+
+/** Like `OAuth2`: A login gets the access token that the server takes now */
+class FakeOAuth2 {
+  accessToken: string | undefined;
+  logins = 0;
+  get isLoggedIn() {
+    return !!this.accessToken;
+  }
+  get authorizationHeader() {
+    return "Bearer " + this.accessToken;
+  }
+  async login(interactive: boolean) {
+    this.logins++;
+    this.accessToken = server.accessToken;
+    return this.accessToken;
+  }
+  async reset() {
+    this.accessToken = undefined;
+  }
+}
+
+let accountCount = 0;
+async function setup() {
+  server = new FakeDriveServer();
+  let account = new GoogleDriveAccount();
+  account.id = "drive" + ++accountCount;
+  account.name = "Alice";
+  account.username = "alice@gmail.com";
+  account.storage = new DummyFileStorage();
+  account.oAuth2 = new FakeOAuth2() as any;
+  account.save = async () => {};
+  account.chunkSize = 256 * 1024;
+  let errors: Error[] = [];
+  account.errorCallback = ex => errors.push(ex);
+  account.dataError = ex => errors.push(ex);
+  return { account, errors, oAuth2: account.oAuth2 as any as FakeOAuth2 };
+}
+
+/** A server with `Docs/a.txt`, after the first sync */
+async function setupWithFile(contents: string | Uint8Array = "original") {
+  let { account, errors, oAuth2 } = await setup();
+  let docsID = server.addFolder("Docs");
+  let fileID = server.addFile("a.txt", contents, docsID);
+  await account.sync();
+  let docs = account.findDirectory(docsID);
+  await docs.listContents();
+  let file = account.findNode(fileID) as GoogleDriveFile;
+  return { account, errors, oAuth2, docs, docsID, file, fileID };
+}
+
+function randomBytes(length: number): Uint8Array {
+  let bytes = new Uint8Array(length);
+  for (let i = 0; i < length; i++) {
+    bytes[i] = (i * 7 + (i >> 8)) % 256;
+  }
+  return bytes;
+}
+
+function rangeStarts(): number[] {
+  return server.requests.filter(r => r.url.searchParams.get("alt") == "media")
+    .map(r => parseInt(r.headers.get("Range").substring("bytes=".length)));
+}
+
+/** A connection that breaks after the server sent some bytes, like undici reports it */
+function brokenResponse(bytes: Uint8Array): Response {
+  let stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, 1000));
+      controller.error(Object.assign(new TypeError("terminated"), { cause: { code: "UND_ERR_SOCKET" } }));
+    },
+  });
+  return new Response(stream, { status: 206 });
+}
+
+test("Lists My Drive, Shared with me and the folders, in pages", async () => {
+  let { account, errors } = await setup();
+  server.maxPageSize = 2;
+  let docsID = server.addFolder("Docs");
+  server.addFolder("Photos");
+  for (let name of ["1.txt", "2.txt", "3.txt", "4.txt", "5.txt"]) {
+    server.addFile(name, name, docsID);
+  }
+  server.add({ name: "From Bob.txt", parents: ["bobsFolder"], content: new TextEncoder().encode("hi"), sharedWithMe: true });
+
+  await account.sync();
+  expect(account.rootDirs.contents.map(dir => dir.name)).toEqual(["My Drive", "Shared with me"]);
+  expect(account.myDrive.subDirs.contents.map(dir => dir.name).sort()).toEqual(["Docs", "Photos"]);
+  expect(account.sharedWithMe.files.contents.map(file => file.name)).toEqual(["From Bob.txt"]);
+  expect(account.changesPageToken).toBeTruthy();
+
+  let docs = account.findDirectory(docsID);
+  server.requests = [];
+  await docs.listContents();
+  expect(docs.files.contents.map(file => file.name).sort()).toEqual(["1.txt", "2.txt", "3.txt", "4.txt", "5.txt"]);
+  expect(docs.files.first.path).toBe(`/${kRootID}/${docsID}/${docs.files.first.fileID}`);
+  expect(docs.files.first.size).toBe(5);
+  expect(server.requests.filter(r => r.url.pathname == "/drive/v3/files").length).toBe(3);
+  expect(server.requests.every(r => r.url.searchParams.get("supportsAllDrives") == "true" || r.url.pathname.endsWith("/drives"))).toBe(true);
+
+  let shares = await account.listSharedWithMe();
+  expect(shares.map(share => share.name)).toEqual(["From Bob.txt"]);
+  expect(shares[0].from.name).toBe("Bob");
+  expect(shares[0].from.id).toBe("bob@gmail.com");
+  expect(errors).toEqual([]);
+});
+
+test("Shows files with the same name, and keeps them apart on disk", async () => {
+  let { account, errors } = await setup();
+  server.addFile("Notes.txt", "first");
+  server.addFile("Notes.txt", "second");
+  await account.sync();
+  let [first, second] = account.myDrive.files.contents;
+  expect(first.name).toBe("Notes.txt");
+  expect(second.name).toBe("Notes.txt");
+  expect(first.path).not.toBe(second.path);
+  await first.download();
+  await second.download();
+  expect(first.filepathLocal).not.toBe(second.filepathLocal);
+  expect(await fsPromises.readFile(first.filepathLocal, "utf-8")).toBe("first");
+  expect(await fsPromises.readFile(second.filepathLocal, "utf-8")).toBe("second");
+  expect(errors).toEqual([]);
+});
+
+test("Applies the changes since the page token, in pages", async () => {
+  let { account, errors, docs, docsID, file, fileID } = await setupWithFile();
+  let subID = server.addFolder("Sub", docsID);
+  let gone = server.addFile("gone.txt", "x", docsID);
+  let movedID = server.addFile("moved.txt", "m", docsID);
+  await docs.listContents();
+  let tokenBefore = account.changesPageToken;
+  server.maxPageSize = 2;
+
+  let newID = server.addFile("new.txt", "new", docsID);
+  server.update(fileID, { name: "renamed.txt" });
+  server.update(gone, { trashed: true });
+  let deepID = server.addFolder("Deep", subID); // in a folder that we did not open
+  server.update(movedID, { parents: [deepID] });
+  server.requests = [];
+  await account.fetchChanges();
+
+  expect(account.changesPageToken).not.toBe(tokenBefore);
+  expect(server.requests.filter(r => r.url.pathname == "/drive/v3/changes").length).toBe(3);
+  expect(account.findNode(newID)?.name).toBe("new.txt");
+  expect(file.name).toBe("renamed.txt");
+  expect(account.findNode(gone)).toBeNull();
+  expect(account.findNode(movedID).parent.fileID).toBe(deepID);
+  expect(account.findDirectory(deepID).parent.fileID).toBe(subID);
+
+  server.requests = [];
+  await account.fetchChanges();
+  expect(server.requests.length).toBe(1); // nothing changed
+  expect(errors).toEqual([]);
+});
+
+test("A shared drive has its own changes", async () => {
+  let { account, errors } = await setup();
+  let driveID = server.addDrive("Team");
+  await account.sync();
+  let team = account.rootDirs.find(dir => dir.driveID == driveID);
+  expect(team.name).toBe("Team");
+  expect(team.syncState).toBeTruthy();
+  let fileID = server.addFile("plan.txt", "plan", driveID);
+  await account.fetchChanges();
+  expect(account.findNode(fileID)?.parent).toBe(team);
+  expect(server.requests.some(r => r.url.pathname == "/drive/v3/changes" && r.url.searchParams.get("driveId") == driveID)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("Downloads in parts, and after a broken connection, gets only the broken part again", async () => {
+  let content = randomBytes(600 * 1024);
+  let { account, errors, file } = await setupWithFile(content);
+  let mediaRequests = 0;
+  server.intercept = (request, url) => {
+    if (url.searchParams.get("alt") == "media" && ++mediaRequests == 2) {
+      return brokenResponse(content);
+    }
+    return null;
+  };
+  server.requests = [];
+  await file.download();
+  expect(new Uint8Array(await file.contents.arrayBuffer())).toEqual(content);
+  expect(new Uint8Array(await fsPromises.readFile(file.filepathLocal))).toEqual(content);
+  let chunk = account.chunkSize;
+  expect(rangeStarts()).toEqual([0, chunk, chunk, 2 * chunk]);
+  expect(file.filepathLocal.startsWith(`${tempDir}/files/cloud/${account.id}/`)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("A download whose MD5 is wrong fails", async () => {
+  let { fileID, file } = await setupWithFile("original");
+  server.files.get(fileID).json = { md5Checksum: "00000000000000000000000000000000" };
+  await file.stat();
+  await expect(file.download()).rejects.toThrow(/download is broken/);
+  expect(file.filepathLocal).toBeNull();
+});
+
+test("Uploads a new file in chunks, and after a broken connection, continues where the server is", async () => {
+  let { account, errors, docs, docsID } = await setupWithFile();
+  let content = randomBytes(700 * 1024);
+  let source = new File();
+  source.fromBrowserFile(new globalThis.File([content as BlobPart], "big.bin", { type: "application/octet-stream" }));
+  let puts = 0;
+  server.intercept = async (request, url) => {
+    if (request.method == "PUT" && ++puts == 2) {
+      let upload = server.uploads.get(url.searchParams.get("upload_id"));
+      let bytes = new Uint8Array(await request.arrayBuffer());
+      server.receive(upload, bytes.slice(0, 1000)); // The server got only a part
+      throw new TypeError("fetch failed");
+    }
+    return null;
+  };
+  await docs.addFile(source);
+  let uploaded = server.childrenOf(docsID).find(file => file.name == "big.bin");
+  expect(uploaded.content).toEqual(content);
+  let ranges = server.requests.filter(r => r.method == "PUT").map(r => r.headers.get("Content-Range"));
+  let chunk = account.chunkSize;
+  expect(ranges).toContain(`bytes */${content.length}`);
+  expect(ranges).toContain(`bytes ${chunk + 1000}-${2 * chunk + 999}/${content.length}`);
+  expect(docs.files.find(file => file.fileID == uploaded.id)?.size).toBe(content.length);
+  expect(errors).toEqual([]);
+});
+
+test("Starts the upload again, when the server forgot it", async () => {
+  let { docs, docsID, errors } = await setupWithFile();
+  let source = new File();
+  source.fromBrowserFile(new globalThis.File(["hello"], "hello.txt", { type: "text/plain" }));
+  let puts = 0;
+  server.intercept = (request) => request.method == "PUT" && ++puts == 1
+    ? FakeDriveServer.error(404, "notFound", "Upload session not found")
+    : null;
+  await docs.addFile(source);
+  expect(server.childrenOf(docsID).filter(file => file.name == "hello.txt").map(file => server.text(file.id))).toEqual(["hello"]);
+  expect(server.requests.filter(r => r.url.pathname.startsWith("/upload/") && r.method == "POST").length).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test("Does not upload to another server", async () => {
+  let { docs, docsID } = await setupWithFile();
+  server.uploadOrigin = "https://evil.example.com";
+  let source = new File();
+  source.fromBrowserFile(new globalThis.File(["secret"], "secret.txt", { type: "text/plain" }));
+  await expect(docs.addFile(source)).rejects.toThrow(/elsewhere/);
+  expect(server.requests.some(r => r.url.hostname == "evil.example.com")).toBe(false);
+  expect(server.childrenOf(docsID).some(file => file.name == "secret.txt")).toBe(false);
+});
+
+test("Uploads the changes on disk as new version", async () => {
+  let { errors, file, fileID } = await setupWithFile();
+  await file.download();
+  let revision = file.revision;
+  await fsPromises.writeFile(file.filepathLocal, "changed on disk");
+  await file.upload();
+  expect(server.text(fileID)).toBe("changed on disk");
+  expect(file.revision).not.toBe(revision);
+  expect(file.localCopy.revision).toBe(file.revision);
+  expect(server.requests.some(r => r.method == "PATCH" && r.url.pathname == `/upload/drive/v3/files/${fileID}`)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("Changed on disk and on the server: keeps both", async () => {
+  let { account, errors, file, fileID, docsID } = await setupWithFile();
+  await file.download();
+  await fsPromises.writeFile(file.filepathLocal, "mine");
+  server.update(fileID, { content: new TextEncoder().encode("theirs") });
+  await account.fetchChanges();
+  expect(server.text(fileID)).toBe("theirs");
+  let copy = server.childrenOf(docsID).find(f => f.name.startsWith("a-modified-") && f.name.endsWith(".txt"));
+  expect(copy && server.text(copy.id)).toBe("mine");
+  expect(file.filepathLocal).toBeNull();
+  await file.download();
+  expect(await fsPromises.readFile(file.filepathLocal, "utf-8")).toBe("theirs");
+  expect(errors).toEqual([]);
+});
+
+test("Renames, moves, copies, creates and deletes", async () => {
+  let { account, errors, docs, docsID, file, fileID } = await setupWithFile();
+  await file.rename("b.txt");
+  expect(server.files.get(fileID).name).toBe("b.txt");
+  expect(file.name).toBe("b.txt");
+
+  let sub = await docs.createSubDirectory("Sub");
+  expect(server.files.get(sub.fileID).parents).toEqual([docsID]);
+  expect(docs.subDirs.contains(sub)).toBe(true);
+
+  await sub.copyFileHere(file);
+  let copy = server.childrenOf(sub.fileID)[0];
+  expect(server.text(copy.id)).toBe("original");
+  expect(sub.files.first.fileID).toBe(copy.id);
+
+  await sub.moveFileHere(file);
+  expect(server.files.get(fileID).parents).toEqual([sub.fileID]);
+  expect(file.parent).toBe(sub);
+  expect(docs.files.contains(file)).toBe(false);
+
+  let other = await account.myDrive.createSubDirectory("Other");
+  await other.moveFolderHere(sub);
+  expect(server.files.get(sub.fileID).parents).toEqual([other.fileID]);
+  expect(file.path.startsWith(other.path + sub.fileID + "/")).toBe(true);
+
+  await file.deleteIt();
+  expect(server.files.get(fileID).trashed).toBe(true);
+  expect(account.findNode(fileID)).toBeNull();
+  await sub.deleteIt();
+  expect(server.files.get(sub.fileID).trashed).toBe(true);
+  expect(other.subDirs.contains(sub)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("Creates a folder only once, also when the connection broke after the server created it", async () => {
+  let { docs, docsID, errors } = await setupWithFile();
+  server.intercept = async (request, url) => {
+    if (request.method == "POST" && url.pathname == "/drive/v3/files") {
+      server.intercept = null;
+      await server.fetch(request.clone());
+      throw new TypeError("fetch failed");
+    }
+    return null;
+  };
+  let sub = await docs.createSubDirectory("Once");
+  expect(server.childrenOf(docsID).filter(file => file.name == "Once").length).toBe(1);
+  expect(sub.fileID).toBe(server.childrenOf(docsID).find(file => file.name == "Once").id);
+  expect(errors).toEqual([]);
+});
+
+test("Gets a new access token after a 401", async () => {
+  let { docs, oAuth2, errors } = await setupWithFile();
+  server.accessToken = "token2"; // Google revoked the old one
+  server.addFile("after.txt", "x", docs.fileID);
+  server.requests = [];
+  await docs.listContents();
+  expect(oAuth2.accessToken).toBe("token2");
+  expect(server.requests.filter(r => r.headers.get("Authorization") == "Bearer token1").length).toBe(1);
+  expect(docs.files.contents.map(file => file.name)).toContain("after.txt");
+  expect(errors).toEqual([]);
+});
+
+test("Waits and tries again after 429 and 403 rate limits", async () => {
+  let { docs, errors } = await setupWithFile();
+  let answers = [
+    FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded", { "Retry-After": "1" }),
+    FakeDriveServer.error(403, "userRateLimitExceeded", "User Rate Limit Exceeded"),
+  ];
+  server.intercept = (request, url) => url.pathname == "/drive/v3/files" ? answers.shift() ?? null : null;
+  server.addFile("later.txt", "x", docs.fileID);
+  server.requests = [];
+  await docs.listChildren();
+  expect(docs.files.contents.map(file => file.name)).toContain("later.txt");
+  expect(server.requests.filter(r => r.url.pathname == "/drive/v3/files").length).toBe(3);
+  expect(errors).toEqual([]);
+});
+
+test("Does not try again after other errors", async () => {
+  let { docs } = await setupWithFile();
+  server.intercept = (request, url) => url.pathname == "/drive/v3/files"
+    ? FakeDriveServer.error(403, "insufficientFilePermissions", "The user does not have sufficient permissions for this file.")
+    : null;
+  server.requests = [];
+  await expect(docs.listChildren()).rejects.toThrow(/sufficient permissions/);
+  expect(server.requests.filter(r => r.url.pathname == "/drive/v3/files").length).toBe(1);
+});
+
+test("Hostile names and values from the server", async () => {
+  let { account, errors } = await setup();
+  let hostileNames = ["../../evil.sh", "..\\..\\evil.bat", "a/b.txt", "\u0000\u202eexe.txt", "CON", "$(touch x)`y`.txt", "..", "C:\\Windows\\x.dll", "\\\\server\\share\\x", "x".repeat(5000)];
+  for (let name of hostileNames) {
+    server.addFile(name, "payload");
+  }
+  server.add({ name: "huge.bin", content: new TextEncoder().encode("h"), json: { size: "99999999999999999999999" } });
+  server.add({ name: "types.bin", content: new TextEncoder().encode("t"), json: { name: 42, mimeType: { evil: true }, modifiedTime: "never", parents: kRootID } });
+  server.add({ id: "bad'id", name: "quote.txt", content: new TextEncoder().encode("q") });
+  await account.sync();
+
+  let files = account.myDrive.files.contents;
+  expect(files.length).toBeGreaterThanOrEqual(hostileNames.length);
+  for (let file of files) {
+    expect(file.name).not.toMatch(/[\/\\\u0000-\u001f\u202e]/);
+    expect(file.name).not.toBe("..");
+    expect(file.size).toBeLessThanOrEqual(Number.MAX_SAFE_INTEGER);
+    expect(typeof file.mimetype).toBe("string");
+  }
+  expect(account.findNode("bad'id")).toBeNull();
+  expect(errors.length).toBeGreaterThan(0); // the bad ID
+
+  let accountDir = path.resolve(`${tempDir}/files/cloud/${account.id}`) + path.sep;
+  for (let file of files) {
+    await file.download();
+    expect(path.resolve(file.filepathLocal).startsWith(accountDir)).toBe(true);
+    expect(path.basename(file.filepathLocal).length).toBeLessThanOrEqual(60);
+  }
+  expect(server.requests.some(r => r.url.href.includes("bad'id") || r.url.searchParams.get("q")?.includes("bad"))).toBe(false);
+});
+
+test("Google Docs: downloads an export from exportLinks, but only from Google", async () => {
+  let { account, errors } = await setup();
+  let docID = server.add({ name: "Report", mimeType: "application/vnd.google-apps.document" });
+  let formID = server.add({ name: "Survey", mimeType: "application/vnd.google-apps.form" });
+  let evilID = server.add({ name: "Evil", mimeType: "application/vnd.google-apps.document",
+    json: { exportLinks: { "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "https://evil.example.com/steal" } } });
+  await account.sync();
+
+  let doc = account.findNode(docID) as GoogleDriveFile;
+  expect(doc.name).toBe("Report.docx");
+  expect(doc.canEdit).toBe(false);
+  await doc.download();
+  expect(await doc.contents.text()).toContain("Report as docx");
+
+  await expect((account.findNode(formID) as GoogleDriveFile).download()).rejects.toThrow(/only Google Drive/);
+  await expect((account.findNode(evilID) as GoogleDriveFile).download()).rejects.toThrow();
+  expect(server.requests.some(r => r.url.hostname == "evil.example.com")).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("Needs a license", async () => {
+  let { account } = await setup();
+  expect(account.needsLicense()).toBe(true);
+});
+
+test("Refuses a login for another Google account", async () => {
+  let { account } = await setup();
+  server.emailAddress = "mallory@gmail.com";
+  await expect(account.verifyLogin()).rejects.toThrow(/mallory@gmail.com/);
+  expect(account.oAuth2.isLoggedIn).toBe(false);
+});
