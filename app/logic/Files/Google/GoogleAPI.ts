@@ -43,10 +43,10 @@ export class GoogleAPI {
       let lock = await this.requestSemaphore.lock();
       try {
         if (this.logging) {
-          console.log("Google", method.toUpperCase(), url, options.params);
+          console.log("Google", method, url, options.params);
         }
         // JPC turns undefined into null, which ky throws on, but leaves out undefined properties
-        return await ky[method](GoogleAPI.urlWithParams(url, options.params), { json: options.json, body: options.body });
+        return await ky[method.toLowerCase()](GoogleAPI.urlWithParams(url, options.params), { json: options.json, body: options.body });
       } catch (ex) {
         await this.httpError(ex);
       } finally {
@@ -65,7 +65,7 @@ export class GoogleAPI {
     let lock = await this.requestSemaphore.lock();
     let response: Response;
     try {
-      response = await ky[method](GoogleAPI.urlWithParams(url, options.params), { json: options.json, body: options.body });
+      response = await ky[method.toLowerCase()](GoogleAPI.urlWithParams(url, options.params), { json: options.json, body: options.body });
     } catch (ex) {
       await this.httpError(ex);
     } finally {
@@ -75,7 +75,7 @@ export class GoogleAPI {
     let status = await response.status;
     if (status < 200 || status > 299 && status != 308) {
       let headers = await response.headers;
-      await this.httpError(Object.assign(new Error(`HTTP ${method.toUpperCase()} <${url}> failed with ${status}`), {
+      await this.httpError(Object.assign(new Error(`HTTP ${method} <${url}> failed with ${status}`), {
         name: "HTTPError", // like `HTTPFetchError` from the backend
         httpCode: status,
         retryAfterSeconds: parseInt(await headers.get("Retry-After")) || undefined,
@@ -96,7 +96,7 @@ export class GoogleAPI {
     let loop = new LoopGuard(kMaxPages, () =>
       this.account.errorCallback(new Error(`${this.account.name}: The server keeps sending more pages. Stopped.`)));
     while (loop.nextRound()) {
-      lastPage = await this.call("get", url, { params: { ...params, pageToken } });
+      lastPage = await this.call(HTTPMethod.GET, url, { params: { ...params, pageToken } });
       items.push(...sanitize.array(lastPage[listName], []));
       pageToken = sanitize.nonemptystring(lastPage.nextPageToken, null);
       if (!pageToken || loop.isSameAsLastRound(pageToken)) {
@@ -185,7 +185,13 @@ export class GoogleAPI {
   }
 }
 
-type HTTPMethod = "get" | "post" | "patch" | "put" | "delete";
+export enum HTTPMethod {
+  GET = "GET",
+  POST = "POST",
+  PATCH = "PATCH",
+  PUT = "PUT",
+  DELETE = "DELETE",
+}
 
 export interface GoogleCallOptions {
   /** URL query parameters */

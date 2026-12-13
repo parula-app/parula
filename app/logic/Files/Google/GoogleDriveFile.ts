@@ -1,6 +1,7 @@
 import { File } from "../File";
 import type { GoogleDriveDirectory } from "./GoogleDriveDirectory";
 import type { GoogleDriveAccount } from "./GoogleDriveAccount";
+import { HTTPMethod } from "./GoogleAPI";
 import { kFileFields, type TDriveFile } from "./TGoogleDrive";
 import { appGlobal } from "../../app";
 import { getFilesDir } from "../../util/backend-wrapper";
@@ -69,7 +70,7 @@ export class GoogleDriveFile extends File {
 
   /** Refreshes the metadata from the server */
   async stat() {
-    let json = await this.account.google.call("get", this.account.fileURL(this.fileID), { params: { fields: kFileFields, supportsAllDrives: true } }) as TDriveFile;
+    let json = await this.account.google.call(HTTPMethod.GET, this.account.fileURL(this.fileID), { params: { fields: kFileFields, supportsAllDrives: true } }) as TDriveFile;
     this.fromDrive(json);
     await this.saveLocally();
   }
@@ -115,11 +116,11 @@ export class GoogleDriveFile extends File {
         throw new UserError(gt`${this.name} is a Google file that only Google Drive can open`);
       }
       // `exportLinks`, because `files.export` gives at most 10 MB
-      let json = await this.account.google.call("get", this.account.fileURL(this.fileID), { params: { fields: "exportLinks", supportsAllDrives: true } }) as TDriveFile;
+      let json = await this.account.google.call(HTTPMethod.GET, this.account.fileURL(this.fileID), { params: { fields: "exportLinks", supportsAllDrives: true } }) as TDriveFile;
       let url = sanitize.url(getOwnProperty(json.exportLinks ?? {}, exportAs.mimeType), null);
       // Our access token goes there
       assert([new URL(this.account.url).origin, "https://docs.google.com"].includes(URL.parse(url)?.origin), `${this.name}: The server did not give a download for this file`);
-      let bytes = await this.account.google.call("get", url, { result: "arrayBuffer", timeoutSec: 300 });
+      let bytes = await this.account.google.call(HTTPMethod.GET, url, { result: "arrayBuffer", timeoutSec: 300 });
       return new Blob([bytes], { type: this.mimetype });
     }
     let chunkSize = this.account.chunkSize;
@@ -136,7 +137,7 @@ export class GoogleDriveFile extends File {
     do {
       let bytes: Uint8Array;
       try {
-        bytes = new Uint8Array(await this.account.google.call("get", this.account.fileURL(this.fileID), {
+        bytes = new Uint8Array(await this.account.google.call(HTTPMethod.GET, this.account.fileURL(this.fileID), {
           params: { alt: "media", supportsAllDrives: true },
           headers: { Range: `bytes=${offset}-${offset + chunkSize - 1}` },
           result: "arrayBuffer", // JPC gives a Uint8Array
@@ -327,7 +328,7 @@ export class GoogleDriveFile extends File {
     if (!this.fileID) {
       return;
     }
-    await this.account.google.call("patch", this.account.fileURL(this.fileID), {
+    await this.account.google.call(HTTPMethod.PATCH, this.account.fileURL(this.fileID), {
       params: { supportsAllDrives: true, fields: "id" },
       json: { name: newName },
     });
@@ -339,7 +340,7 @@ export class GoogleDriveFile extends File {
     if (!this.fileID) {
       return;
     }
-    await this.account.google.call("patch", this.account.fileURL(this.fileID), {
+    await this.account.google.call(HTTPMethod.PATCH, this.account.fileURL(this.fileID), {
       params: { supportsAllDrives: true, fields: "id" },
       json: { trashed: true },
     });

@@ -2,6 +2,7 @@ import { Directory } from "../Directory";
 import { GoogleDriveFile } from "./GoogleDriveFile";
 import type { GoogleDriveAccount } from "./GoogleDriveAccount";
 import type { File } from "../File";
+import { HTTPMethod } from "./GoogleAPI";
 import { kFileFields, kFolderMimeType, type TDriveFile } from "./TGoogleDrive";
 import { Lock } from "../../util/flow/Lock";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
@@ -62,7 +63,7 @@ export class GoogleDriveDirectory extends Directory {
       let vanished = [...this.files, ...this.subDirs].filter(node => node.fileID && !listed.has(node.fileID));
       for (let node of vanished) { // deleted, or moved elsewhere
         try {
-          let json = await this.account.google.call("get", this.account.fileURL(node.fileID), { params: { fields: kFileFields, supportsAllDrives: true } }) as TDriveFile;
+          let json = await this.account.google.call(HTTPMethod.GET, this.account.fileURL(node.fileID), { params: { fields: kFileFields, supportsAllDrives: true } }) as TDriveFile;
           if (sanitize.boolean(json.trashed, false)) {
             await this.account.removedOnServer(node.fileID);
           } else {
@@ -96,7 +97,7 @@ export class GoogleDriveDirectory extends Directory {
 
   async renameOnServer(newName: string) {
     assert(this.fileID && this.parent, gt`You cannot rename ${this.name}`);
-    await this.account.google.call("patch", this.account.fileURL(this.fileID), {
+    await this.account.google.call(HTTPMethod.PATCH, this.account.fileURL(this.fileID), {
       params: { supportsAllDrives: true, fields: "id" },
       json: { name: newName },
     });
@@ -139,7 +140,7 @@ export class GoogleDriveDirectory extends Directory {
       }
       let json: TDriveFile;
       try {
-        json = await this.account.google.call("patch", this.account.fileURL(file.fileID), {
+        json = await this.account.google.call(HTTPMethod.PATCH, this.account.fileURL(file.fileID), {
           params: { addParents: this.fileID, removeParents: source.fileID, supportsAllDrives: true, fields: kFileFields },
           json: {},
         });
@@ -156,7 +157,7 @@ export class GoogleDriveDirectory extends Directory {
 
   protected async moveFolderOnServer(folder: GoogleDriveDirectory) {
     assert(this.fileID && folder.fileID && folder.parent, gt`You cannot move ${folder.name} there`);
-    await this.account.google.call("patch", this.account.fileURL(folder.fileID), {
+    await this.account.google.call(HTTPMethod.PATCH, this.account.fileURL(folder.fileID), {
       params: { addParents: this.fileID, removeParents: folder.parent.fileID, supportsAllDrives: true, fields: "id" },
       json: {},
     });
@@ -170,7 +171,7 @@ export class GoogleDriveDirectory extends Directory {
 
   /** Moves it to the trash of Drive, like Nextcloud does for a WebDAV delete. The user can restore it there for 30 days. */
   async deleteOnServer() {
-    await this.account.google.call("patch", this.account.fileURL(this.fileID), {
+    await this.account.google.call(HTTPMethod.PATCH, this.account.fileURL(this.fileID), {
       params: { supportsAllDrives: true, fields: "id" },
       json: { trashed: true },
     });

@@ -9,7 +9,7 @@ import { setStorage } from "../Store/setStorage";
 import { appGlobal } from "../../app";
 import { getProvider } from "../../Auth/OAuth2Util";
 import { Provider } from "../../Auth/OAuth2URLs";
-import { GoogleAPI } from "./GoogleAPI";
+import { GoogleAPI, HTTPMethod } from "./GoogleAPI";
 import { kFileFields, kFolderMimeType, kShortcutMimeType, type TDrive, type TDriveChange, type TDriveChangeList, type TDriveFile } from "./TGoogleDrive";
 import { ensureLicensed, isLicensed, licenseObservers } from "../../util/LicenseClient";
 import { logErrorToServer } from "../../util/error";
@@ -212,7 +212,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
   /** The page token for the changes from now on
    * @param driveID null: The changes of the user. Else: The changes of this shared drive. */
   protected async startPageToken(driveID: string | null): Promise<string> {
-    let json = await this.google.call("get", `${this.url}/drive/v3/changes/startPageToken`, {
+    let json = await this.google.call(HTTPMethod.GET, `${this.url}/drive/v3/changes/startPageToken`, {
       params: { driveId: driveID, supportsAllDrives: true },
     });
     return sanitize.nonemptystring(json.startPageToken);
@@ -220,7 +220,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
 
   /** My Drive, Shared with me, and the shared drives */
   protected async addRootDirs() {
-    let json = await this.google.call("get", `${this.url}/drive/v3/files/root`, { params: { fields: "id" } }) as TDriveFile;
+    let json = await this.google.call(HTTPMethod.GET, `${this.url}/drive/v3/files/root`, { params: { fields: "id" } }) as TDriveFile;
     let myDrive = this.newDirectory(gt`My Drive`);
     myDrive.fileID = sanitize.alphanumdash(json.id);
     myDrive.path = `/${myDrive.fileID}/`;
@@ -336,7 +336,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
     let ancestors: TDriveFile[] = [];
     const kMaxDepth = 100;
     for (let id = fileID; id && !this.findDirectory(id) && ancestors.length < kMaxDepth;) {
-      let json = await this.google.call("get", this.fileURL(id), { params: { fields: kFileFields, supportsAllDrives: true } }) as TDriveFile;
+      let json = await this.google.call(HTTPMethod.GET, this.fileURL(id), { params: { fields: kFileFields, supportsAllDrives: true } }) as TDriveFile;
       ancestors.push(json);
       id = sanitize.alphanumdash(sanitize.array(json.parents, [])[0], null);
     }
@@ -389,7 +389,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
           }
         }
         let end = Math.min(offset + this.chunkSize, size);
-        response = await this.google.callForResponse("put", sessionURL, {
+        response = await this.google.callForResponse(HTTPMethod.PUT, sessionURL, {
           body: askOffset ? undefined : Buffer.from(await contents.slice(offset, end).arrayBuffer()), // Buffer needed for JPC
           headers: { "Content-Range": askOffset || !size ? `bytes */${size}` : `bytes ${offset}-${end - 1}/${size}` },
           timeoutSec: 300,
@@ -424,7 +424,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
 
   /** @returns the URL of the upload session */
   protected async startUpload(fileID: string | null, metadata: Partial<TDriveFile>, contents: Blob): Promise<string> {
-    let response = await this.google.callForResponse(fileID ? "patch" : "post", `${this.url}/upload/drive/v3/files` + (fileID ? "/" + sanitize.alphanumdash(fileID) : ""), {
+    let response = await this.google.callForResponse(fileID ? HTTPMethod.PATCH : HTTPMethod.POST, `${this.url}/upload/drive/v3/files` + (fileID ? "/" + sanitize.alphanumdash(fileID) : ""), {
       params: { uploadType: "resumable", supportsAllDrives: true, fields: kFileFields },
       json: metadata,
       headers: {
@@ -447,10 +447,10 @@ export class GoogleDriveAccount extends FileSharingAccount {
    * So when `call()` tries again after a broken connection, the server does not create it twice.
    * @param url `files.create` or `files.copy` */
   async createOnce(url: string, metadata: Partial<TDriveFile>): Promise<TDriveFile> {
-    let ids = await this.google.call("get", `${this.url}/drive/v3/files/generateIds`, { params: { count: 1, space: "drive", type: "files" } });
+    let ids = await this.google.call(HTTPMethod.GET, `${this.url}/drive/v3/files/generateIds`, { params: { count: 1, space: "drive", type: "files" } });
     let id = sanitize.alphanumdash(sanitize.array(ids.ids, [])[0]);
     try {
-      return await this.google.call("post", url, {
+      return await this.google.call(HTTPMethod.POST, url, {
         params: { supportsAllDrives: true, fields: kFileFields },
         json: { ...metadata, id },
       });
@@ -459,7 +459,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
         throw ex;
       }
       // The first try created it
-      return await this.google.call("get", this.fileURL(id), { params: { supportsAllDrives: true, fields: kFileFields } });
+      return await this.google.call(HTTPMethod.GET, this.fileURL(id), { params: { supportsAllDrives: true, fields: kFileFields } });
     }
   }
 
