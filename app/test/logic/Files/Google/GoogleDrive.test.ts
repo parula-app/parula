@@ -3,9 +3,9 @@
 import { vi } from "vitest";
 vi.mock("../../../../logic/util/LicenseClient", () => ({ ensureLicensed: async () => {} }));
 import { appGlobal } from "../../../../logic/app";
-import { GoogleDriveAccount } from "../../../../logic/Files/GoogleDrive/GoogleDriveAccount";
-import type { GoogleDriveDirectory } from "../../../../logic/Files/GoogleDrive/GoogleDriveDirectory";
-import type { GoogleDriveFile } from "../../../../logic/Files/GoogleDrive/GoogleDriveFile";
+import { GoogleDriveAccount } from "../../../../logic/Files/Google/GoogleDriveAccount";
+import type { GoogleDriveDirectory } from "../../../../logic/Files/Google/GoogleDriveDirectory";
+import type { GoogleDriveFile } from "../../../../logic/Files/Google/GoogleDriveFile";
 import { File } from "../../../../logic/Files/File";
 import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
 import { WebMailBackend } from "../../../../logic/WebMail/backend";

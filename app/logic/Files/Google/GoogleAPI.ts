@@ -1,16 +1,16 @@
-import type { Account } from "../Abstract/Account";
-import { ConnectError, LoginError, PermissionMissing } from "../Abstract/Account";
-import type { OAuth2 } from "../Auth/OAuth2";
+import type { Account } from "../../Abstract/Account";
+import { ConnectError, LoginError, PermissionMissing } from "../../Abstract/Account";
+import type { OAuth2 } from "../../Auth/OAuth2";
 import type { TGoogleErrorResponse, TGooglePage } from "./TGoogleGeneric";
-import { appGlobal } from "../app";
-import { appName, appVersion } from "../build";
-import { LoopGuard } from "../util/flow/LoopGuard";
-import { Semaphore } from "../util/flow/Semaphore";
-import { Throttle } from "../util/flow/Throttle";
-import { isTransientError, retryOnTransientError } from "../util/netUtil";
-import { sanitize } from "../../../lib/util/sanitizeDatatypes";
-import { assert } from "../util/util";
-import { gt } from "../../l10n/l10n";
+import { appGlobal } from "../../app";
+import { appName, appVersion } from "../../build";
+import { LoopGuard } from "../../util/flow/LoopGuard";
+import { Semaphore } from "../../util/flow/Semaphore";
+import { Throttle } from "../../util/flow/Throttle";
+import { isTransientError, retryOnTransientError } from "../../util/netUtil";
+import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
+import { assert } from "../../util/util";
+import { gt } from "../../../l10n/l10n";
 
 /** The REST APIs of Google, e.g. Drive and Calendar, for one Google login.
  * Each account has its own object, which uses only the OAuth2 login of that account.

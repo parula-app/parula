@@ -6,7 +6,7 @@ import { Sharee } from "../Share";
 import { AuthMethod } from "../../Abstract/Account";
 import type { OAuth2 } from "../../Auth/OAuth2";
 import { getOAuth2BuiltIn } from "../../Auth/OAuth2Util";
-import { GoogleAPI } from "../../Google/GoogleAPI";
+import { GoogleAPI } from "./GoogleAPI";
 import { kFileFields, kFolderMimeType, kShortcutMimeType, type TDrive, type TDriveChange, type TDriveChangeList, type TDriveFile } from "./TGoogleDrive";
 import { ensureLicensed } from "../../util/LicenseClient";
 import { Lock } from "../../util/flow/Lock";

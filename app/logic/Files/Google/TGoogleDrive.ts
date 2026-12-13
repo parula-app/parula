@@ -1,4 +1,4 @@
-import type { TGooglePage } from "../../Google/TGoogleGeneric";
+import type { TGooglePage } from "./TGoogleGeneric";
 
 /** <https://developers.google.com/workspace/drive/api/reference/rest/v3/files#File>
  * Only the fields that we ask for, see `kFileFields` */

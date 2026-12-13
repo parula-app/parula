@@ -3,7 +3,7 @@ import { WebDAVAccount } from '../WebDAV/WebDAVAccount';
 import { NextcloudAccount } from '../Nextcloud/NextcloudAccount';
 import { OpenCloudAccount } from '../OpenCloud/OpenCloudAccount';
 import { JMAPFileAccount } from '../JMAP/JMAPFileAccount';
-import { GoogleDriveAccount } from '../GoogleDrive/GoogleDriveAccount';
+import { GoogleDriveAccount } from '../Google/GoogleDriveAccount';
 // #if [!WEBMAIL]
 import { myHarddrive } from '../Harddrive/HarddriveAccount';
 import { SQLFileSharingAccount } from '../SQL/SQLFileSharingAccount';
