@@ -7,6 +7,7 @@ import { GoogleDriveAccount } from "../../../../logic/Files/Google/GoogleDriveAc
 import type { GoogleDriveDirectory } from "../../../../logic/Files/Google/GoogleDriveDirectory";
 import type { GoogleDriveFile } from "../../../../logic/Files/Google/GoogleDriveFile";
 import { File } from "../../../../logic/Files/File";
+import { MailAccount } from "../../../../logic/Mail/MailAccount";
 import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
 import { WebMailBackend } from "../../../../logic/WebMail/backend";
 import { FakeDriveServer, kAPI, kRootID } from "./fakeDriveServer";
@@ -450,6 +451,33 @@ test("Google Docs: downloads an export from exportLinks, but only from Google", 
 test("Needs a license", async () => {
   let { account } = await setup();
   expect(account.needsLicense()).toBe(true);
+});
+
+test("Under a Gmail account: uses its login, also for a new access token", async () => {
+  let { account, errors } = await setup();
+  let mail = new MailAccount();
+  let mailOAuth2 = new FakeOAuth2();
+  mail.oAuth2 = mailOAuth2 as any;
+  let mailLogins = 0;
+  mail.login = async (interactive: boolean) => {
+    mailLogins++;
+    await mailOAuth2.login(interactive);
+  };
+  account.oAuth2 = null;
+  account.mainAccount = mail;
+  server.addFile("a.txt", "a");
+  await account.sync();
+  expect(account.myDrive.files.contents.map(file => file.name)).toEqual(["a.txt"]);
+  expect(mailLogins).toBe(1);
+
+  server.accessToken = "token2"; // Google revoked the old one
+  server.addFile("b.txt", "b");
+  await account.fetchChanges();
+  expect(account.myDrive.files.contents.map(file => file.name)).toContain("b.txt");
+  expect(mailOAuth2.accessToken).toBe("token2");
+  expect(account.oAuth2).toBeNull(); // no login of its own
+  expect(server.requests.every(r => r.headers.get("Authorization")?.startsWith("Bearer token"))).toBe(true);
+  expect(errors).toEqual([]);
 });
 
 test("Refuses a login for another Google account", async () => {

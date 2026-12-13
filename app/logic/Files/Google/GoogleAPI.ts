@@ -108,7 +108,7 @@ export class GoogleAPI {
 
   /** The only place that makes the HTTP client, so that a network session per account changes only this */
   protected async ky(options: GoogleCallOptions, throwHttpErrors: boolean) {
-    if (!(this.account.mainAccount ?? this.account).isLoggedIn) {
+    if (!this.account.isLoggedIn) {
       await this.account.login(false); // e.g. the access token expired, or the app just started
     }
     return await appGlobal.remoteApp.kyCreate({

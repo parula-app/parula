@@ -46,13 +46,17 @@ export class GoogleDriveAccount extends FileSharingAccount {
   }
 
   get isLoggedIn(): boolean {
-    return !!this.oAuth2?.isLoggedIn;
+    return !!(this.mainAccount ?? this).oAuth2?.isLoggedIn;
   }
 
+  /** Under a Gmail account, we use its login, which asks for Drive, too */
   async login(interactive: boolean) {
     await this.loginRunOnce.runOnce(async () => {
       await ensureLicensed(); // Not in generic `Account`, to keep license code in the proprietary parts
-      await super.login(interactive);
+      await super.login(interactive); // under a Gmail account: logs it in
+      if (this.isDependentAccount) {
+        return;
+      }
       if (!this.oAuth2) {
         this.oAuth2 = getOAuth2BuiltIn(this);
         assert(this.oAuth2, gt`Need OAuth2 configuration`);

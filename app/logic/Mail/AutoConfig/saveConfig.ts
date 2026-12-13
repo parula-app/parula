@@ -2,12 +2,16 @@ import { MailAccount } from "../MailAccount";
 import { ContactEntry } from "../../Abstract/Person";
 import { Folder, SpecialFolder } from "../../Mail/Folder";
 import { type PersonUID, nameFromEmailAddress } from "../../Abstract/PersonUID";
-import type { Account } from "../../Abstract/Account";
+import { type Account, AuthMethod } from "../../Abstract/Account";
 import { Calendar } from "../../Calendar/Calendar";
 import { Addressbook } from "../../Contacts/Addressbook";
 import { FileSharingAccount } from "../../Files/FileSharingAccount";
+import { newFileSharingAccountForProtocol } from "../../Files/AccountsList/FileSharingAccounts";
 import { ChatAccount } from "../../Chat/ChatAccount";
 import { MeetAccount } from "../../Meet/MeetAccount";
+import { SetupInfo } from "./SetupInfo";
+import { getProvider } from "../../Auth/OAuth2Util";
+import { Provider } from "../../Auth/OAuth2URLs";
 import { appGlobal } from "../../app";
 import { minorError } from "../../util/error";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
@@ -18,6 +22,10 @@ import { SetColl } from "svelte-collections";
 export async function saveAndInitConfig(config: MailAccount, emailAddress: string, password: string): Promise<void> {
   await saveConfig(config, emailAddress, password);
 
+  if (getProvider(config) == Provider.Google && config.authMethod == AuthMethod.OAuth2) {
+    let setup = config.setup ??= new SetupInfo();
+    setup.fileShare ??= newFileSharingAccountForProtocol("google-drive"); // with the login of the mail account, which asks for Drive, too
+  }
   if (config.setup) {
     let s = config.setup;
     let services = [s.calendar, s.addressbook, s.fileShare, s.chat, s.meet];
