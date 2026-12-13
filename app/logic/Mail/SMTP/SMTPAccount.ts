@@ -51,6 +51,8 @@ export class SMTPAccount extends MailAccount {
     let noAuth = this.authMethod == AuthMethod.None;
 
     return {
+      // EHLO. nodemailer would send the computer's name, which links all accounts of the user at their servers.
+      name: "[127.0.0.1]",
       host: this.hostname,
       port: this.port,
       secure: this.tls == TLSSocketType.TLS,
