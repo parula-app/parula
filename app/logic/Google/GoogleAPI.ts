@@ -1,5 +1,5 @@
 import type { Account } from "../Abstract/Account";
-import { ConnectError, LoginError } from "../Abstract/Account";
+import { ConnectError, LoginError, PermissionMissing } from "../Abstract/Account";
 import type { OAuth2 } from "../Auth/OAuth2";
 import type { TGoogleErrorResponse, TGooglePage } from "./TGoogleGeneric";
 import { appGlobal } from "../app";
@@ -157,6 +157,9 @@ export class GoogleAPI {
     }
     if (ext.httpCode == 401) {
       throw new LoginError(ex, msg);
+    }
+    if (ext.httpCode == 403 && ext.code == "insufficientPermissions") {
+      throw new PermissionMissing(ex, msg); // The user unticked this API on the consent page of Google
     }
     if (ext.httpCode == 403 && ["rateLimitExceeded", "userRateLimitExceeded"].includes(ext.code)) {
       ext.isTransient = true; // Google's other answer for 429

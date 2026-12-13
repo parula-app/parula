@@ -16,6 +16,7 @@
   import { FileSharingAccount } from "../../../logic/Files/FileSharingAccount";
   import { newFileSharingAccountForProtocol } from "../../../logic/Files/AccountsList/FileSharingAccounts";
   import WebDAVSetup from "./WebDAVSetup.svelte";
+  import GoogleDriveSetup from "./GoogleDriveSetup.svelte";
   import ProtocolSelector, { ProtocolDescription } from "../Shared/ProtocolSelector.svelte";
   import ButtonsBottom from "../Shared/ButtonsBottom.svelte";
   import Header from "../Shared/Header.svelte";
@@ -33,6 +34,7 @@
   const protocols: ProtocolDescription[] = [
     //{ label: `openCloud, ownCloud`, protocolID: "webdav-opencloud" },
     { label: `NextCloud`, protocolID: "webdav-nextcloud" },
+    { label: `Google Drive`, protocolID: "google-drive" },
     //{ label: `GMX, web.de, 1&1`, protocolID: "webdav" },
     //{ label: `OneDrive`, protocolID: "graph-onedrive" },
     //{ label: `SharePoint`, protocolID: "graph-sharepoint" },
@@ -43,6 +45,8 @@
     config = newFileSharingAccountForProtocol(selectedProtocol);
     if (selectedProtocol.startsWith("webdav")) {
       showPage = WebDAVSetup;
+    } else if (selectedProtocol == "google-drive") {
+      showPage = GoogleDriveSetup;
     } else {
       throw new NotReached();
     }

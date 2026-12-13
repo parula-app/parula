@@ -101,7 +101,7 @@ export class GoogleDriveFile extends File {
   }
 
   /** Downloads in parts. After a broken connection, `call()` gets the same part again,
-   * so we lose at most one part. Google Docs: an export, in one part.
+   * so we lose at most one part. Google Docs: an export, in one part, which Drive can't resume.
    * <https://developers.google.com/workspace/drive/api/guides/manage-downloads> */
   protected async downloadServerVersion(): Promise<Blob> {
     assert(this.fileID, `${this.name}: Not on the server`);
@@ -110,11 +110,12 @@ export class GoogleDriveFile extends File {
       if (!exportAs) {
         throw new UserError(gt`${this.name} is a Google file that only Google Drive can open`);
       }
-      let bytes = await this.account.google.call("get", this.account.fileURL(this.fileID) + "/export", {
-        params: { mimeType: exportAs.mimeType },
-        result: "arrayBuffer",
-        timeoutSec: 300,
-      });
+      // `exportLinks`, because `files.export` gives at most 10 MB
+      let json = await this.account.google.call("get", this.account.fileURL(this.fileID), { params: { fields: "exportLinks", supportsAllDrives: true } }) as TDriveFile;
+      let url = sanitize.url(getOwnProperty(json.exportLinks ?? {}, exportAs.mimeType), null);
+      // Our access token goes there
+      assert([new URL(this.account.url).origin, "https://docs.google.com"].includes(URL.parse(url)?.origin), `${this.name}: The server did not give a download for this file`);
+      let bytes = await this.account.google.call("get", url, { result: "arrayBuffer", timeoutSec: 300 });
       return new Blob([bytes], { type: this.mimetype });
     }
     let chunkSize = this.account.chunkSize;

@@ -22,6 +22,8 @@ export interface TDriveFile {
   owners?: TDriveUser[];
   sharingUser?: TDriveUser;
   capabilities?: TDriveFileCapabilities;
+  /** Google Docs: MIME type -> URL of the export in that format */
+  exportLinks?: Record<string, string>;
 }
 
 export interface TDriveFileCapabilities {
