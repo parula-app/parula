@@ -115,18 +115,9 @@ export class AccountMissingError extends LicenseError {
   message = gt`No account set up yet`;
 }
 
-/**
- * Downloads a new license ticket if the poll interval has elasped.
- *
- * This is the public function that you should call from outside this module.
- * This is called for every server call, so it should be efficient.
- *
- * @throws If there is no valid license
- */
 /** Called when the license becomes valid or invalid, e.g. after a purchase */
 export const licenseObservers: (() => void)[] = [];
 
-/** Sets `gLicense`, and tells the `licenseObservers`, when the license became valid or invalid */
 function setLicense(ticket: Ticket) {
   let wasValid = !!gLicense.license?.valid;
   gLicense.license = ticket;
@@ -137,6 +128,14 @@ function setLicense(ticket: Ticket) {
   }
 }
 
+/**
+ * Downloads a new license ticket if the poll interval has elasped.
+ *
+ * This is the public function that you should call from outside this module.
+ * This is called for every server call, so it should be efficient.
+ *
+ * @throws If there is no valid license
+ */
 export async function ensureLicensed() {
   let ticket = gLicense.license as Ticket;
   if (ticket?.valid && !ticket.requiresRefresh) {

@@ -23,7 +23,6 @@ export class GoogleDriveFile extends File {
   googleType: string | null = null;
   /** Of the contents on the server. null = The server did not tell. */
   md5: string | null = null;
-  /** We may change the contents */
   canEdit = true;
   /** The file on disk, as we last wrote it or uploaded it.
    * null = We don't have it on disk. */

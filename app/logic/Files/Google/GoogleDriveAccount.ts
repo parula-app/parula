@@ -114,15 +114,15 @@ export class GoogleDriveAccount extends FileSharingAccount {
   /** Under a Gmail account, we use its login, which asks for Drive, too */
   async login(interactive: boolean) {
     await this.loginRunOnce.runOnce(async () => {
-      await ensureLicensed(); // Not in generic `Account`, to keep license code in the proprietary parts
-      await super.login(interactive); // under a Gmail account: logs it in
+      await ensureLicensed();
+      await super.login(interactive);
       if (this.isDependentAccount) {
         return;
       }
       if (!this.oAuth2) {
         this.oAuth2 = getOAuth2BuiltIn(this);
         assert(this.oAuth2, gt`Need OAuth2 configuration`);
-        (this.oAuth2 as OAuth2).scope = "https://www.googleapis.com/auth/drive"; // Not the mails, calendars and contacts of the user
+        (this.oAuth2 as OAuth2).scope = "https://www.googleapis.com/auth/drive";
       }
       await this.oAuth2.login(interactive);
     });
@@ -303,7 +303,6 @@ export class GoogleDriveAccount extends FileSharingAccount {
     }
   }
 
-  /** @returns the files and folders in `dir`, as the server has them */
   async fetchChildren(dir: GoogleDriveDirectory): Promise<TDriveFile[]> {
     let { items } = await this.google.getAll<TDriveFile>(`${this.url}/drive/v3/files`, {
       // The ID goes into the query, so it must not contain `'`
@@ -524,7 +523,6 @@ export class GoogleDriveAccount extends FileSharingAccount {
     return shares;
   }
 
-  /** For requests about the file or folder */
   fileURL(fileID: string): string {
     return `${this.url}/drive/v3/files/${sanitize.alphanumdash(fileID)}`;
   }
