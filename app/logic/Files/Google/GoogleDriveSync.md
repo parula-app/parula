@@ -47,6 +47,15 @@ A Google Doc that the user changed on disk is uploaded as new file, as above.
 
 - Downloads come in parts of `chunkSize`, with `Range`. After a broken connection, we get the same part again, and keep the parts before.
   At the end, we compare the MD5 with `md5Checksum`, which also notices when the file changed during the download.
+- The parts also go to `<files dir>/files/cloud/<account ID>/<file ID>.partial`, outside the folder of the file,
+  so they are never taken for the file. `GoogleDriveFile.partialDownload` is the server version that they are of.
+  When the app quit during a download, nothing happens at the next start. When the user opens the file again,
+  we get its current version from the server, and if the version, MD5 and size are the same, and the part on disk is not longer,
+  we continue after the part on disk. Else we start again.
 - Uploads use the resumable upload protocol. After a broken connection, we ask the server how much it got, and continue from there.
   If the server forgot the upload (404 and other client errors), we start again, once.
+- For a new version, `GoogleDriveAccount.uploadSessions` keeps the upload URL, and the size and time of the file on disk.
+  When the app quit during the upload, nothing happens at the next start. The next upload of the file, e.g. after a save or with the Upload button,
+  continues there, if the file on disk has the same size and time and the URL is on the API server, which gets our access token. Else we start again.
+  As always before an upload, we first check that the server has no other new version.
 - New folders and copies get their ID from `files.generateIds` first, so that trying again after a broken connection does not create them twice.

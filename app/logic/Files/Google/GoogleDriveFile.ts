@@ -28,6 +28,9 @@ export class GoogleDriveFile extends File {
   /** The file on disk, as we last wrote it or uploaded it.
    * null = We don't have it on disk. */
   localCopy: LocalCopy | null = null;
+  /** The download that did not finish, e.g. because the app quit. Its bytes are in `partialFilePath()`.
+   * It continues when the user opens the file again. null = none */
+  partialDownload: ServerVersion | null = null;
   protected readonly syncLock = new Lock();
 
   get account(): GoogleDriveAccount {
@@ -101,7 +104,9 @@ export class GoogleDriveFile extends File {
   }
 
   /** Downloads in parts. After a broken connection, `call()` gets the same part again,
-   * so we lose at most one part. Google Docs: an export, in one part, which Drive can't resume.
+   * so we lose at most one part. The parts also go to disk, so when the app quit during the download,
+   * we continue there, the next time that the user opens the file.
+   * Google Docs: an export, in one part, which Drive can't resume.
    * <https://developers.google.com/workspace/drive/api/guides/manage-downloads> */
   protected async downloadServerVersion(): Promise<Blob> {
     assert(this.fileID, `${this.name}: Not on the server`);
@@ -122,6 +127,13 @@ export class GoogleDriveFile extends File {
     let chunks: Uint8Array[] = [];
     let hash = md5.create();
     let offset = 0;
+    // #if [!WEBMAIL]
+    let partialPath = await this.partialFilePath();
+    let partial = await this.startPartialDownload(partialPath);
+    chunks.push(partial);
+    hash.update(partial);
+    offset = partial.length;
+    // #endif
     do {
       let bytes: Uint8Array;
       try {
@@ -137,23 +149,66 @@ export class GoogleDriveFile extends File {
         }
         throw ex;
       }
-      if (bytes.length > chunkSize) {
-        assert(!offset, `${this.name}: The server sent the wrong part of the file`);
-        chunks = [bytes]; // The server sent all, because it ignores `Range`
+      if (bytes.length > chunkSize) { // The server sent all, because it ignores `Range`
+        chunks = [bytes];
+        hash = md5.create();
         hash.update(bytes);
         break;
       }
       chunks.push(bytes);
       hash.update(bytes);
       offset += bytes.length;
+      // #if [!WEBMAIL]
+      await appGlobal.remoteApp.fs.appendFile(partialPath, bytes, { mode: 0o600 });
+      // #endif
       if (bytes.length < chunkSize) {
         break;
       }
     } while (offset < this.size);
+    // #if [!WEBMAIL]
+    await this.deletePartialDownload(); // done, or broken, which starts again
+    // #endif
     if (this.md5 && bytesToHex(hash.digest()) != this.md5) {
       throw new Error(gt`${this.name}: The download is broken, or the file changed meanwhile. Please try again.`);
     }
     return new Blob(chunks as BlobPart[], { type: this.mimetype });
+  }
+
+  /** Checks the bytes of a download that did not finish, and starts a new one, if they don't fit.
+   * @returns the bytes that we have */
+  protected async startPartialDownload(partialPath: string): Promise<Uint8Array> {
+    if (this.partialDownload) {
+      await this.stat(); // The server may have a new version since
+      let partial = this.partialDownload;
+      if (partial.revision == this.revision && partial.md5 == this.md5 && partial.size == this.size) {
+        try {
+          let bytes = await appGlobal.remoteApp.readFile(partialPath);
+          if (bytes.length <= this.size) {
+            return bytes;
+          }
+        } catch (ex) { // e.g. the user deleted it
+        }
+      }
+    }
+    await appGlobal.remoteApp.fs.rm(partialPath, { force: true });
+    await appGlobal.remoteApp.fs.mkdir(await appGlobal.remoteApp.path.dirname(partialPath), { recursive: true, mode: 0o700 });
+    this.partialDownload = { revision: this.revision, md5: this.md5, size: this.size };
+    await this.saveLocally();
+    return new Uint8Array();
+  }
+
+  protected async deletePartialDownload() {
+    this.partialDownload = null;
+    await appGlobal.remoteApp.fs.rm(await this.partialFilePath(), { force: true });
+    await this.saveLocally();
+  }
+
+  /** `<files dir>/files/cloud/<account ID>/<file ID>.partial`, not in the folder of the file, so that nobody opens it as the file */
+  protected async partialFilePath(): Promise<string> {
+    let accountDir = `${await getFilesDir()}/files/cloud/${this.account.id}`;
+    let filePath = `${accountDir}/${sanitize.alphanumdash(this.fileID)}.partial`;
+    await GoogleDriveFile.assertInFolder(filePath, accountDir); // The ID comes from the server
+    return filePath;
   }
 
   async upload() {
@@ -299,6 +354,9 @@ export class GoogleDriveFile extends File {
     if (filepath) {
       await appGlobal.remoteApp.fs.rm(await appGlobal.remoteApp.path.dirname(filepath), { recursive: true, force: true }); // the folder of the file ID
     }
+    if (this.partialDownload) {
+      await this.deletePartialDownload();
+    }
   }
 
   moveTo(parent: GoogleDriveDirectory) {
@@ -378,6 +436,7 @@ export class GoogleDriveFile extends File {
       lastMod: this.localCopy.lastMod.toISOString(),
       size: this.localCopy.size,
     };
+    json.partialDownload = this.partialDownload;
     return json;
   }
   fromExtraJSON(json: any) {
@@ -393,7 +452,22 @@ export class GoogleDriveFile extends File {
         size: sanitize.integer(json.localCopy.size, -1),
       }
       : null;
+    this.partialDownload = json?.partialDownload
+      ? {
+        revision: sanitize.string(json.partialDownload.revision, null),
+        md5: sanitize.alphanumdash(json.partialDownload.md5, null),
+        size: sanitize.integerRange(json.partialDownload.size, 0, Number.MAX_SAFE_INTEGER, -1),
+      }
+      : null;
   }
+}
+
+/** A version of the file on the server */
+interface ServerVersion {
+  revision: string | null;
+  md5: string | null;
+  /** in bytes */
+  size: number;
 }
 
 interface LocalCopy {

@@ -8,6 +8,7 @@ import type { GoogleDriveDirectory } from "../../../../logic/Files/Google/Google
 import type { GoogleDriveFile } from "../../../../logic/Files/Google/GoogleDriveFile";
 import { File } from "../../../../logic/Files/File";
 import { MailAccount } from "../../../../logic/Mail/MailAccount";
+import { Person } from "../../../../logic/Abstract/Person";
 import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
 import { WebMailBackend } from "../../../../logic/WebMail/backend";
 import { FakeDriveServer, kAPI, kRootID } from "./fakeDriveServer";
@@ -18,6 +19,7 @@ import path from "node:path";
 import { expect, test } from "vitest";
 
 const tempDir = mkdtempSync(path.join(tmpdir(), "mustang-google-drive-"));
+appGlobal.me ??= new Person();
 let server: FakeDriveServer;
 appGlobal.remoteApp = {
   kyCreate: async (options: any) => await new WebMailBackend().kyCreate({ ...options, fetch: (input: any, init: any) => server.fetch(input, init) }),
@@ -84,6 +86,37 @@ async function setupWithFile(contents: string | Uint8Array = "original") {
   await docs.listContents();
   let file = account.findNode(fileID) as GoogleDriveFile;
   return { account, errors, oAuth2, docs, docsID, file, fileID };
+}
+
+/** Like a restart of the app: new objects, with what the app stored about the file and its account */
+async function restart(file: GoogleDriveFile): Promise<GoogleDriveFile> {
+  let old = file.account;
+  let account = new GoogleDriveAccount();
+  account.fromConfigJSON(JSON.parse(JSON.stringify(old.toConfigJSON())));
+  account.storage = new DummyFileStorage();
+  account.oAuth2 = new FakeOAuth2() as any;
+  account.save = async () => {};
+  account.chunkSize = old.chunkSize;
+  account.errorCallback = old.errorCallback;
+  account.dataError = old.dataError;
+  await account.sync();
+  await account.myDrive.listContents();
+  await account.findDirectory(file.parent.fileID).listContents();
+  let restarted = account.findNode(file.fileID) as GoogleDriveFile;
+  // What the DB has
+  restarted.fromExtraJSON(JSON.parse(JSON.stringify(file.toExtraJSON())));
+  restarted.revision = file.revision;
+  restarted.size = file.size;
+  restarted.filepathLocal = file.filepathLocal;
+  return restarted;
+}
+
+function partialFileExists(file: GoogleDriveFile): Promise<boolean> {
+  return fsPromises.access(`${tempDir}/files/cloud/${file.account.id}/${file.fileID}.partial`).then(() => true, () => false);
+}
+
+function uploadRequests(method: string): string[] {
+  return server.requests.filter(r => r.method == method && r.url.pathname.startsWith("/upload/")).map(r => r.headers.get("Content-Range"));
 }
 
 function randomBytes(length: number): Uint8Array {
@@ -230,6 +263,224 @@ test("A download whose MD5 is wrong fails", async () => {
   await file.stat();
   await expect(file.download()).rejects.toThrow(/download is broken/);
   expect(file.filepathLocal).toBeNull();
+});
+
+test("A download that the app quit continues when the user opens the file again, not at the start", async () => {
+  let content = randomBytes(600 * 1024);
+  let { account, errors, file } = await setupWithFile(content);
+  let mediaRequests = 0;
+  server.intercept = (request, url) => {
+    if (url.searchParams.get("alt") == "media" && ++mediaRequests == 2) {
+      throw new Error("The app quit");
+    }
+    return null;
+  };
+  await expect(file.download()).rejects.toThrow();
+  expect(file.filepathLocal).toBeNull(); // The part is not the file
+  expect(await partialFileExists(file)).toBe(true);
+  server.intercept = null;
+
+  let restarted = await restart(file);
+  server.requests = [];
+  await restarted.account.sync(); // the start of the app
+  expect(rangeStarts()).toEqual([]);
+  expect(restarted.isDownloaded).toBe(false);
+  expect(restarted.filepathLocal).toBeNull();
+  await restarted.upload(); // The part on disk never goes to the server
+  expect(server.requests.filter(r => r.url.pathname.startsWith("/upload/"))).toEqual([]);
+
+  await restarted.download();
+  let chunk = account.chunkSize;
+  expect(rangeStarts()).toEqual([chunk, 2 * chunk]);
+  expect(new Uint8Array(await restarted.contents.arrayBuffer())).toEqual(content);
+  expect(new Uint8Array(await fsPromises.readFile(restarted.filepathLocal))).toEqual(content);
+  expect(await partialFileExists(restarted)).toBe(false);
+  expect(restarted.partialDownload).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+for (let withMD5 of [true, false]) {
+  test(`A download that the app quit starts again, when the server has a new version, also when we don't know it yet${withMD5 ? "" : ", without MD5"}`, async () => {
+    let { errors, file, fileID } = await setupWithFile(randomBytes(600 * 1024));
+    if (!withMD5) {
+      server.files.get(fileID).json = { md5Checksum: undefined };
+      await file.stat();
+    }
+    let mediaRequests = 0;
+    server.intercept = (request, url) => {
+      if (url.searchParams.get("alt") == "media" && ++mediaRequests == 2) {
+        throw new Error("The app quit");
+      }
+      return null;
+    };
+    await expect(file.download()).rejects.toThrow();
+    server.intercept = null;
+    let newContent = randomBytes(600 * 1024).map(byte => byte ^ 0xff);
+    server.update(fileID, { content: newContent });
+
+    let restarted = await restart(file); // with the old version, as the DB has it
+    server.requests = [];
+    await restarted.download();
+    expect(rangeStarts()[0]).toBe(0);
+    expect(new Uint8Array(await restarted.contents.arrayBuffer())).toEqual(newContent);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("A download starts again, when the part on disk is longer than the file, or the stored values don't fit or are hostile", async () => {
+  let content = randomBytes(300 * 1024);
+  for (let [partialDownload, partialLength] of [
+    [{}, content.length + 10], // the part on disk is too long
+    [{ md5: "00000000000000000000000000000000" }, 1000],
+    [{ size: content.length + 1 }, 1000],
+    [{ revision: { evil: true }, md5: "../../x", size: "99999999999999999999" }, 1000],
+    [{ revision: "../", md5: null, size: -1 }, 1000],
+    ["evil", 1000],
+  ] as const) {
+    let { errors, file } = await setupWithFile(content);
+    let stored = file.toExtraJSON();
+    stored.partialDownload = typeof partialDownload == "object" ? { revision: file.revision, md5: file.md5, size: file.size, ...partialDownload } : partialDownload;
+    file.fromExtraJSON(stored);
+    await fsPromises.mkdir(`${tempDir}/files/cloud/${file.account.id}`, { recursive: true });
+    await fsPromises.writeFile(`${tempDir}/files/cloud/${file.account.id}/${file.fileID}.partial`, randomBytes(partialLength).map(byte => byte ^ 0x55));
+    server.requests = [];
+    await file.download();
+    expect(rangeStarts()[0]).toBe(0);
+    expect(new Uint8Array(await file.contents.arrayBuffer())).toEqual(content);
+    expect(errors).toEqual([]);
+  }
+});
+
+test("A download continues also from a server that ignores Range and sends all", async () => {
+  let content = randomBytes(600 * 1024);
+  let { errors, file } = await setupWithFile(content);
+  let mediaRequests = 0;
+  server.intercept = (request, url) => {
+    if (url.searchParams.get("alt") == "media" && ++mediaRequests == 2) {
+      throw new Error("The app quit");
+    }
+    return null;
+  };
+  await expect(file.download()).rejects.toThrow();
+  server.intercept = (request, url) => url.searchParams.get("alt") == "media" ? new Response(content as BodyInit) : null;
+  let restarted = await restart(file);
+  await restarted.download();
+  expect(new Uint8Array(await restarted.contents.arrayBuffer())).toEqual(content);
+  expect(errors).toEqual([]);
+});
+
+test("A download that the app quit loses its part on disk, when the file is deleted on the server", async () => {
+  let { account, errors, file, fileID } = await setupWithFile(randomBytes(600 * 1024));
+  let mediaRequests = 0;
+  server.intercept = (request, url) => {
+    if (url.searchParams.get("alt") == "media" && ++mediaRequests == 2) {
+      throw new Error("The app quit");
+    }
+    return null;
+  };
+  await expect(file.download()).rejects.toThrow();
+  server.intercept = null;
+  expect(await partialFileExists(file)).toBe(true);
+  server.update(fileID, { trashed: true });
+  await account.fetchChanges();
+  expect(account.findNode(fileID)).toBeNull();
+  expect(await partialFileExists(file)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("An upload that the app quit continues with the next upload, not at the start", async () => {
+  let { account, errors, file, fileID } = await setupWithFile();
+  await file.download();
+  let content = randomBytes(700 * 1024);
+  await fsPromises.writeFile(file.filepathLocal, content);
+  let puts = 0;
+  server.intercept = (request) => {
+    if (request.method == "PUT" && ++puts == 2) {
+      throw new Error("The app quit");
+    }
+    return null;
+  };
+  await expect(file.upload()).rejects.toThrow();
+  server.intercept = null;
+
+  let restarted = await restart(file);
+  server.requests = [];
+  await restarted.account.sync(); // the start of the app
+  expect(server.requests.filter(r => r.url.pathname.startsWith("/upload/"))).toEqual([]);
+
+  await restarted.upload();
+  expect(server.files.get(fileID).content).toEqual(content);
+  let chunk = account.chunkSize;
+  expect(uploadRequests("PATCH")).toEqual([]); // no new upload session
+  expect(uploadRequests("PUT")[0]).toBe(`bytes */${content.length}`);
+  expect(uploadRequests("PUT")).not.toContain(`bytes 0-${chunk - 1}/${content.length}`);
+  expect(restarted.account.uploadSessions.size).toBe(0);
+  expect(restarted.localCopy.revision).toBe(restarted.revision);
+  expect(errors).toEqual([]);
+});
+
+for (let change of ["the size on disk changed", "the time on disk changed", "the server forgot it"]) {
+  test(`An upload that the app quit starts again, when ${change}`, async () => {
+    let { errors, file, fileID } = await setupWithFile();
+    await file.download();
+    await fsPromises.writeFile(file.filepathLocal, randomBytes(700 * 1024));
+    let puts = 0;
+    server.intercept = (request) => {
+      if (request.method == "PUT" && ++puts == 2) {
+        throw new Error("The app quit");
+      }
+      return null;
+    };
+    await expect(file.upload()).rejects.toThrow();
+    server.intercept = null;
+    let content = randomBytes(700 * 1024);
+    let { mtime } = await fsPromises.stat(file.filepathLocal);
+    if (change == "the size on disk changed") {
+      content = randomBytes(800 * 1024).map(byte => byte ^ 0xff);
+      await fsPromises.writeFile(file.filepathLocal, content);
+      await fsPromises.utimes(file.filepathLocal, new Date(), mtime); // changed in the same second
+    } else if (change == "the time on disk changed") {
+      content = content.map(byte => byte ^ 0xff);
+      await fsPromises.writeFile(file.filepathLocal, content);
+      await fsPromises.utimes(file.filepathLocal, new Date(), new Date(mtime.getTime() + 5000));
+    } else {
+      server.uploads.clear(); // e.g. after a week
+    }
+
+    let restarted = await restart(file);
+    server.requests = [];
+    await restarted.upload();
+    expect(server.files.get(fileID).content).toEqual(content);
+    expect(uploadRequests("PATCH").length).toBe(1); // a new upload session
+    expect(restarted.account.uploadSessions.size).toBe(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("An upload does not continue at a stored upload URL of another server, or with hostile stored values", async () => {
+  let { account, file, fileID } = await setupWithFile();
+  await file.download();
+  let content = randomBytes(300 * 1024);
+  await fsPromises.writeFile(file.filepathLocal, content);
+  let stat = await fsPromises.stat(file.filepathLocal);
+  let config = account.toConfigJSON();
+  config.uploadSessions = [
+    { fileID, url: "https://evil.example.com/upload/drive/v3/files?upload_id=u1", size: content.length, modifiedTime: stat.mtime.toISOString() },
+    { fileID: "../../x", url: `${kAPI}/upload/drive/v3/files?upload_id=u2`, size: 1, modifiedTime: "x" },
+    { fileID: "f2", url: "javascript:alert(1)", size: "huge", modifiedTime: {} },
+    "evil",
+  ];
+  let errors: Error[] = [];
+  account.dataError = ex => errors.push(ex);
+  account.fromConfigJSON(config);
+  expect(errors.length).toBeGreaterThan(0);
+  expect([...account.uploadSessions.keys()]).toEqual([fileID]);
+
+  server.requests = [];
+  await file.upload();
+  expect(server.requests.some(r => r.url.hostname != new URL(kAPI).hostname)).toBe(false);
+  expect(server.files.get(fileID).content).toEqual(content);
+  expect(uploadRequests("PATCH").length).toBe(1);
 });
 
 test("Uploads a new file in chunks, and after a broken connection, continues where the server is", async () => {

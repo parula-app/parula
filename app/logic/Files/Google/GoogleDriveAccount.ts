@@ -32,6 +32,9 @@ export class GoogleDriveAccount extends FileSharingAccount {
   changesPageToken: string | null = null;
   /** For up- and downloads, in bytes. Uploads need a multiple of 256 KiB. */
   chunkSize = 8 * 1024 * 1024;
+  /** The uploads of new versions that did not finish, e.g. because the app quit, so that the next upload of the same version continues there.
+   * File ID -> the upload session */
+  readonly uploadSessions = new Map<string, UploadSession>();
   protected readonly loginRunOnce = new RunOnce<void>();
   protected readonly changesLock = new Lock();
 
@@ -323,14 +326,17 @@ export class GoogleDriveAccount extends FileSharingAccount {
   }
 
   /** Uploads with the resumable upload protocol, and continues after a broken connection.
+   * A new version continues also after the app quit, when the same version is uploaded again.
    * <https://developers.google.com/workspace/drive/api/guides/manage-uploads#resumable>
    * @param fileID The file whose contents we replace. null: Creates a new file with `metadata`.
    * @returns the file, as the server has it now */
   async uploadContents(fileID: string | null, metadata: Partial<TDriveFile>, contents: Blob): Promise<TDriveFile> {
     let size = contents.size;
-    let sessionURL: string | null = null;
+    let stored = fileID ? this.uploadSessions.get(fileID) : null;
+    // Same size and time: the same file on disk. Our access token and the contents go to the session URL.
+    let sessionURL = stored?.size == size && stored.modifiedTime == metadata.modifiedTime && this.isAPIServer(stored.url) ? stored.url : null;
     let offset = 0;
-    let askOffset = false;
+    let askOffset = !!sessionURL; // The server tells us how much it got before
     let failures = 0;
     let restarted = false;
     let json: TDriveFile;
@@ -345,6 +351,10 @@ export class GoogleDriveAccount extends FileSharingAccount {
           sessionURL = await this.startUpload(fileID, metadata, contents);
           offset = 0;
           askOffset = false;
+          if (fileID) {
+            this.uploadSessions.set(fileID, { url: sessionURL, size, modifiedTime: metadata.modifiedTime });
+            await this.save();
+          }
         }
         let end = Math.min(offset + this.chunkSize, size);
         response = await this.google.callForResponse("put", sessionURL, {
@@ -368,6 +378,9 @@ export class GoogleDriveAccount extends FileSharingAccount {
       askOffset = false;
       if (await response.status != 308) {
         json = await response.json();
+        if (this.uploadSessions.delete(fileID)) {
+          await this.save();
+        }
         break;
       }
       // `Range: bytes=0-<last byte that the server has>`. None: It has nothing yet.
@@ -389,8 +402,13 @@ export class GoogleDriveAccount extends FileSharingAccount {
     });
     let sessionURL = await (await response.headers).get("Location");
     // Our access token and the contents go there
-    assert(URL.parse(sessionURL)?.origin == new URL(this.url).origin, `${this.name}: The server wants the upload of ${metadata.name ?? fileID} elsewhere`);
+    assert(this.isAPIServer(sessionURL), `${this.name}: The server wants the upload of ${metadata.name ?? fileID} elsewhere`);
     return sessionURL;
+  }
+
+  /** Our access token may go there */
+  protected isAPIServer(url: string): boolean {
+    return URL.parse(url)?.origin == new URL(this.url).origin;
   }
 
   /** Creates a file or folder, or a copy, with an ID that we got before.
@@ -479,12 +497,34 @@ export class GoogleDriveAccount extends FileSharingAccount {
   fromConfigJSON(json: any) {
     super.fromConfigJSON(json);
     this.changesPageToken = sanitize.nonemptystring(json.changesPageToken, null);
+    this.uploadSessions.clear();
+    for (let session of sanitize.array(json.uploadSessions, [])) {
+      try {
+        this.uploadSessions.set(sanitize.alphanumdash(session.fileID), {
+          url: sanitize.url(session.url),
+          size: sanitize.integerRange(session.size, 0, Number.MAX_SAFE_INTEGER),
+          modifiedTime: sanitize.nonemptystring(session.modifiedTime, null),
+        });
+      } catch (ex) {
+        this.dataError(ex);
+      }
+    }
   }
   toConfigJSON(): any {
     let json = super.toConfigJSON();
     json.changesPageToken = this.changesPageToken;
+    json.uploadSessions = [...this.uploadSessions].map(([fileID, session]) => ({ fileID, ...session }));
     return json;
   }
+}
+
+interface UploadSession {
+  /** Where the server takes the upload */
+  url: string;
+  /** of the file on disk */
+  size: number;
+  /** of the file on disk, as we sent it in `modifiedTime` */
+  modifiedTime: string | null;
 }
 
 /** Not an ID, because IDs have no spaces */
