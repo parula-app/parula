@@ -30,6 +30,8 @@ let ArrayColl: any;
 let WebDAVDirectoryCls: any;
 /** What the OS was asked to open, and what was in the file at that moment */
 let openedFiles: { path: string, contents: string | null }[] = [];
+/** Directory on disk -> how the backend tells us about a change of a file in it */
+let watches = new Map<string, (filename: string | null) => Promise<void>>();
 
 async function startServer(): Promise<void> {
   storageDir = await fs.mkdtemp(path.join(os.tmpdir(), "mustang-webdav-test-"));
@@ -99,6 +101,12 @@ beforeAll(async () => {
       join: path.join,
     },
     // </copied>
+    async watchDirectory(dirPath: string, onChange: (filename: string | null) => Promise<void>) {
+      watches.set(dirPath, onChange);
+      return async () => {
+        watches.delete(dirPath);
+      };
+    },
     async openFileInNativeApp(filepath: string) {
       let contents = filepath ? await fs.readFile(filepath, "utf8").catch(() => null) : null;
       openedFiles.push({ path: filepath, contents });
@@ -316,6 +324,52 @@ test("Refresh uploads a downloaded file that was changed on disk", async () => {
   await root.uploadChangedFiles();
 
   expect(await verify.getFileContents("/edited.txt", { format: "text" })).toBe("Changed on disk\n");
+});
+
+/** A file on the server, downloaded, and how the backend tells us that another app changed it */
+async function downloadedFile(name: string) {
+  let root = account.rootDirs.first;
+  await verify.putFileContents("/" + name, "From the server\n");
+  let lastModOnServer = new Date("2025-01-02T03:04:05Z");
+  await fs.utimes(path.join(storageDir, name), lastModOnServer, lastModOnServer);
+  await root.listContents();
+  let file = root.files.find(f => f.name == name);
+  await file.download();
+  let dirPath = path.dirname(file.filepathLocal);
+  let changedOnDisk = vi.spyOn(file, "changedOnDisk");
+  /** The backend saw a change, and the app is done writing */
+  async function changed() {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await watches.get(dirPath)(name);
+      await vi.advanceTimersByTimeAsync(2000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await changedOnDisk.mock.results[0].value;
+  }
+  return { file, changed };
+}
+
+test("Uploads a file as soon as another app saved it, and shows the new contents", async () => {
+  let { file, changed } = await downloadedFile("saved.txt");
+  let oldURL = await file.getURL();
+  await fs.writeFile(file.filepathLocal, "Saved by another app\n");
+
+  await changed();
+  expect(await verify.getFileContents("/saved.txt", { format: "text" })).toBe("Saved by another app\n");
+  expect(await file.contents.text()).toBe("Saved by another app\n");
+  expect(file.url).toBeTruthy();
+  expect(file.url).not.toBe(oldURL);
+});
+
+test("When the user deletes our file on disk, we forget it, and it stays on the server", async () => {
+  let { file, changed } = await downloadedFile("deleted.txt");
+  await fs.rm(file.filepathLocal);
+
+  await changed();
+  expect(file.filepathLocal).toBeNull();
+  expect(await verify.getFileContents("/deleted.txt", { format: "text" })).toBe("From the server\n");
 });
 
 async function namesOnServer(folder: string): Promise<string[]> {
