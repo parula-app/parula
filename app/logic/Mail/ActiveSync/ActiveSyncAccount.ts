@@ -241,18 +241,23 @@ export class ActiveSyncAccount extends ExchangeMailAccount {
   }
 
   /**
-   * The device ID only needs to be unique per device,
-   * so we only have to generate it once.
+   * One per account, because the same ID on 2 accounts would tell the servers that they belong to the same user.
+   * Accounts that synced before keep the old ID of the installation, because a new one makes the server sync everything again.
    */
   getDeviceID(): string {
-    let deviceID = localStorage.getItem("active_sync.device_id");
+    let deviceID = this.getStorageItem("device_id");
     if (deviceID) {
       return deviceID;
     }
-    let array = new Uint32Array(4);
-    crypto.getRandomValues(array);
-    deviceID = Array.from(array, value => value.toString(16).padStart(8, "0")).join("");
-    localStorage.setItem("active_sync.device_id", deviceID);
+    if (this.getStorageItem("sync_key")) {
+      deviceID = localStorage.getItem("active_sync.device_id");
+    }
+    if (!deviceID) {
+      let array = new Uint32Array(4);
+      crypto.getRandomValues(array);
+      deviceID = Array.from(array, value => value.toString(16).padStart(8, "0")).join("");
+    }
+    this.setStorageItem("device_id", deviceID);
     return deviceID;
   }
 
