@@ -7,6 +7,7 @@ import type { ChangedRange } from "../../../../logic/Files/FileRanges";
 import { FakeFileNodeServer } from "./fakeFileNodeServer";
 import { ArrayColl } from "svelte-collections";
 import { mkdtempSync } from "node:fs";
+import { createHash } from "node:crypto";
 import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -519,25 +520,38 @@ test("While another app has the file locked, the change on the server waits, and
 });
 
 test("A hostile server: Wrong digests and data don't get into the file on disk. We download the whole file instead.", async () => {
-  let hostile: Record<string, (args: Record<string, any>, json: Record<string, any>) => void> = {
-    "wrong data": (args, json) => json["data:asBase64"] &&= Buffer.from(randomBytes(args.length)).toString("base64"),
-    "more data than asked": (args, json) => json["data:asBase64"] &&= Buffer.from(randomBytes(args.length + 10)).toString("base64"),
-    "less data than asked": (args, json) => json["data:asBase64"] &&= Buffer.from(randomBytes(args.length - 10)).toString("base64"),
-    "no base64": (args, json) => json["data:asBase64"] &&= "%%% not base64 %%%",
-    "no digests": (args, json) => delete json["digest:sha-256"],
-    "same digests that aren't strings": (args, json) => json["digest:sha-256"] &&= { digest: 1 },
-    "the same digest for everything": (args, json) => json["digest:sha-256"] &&= "same",
-    "ignores the offset": (args, json) => args.offset && json["data:asBase64"] && (json["data:asBase64"] = Buffer.from(randomBytes(args.length)).toString("base64")),
-    "another blob": (args, json) => json.id = "B1",
+  let base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+  let sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("base64");
+  let hostile: Record<string, (json: Record<string, any>, args: Record<string, any>, blob: Uint8Array, original: Uint8Array) => void> = {
+    "wrong data": (json, args) => json["data:asBase64"] &&= base64(randomBytes(args.length)),
+    "more data than asked": (json, args) => json["data:asBase64"] &&= base64(randomBytes(args.length + 10)),
+    "less data than asked": (json, args) => json["data:asBase64"] &&= base64(randomBytes(args.length - 10)),
+    "no base64": json => json["data:asBase64"] &&= "%%% not base64 %%%",
+    "no digests": json => delete json["digest:sha-256"],
+    "digests that aren't strings": json => json["digest:sha-256"] &&= 5,
+    "the same digest for everything": json => json["digest:sha-256"] &&= "same",
+    "ignores the offset": (json, args) => args.offset && json["data:asBase64"] && (json["data:asBase64"] = base64(randomBytes(args.length))),
+    "ignores the length": (json, args, blob) => {
+      json["digest:sha-256"] &&= sha256(blob.subarray(args.offset));
+      json["data:asBase64"] &&= base64(blob.subarray(args.offset));
+    },
+    "another blob": (json, args, blob, original) => {
+      json.id = "B1";
+      json["digest:sha-256"] &&= sha256(original.subarray(args.offset, args.offset + args.length));
+    },
   };
   for (let [name, changeBlob] of Object.entries(hostile)) {
-    let { server, files, file, original, errors } = await setupWithBigFile();
-    server.changeResponse = (method, args, response) => method == "Blob/get" && response.list.forEach(json => changeBlob(args, json));
-    let changed = splice(flip(original, 2 * kRange), original.length, 0, randomBytes(1000));
-    await changeOnServer(server, files, file, changed);
-    await expectOnDisk(file, changed);
-    expect(file.filepathLocal.startsWith(accountDir(files) + "/")).toBe(true);
-    expect(errors).toEqual([]);
+    for (let appended of [0, 1000]) {
+      let { server, files, file, original, errors } = await setupWithBigFile();
+      server.changeResponse = (method, args, response) => method == "Blob/get" && response.list.forEach(json =>
+        changeBlob(json, args, server.blobs.get(json.id), original));
+      let changed = splice(flip(original, 2 * kRange), original.length, 0, randomBytes(appended));
+      await changeOnServer(server, files, file, changed);
+      // A server that gives the same digest for all ranges of both versions looks unchanged. That costs only the update, not our file.
+      await expectOnDisk(file, name == "the same digest for everything" && !appended ? original : changed);
+      expect(file.filepathLocal.startsWith(accountDir(files) + "/")).toBe(true);
+      expect(errors).toEqual([]);
+    }
   }
 });
 

@@ -55,6 +55,8 @@ export class FakeFileNodeServer {
   protected nextID = 1;
   /** Of the current request: creation ID -> blob ID */
   protected createdBlobIDs = new Map<string, string>();
+  /** Of the current request: the data of `Blob/get` */
+  protected requestDataBytes = 0;
 
   session(): TJMAPSession {
     let filenode: Record<string, any> = {
@@ -73,7 +75,7 @@ export class FakeFileNodeServer {
       filenode.supportedNodeTypes = ["Directory", "File", "SymLink"];
     }
     let capabilities: Record<string, any> = {
-      "urn:ietf:params:jmap:core": { maxSizeUpload: 10000000, maxSizeRequest: 10000000, maxCallsInRequest: 16, maxObjectsInGet: 3, maxObjectsInSet: 500, maxConcurrentRequests: 4 },
+      "urn:ietf:params:jmap:core": { maxSizeUpload: 10000000, maxSizeRequest: 600 * 1024, maxCallsInRequest: 4, maxObjectsInGet: 3, maxObjectsInSet: 500, maxConcurrentRequests: 4 },
       "urn:ietf:params:jmap:filenode": {},
     };
     if (this.conditional) {
@@ -234,6 +236,7 @@ export class FakeFileNodeServer {
     let results: Record<string, any> = {};
     let methodResponses: any[] = [];
     this.createdBlobIDs.clear();
+    this.requestDataBytes = 0;
     if (request.using.includes("urn:ietf:params:jmap:blob") && request.using.includes("urn:ietf:params:jmap:blob2")) {
       throw new Error("Both blob capabilities in one request"); // draft-ietf-jmap-blobext 2.1
     }
@@ -365,6 +368,10 @@ export class FakeFileNodeServer {
         if (property == "size") {
           json.size = blob.length;
         } else if (property == "data:asBase64") {
+          this.requestDataBytes += bytes.length;
+          if (this.requestDataBytes > this.session().capabilities["urn:ietf:params:jmap:core"].maxSizeRequest) {
+            throw new Error("requestTooLarge"); // draft-ietf-jmap-blobext-05 3.4
+          }
           json[property] = Buffer.from(bytes).toString("base64");
           this.downloadedBytes += bytes.length;
         } else if (property.startsWith("digest:")) {

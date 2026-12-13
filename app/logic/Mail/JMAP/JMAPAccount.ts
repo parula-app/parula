@@ -519,7 +519,7 @@ export class JMAPAccount extends MailAccount {
   /** `Blob/get` with `offset` and `length`, once for each range, as per RFC 9404 and draft-ietf-jmap-blobext.
    * As many calls in one request as the server allows, and for data, not more than `maxSizeRequest` bytes.
    * @param property e.g. `digest:sha-256` or `data:asBase64`
-   * @returns the value for each range. null, if the server doesn't have the blob or the whole range. */
+   * @returns the value for each range. null, if the server doesn't have the blob. */
   async getBlobRanges(blobID: string, ranges: ByteRange[], property: string): Promise<(string | null)[]> {
     let core = this.getCapability("urn:ietf:params:jmap:core");
     let maxCalls = sanitize.integerRange(core?.maxCallsInRequest, 1, 1000, 16);
@@ -546,8 +546,7 @@ export class JMAPAccount extends MailAccount {
         "range" + i,
       ]));
       for (let i = 0; i < batch.length; i++) {
-        let json = sanitize.array(response["range" + i]?.list, []).find(json => json?.id == blobID);
-        let value = json && !sanitize.boolean(json.isTruncated, true) ? json[property] : null;
+        let value = sanitize.array(response["range" + i]?.list, []).find(json => json?.id == blobID)?.[property];
         values.push(typeof value == "string" ? value : null);
       }
     }
