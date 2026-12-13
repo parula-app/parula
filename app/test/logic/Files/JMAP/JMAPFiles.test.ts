@@ -528,6 +528,7 @@ test("A hostile server: Wrong digests and data don't get into the file on disk. 
     "less data than asked": (json, args) => json["data:asBase64"] &&= base64(randomBytes(args.length - 10)),
     "no base64": json => json["data:asBase64"] &&= "%%% not base64 %%%",
     "no digests": json => delete json["digest:sha-256"],
+    "no digest after the old end": (json, args, blob, original) => args.offset >= original.length && delete json["digest:sha-256"],
     "digests that aren't strings": json => json["digest:sha-256"] &&= 5,
     "the same digest for everything": json => json["digest:sha-256"] &&= "same",
     "ignores the offset": (json, args) => args.offset && json["data:asBase64"] && (json["data:asBase64"] = base64(randomBytes(args.length))),
@@ -547,8 +548,7 @@ test("A hostile server: Wrong digests and data don't get into the file on disk. 
         changeBlob(json, args, server.blobs.get(json.id), original));
       let changed = splice(flip(original, 2 * kRange), original.length, 0, randomBytes(appended));
       await changeOnServer(server, files, file, changed);
-      // A server that gives the same digest for all ranges of both versions looks unchanged. That costs only the update, not our file.
-      await expectOnDisk(file, name == "the same digest for everything" && !appended ? original : changed);
+      await expectOnDisk(file, changed);
       expect(file.filepathLocal.startsWith(accountDir(files) + "/")).toBe(true);
       expect(errors).toEqual([]);
     }

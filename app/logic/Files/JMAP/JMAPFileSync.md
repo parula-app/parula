@@ -86,8 +86,10 @@ If the server has RFC 9404 (`urn:ietf:params:jmap:blob`) or draft-ietf-jmap-blob
 the download and the upload above transfer only the parts of the file that changed:
 
 - We cut the file into ranges of 256 KB, or larger ones for files over 64 MB, so that there are at most 256 (`splitIntoRanges()`).
-- **Download:** `Blob/get` with `offset`, `length` and `digest:sha-256` gives the SHA-256 of each range of `localCopy.blobID`, which is the version on disk,
-  and of `blobID`, the server version. We download the ranges that differ with `Blob/get` and `data:asBase64`, and also all after the end of the file on disk.
+- **Download:** `Blob/get` with `offset`, `length` and `digest:sha-256` gives the SHA-256 of each range of `blobID`, the server version.
+  We compare them with the SHA-256 of each range of the file on disk, not with those of `localCopy.blobID` on the server:
+  Stalwart no longer gives a blob of a file once the file has a new one.
+  We download the ranges that differ with `Blob/get` and `data:asBase64`, and also all after the end of the file on disk.
   We check each against its digest, write it into the file on disk at its place, cut the file to the new size, and put the ranges into `contents`, if loaded.
 - **Upload:** We compare the SHA-256 of each range of the file on disk with that of `localCopy.blobID` on the server, upload the ranges that differ,
   and make the new blob from them and the other ranges of the old blob (`{ blobId, offset, length }`) with `Blob/upload` (RFC 9404) or `Blob/set` (blobext).

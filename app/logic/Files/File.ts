@@ -1,5 +1,5 @@
 import { FileOrDirectory } from "./FileOrDirectory";
-import type { ChangedRange } from "./FileRanges";
+import { digestSHA256, type ByteRange, type ChangedRange } from "./FileRanges";
 import { checkExecutableFile, executableMessage, ExecutableKind } from "./FileType/ExecutableFile";
 import type { WebAppListed } from "../WebApps/WebAppListed";
 import { openOSAppForFile } from "../util/os-integration";
@@ -110,6 +110,22 @@ export class File extends FileOrDirectory {
    *   null, if the protocol or the server can't, so that the caller uploads the whole file */
   protected async uploadChangedRanges(bytes: Uint8Array<ArrayBuffer>): Promise<string | null> {
     return null;
+  }
+
+  /** The SHA-256 of each range of the file on disk, read range by range.
+   * null for a range that is not completely on disk. */
+  protected async digestsOnDisk(ranges: ByteRange[]): Promise<(string | null)[]> {
+    let file = await appGlobal.remoteApp.fs.open(this.filepathLocal, "r");
+    try {
+      let digests: (string | null)[] = [];
+      for (let range of ranges) {
+        let { bytesRead, buffer } = await file.read(new Uint8Array(range.length), 0, range.length, range.offset);
+        digests.push(bytesRead == range.length ? await digestSHA256(buffer) : null);
+      }
+      return digests;
+    } finally {
+      await file.close();
+    }
   }
 
   /** Writes the changes into the file on disk and into `contents`, without reading the rest of the file.

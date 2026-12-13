@@ -240,21 +240,19 @@ export class JMAPFile extends File {
     return true;
   }
 
-  /** Compares the SHA-256 of each range of the version on disk and of the server version,
-   * and downloads the ranges that differ.
+  /** Compares the SHA-256 of each range of the file on disk and of the server version, and downloads the ranges that differ.
+   * Not with the digests of the old version on the server: Stalwart doesn't give its blob anymore, once the node has a new one.
    * `Blob/get` with `offset`, `length`, `digest:sha-256` and `data:asBase64`, as per RFC 9404 and draft-ietf-jmap-blobext. */
   protected async downloadChangedRanges(): Promise<ChangedRange[] | null> {
     let jmap = this.account.jmapAccount;
     let ranges = splitIntoRanges(this.size);
-    let oldBlobID = this.localCopy?.blobID;
-    if (ranges.length < 2 || !oldBlobID || !jmap.haveBlobDigests) {
+    if (ranges.length < 2 || !jmap.haveBlobDigests) {
       return null;
     }
     try {
-      let oldDigests = await jmap.getBlobRanges(oldBlobID, ranges, "digest:sha-256");
       let newDigests = await jmap.getBlobRanges(this.blobID, ranges, "digest:sha-256");
-      let changed = ranges.filter((range, i) => !newDigests[i] || newDigests[i] != oldDigests[i] ||
-        range.offset + range.length > this.localCopy.size);
+      let localDigests = await this.digestsOnDisk(ranges);
+      let changed = ranges.filter((range, i) => !localDigests[i] || newDigests[i] != localDigests[i]);
       if (changed.length > ranges.length * 3 / 4) {
         return null; // With base64, that's as much as the whole file
       }
