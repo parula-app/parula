@@ -1,6 +1,9 @@
 import type { Account } from "../../Abstract/Account";
 import { gt } from "../../../l10n/l10n";
 
+/** Sync status: The server does not know our sync key */
+export const kSyncKeyError = "3";
+
 export class ActiveSyncError extends Error {
   type: string;
   code: string;
