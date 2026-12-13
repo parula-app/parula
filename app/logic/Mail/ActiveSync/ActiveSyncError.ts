@@ -3,6 +3,8 @@ import { gt } from "../../../l10n/l10n";
 
 /** Sync status: The server does not know our sync key */
 export const kSyncKeyError = "3";
+/** FolderSync status: The server does not know our sync key */
+export const kFolderSyncKeyError = "9";
 
 export class ActiveSyncError extends Error {
   type: string;
