@@ -293,7 +293,7 @@ export class FakeDriveServer {
     upload.received = received;
   }
 
-  static error(status: number, reason: string, message: string, headers?: Record<string, string>): Response {
-    return Response.json({ error: { code: status, message, errors: [{ domain: "global", reason, message }] } }, { status, headers });
+  static error(status: number, reason: string, message: string, headers?: Record<string, string>, details?: any[]): Response {
+    return Response.json({ error: { code: status, message, errors: [{ domain: "global", reason, message }], details } }, { status, headers });
   }
 }

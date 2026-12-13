@@ -7,9 +7,9 @@ import { appName, appVersion } from "../../build";
 import { LoopGuard } from "../../util/flow/LoopGuard";
 import { Semaphore } from "../../util/flow/Semaphore";
 import { Throttle } from "../../util/flow/Throttle";
-import { isTransientError, retryOnTransientError } from "../../util/netUtil";
+import { isTransientError } from "../../util/netUtil";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
-import { assert } from "../../util/util";
+import { assert, sleep, waitTime } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
 
 /** The REST APIs of Google, e.g. Drive and Calendar, for one Google login.
@@ -21,6 +21,8 @@ export class GoogleAPI {
    * It answers more with 429, or 403 `userRateLimitExceeded`. */
   protected readonly throttle = new Throttle(10, 1);
   protected readonly requestSemaphore = new Semaphore(4);
+  /** How many rate limits came in a row, for the backoff */
+  protected rateLimits = 0;
   logging = false;
 
   constructor(account: Account) {
@@ -46,7 +48,9 @@ export class GoogleAPI {
           console.log("Google", method, url, options.params);
         }
         // JPC turns undefined into null, which ky throws on, but leaves out undefined properties
-        return await ky[method.toLowerCase()](GoogleAPI.urlWithParams(url, options.params), { json: options.json, body: options.body });
+        let result = await ky[method.toLowerCase()](GoogleAPI.urlWithParams(url, options.params), { json: options.json, body: options.body });
+        this.rateLimits = 0;
+        return result;
       } catch (ex) {
         await this.httpError(ex);
       } finally {
@@ -82,6 +86,7 @@ export class GoogleAPI {
         responseBody: await response.text(),
       }));
     }
+    this.rateLimits = 0;
     return response;
   }
 
@@ -127,17 +132,24 @@ export class GoogleAPI {
 
   protected async withRetry<T>(func: () => Promise<T>): Promise<T> {
     const kAttempts = 5;
-    const kDelaySeconds = 2;
-    try {
-      return await retryOnTransientError(func, kAttempts, kDelaySeconds);
-    } catch (ex) {
-      if (ex.httpCode != 401) {
-        throw ex;
+    const kRateLimitAttempts = 7; // about 1 minute, because Google's limits are per minute
+    let newToken = false;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await func();
+      } catch (ex) {
+        if (ex.httpCode == 401 && !newToken) {
+          // Google revoked the access token, or it expired early. The refresh token may still work.
+          newToken = true;
+          this.oAuth2.accessToken = undefined;
+          await this.oAuth2.login(false); // throws `OAuth2LoginNeeded`, if the user needs to log in again
+          continue;
+        }
+        if (!isTransientError(ex) || attempt >= (ex instanceof RateLimited ? kRateLimitAttempts : kAttempts)) {
+          throw ex;
+        }
+        await sleep((ex instanceof RateLimited ? ex.waitSeconds : 2 * attempt) * waitTime.factor); // tests wait less
       }
-      // Google revoked the access token, or it expired early. The refresh token may still work.
-      this.oAuth2.accessToken = undefined;
-      await this.oAuth2.login(false); // throws `OAuth2LoginNeeded`, if the user needs to log in again
-      return await retryOnTransientError(func, kAttempts, kDelaySeconds);
     }
   }
 
@@ -149,10 +161,12 @@ export class GoogleAPI {
     // HTTPFetchError from backend.ts
     let ext = ex as any;
     let msg: string = null;
+    let retryDelay: string = null;
     try {
       let json = JSON.parse(ext.responseBody) as TGoogleErrorResponse;
       msg = sanitize.nonemptylabel(json.error.message, null);
       ext.code = sanitize.alphanumdash(json.error.errors?.[0]?.reason, null);
+      retryDelay = sanitize.nonemptystring(sanitize.array(json.error.details, []).find(detail => detail?.["@type"] == "type.googleapis.com/google.rpc.RetryInfo")?.retryDelay, null);
     } catch (ex2) { // not JSON, e.g. from a proxy
     }
     if (ext.httpCode == 401) {
@@ -161,8 +175,12 @@ export class GoogleAPI {
     if (ext.httpCode == 403 && ext.code == "insufficientPermissions") {
       throw new PermissionMissing(ex, msg); // The user unticked this API on the consent page of Google
     }
-    if (ext.httpCode == 403 && ["rateLimitExceeded", "userRateLimitExceeded"].includes(ext.code)) {
-      ext.isTransient = true; // Google's other answer for 429
+    if (ext.httpCode == 429 || ext.httpCode == 403 && ["rateLimitExceeded", "userRateLimitExceeded"].includes(ext.code)) {
+      // `RetryInfo` is a `Duration` in seconds, e.g. "1.5s"
+      let serverSeconds = retryDelay?.endsWith("s") ? Number(retryDelay.slice(0, -1)) : ext.retryAfterSeconds;
+      let waitSeconds = GoogleAPI.rateLimitWait(serverSeconds, this.rateLimits++);
+      this.throttle.waitForSecond(waitSeconds);
+      throw new RateLimited(ex, msg, waitSeconds);
     }
     if (isTransientError(ext)) {
       const kDefaultBackoffSec = 5;
@@ -170,6 +188,18 @@ export class GoogleAPI {
       this.throttle.waitForSecond(Math.min(ext.retryAfterSeconds ?? kDefaultBackoffSec, kMaxBackoffSec));
     }
     throw new ConnectError(ex, msg);
+  }
+
+  /** How long to wait after a rate limit: At least as long as the server says, and exponential backoff with jitter,
+   * as Google says <https://developers.google.com/workspace/drive/api/guides/limits#exponential>
+   * and <https://github.com/googleapis/googleapis/blob/master/google/rpc/error_details.proto> `RetryInfo`
+   * @param serverSeconds From the server, so it may be anything
+   * @param rateLimits How many rate limits came in a row before this one
+   * @returns seconds, from 1 to 64 */
+  static rateLimitWait(serverSeconds: any, rateLimits: number): number {
+    const kMaxSeconds = 64;
+    let backoff = 2 ** rateLimits + Math.random(); // so that the requests don't all come back at the same time
+    return Math.min(Math.max(Number.isFinite(serverSeconds) ? serverSeconds : 0, backoff), kMaxSeconds);
   }
 
   /** Adds the `params` to the URL query, without those that are null or undefined */
@@ -182,6 +212,18 @@ export class GoogleAPI {
     }
     let queryStr = query.toString();
     return queryStr ? url + (url.includes("?") ? "&" : "?") + queryStr : url;
+  }
+}
+
+/** Google says that we send too many requests: 429, or 403 `rateLimitExceeded` or `userRateLimitExceeded` */
+export class RateLimited extends ConnectError {
+  isTransient = true;
+  /** Before the next request */
+  waitSeconds: number;
+
+  constructor(ex: Error, message: string, waitSeconds: number) {
+    super(ex, message);
+    this.waitSeconds = waitSeconds;
   }
 }
 

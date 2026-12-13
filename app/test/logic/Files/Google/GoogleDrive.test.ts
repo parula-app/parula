@@ -10,6 +10,7 @@ import { gLicense } from "../../../../logic/util/License";
 import { AuthMethod } from "../../../../logic/Abstract/Account";
 import { appGlobal } from "../../../../logic/app";
 import { GoogleDriveAccount } from "../../../../logic/Files/Google/GoogleDriveAccount";
+import { GoogleAPI, HTTPMethod, RateLimited } from "../../../../logic/Files/Google/GoogleAPI";
 import type { GoogleDriveDirectory } from "../../../../logic/Files/Google/GoogleDriveDirectory";
 import type { GoogleDriveFile } from "../../../../logic/Files/Google/GoogleDriveFile";
 import { File } from "../../../../logic/Files/File";
@@ -17,6 +18,7 @@ import { MailAccount } from "../../../../logic/Mail/MailAccount";
 import { Person } from "../../../../logic/Abstract/Person";
 import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
 import { WebMailBackend } from "../../../../logic/WebMail/backend";
+import { waitTime } from "../../../../logic/util/util";
 import { FakeDriveServer, kAPI, kRootID } from "./fakeDriveServer";
 import { mkdtempSync } from "node:fs";
 import * as fsPromises from "node:fs/promises";
@@ -655,6 +657,122 @@ test("Waits and tries again after 429 and 403 rate limits", async () => {
   await docs.listChildren();
   expect(docs.files.contents.map(file => file.name)).toContain("later.txt");
   expect(server.requests.filter(r => r.url.pathname == "/drive/v3/files").length).toBe(3);
+  expect(errors).toEqual([]);
+});
+
+function retryInfo(retryDelay: any) {
+  return [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay }];
+}
+
+/** The rate limits make all next requests wait */
+async function withShortWaits(func: () => Promise<void>) {
+  let oldWaitFactor = waitTime.factor;
+  waitTime.factor = 0.001;
+  try {
+    await func();
+  } finally {
+    waitTime.factor = oldWaitFactor;
+  }
+}
+
+/** @returns how long the account waits after `answer` */
+async function rateLimitWait(account: GoogleDriveAccount, answer: Response): Promise<number> {
+  server.intercept = () => answer;
+  let ex = await account.google.callForResponse(HTTPMethod.GET, `${kAPI}/drive/v3/files`).catch(ex => ex);
+  server.intercept = null;
+  expect(ex).toBeInstanceOf(RateLimited);
+  return ex.waitSeconds;
+}
+
+async function succeed(account: GoogleDriveAccount) {
+  await account.google.callForResponse(HTTPMethod.GET, `${kAPI}/drive/v3/changes/startPageToken`);
+}
+
+test("Rate limits: waits at least as long as Retry-After or RetryInfo says, at most 64 seconds", () => withShortWaits(async () => {
+  let { account } = await setup();
+  expect(await rateLimitWait(account, FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded", { "Retry-After": "3" }))).toBe(3);
+  await succeed(account);
+  expect(await rateLimitWait(account, FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded", { "Retry-After": "86400" }))).toBe(64);
+  await succeed(account);
+  expect(await rateLimitWait(account, FakeDriveServer.error(403, "userRateLimitExceeded", "User Rate Limit Exceeded", {}, retryInfo("7.5s")))).toBe(7.5);
+  await succeed(account);
+  expect(await rateLimitWait(account, FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded", {}, retryInfo("1e9s")))).toBe(64);
+  await succeed(account);
+  let short = await rateLimitWait(account, FakeDriveServer.error(403, "rateLimitExceeded", "Rate Limit Exceeded", {}, retryInfo("0.001s")));
+  expect(short).toBeGreaterThanOrEqual(1);
+  expect(short).toBeLessThanOrEqual(2);
+}));
+
+test("Rate limits: Exponential backoff with jitter, when they come in a row, and without a usable time from the server", () => withShortWaits(async () => {
+  let { account } = await setup();
+  let answers = [
+    FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded"),
+    FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded", { "Retry-After": "-5" }),
+    FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded", { "Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT" }),
+    FakeDriveServer.error(403, "userRateLimitExceeded", "User Rate Limit Exceeded", {}, retryInfo("-3s")),
+    FakeDriveServer.error(403, "userRateLimitExceeded", "User Rate Limit Exceeded", {}, retryInfo("fasts")),
+    FakeDriveServer.error(403, "rateLimitExceeded", "Rate Limit Exceeded", {}, retryInfo(42)),
+    new Response("<html>Too many requests</html>", { status: 429 }),
+    FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded", { "Retry-After": "1" }),
+  ];
+  for (let i = 0; i < answers.length; i++) {
+    let wait = await rateLimitWait(account, answers[i]);
+    expect(wait).toBeGreaterThanOrEqual(Math.min(2 ** i, 64));
+    expect(wait).toBeLessThanOrEqual(Math.min(2 ** i + 1, 64));
+  }
+  await succeed(account);
+  expect(await rateLimitWait(account, FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded"))).toBeLessThanOrEqual(2);
+}));
+
+test("Rate limits: Only numbers of seconds from the server count, and the wait is from 1 to 64 seconds", () => {
+  expect(GoogleAPI.rateLimitWait(3, 0)).toBe(3);
+  expect(GoogleAPI.rateLimitWait(3, 5)).toBeGreaterThanOrEqual(32);
+  expect(GoogleAPI.rateLimitWait(3600, 0)).toBe(64);
+  for (let hostile of [null, undefined, NaN, 0, -5, -0.5, Infinity, -Infinity, "30", "3600", {}, [5], true]) {
+    for (let rateLimits = 0; rateLimits < 10; rateLimits++) {
+      let wait = GoogleAPI.rateLimitWait(hostile, rateLimits);
+      expect(wait).toBeGreaterThanOrEqual(Math.min(2 ** rateLimits, 64));
+      expect(wait).toBeLessThanOrEqual(Math.min(2 ** rateLimits + 1, 64));
+    }
+  }
+  let waits = new Set(Array.from({ length: 20 }, () => GoogleAPI.rateLimitWait(null, 3)));
+  expect(waits.size).toBeGreaterThan(1); // jitter
+});
+
+test("Rate limits: tries again 6 times, then gives up. Not after other 403s.", () => withShortWaits(async () => {
+  let { account } = await setup();
+  server.intercept = (request, url) => url.pathname == "/drive/v3/files"
+    ? FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded", { "Retry-After": "64" })
+    : null;
+  server.requests = [];
+  await expect(account.google.call(HTTPMethod.GET, `${kAPI}/drive/v3/files`)).rejects.toBeInstanceOf(RateLimited);
+  expect(server.requests.filter(r => r.url.pathname == "/drive/v3/files").length).toBe(7);
+
+  for (let reason of ["dailyLimitExceeded", "sharingRateLimitExceeded", "storageQuotaExceeded"]) {
+    server.intercept = (request, url) => url.pathname == "/drive/v3/files"
+      ? FakeDriveServer.error(403, reason, "Some limit")
+      : null;
+    server.requests = [];
+    let ex = await account.google.call(HTTPMethod.GET, `${kAPI}/drive/v3/files`).catch(ex => ex);
+    expect(ex).not.toBeInstanceOf(RateLimited);
+    expect(server.requests.filter(r => r.url.pathname == "/drive/v3/files").length).toBe(1);
+  }
+}));
+
+test("An upload continues after a rate limit, in the same upload session", async () => {
+  let { account, errors, docs, docsID } = await setupWithFile();
+  let content = randomBytes(700 * 1024);
+  let source = new File();
+  source.fromBrowserFile(new globalThis.File([content as BlobPart], "big.bin", { type: "application/octet-stream" }));
+  let puts = 0;
+  server.intercept = (request) => request.method == "PUT" && ++puts == 2
+    ? FakeDriveServer.error(403, "userRateLimitExceeded", "User Rate Limit Exceeded", {}, retryInfo("1s"))
+    : null;
+  await docs.addFile(source);
+  expect(server.childrenOf(docsID).find(file => file.name == "big.bin").content).toEqual(content);
+  expect(server.requests.filter(r => r.url.pathname.startsWith("/upload/") && r.method == "POST").length).toBe(1);
+  expect(uploadRequests("PUT")).toContain(`bytes */${content.length}`);
+  expect(uploadRequests("PUT")).toContain(`bytes ${account.chunkSize}-${2 * account.chunkSize - 1}/${content.length}`);
   expect(errors).toEqual([]);
 });
 

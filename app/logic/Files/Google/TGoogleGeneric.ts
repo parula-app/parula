@@ -11,6 +11,11 @@ export interface TGoogleErrorResponse {
       reason?: string;
       message?: string;
     }[];
+    /** e.g. `google.rpc.RetryInfo` with `retryDelay: "1.5s"` <https://github.com/googleapis/googleapis/blob/master/google/rpc/error_details.proto> */
+    details?: {
+      "@type": string;
+      retryDelay?: string;
+    }[];
   };
 }
 

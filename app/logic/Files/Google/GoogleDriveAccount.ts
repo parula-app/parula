@@ -9,7 +9,7 @@ import { setStorage } from "../Store/setStorage";
 import { appGlobal } from "../../app";
 import { getProvider } from "../../Auth/OAuth2Util";
 import { Provider } from "../../Auth/OAuth2URLs";
-import { GoogleAPI, HTTPMethod } from "./GoogleAPI";
+import { GoogleAPI, HTTPMethod, RateLimited } from "./GoogleAPI";
 import { kFileFields, kFolderMimeType, kShortcutMimeType, type TDrive, type TDriveChange, type TDriveChangeList, type TDriveFile } from "./TGoogleDrive";
 import { ensureLicensed, isLicensed, licenseObservers } from "../../util/LicenseClient";
 import { logErrorToServer } from "../../util/error";
@@ -403,7 +403,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
         if (!isTransientError(ex) || ++failures > kMaxFailures) {
           throw ex;
         }
-        await sleep(failures * 2 * waitTime.factor); // tests wait less
+        await sleep((ex instanceof RateLimited ? ex.waitSeconds : failures * 2) * waitTime.factor); // tests wait less
         askOffset = !!sessionURL; // e.g. the connection broke. The server tells us how much it got.
         continue;
       }
