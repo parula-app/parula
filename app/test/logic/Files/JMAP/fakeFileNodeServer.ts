@@ -1,7 +1,10 @@
 // An in-memory JMAP server for FileNode, as per draft-ietf-jmap-filenode-18,
 // or -14 like Stalwart v0.16 (`draft14`), with blobs and the push state.
+// With `blob`, also `Blob/get` with ranges and digests, and blobs made of ranges of other blobs,
+// as per RFC 9404 (`Blob/upload`) or draft-ietf-jmap-blobext-05 (`Blob/set`).
 import { JMAPAccount } from "../../../../logic/Mail/JMAP/JMAPAccount";
 import type { TJMAPSession } from "../../../../logic/Mail/JMAP/TJMAPGeneric";
+import { createHash } from "node:crypto";
 
 export const kAccountID = "u1";
 /** The account of another user, who shared some files with us */
@@ -28,6 +31,14 @@ export class FakeFileNodeServer {
   draft14 = false;
   /** Supports draft-ietf-jmap-conditional */
   conditional = true;
+  /** Supports `Blob/get` with ranges and digests, and making blobs from ranges of other blobs */
+  blob: "rfc9404" | "blobext" | "both" | null = null;
+  /** The account capability of `blob` */
+  blobCapability: Record<string, any> = { maxSizeBlobSet: null, maxDataSources: 64, supportedTypeNames: [], supportedDigestAlgorithms: ["sha", "sha-256"] };
+  /** Contents that the client got: whole blobs, and the data of `Blob/get` */
+  downloadedBytes = 0;
+  /** Contents that the client sent: whole blobs, and inline data */
+  uploadedBytes = 0;
   state = 1;
   /** state -> what changed to reach this state */
   log: { state: number, id: string, change: "created" | "updated" | "destroyed" }[] = [];
@@ -42,6 +53,8 @@ export class FakeFileNodeServer {
   /** Nodes that the user can't see at all, like the parents of shared nodes on Stalwart */
   hidden = new Set<string>();
   protected nextID = 1;
+  /** Of the current request: creation ID -> blob ID */
+  protected createdBlobIDs = new Map<string, string>();
 
   session(): TJMAPSession {
     let filenode: Record<string, any> = {
@@ -60,11 +73,20 @@ export class FakeFileNodeServer {
       filenode.supportedNodeTypes = ["Directory", "File", "SymLink"];
     }
     let capabilities: Record<string, any> = {
-      "urn:ietf:params:jmap:core": { maxSizeUpload: 1000000, maxObjectsInGet: 3, maxObjectsInSet: 500, maxConcurrentRequests: 4 },
+      "urn:ietf:params:jmap:core": { maxSizeUpload: 10000000, maxSizeRequest: 10000000, maxCallsInRequest: 16, maxObjectsInGet: 3, maxObjectsInSet: 500, maxConcurrentRequests: 4 },
       "urn:ietf:params:jmap:filenode": {},
     };
     if (this.conditional) {
       capabilities["urn:ietf:params:jmap:conditional"] = {};
+    }
+    let blobCapabilityNames = {
+      rfc9404: ["urn:ietf:params:jmap:blob"],
+      blobext: ["urn:ietf:params:jmap:blob2"],
+      both: ["urn:ietf:params:jmap:blob", "urn:ietf:params:jmap:blob2"],
+    }[this.blob] ?? [];
+    let blobCapabilities = Object.fromEntries(blobCapabilityNames.map(name => [name, this.blobCapability]));
+    for (let name of blobCapabilityNames) {
+      capabilities[name] = {};
     }
     return {
       apiUrl: "http://jmap.example.com/jmap/",
@@ -77,7 +99,10 @@ export class FakeFileNodeServer {
           name: "alice@example.com",
           isPersonal: true,
           isReadOnly: false,
-          accountCapabilities: { "urn:ietf:params:jmap:filenode": filenode },
+          accountCapabilities: {
+            "urn:ietf:params:jmap:filenode": filenode,
+            ...blobCapabilities,
+          },
         },
         [kSharedAccountID]: {
           name: "bob@example.com",
@@ -101,6 +126,7 @@ export class FakeFileNodeServer {
     account.save = async () => {};
     account.httpPost = async (url: string, request: any) => this.answer(request);
     account.uploadBlob = async (bytes: any, mimeType: string) => {
+      this.uploadedBytes += bytes.length;
       let blobId = this.addBlob(new Uint8Array(bytes));
       return { accountId: kAccountID, blobId, type: mimeType, size: bytes.length };
     };
@@ -109,6 +135,7 @@ export class FakeFileNodeServer {
       if (!bytes) {
         throw new Error("404 blob not found");
       }
+      this.downloadedBytes += bytes.length;
       return new Blob([bytes], { type: mimeType });
     };
     return account;
@@ -124,12 +151,12 @@ export class FakeFileNodeServer {
     return this.create({ "@type": "Directory", name, parentId });
   }
 
-  addFile(name: string, contents: string, parentId: string | null = null, modified = "2026-10-01T10:00:00.000Z"): string {
+  addFile(name: string, contents: string | Uint8Array, parentId: string | null = null, modified = "2026-10-01T10:00:00.000Z"): string {
     return this.create({ "@type": "File", name, parentId, blobId: this.addBlob(contents), mediaType: "text/plain", modified });
   }
 
   /** Another client changed the contents */
-  changeFile(id: string, contents: string, modified = new Date().toISOString()) {
+  changeFile(id: string, contents: string | Uint8Array, modified = new Date().toISOString()) {
     let node = this.nodes.get(id);
     node.blobId = this.addBlob(contents);
     node.size = this.blobs.get(node.blobId).length;
@@ -206,6 +233,13 @@ export class FakeFileNodeServer {
   answer(request: { using: string[], methodCalls: [string, Record<string, any>, string][] }) {
     let results: Record<string, any> = {};
     let methodResponses: any[] = [];
+    this.createdBlobIDs.clear();
+    if (request.using.includes("urn:ietf:params:jmap:blob") && request.using.includes("urn:ietf:params:jmap:blob2")) {
+      throw new Error("Both blob capabilities in one request"); // draft-ietf-jmap-blobext 2.1
+    }
+    if (request.methodCalls.length > this.session().capabilities["urn:ietf:params:jmap:core"].maxCallsInRequest) {
+      throw new Error("urn:ietf:params:jmap:error:limit maxCallsInRequest");
+    }
     for (let [method, args, callID] of request.methodCalls) {
       this.calls.push([method, args]);
       try {
@@ -298,7 +332,104 @@ export class FakeFileNodeServer {
     if (method == "FileNode/set") {
       return this.set(args);
     }
+    let blobMethods = { rfc9404: ["Blob/get", "Blob/upload"], blobext: ["Blob/get", "Blob/set"], both: ["Blob/get", "Blob/upload", "Blob/set"] }[this.blob] ?? [];
+    if (method == "Blob/get" && blobMethods.includes(method)) {
+      return this.getBlobs(args);
+    }
+    if ((method == "Blob/upload" || method == "Blob/set") && blobMethods.includes(method)) {
+      return this.createBlobs(args);
+    }
     throw new Error("unknownMethod");
+  }
+
+  /** RFC 9404 4.2, draft-ietf-jmap-blobext-05 3.4 */
+  protected getBlobs(args: Record<string, any>): Record<string, any> {
+    let algorithms: Record<string, string> = { "sha": "sha1", "sha-256": "sha256" };
+    let list: Record<string, any>[] = [];
+    let notFound: string[] = [];
+    for (let id of args.ids as string[]) {
+      let blobID = id.startsWith("#") ? this.createdBlobIDs.get(id.substring(1)) : id;
+      let blob = this.blobs.get(blobID);
+      if (!blob) {
+        notFound.push(id);
+        continue;
+      }
+      let offset = args.offset ?? 0;
+      let end = args.length == null ? blob.length : offset + args.length;
+      let bytes = blob.subarray(offset, end);
+      let json: Record<string, any> = { id: blobID };
+      if (end > blob.length) {
+        json.isTruncated = true;
+      }
+      for (let property of args.properties ?? ["data", "size"]) {
+        if (property == "size") {
+          json.size = blob.length;
+        } else if (property == "data:asBase64") {
+          json[property] = Buffer.from(bytes).toString("base64");
+          this.downloadedBytes += bytes.length;
+        } else if (property.startsWith("digest:")) {
+          let algorithm = algorithms[property.substring("digest:".length)];
+          if (!algorithm || !this.blobCapability.supportedDigestAlgorithms.includes(property.substring("digest:".length))) {
+            throw new Error("invalidArguments: " + property);
+          }
+          json[property] = createHash(algorithm).update(bytes).digest("base64");
+        } else {
+          throw new Error("invalidArguments: " + property);
+        }
+      }
+      list.push(json);
+    }
+    return { accountId: kAccountID, list, notFound };
+  }
+
+  /** RFC 9404 4.1 `Blob/upload`, draft-ietf-jmap-blobext-05 3.3 `Blob/set` */
+  protected createBlobs(args: Record<string, any>): Record<string, any> {
+    let response: Record<string, any> = { accountId: kAccountID, oldState: null, newState: null };
+    for (let [creationID, create] of Object.entries(args.create ?? {}) as [string, Record<string, any>][]) {
+      let parts: Uint8Array[] = [];
+      let error: string | null = null;
+      if (create.data.length > this.blobCapability.maxDataSources) {
+        error = "tooLarge";
+      }
+      for (let source of create.data) {
+        if (source["data:asText"] != null) {
+          parts.push(new TextEncoder().encode(source["data:asText"]));
+          this.uploadedBytes += parts[parts.length - 1].length;
+        } else if (source["data:asBase64"] != null) {
+          parts.push(new Uint8Array(Buffer.from(source["data:asBase64"], "base64")));
+          this.uploadedBytes += parts[parts.length - 1].length;
+        } else {
+          let blob = this.blobs.get(source.blobId?.startsWith("#") ? this.createdBlobIDs.get(source.blobId.substring(1)) : source.blobId);
+          let offset = source.offset ?? 0;
+          let length = source.length ?? (blob?.length ?? 0) - offset;
+          if (!blob) {
+            error = "blobNotFound";
+          } else if (offset + length > blob.length) {
+            error = "invalidProperties"; // RFC 9404: The range must be in the blob
+          } else {
+            parts.push(blob.subarray(offset, offset + length));
+          }
+        }
+      }
+      let size = parts.reduce((sum, part) => sum + part.length, 0);
+      if (this.blobCapability.maxSizeBlobSet != null && size > this.blobCapability.maxSizeBlobSet) {
+        error = "tooLarge";
+      }
+      if (error) {
+        (response.notCreated ??= {})[creationID] = { type: error, properties: ["data"] };
+        continue;
+      }
+      let bytes = new Uint8Array(size);
+      let position = 0;
+      for (let part of parts) {
+        bytes.set(part, position);
+        position += part.length;
+      }
+      let id = this.addBlob(bytes);
+      this.createdBlobIDs.set(creationID, id);
+      (response.created ??= {})[creationID] = { id, type: create.type ?? null, size };
+    }
+    return response;
   }
 
   protected set(args: Record<string, any>): Record<string, any> {
