@@ -66,7 +66,8 @@ export class LocalCopyWatcher {
   }
 
   /** From the backend: Another app wrote, renamed or deleted the file `filename` in `dirPath`.
-   * null = any of our files there */
+   * null = any of our files there.
+   * Returns at once, because the backend drops the events of the file while this call runs. */
   protected changed(dirPath: string, filename: string | null) {
     let files = this.directories.get(dirPath)?.files;
     let changed = filename != null ? [files?.get(filename)] : [...files?.values() ?? []];

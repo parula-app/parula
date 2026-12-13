@@ -82,9 +82,9 @@ async function setup() {
   let jmapAccount = server.newAccount();
   let uploads: string[] = [];
   let uploadBlob = jmapAccount.uploadBlob;
-  jmapAccount.uploadBlob = async (bytes: any, mimeType: string) => {
+  jmapAccount.uploadBlob = async (bytes: any, mimeType: string, filename: string) => {
     uploads.push(new TextDecoder().decode(bytes));
-    return await uploadBlob(bytes, mimeType);
+    return await uploadBlob(bytes, mimeType, filename);
   };
   let files = new JMAPFileAccount();
   files.storage = new DummyFileStorage();
