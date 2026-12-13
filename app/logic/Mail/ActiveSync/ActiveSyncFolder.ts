@@ -11,8 +11,6 @@ import { ArrayColl, type Collection } from "svelte-collections";
 import { gt } from "../../../l10n/l10n";
 
 export const kMaxCount = 50;
-/** Sync status: The server does not know our sync key */
-export const kSyncKeyError = "3";
 
 export enum FolderType {
   OtherSpecialFolder = "1",
@@ -120,7 +118,7 @@ export class ActiveSyncFolder extends ExchangeFolder implements ActiveSyncPingab
         if (!response) {
           return null;
         }
-        if (response.Collections.Collection.Status == kSyncKeyError) {
+        if (response.Collections.Collection.Status == "3") {
           // Out of sync.
           this.syncState = null;
           await this.storage.saveFolder(this);
@@ -152,15 +150,12 @@ export class ActiveSyncFolder extends ExchangeFolder implements ActiveSyncPingab
         },
       },
     };
-    /** The emails that the server listed */
-    let listedIDs = new Set<string>();
-    let listPage = async (response: any) => {
+    await this.makeSyncRequest(data, async response => {
       let newMsgsInPage = new ArrayColl<ActiveSyncEMail>();
       let addedOrChanged = ensureArray(response.Commands?.Add).concat(ensureArray(response.Commands?.Change));
       for (let item of addedOrChanged) {
         try {
           let serverID = sanitize.nonemptystring(item.ServerId);
-          listedIDs.add(serverID);
           if (this.deletions.has(serverID)) {
             continue;
           }
@@ -195,27 +190,7 @@ export class ActiveSyncFolder extends ExchangeFolder implements ActiveSyncPingab
       }
       newMsgs.addAll(newMsgsInPage);
       this.messages.addAll(newMsgsInPage);
-    };
-    try {
-      await this.makeSyncRequest(data, listPage);
-    } catch (ex) {
-      if (ex.code != kSyncKeyError) {
-        throw ex;
-      }
-      // The server lost our sync state, e.g. for a new device ID. `makeSyncRequest()` dropped our sync key, so this lists the entire folder.
-      isNewMail = false;
-      listedIDs.clear();
-      await this.makeSyncRequest(data, listPage);
-    }
-    if (!isNewMail) {
-      // The server listed the entire folder. Our emails that it did not list are gone, or have a new server ID.
-      for (let email of this.messages.contents.filter(email => !listedIDs.has(email.serverID))) {
-        if (!email.isRead) {
-          this.countUnread--;
-        }
-        await email.deleteMessageLocally();
-      }
-    }
+    });
     this.countTotal = this.messages.length;
     this.account.addPingable(this);
     return newMsgs;

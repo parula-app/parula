@@ -1,7 +1,7 @@
 import { ExchangeAddressbook } from "../EWS/ExchangeAddressbook";
 import { ActiveSyncPerson } from "./ActiveSyncPerson";
 import type { ActiveSyncAccount, ActiveSyncPingable } from "../../Mail/ActiveSync/ActiveSyncAccount";
-import { kMaxCount, kSyncKeyError } from "../../Mail/ActiveSync/ActiveSyncFolder";
+import { kMaxCount } from "../../Mail/ActiveSync/ActiveSyncFolder";
 import { ActiveSyncError } from "../../Mail/ActiveSync/ActiveSyncError";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { Lock } from "../../util/flow/Lock";
@@ -68,7 +68,7 @@ export class ActiveSyncAddressbook extends ExchangeAddressbook implements Active
         if (!response) {
           return null;
         }
-        if (response.Collections.Collection.Status == kSyncKeyError) {
+        if (response.Collections.Collection.Status == "3") {
           // Out of sync.
           this.syncState = null;
           await this.save();
@@ -97,21 +97,16 @@ export class ActiveSyncAddressbook extends ExchangeAddressbook implements Active
         },
       },
     };
-    let isFullList = !this.syncState; // no sync key returns the entire address book
-    /** The contacts that the server listed */
-    let listedIDs = new Set<string>();
-    let listPage = async (response: any) => {
+    await this.makeSyncRequest(data, async response => {
       for (let item of ensureArray(response.Commands?.Add).concat(ensureArray(response.Commands?.Change))) {
         try {
-          let serverID = sanitize.nonemptystring(item.ServerId);
-          listedIDs.add(serverID);
-          let person = this.getPersonByServerID(serverID);
+          let person = this.getPersonByServerID(sanitize.nonemptystring(item.ServerId));
           if (person) {
             person.fromWBXML(item.ApplicationData);
             await person.saveLocally();
           } else {
             person = this.newPerson();
-            person.serverID = serverID;
+            person.serverID = sanitize.nonemptystring(item.ServerId);
             person.fromWBXML(item.ApplicationData);
             await person.saveLocally();
           }
@@ -129,24 +124,7 @@ export class ActiveSyncAddressbook extends ExchangeAddressbook implements Active
           this.account.errorCallback(ex);
         }
       }
-    };
-    try {
-      await this.makeSyncRequest(data, listPage);
-    } catch (ex) {
-      if (ex.code != kSyncKeyError) {
-        throw ex;
-      }
-      // The server lost our sync state, e.g. for a new device ID. `makeSyncRequest()` dropped our sync key, so this lists the entire address book.
-      isFullList = true;
-      listedIDs.clear();
-      await this.makeSyncRequest(data, listPage);
-    }
-    if (isFullList) {
-      // Our contacts that the server did not list are gone, or have a new server ID.
-      for (let person of this.persons.contents.filter(person => !listedIDs.has(person.serverID))) {
-        await person.deleteLocally();
-      }
-    }
+    });
     this.account.addPingable(this);
   }
 

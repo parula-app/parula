@@ -240,10 +240,7 @@ export class ActiveSyncAccount extends ExchangeMailAccount {
     throw new Error(`HTTP ${response.status} ${response.statusText}`);
   }
 
-  /**
-   * One per account, because the same ID on 2 accounts would tell the servers that they belong to the same user.
-   * For the server, a new ID is a new device, so accounts that synced with the old ID of the installation sync again from scratch.
-   */
+  /** One per account, because the same ID on 2 accounts would tell the servers that they belong to the same user */
   getDeviceID(): string {
     let deviceID = this.getStorageItem("device_id");
     if (deviceID) {

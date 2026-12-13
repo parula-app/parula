@@ -5,7 +5,7 @@ import { ActiveSyncEvent, fromCompact } from "./ActiveSyncEvent";
 import { ActiveSyncIncomingInvitation } from "./ActiveSyncIncomingInvitation";
 import type { ActiveSyncAccount, ActiveSyncPingable } from "../../Mail/ActiveSync/ActiveSyncAccount";
 import type { ActiveSyncEMail } from "../../Mail/ActiveSync/ActiveSyncEMail";
-import { kMaxCount, kSyncKeyError } from "../../Mail/ActiveSync/ActiveSyncFolder";
+import { kMaxCount } from "../../Mail/ActiveSync/ActiveSyncFolder";
 import { ActiveSyncError } from "../../Mail/ActiveSync/ActiveSyncError";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { Lock } from "../../util/flow/Lock";
@@ -121,7 +121,7 @@ export class ActiveSyncCalendar extends ExchangeCalendar implements ActiveSyncPi
         if (!response) {
           return null;
         }
-        if (response.Collections.Collection.Status == kSyncKeyError) {
+        if (response.Collections.Collection.Status == "3") {
           // Out of sync.
           this.syncState = null;
           await this.save();
@@ -148,21 +148,16 @@ export class ActiveSyncCalendar extends ExchangeCalendar implements ActiveSyncPi
         },
       },
     };
-    let isFullList = !this.syncState; // no sync key returns the entire calendar
-    /** The events that the server listed */
-    let listedIDs = new Set<string>();
-    let listPage = async (response: any) => {
+    await this.makeSyncRequest(data, async response => {
       for (let item of ensureArray(response.Commands?.Add).concat(ensureArray(response.Commands?.Change))) {
         try {
-          let serverID = sanitize.nonemptystring(item.ServerId);
-          listedIDs.add(serverID);
-          let event = this.getEventByServerID(serverID);
+          let event = this.getEventByServerID(sanitize.nonemptystring(item.ServerId));
           if (event) {
             event.fromWBXML(item.ApplicationData);
             await event.saveLocally();
           } else {
             event = this.newEvent();
-            event.serverID = serverID;
+            event.serverID = sanitize.nonemptystring(item.ServerId);
             event.fromWBXML(item.ApplicationData);
             await event.saveLocally();
             this.events.add(event);
@@ -199,26 +194,7 @@ export class ActiveSyncCalendar extends ExchangeCalendar implements ActiveSyncPi
           this.account.errorCallback(ex);
         }
       }
-    };
-    try {
-      await this.makeSyncRequest(data, listPage);
-    } catch (ex) {
-      if (ex.code != kSyncKeyError) {
-        throw ex;
-      }
-      // The server lost our sync state, e.g. for a new device ID. `makeSyncRequest()` dropped our sync key, so this lists the entire calendar.
-      isFullList = true;
-      listedIDs.clear();
-      await this.makeSyncRequest(data, listPage);
-    }
-    if (isFullList) {
-      // Our events that the server did not list are gone, or have a new server ID.
-      for (let event of this.events.contents.filter(event => !event.parentEvent && !listedIDs.has(event.serverID))) {
-        this.events.remove(event);
-        this.events.removeAll(event.exceptions);
-        await event.deleteLocally();
-      }
-    }
+    });
     this.account.addPingable(this);
   }
 
