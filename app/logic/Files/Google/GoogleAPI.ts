@@ -13,7 +13,7 @@ import { assert } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
 
 /** The REST APIs of Google, e.g. Drive and Calendar, for one Google login.
- * Each account has its own object, which uses only the OAuth2 login of that account.
+ * Each account has its own object, which uses only the login of its Google mail account.
  * <https://developers.google.com/workspace/drive/api/guides/handle-errors> */
 export class GoogleAPI {
   readonly account: Account;
@@ -27,9 +27,9 @@ export class GoogleAPI {
     this.account = account;
   }
 
-  /** The login of the account, or of its main account */
+  /** The login of the Google mail account */
   get oAuth2(): OAuth2 {
-    let oAuth2 = (this.account.mainAccount ?? this.account).oAuth2 as OAuth2;
+    let oAuth2 = this.account.mainAccount?.oAuth2 as OAuth2;
     assert(oAuth2, this.account.name + `: ` + gt`Need OAuth2 configuration`);
     return oAuth2;
   }

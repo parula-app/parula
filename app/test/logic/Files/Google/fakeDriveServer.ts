@@ -39,7 +39,6 @@ export class FakeDriveServer {
   requests: { method: string, url: URL, headers: Headers }[] = [];
   /** The valid access token. Change it to revoke the old one. */
   accessToken = "token1";
-  emailAddress = "alice@gmail.com";
   /** At most this many items per page */
   maxPageSize = 1000;
   /** Answers instead of the server, if it returns a Response. Throws, to break the connection. */
@@ -143,9 +142,6 @@ export class FakeDriveServer {
     let method = request.method;
     let path = url.pathname;
     let param = (name: string) => url.searchParams.get(name);
-    if (path == "/drive/v3/about") {
-      return Response.json({ user: { emailAddress: this.emailAddress } });
-    }
     if (path == "/drive/v3/drives") {
       return Response.json({ drives: this.drives });
     }

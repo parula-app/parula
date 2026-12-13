@@ -7,8 +7,7 @@ import { type Account, AuthMethod } from "../../Abstract/Account";
 import { MailAccount } from "../../Mail/MailAccount";
 import { setStorage } from "../Store/setStorage";
 import { appGlobal } from "../../app";
-import type { OAuth2 } from "../../Auth/OAuth2";
-import { getOAuth2BuiltIn, getProvider } from "../../Auth/OAuth2Util";
+import { getProvider } from "../../Auth/OAuth2Util";
 import { Provider } from "../../Auth/OAuth2URLs";
 import { GoogleAPI } from "./GoogleAPI";
 import { kFileFields, kFolderMimeType, kShortcutMimeType, type TDrive, type TDriveChange, type TDriveChangeList, type TDriveFile } from "./TGoogleDrive";
@@ -16,7 +15,6 @@ import { ensureLicensed, isLicensed, licenseObservers } from "../../util/License
 import { logErrorToServer } from "../../util/error";
 import { Lock } from "../../util/flow/Lock";
 import { LoopGuard } from "../../util/flow/LoopGuard";
-import { RunOnce } from "../../util/flow/RunOnce";
 import { isTransientError } from "../../util/netUtil";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { UserError, assert, sleep, waitTime } from "../../util/util";
@@ -40,7 +38,6 @@ export class GoogleDriveAccount extends FileSharingAccount {
   /** The uploads of new versions that did not finish, e.g. because the app quit, so that the next upload of the same version continues there.
    * File ID -> the upload session */
   readonly uploadSessions = new Map<string, UploadSession>();
-  protected readonly loginRunOnce = new RunOnce<void>();
   protected readonly changesLock = new Lock();
 
   constructor() {
@@ -108,40 +105,17 @@ export class GoogleDriveAccount extends FileSharingAccount {
   }
 
   get isLoggedIn(): boolean {
-    return !!(this.mainAccount ?? this).oAuth2?.isLoggedIn;
+    return !!this.mainAccount?.oAuth2?.isLoggedIn;
   }
 
-  /** Under a Gmail account, we use its login, which asks for Drive, too */
+  /** The login of the Google mail account, which asks for Drive, too */
   async login(interactive: boolean) {
-    await this.loginRunOnce.runOnce(async () => {
-      await ensureLicensed();
-      await super.login(interactive);
-      if (this.isDependentAccount) {
-        return;
-      }
-      if (!this.oAuth2) {
-        this.oAuth2 = getOAuth2BuiltIn(this);
-        assert(this.oAuth2, gt`Need OAuth2 configuration`);
-        (this.oAuth2 as OAuth2).scope = "https://www.googleapis.com/auth/drive";
-      }
-      await this.oAuth2.login(interactive);
-    });
+    await ensureLicensed();
+    await super.login(interactive);
   }
 
   needsLicense(): boolean {
     return true;
-  }
-
-  /** Also checks that the user logged in with the Google account that they entered,
-   * so that this account never gets the login of another one. */
-  async verifyLogin() {
-    await this.login(true);
-    let about = await this.google.call("get", `${this.url}/drive/v3/about`, { params: { fields: "user(emailAddress)" } });
-    let emailAddress = sanitize.emailAddress(about.user?.emailAddress, null);
-    if (emailAddress?.toLowerCase() != this.username?.toLowerCase()) {
-      await this.oAuth2?.reset(); // not the login of the mail account
-      throw new UserError(gt`You logged in as ${emailAddress ?? "?"}, but this account is for ${this.username}`);
-    }
   }
 
   async sync() {

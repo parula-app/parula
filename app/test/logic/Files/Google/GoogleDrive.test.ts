@@ -65,6 +65,20 @@ class FakeOAuth2 {
   }
 }
 
+/** Like a Gmail account with OAuth2, whose login gets the access token */
+function newGmail(emailAddress = "alice@gmail.com"): MailAccount {
+  let mail = new MailAccount();
+  mail.hostname = "imap.gmail.com";
+  mail.authMethod = AuthMethod.OAuth2;
+  mail.emailAddress = mail.username = mail.name = emailAddress;
+  let oAuth2 = new FakeOAuth2();
+  mail.oAuth2 = oAuth2 as any;
+  mail.login = async (interactive: boolean) => {
+    await oAuth2.login(interactive);
+  };
+  return mail;
+}
+
 let accountCount = 0;
 async function setup() {
   server = new FakeDriveServer();
@@ -72,14 +86,14 @@ async function setup() {
   account.id = "drive" + ++accountCount;
   account.name = "Alice";
   account.username = "alice@gmail.com";
+  account.mainAccount = newGmail();
   account.storage = new DummyFileStorage();
-  account.oAuth2 = new FakeOAuth2() as any;
   account.save = async () => {};
   account.chunkSize = 256 * 1024;
   let errors: Error[] = [];
   account.errorCallback = ex => errors.push(ex);
   account.dataError = ex => errors.push(ex);
-  return { account, errors, oAuth2: account.oAuth2 as any as FakeOAuth2 };
+  return { account, errors, oAuth2: account.mainAccount.oAuth2 as any as FakeOAuth2 };
 }
 
 /** A server with `Docs/a.txt`, after the first sync */
@@ -99,8 +113,8 @@ async function restart(file: GoogleDriveFile): Promise<GoogleDriveFile> {
   let old = file.account;
   let account = new GoogleDriveAccount();
   account.fromConfigJSON(JSON.parse(JSON.stringify(old.toConfigJSON())));
+  account.mainAccount = newGmail();
   account.storage = new DummyFileStorage();
-  account.oAuth2 = new FakeOAuth2() as any;
   account.save = async () => {};
   account.chunkSize = old.chunkSize;
   account.errorCallback = old.errorCallback;
@@ -710,39 +724,47 @@ test("Needs a license", async () => {
   expect(account.needsLicense()).toBe(true);
 });
 
-test("Under a Gmail account: uses its login, also for a new access token", async () => {
-  let { account, errors } = await setup();
-  let mail = new MailAccount();
-  let mailOAuth2 = new FakeOAuth2();
-  mail.oAuth2 = mailOAuth2 as any;
-  let mailLogins = 0;
-  mail.login = async (interactive: boolean) => {
-    mailLogins++;
-    await mailOAuth2.login(interactive);
-  };
-  account.oAuth2 = null;
-  account.mainAccount = mail;
+test("Uses the login of the Google mail account, also for a new access token", async () => {
+  let { account, oAuth2, errors } = await setup();
+  let mailLogin = vi.spyOn(account.mainAccount, "login");
   server.addFile("a.txt", "a");
   await account.sync();
   expect(account.myDrive.files.contents.map(file => file.name)).toEqual(["a.txt"]);
-  expect(mailLogins).toBe(1);
+  expect(mailLogin).toHaveBeenCalledTimes(1);
 
   server.accessToken = "token2"; // Google revoked the old one
   server.addFile("b.txt", "b");
   await account.fetchChanges();
   expect(account.myDrive.files.contents.map(file => file.name)).toContain("b.txt");
-  expect(mailOAuth2.accessToken).toBe("token2");
-  expect(account.oAuth2).toBeNull(); // no login of its own
+  expect(oAuth2.accessToken).toBe("token2");
+  expect(mailLogin).toHaveBeenCalledTimes(1);
   expect(server.requests.every(r => r.headers.get("Authorization")?.startsWith("Bearer token"))).toBe(true);
   expect(errors).toEqual([]);
 });
 
+test("Never uses a login of its own", async () => {
+  let { account, errors } = await setup();
+  let own = new FakeOAuth2();
+  own.accessToken = "own";
+  account.oAuth2 = own as any;
+  server.addFile("a.txt", "a");
+  await account.sync();
+  expect(account.myDrive.files.contents.map(file => file.name)).toEqual(["a.txt"]);
+  expect(own.logins).toBe(0);
+  expect(server.requests.some(r => r.headers.get("Authorization") == "Bearer own")).toBe(false);
+  expect(errors).toEqual([]);
+
+  let orphan = new GoogleDriveAccount(); // its mail account is gone
+  orphan.oAuth2 = own as any;
+  orphan.save = async () => {};
+  await expect(orphan.sync()).rejects.toThrow(/OAuth2/);
+  expect(server.requests.some(r => r.headers.get("Authorization") == "Bearer own")).toBe(false);
+});
+
 function newMailAccount(emailAddress: string, hostname = "imap.gmail.com", authMethod = AuthMethod.OAuth2): MailAccount {
-  let mail = new MailAccount();
+  let mail = newGmail(emailAddress);
   mail.hostname = hostname;
   mail.authMethod = authMethod;
-  mail.emailAddress = mail.username = mail.name = emailAddress;
-  mail.oAuth2 = new FakeOAuth2() as any;
   appGlobal.emailAccounts.add(mail);
   return mail;
 }
@@ -804,11 +826,4 @@ test("The Files setup adds Google Drive only with a license and a Google mail ac
   appGlobal.emailAccounts.remove(gmail);
   appGlobal.fileSharingAccounts.remove(drive);
   gLicense.license = null;
-});
-
-test("Refuses a login for another Google account", async () => {
-  let { account } = await setup();
-  server.emailAddress = "mallory@gmail.com";
-  await expect(account.verifyLogin()).rejects.toThrow(/mallory@gmail.com/);
-  expect(account.oAuth2.isLoggedIn).toBe(false);
 });

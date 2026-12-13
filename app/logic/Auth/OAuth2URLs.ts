@@ -40,7 +40,7 @@ export const OAuth2URLs = [
   {
     provider: Provider.Google,
     domains: ["google.com", "gmail.com", "googlemail.com" ],
-    hostnames: ["imap.gmail.com", "smtp.gmail.com", "pop.gmail.com", "www.googleapis.com"],
+    hostnames: ["imap.gmail.com", "smtp.gmail.com", "pop.gmail.com"],
     authURL: "https://accounts.google.com/o/oauth2/auth",
     tokenURL: "https://accounts.google.com/o/oauth2/token",
     logoutURL: "https://www.google.com/accounts/Logout?continue=https://appengine.google.com/_ah/logout?continue=http://localhost",
