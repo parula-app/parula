@@ -23,8 +23,8 @@
   />
 
 <script lang="ts">
-  import { FileSharingAccount } from "../../../logic/Files/FileSharingAccount";
-  import { appGlobal } from "../../../logic/app";
+  import type { FileSharingAccount } from "../../../logic/Files/FileSharingAccount";
+  import type { GoogleDriveAccount } from "../../../logic/Files/Google/GoogleDriveAccount";
   import ButtonsBottom from "../Shared/ButtonsBottom.svelte";
   import Header from "../Shared/Header.svelte";
   import ErrorMessageInline from "../../Shared/ErrorMessageInline.svelte";
@@ -42,9 +42,7 @@
   async function onContinue() {
     errorUI.clearError();
     config.username = config.username.trim();
-    await config.verifyLogin();
-    await config.save();
-    appGlobal.fileSharingAccounts.add(config);
+    await (config as GoogleDriveAccount).addForEmailAddress(config.username);
     showPage = null;
     await config.syncOnStartup();
   }

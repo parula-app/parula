@@ -3,12 +3,17 @@ import { GoogleDriveDirectory } from "./GoogleDriveDirectory";
 import { GoogleDriveFile } from "./GoogleDriveFile";
 import { ReceivedShare } from "../ReceivedShare";
 import { Sharee } from "../Share";
-import { AuthMethod } from "../../Abstract/Account";
+import { type Account, AuthMethod } from "../../Abstract/Account";
+import { MailAccount } from "../../Mail/MailAccount";
+import { setStorage } from "../Store/setStorage";
+import { appGlobal } from "../../app";
 import type { OAuth2 } from "../../Auth/OAuth2";
-import { getOAuth2BuiltIn } from "../../Auth/OAuth2Util";
+import { getOAuth2BuiltIn, getProvider } from "../../Auth/OAuth2Util";
+import { Provider } from "../../Auth/OAuth2URLs";
 import { GoogleAPI } from "./GoogleAPI";
 import { kFileFields, kFolderMimeType, kShortcutMimeType, type TDrive, type TDriveChange, type TDriveChangeList, type TDriveFile } from "./TGoogleDrive";
-import { ensureLicensed } from "../../util/LicenseClient";
+import { ensureLicensed, isLicensed, licenseObservers } from "../../util/LicenseClient";
+import { logErrorToServer } from "../../util/error";
 import { Lock } from "../../util/flow/Lock";
 import { LoopGuard } from "../../util/flow/LoopGuard";
 import { RunOnce } from "../../util/flow/RunOnce";
@@ -42,6 +47,60 @@ export class GoogleDriveAccount extends FileSharingAccount {
     super();
     this.url = "https://www.googleapis.com";
     this.authMethod = AuthMethod.OAuth2;
+  }
+
+  /** At the start: Adds Google Drive to the Google mail accounts, now and when the license changes */
+  static async startup() {
+    licenseObservers.push(() => GoogleDriveAccount.addToGoogleMailAccounts()
+      .catch(logErrorToServer));
+    await GoogleDriveAccount.addToGoogleMailAccounts();
+  }
+
+  /** Adds Google Drive to each Google mail account that has none, if the user has a license.
+   * At the start, when the user adds a Google mail account, and when the license changes. */
+  static async addToGoogleMailAccounts() {
+    if (!await isLicensed()) {
+      return;
+    }
+    for (let mail of appGlobal.emailAccounts.contents.filter(account => GoogleDriveAccount.isGoogleMail(account))) {
+      if (!mail.dependentAccounts().find(account => account instanceof GoogleDriveAccount)) {
+        let drive = new GoogleDriveAccount();
+        setStorage(drive);
+        drive.errorCallback = console.error;
+        await drive.addToGoogleMailAccount(mail);
+      }
+    }
+  }
+
+  /** The user added Google Drive in the Files setup.
+   * @throws UserError, if the user has no license, or no Google mail account with this address, or it has Google Drive already */
+  async addForEmailAddress(emailAddress: string) {
+    if (!await isLicensed()) {
+      throw new UserError(gt`Google Drive needs a license`);
+    }
+    let mail = appGlobal.emailAccounts.find(account => GoogleDriveAccount.isGoogleMail(account) && account.emailAddress?.toLowerCase() == emailAddress.toLowerCase());
+    if (!mail) {
+      throw new UserError(gt`Please first set up ${emailAddress} as mail account. Google Drive uses its login.`);
+    }
+    if (mail.dependentAccounts().find(account => account instanceof GoogleDriveAccount)) {
+      throw new UserError(gt`Google Drive of ${emailAddress} is already set up`);
+    }
+    await this.addToGoogleMailAccount(mail);
+  }
+
+  /** With the login of the mail account, which asks for Drive, too */
+  protected async addToGoogleMailAccount(mail: MailAccount) {
+    let { name, url } = this;
+    this.initFromMainAccount(mail);
+    this.name = name || mail.name;
+    this.url = url; // the API server, not the mail server
+    appGlobal.fileSharingAccounts.add(this);
+    await this.save();
+  }
+
+  static isGoogleMail(account: Account): account is MailAccount {
+    return account instanceof MailAccount && !account.isDependentAccount &&
+      getProvider(account) == Provider.Google && account.authMethod == AuthMethod.OAuth2;
   }
 
   newDirectory(name: string, dir = new GoogleDriveDirectory()): GoogleDriveDirectory {
@@ -80,7 +139,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
     let about = await this.google.call("get", `${this.url}/drive/v3/about`, { params: { fields: "user(emailAddress)" } });
     let emailAddress = sanitize.emailAddress(about.user?.emailAddress, null);
     if (emailAddress?.toLowerCase() != this.username?.toLowerCase()) {
-      await this.oAuth2.reset();
+      await this.oAuth2?.reset(); // not the login of the mail account
       throw new UserError(gt`You logged in as ${emailAddress ?? "?"}, but this account is for ${this.username}`);
     }
   }

@@ -1,7 +1,13 @@
 // Google Drive against a fake Drive server, through the real ky, like in the app.
 // All that the server sends is hostile.
 import { vi } from "vitest";
-vi.mock("../../../../logic/util/LicenseClient", () => ({ ensureLicensed: async () => {} }));
+const licenseObservers = vi.hoisted(() => [] as (() => void)[]);
+vi.mock("../../../../logic/util/LicenseClient", async () => {
+  let { gLicense } = await import("../../../../logic/util/License");
+  return { ensureLicensed: async () => {}, isLicensed: async () => !!gLicense.license?.valid, licenseObservers };
+});
+import { gLicense } from "../../../../logic/util/License";
+import { AuthMethod } from "../../../../logic/Abstract/Account";
 import { appGlobal } from "../../../../logic/app";
 import { GoogleDriveAccount } from "../../../../logic/Files/Google/GoogleDriveAccount";
 import type { GoogleDriveDirectory } from "../../../../logic/Files/Google/GoogleDriveDirectory";
@@ -729,6 +735,75 @@ test("Under a Gmail account: uses its login, also for a new access token", async
   expect(account.oAuth2).toBeNull(); // no login of its own
   expect(server.requests.every(r => r.headers.get("Authorization")?.startsWith("Bearer token"))).toBe(true);
   expect(errors).toEqual([]);
+});
+
+function newMailAccount(emailAddress: string, hostname = "imap.gmail.com", authMethod = AuthMethod.OAuth2): MailAccount {
+  let mail = new MailAccount();
+  mail.hostname = hostname;
+  mail.authMethod = authMethod;
+  mail.emailAddress = mail.username = mail.name = emailAddress;
+  mail.oAuth2 = new FakeOAuth2() as any;
+  appGlobal.emailAccounts.add(mail);
+  return mail;
+}
+
+function drivesOf(mail: MailAccount): GoogleDriveAccount[] {
+  return appGlobal.fileSharingAccounts.contents.filter(account => account.mainAccount == mail) as GoogleDriveAccount[];
+}
+
+test("At the start and when the license changes: Adds Google Drive to each Google mail account, only with a license, and only once", async () => {
+  server = new FakeDriveServer();
+  vi.spyOn(GoogleDriveAccount.prototype, "save").mockResolvedValue();
+  let gmail = newMailAccount("alice@gmail.com");
+  let otherServer = newMailAccount("alice@example.com", "imap.example.com");
+  let password = newMailAccount("bob@gmail.com", "imap.gmail.com", AuthMethod.Password);
+  let dependent = newMailAccount("alice@gmail.com", "smtp.gmail.com");
+  dependent.mainAccount = gmail;
+  gLicense.license = null; // e.g. Open-Source builds
+  await GoogleDriveAccount.startup();
+  expect(drivesOf(gmail)).toEqual([]);
+
+  gLicense.license = { valid: true };
+  for (let observer of licenseObservers) {
+    observer();
+  }
+  await vi.waitFor(() => expect(drivesOf(gmail).length).toBe(1));
+  let drive = drivesOf(gmail)[0];
+  expect(drive).toBeInstanceOf(GoogleDriveAccount);
+  expect(drive.oAuth2).toBeNull(); // the login of the mail account
+  expect(drive.url).toBe(kAPI);
+  expect(drive.username).toBe("alice@gmail.com");
+  expect(drivesOf(otherServer)).toEqual([]);
+  expect(drivesOf(password)).toEqual([]); // Drive needs OAuth2
+  expect(drivesOf(dependent)).toEqual([]);
+
+  await GoogleDriveAccount.startup(); // the next start
+  expect(drivesOf(gmail).length).toBe(1);
+  appGlobal.emailAccounts.removeAll([gmail, otherServer, password, dependent]);
+  appGlobal.fileSharingAccounts.remove(drive);
+  gLicense.license = null;
+});
+
+test("The Files setup adds Google Drive only with a license and a Google mail account", async () => {
+  vi.spyOn(GoogleDriveAccount.prototype, "save").mockResolvedValue();
+  let gmail = newMailAccount("carol@gmail.com");
+  gLicense.license = null;
+  await expect(new GoogleDriveAccount().addForEmailAddress("carol@gmail.com")).rejects.toThrow(/license/);
+  gLicense.license = { valid: true };
+  await expect(new GoogleDriveAccount().addForEmailAddress("dave@gmail.com")).rejects.toThrow(/dave@gmail.com/);
+  expect(drivesOf(gmail)).toEqual([]);
+
+  let drive = new GoogleDriveAccount();
+  drive.name = "Carol's files";
+  await drive.addForEmailAddress("Carol@gmail.com");
+  expect(drivesOf(gmail)).toEqual([drive]);
+  expect(drive.name).toBe("Carol's files");
+  expect(drive.url).toBe(kAPI);
+  await expect(new GoogleDriveAccount().addForEmailAddress("carol@gmail.com")).rejects.toThrow(/already/);
+  expect(drivesOf(gmail).length).toBe(1);
+  appGlobal.emailAccounts.remove(gmail);
+  appGlobal.fileSharingAccounts.remove(drive);
+  gLicense.license = null;
 });
 
 test("Refuses a login for another Google account", async () => {

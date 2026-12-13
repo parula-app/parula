@@ -123,6 +123,20 @@ export class AccountMissingError extends LicenseError {
  *
  * @throws If there is no valid license
  */
+/** Called when the license becomes valid or invalid, e.g. after a purchase */
+export const licenseObservers: (() => void)[] = [];
+
+/** Sets `gLicense`, and tells the `licenseObservers`, when the license became valid or invalid */
+function setLicense(ticket: Ticket) {
+  let wasValid = !!gLicense.license?.valid;
+  gLicense.license = ticket;
+  if (!!ticket?.valid != wasValid) {
+    for (let observer of licenseObservers) {
+      observer();
+    }
+  }
+}
+
 export async function ensureLicensed() {
   let ticket = gLicense.license as Ticket;
   if (ticket?.valid && !ticket.requiresRefresh) {
@@ -133,7 +147,7 @@ export async function ensureLicensed() {
   /* `gLicense` allows the Open-Source parts - e.g. email signatures - to check whether
    * this is a paid version.
    * Also a cache, to avoid re-validating the ticket cryptographically for every server call. */
-  gLicense.license = ticket;
+  setLicense(ticket);
   if (ticket?.valid && !ticket.requiresRefresh) {
     return;
   }
@@ -176,7 +190,7 @@ async function nextPoll() {
     if (ticket.isSoonExpiring || ticket.hasRecentlyExpired || ticket.requiresRefresh) {
       await fetchTicket();
     }
-    gLicense.license = ticket;
+    setLicense(ticket);
   } catch (ex) {
     logErrorToServer(ex);
   } finally {

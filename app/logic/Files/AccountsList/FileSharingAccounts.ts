@@ -3,7 +3,9 @@ import { WebDAVAccount } from '../WebDAV/WebDAVAccount';
 import { NextcloudAccount } from '../Nextcloud/NextcloudAccount';
 import { OpenCloudAccount } from '../OpenCloud/OpenCloudAccount';
 import { JMAPFileAccount } from '../JMAP/JMAPFileAccount';
+// #if [!WEBMAIL && PROPRIETARY]
 import { GoogleDriveAccount } from '../Google/GoogleDriveAccount';
+// #endif
 // #if [!WEBMAIL]
 import { myHarddrive } from '../Harddrive/HarddriveAccount';
 import { SQLFileSharingAccount } from '../SQL/SQLFileSharingAccount';
@@ -28,9 +30,12 @@ function _newFileSharingAccountForProtocol(protocol: string): FileSharingAccount
     return new WebDAVAccount();
   } else if (protocol == "files-jmap") {
     return new JMAPFileAccount();
-  } else if (protocol == "google-drive") {
+  }
+  // #if [!WEBMAIL && PROPRIETARY]
+  if (protocol == "google-drive") {
     return new GoogleDriveAccount();
   }
+  // #endif
   throw new NotReached(`Unknown file sharing account type ${protocol}`);
 }
 
