@@ -426,6 +426,17 @@ a:hover {
   color: var(--selected-hover-fg);
 }
 
+/* Icons with two colors: the second color. The <style> in the SVG makes it black for the whole document, and comes later. */
+@media (prefers-color-scheme: dark) {
+  :root .cls-1 {
+    stroke: white;
+  }
+  /* Like the text, because the user can pick a light color for the selection */
+  :root .selected .cls-1 {
+    stroke: currentColor;
+  }
+}
+
 /* App background pattern, e.g. Contacts app */
 .background-pattern {
   background: url(./asset/logo.svg) no-repeat center / 70% auto;
