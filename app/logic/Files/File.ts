@@ -132,7 +132,7 @@ export class File extends FileOrDirectory {
       this.filepathLocal ??= await this.getLocalFilePath();
       let contents = new Uint8Array(await this.contents.arrayBuffer());
       await appGlobal.remoteApp.writeFile(this.filepathLocal, 0o600, contents);
-      await this.setLocalFileLastMod();
+      await this.setLocalFileLastMod(this.lastMod);
     } finally {
       lock.release();
     }
@@ -140,8 +140,8 @@ export class File extends FileOrDirectory {
     // TODO Watch local file for changes, in case user edited, and then trigger upload
   }
 
-  protected async setLocalFileLastMod() {
-    let lastMod = this.lastMod.getTime() / 1000;
+  protected async setLocalFileLastMod(lastModTime: Date) {
+    let lastMod = lastModTime.getTime() / 1000;
     await appGlobal.remoteApp.fs.utimes(this.filepathLocal, lastMod, lastMod);
   }
 
@@ -211,7 +211,7 @@ export class File extends FileOrDirectory {
     // Upload the conflicted copy, with the renamed file as its local copy
     await conflictedCopy.upload();
     this.parent.files.add(conflictedCopy);
-    await conflictedCopy.setLocalFileLastMod();
+    await conflictedCopy.setLocalFileLastMod(conflictedCopy.lastMod);
     await conflictedCopy.saveLocally();
   }
 
