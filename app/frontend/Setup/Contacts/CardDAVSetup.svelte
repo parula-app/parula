@@ -64,7 +64,7 @@
   async function onContinue() {
     errorUI.clearError();
     if (config.authMethod == AuthMethod.OAuth2) {
-      config.oAuth2 ??= getOAuth2BuiltIn(config);
+      config.oAuth2 = getOAuth2BuiltIn(config);
       assert(config.oAuth2, gt`Could not find OAuth2 config for ${config.url}`);
       previousPage = CardDAVSetup;
       nextPage = CardDavSelectAddressbook;
