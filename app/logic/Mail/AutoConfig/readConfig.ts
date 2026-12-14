@@ -5,10 +5,14 @@ import type { SMTPAccount } from "../SMTP/SMTPAccount";
 import type { Calendar } from "../../Calendar/Calendar";
 import type { Addressbook } from "../../Contacts/Addressbook";
 import type { FileSharingAccount } from "../../Files/FileSharingAccount";
+import type { ChatAccount } from "../../Chat/ChatAccount";
+import type { MeetAccount } from "../../Meet/MeetAccount";
 import { newAccountForProtocol } from "../AccountsList/MailAccounts";
 import { newCalendarForProtocol } from "../../Calendar/AccountsList/Calendars";
 import { newAddressbookForProtocol } from "../../Contacts/AccountsList/Addressbooks";
 import { newFileSharingAccountForProtocol } from "../../Files/AccountsList/FileSharingAccounts";
+import { newChatAccountForProtocol } from "../../Chat/AccountsList/ChatAccounts";
+import { newMeetAccountForProtocol } from "../../Meet/AccountsList/MeetAccounts";
 import { SetupInfo } from "./SetupInfo";
 import { OWAAccount } from "../OWA/OWAAccount";
 import type { WebBasedAuth } from "../../Auth/WebBasedAuth";
@@ -74,6 +78,13 @@ export function readConfigFromXML(autoconfigXMLStr: string, forDomain: string | 
   let calendar = readFirstServer(fullXML.$calendar, displayName, fullXML, source, newCalendarForProtocol) as Calendar;
   let addressbook = readFirstServer(fullXML.$addressbook, displayName, fullXML, source, newAddressbookForProtocol) as Addressbook;
   let fileShare = readFirstServer(fullXML.$fileShare, displayName, fullXML, source, newFileSharingAccountForProtocol) as any as FileSharingAccount;
+  let chat = readFirstServer(fullXML.$chatServer, displayName, fullXML, source, newChatAccountForProtocol) as any as ChatAccount;
+  let meet = readFirstServer(fullXML.$videoConference, displayName, fullXML, source, newMeetAccountForProtocol) as any as MeetAccount;
+  for (let config of configs) {
+    let setup = config.setup ??= new SetupInfo();
+    setup.chat = chat;
+    setup.meet = meet;
+  }
   // The other mail protocols bring their own calendars, contacts and files
   for (let config of imapConfigs) {
     let setup = config.setup ??= new SetupInfo();
