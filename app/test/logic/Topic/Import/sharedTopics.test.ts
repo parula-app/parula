@@ -72,6 +72,10 @@ beforeEach(async () => {
     },
     readFile: (filePath: string) => fs.readFile(filePath),
     deleteFile: (filePath: string) => fs.unlink(filePath),
+    statFile: async (filePath: string) => {
+      let stat = await fs.stat(filePath);
+      return { size: stat.size, lastMod: stat.mtime };
+    },
     fs,
     path: { dirname: path.dirname, join: path.join },
   } as any;
