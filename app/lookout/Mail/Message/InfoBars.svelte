@@ -89,6 +89,7 @@
   let reply: EMail | null = null;
   let isSearching = false;
   $: isReplied = $message.isReplied;
+  // Search again when the user replies, but not when e.g. isRead changes
   $: catchErrors(() => findReply(message, isReplied), minorError);
   async function findReply(original: EMail, isReplied: boolean) {
     reply = null;
