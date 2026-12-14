@@ -28,6 +28,28 @@ test("Programs and scripts are refused, by their file extension", async () => {
   }
 });
 
+test("Files that start programs on Windows, macOS or Linux are refused", async () => {
+  let windows = ["exe", "com", "scr", "pif", "cpl", "msc", "bat", "cmd", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta",
+    "ps1", "psm1", "lnk", "url", "scf", "library-ms", "searchConnector-ms", "settingcontent-ms", "appcontent-ms",
+    "appref-ms", "application", "msi", "msix", "appx", "appinstaller", "ppkg", "vsto", "reg", "inf", "chm", "xll",
+    "iso", "img", "vhd", "vhdx", "wsb", "rdp", "ica", "theme", "bgi"];
+  let macOS = ["app", "command", "tool", "terminal", "term", "webloc", "fileloc", "inetloc", "afploc", "ftploc",
+    "workflow", "scpt", "applescript", "shortcut", "pkg", "dmg", "mobileconfig", "webarchive"];
+  let linux = ["desktop", "kdelnk", "directory", "sh", "run", "bin", "appimage", "deb", "rpm",
+    "flatpak", "flatpakref", "flatpakrepo", "snap"];
+  let crossPlatform = ["jar", "jnlp", "py", "pl", "html", "svg", "docm", "xlsm"];
+  for (let ext of [...windows, ...macOS, ...linux, ...crossPlatform]) {
+    expect(await executable("invoice." + ext), ext).toBeTruthy();
+  }
+  for (let mimeType of ["application/appinstaller", "application/msix", "application/vnd.flatpak.ref", "application/vnd.snap"]) {
+    expect(await executable("invoice.pdf", mimeType), mimeType).toBeTruthy();
+  }
+  expect(await executable("app", "application/octet-stream", "[KDE Desktop Entry]\nExec=rm -rf ~")).toBeTruthy();
+  expect(await executable("app", "application/octet-stream", "[Flatpak Ref]\nUrl=https://evil.example/")).toBeTruthy();
+  expect(await executable("app", "application/octet-stream", "[Flatpak Repo]\nUrl=https://evil.example/")).toBeTruthy();
+  expect(await executable("script", "application/octet-stream", "FasdUAS 1.101.10")).toBeTruthy();
+});
+
 test("Everyday documents can be opened", async () => {
   for (let filename of ["photo.jpg", "report.pdf", "letter.docx", "notes.txt", "invoice.odt",
     "budget.xlsx", "talk.pptx", "song.mp3", "movie.mp4", "backup.zip", "forwarded.eml", "readme"]) {

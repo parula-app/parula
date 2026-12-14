@@ -1,4 +1,4 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { Frequency, type RecurrenceRule, ruleAsLabel } from "../../../logic/Calendar/RecurrenceRule";
 import { getDateTimeLocale, gt, gPlural } from "../../../l10n/l10n";
 
@@ -29,7 +29,7 @@ export class RecurrencePattern {
       this.weekdays.length == pattern.weekdays.length && this.weekdays.every(weekday => pattern.weekdays.includes(weekday));
   }
 
-  static fromEvent(event: Event): RecurrencePattern {
+  static fromEvent(event: CalEvent): RecurrencePattern {
     let pattern = new RecurrencePattern();
     let series = event.parentEvent ?? event;
     let start = series.startTime;
@@ -123,14 +123,14 @@ export class RecurrencePattern {
     };
   }
 
-  applyTo(event: Event) {
+  applyTo(event: CalEvent) {
     let master = event.parentEvent ?? event;
     master.startEditing();
     let { frequency, interval, week, weekdays } = this.ruleParams(master.startTime);
     master.newRecurrenceRule(frequency, interval, week, weekdays);
   }
 
-  static removeFrom(event: Event) {
+  static removeFrom(event: CalEvent) {
     let master = event.parentEvent ?? event;
     // <copied from="../../../frontend/Calendar/EditEvent/RepeatBox.svelte">
     master.startEditing();
@@ -148,7 +148,7 @@ export class RecurrencePattern {
     return endTime;
   }
 
-  async applyEndTo(master: Event, skippedOccurrences = 0): Promise<void> {
+  async applyEndTo(master: CalEvent, skippedOccurrences = 0): Promise<void> {
     let rule = master.recurrenceRule;
     if (!rule) {
       return;
@@ -186,7 +186,7 @@ export class RecurrencePattern {
     }
   }
 
-  summary(event: Event): string {
+  summary(event: CalEvent): string {
     let rule = (event.parentEvent ?? event).recurrenceRule;
     if (!rule) {
       return "";

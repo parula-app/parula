@@ -1,10 +1,10 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { TimeColumnLayout } from "../DayView/DayColumn";
 import { EventLook } from "./EventLook";
 import { k1DayMS } from "../../../logic/util/date";
 
 export interface DayPreviewItem {
-  event: Event;
+  event: CalEvent;
   look: EventLook;
   isCurrent: boolean;
   lane: number;
@@ -14,13 +14,13 @@ export interface DayPreviewItem {
 }
 
 export class DayPreviewLayout {
-  readonly event: Event;
+  readonly event: CalEvent;
   readonly day: Date;
   readonly hours: number[] = [];
   readonly timedItems: DayPreviewItem[] = [];
   readonly allDayItems: DayPreviewItem[] = [];
 
-  constructor(event: Event, calendarEvents: Iterable<Event>, hourHeight: number) {
+  constructor(event: CalEvent, calendarEvents: Iterable<CalEvent>, hourHeight: number) {
     this.event = event;
     let start = event.startTime;
     this.day = new Date(start.getFullYear(), start.getMonth(), start.getDate());
@@ -29,16 +29,16 @@ export class DayPreviewLayout {
     this.layOut(events, hourHeight);
   }
 
-  isCurrent(dayEvent: Event): boolean {
+  isCurrent(dayEvent: CalEvent): boolean {
     let event = this.event;
     return dayEvent == event ||
       dayEvent.isSameUID(event) && dayEvent.startTime?.getTime() == event.startTime.getTime();
   }
 
-  protected eventsOfDay(calendarEvents: Iterable<Event>): Event[] {
+  protected eventsOfDay(calendarEvents: Iterable<CalEvent>): CalEvent[] {
     let day = this.day;
     let dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
-    let events: Event[] = [];
+    let events: CalEvent[] = [];
     for (let dayEvent of calendarEvents) {
       if (dayEvent.startTime < dayEnd && dayEvent.endTime > day && !dayEvent.recurrenceRule) {
         events.push(dayEvent);
@@ -67,9 +67,9 @@ export class DayPreviewLayout {
     }
   }
 
-  protected layOut(events: Event[], hourHeight: number) {
+  protected layOut(events: CalEvent[], hourHeight: number) {
     const kMinDurationMinutes = 20;
-    let timedEvents: Event[] = [];
+    let timedEvents: CalEvent[] = [];
     for (let dayEvent of events) {
       // <copied from="../DayView/DayViewGrid.svelte">
       let isInAllDayArea = dayEvent.allDay || dayEvent.endTime.getTime() - dayEvent.startTime.getTime() >= k1DayMS;

@@ -30,7 +30,7 @@
 </div>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Calendar } from "../../../logic/Calendar/Calendar";
   import { ScheduleLayout } from "./ScheduleLayout";
   import { CalendarActions } from "../CalendarActions";
@@ -43,7 +43,7 @@
   import { createEventDispatcher } from "svelte";
 
   export let calendar: Calendar;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   export let days: Date[];
   export let pxPerHour: number;
   export let timeScale: number;
@@ -61,8 +61,8 @@
   $: dayWidth = pxPerHour * 24;
   $: rangeStart = days[0];
   $: rangeEnd = new Date(days[days.length - 1].getFullYear(), days[days.length - 1].getMonth(), days[days.length - 1].getDate() + 1);
-  let inRange: Collection<Event>;
-  let inRangeFrom: Collection<Event>;
+  let inRange: Collection<CalEvent>;
+  let inRangeFrom: Collection<CalEvent>;
   $: filterEvents(events);
   $: rangeStart, rangeEnd, filterRange();
   $: layout = derived([...$inRange.contents], eventsInRange => new ScheduleLayout(eventsInRange, days));
@@ -73,7 +73,7 @@
     ? { from: $layout.minuteOf($selectedSlots.start), to: $layout.minuteOf($selectedSlots.end) }
     : null;
 
-  function filterEvents(source: Collection<Event>) {
+  function filterEvents(source: Collection<CalEvent>) {
     if (source != inRangeFrom) {
       inRangeFrom = source;
       inRange = source.filterObservable(isInRange);
@@ -84,7 +84,7 @@
     inRange.replaceAll(events.contents.filter(isInRange));
   }
 
-  function isInRange(event: Event): boolean {
+  function isInRange(event: CalEvent): boolean {
     return event.startTime < rangeEnd && event.endTime > rangeStart;
   }
 

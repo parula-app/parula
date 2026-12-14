@@ -1,6 +1,7 @@
 import { appGlobal } from "../../../../logic/app";
 import { JMAPAccount } from "../../../../logic/Mail/JMAP/JMAPAccount";
-import { JMAPCommandError } from "../../../../logic/Mail/JMAP/JMAPError";
+import { JMAPCommandError, checkChangeError } from "../../../../logic/Mail/JMAP/JMAPError";
+import { DummyMailStorage } from "../../../../logic/Mail/Store/DummyMailStorage";
 import type { TJMAPSession } from "../../../../logic/Mail/JMAP/TJMAPGeneric";
 import { expect, test } from "vitest";
 
@@ -53,4 +54,27 @@ test("Callers still recognize the error type", async () => {
   } catch (ex) {
     expect(ex.code).toBe("cannotCalculateChanges");
   }
+});
+
+test("A failed change names the server's error type and description", () => {
+  let update = (setError: Record<string, any>) => () => checkChangeError({ notUpdated: { n1: setError } } as any);
+
+  expect(update({ type: "alreadyExists", existingId: "h" })).toThrow("alreadyExists");
+  expect(update({ type: "forbidden", description: "No write access" })).toThrow("No write access");
+  expect(update({ type: "forbidden", description: "No write access" })).toThrow("forbidden");
+  expect(update({ type: "<img src=x onerror=alert(1)>" })).not.toThrow("<img");
+});
+
+test("An account shared with us, with only files: Stalwart lists mail too, but we don't set it up", async () => {
+  let account = newAccount({ type: "forbidden", description: "You do not have access to account s" });
+  account.session.accounts["s"] = { name: "bob@example.com", isPersonal: false, accountCapabilities: { "urn:ietf:params:jmap:mail": {} } } as any;
+  let shared = new JMAPAccount();
+  shared.initFromMainAccount(account);
+  shared.accountID = "s";
+  shared.storage = new DummyMailStorage();
+  shared.httpPost = account.httpPost;
+
+  await shared.syncOnStartup();
+
+  expect(shared.rootFolders.isEmpty).toBe(true);
 });

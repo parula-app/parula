@@ -20,7 +20,7 @@
   <vbox flex class="preview-area">
     {#if message}
       <vbox class="sheet">
-        <hbox class="sheet-header">{$message.subject ?? ""}</hbox>
+        <hbox class="sheet-header value">{$message.subject ?? ""}</hbox>
         <vbox flex class="sheet-body">
           {#await message.loadBody()}
             <span class="lo-secondary">{$t`Loading…`}</span>
@@ -29,7 +29,7 @@
             <WebView html={$message.html} headHTML={kHeadHTML} allowServerCalls={false} title={$t`Print Preview`} />
             <!-- </copied> -->
           {:catch ex}
-            <span class="lo-secondary">{ex?.message ?? ex}</span>
+            <span class="lo-secondary value">{ex?.message ?? ex}</span>
           {/await}
         </vbox>
       </vbox>
@@ -41,7 +41,7 @@
 
 <script lang="ts">
   import { selectedMessage } from "../../../frontend/Mail/Selected";
-  import { printMessage } from "../../Mail/Message/MessagePrint.svelte";
+  import { printMessage } from "../../Mail/Selected";
   import { isBackstageOpen } from "./selected";
   import WebView from "../../../frontend/Shared/WebView.svelte";
   import cssContent from "../../../frontend/Mail/Message/content.css?inline";

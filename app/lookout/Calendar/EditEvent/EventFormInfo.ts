@@ -1,4 +1,4 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import type { Participant } from "../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../logic/Calendar/Invitation/InvitationStatus";
 import { RecurrencePattern } from "./RecurrencePattern";
@@ -20,15 +20,15 @@ export interface ResponseCounts {
   none: number;
 }
 
-export function isMeetingEvent(event: Event): boolean {
+export function isMeetingEvent(event: CalEvent): boolean {
   return event.participants.hasItems;
 }
 
-export function isSavedEvent(event: Event): boolean {
+export function isSavedEvent(event: CalEvent): boolean {
   return !(event.parentEvent ?? event).isNew;
 }
 
-export function eventTabLabel(event: Event): string {
+export function eventTabLabel(event: CalEvent): string {
   let isMeeting = event.isIncomingMeeting || isMeetingEvent(event);
   if (event.parentEvent) {
     return isMeeting ? gt`Meeting Occurrence` : gt`Appointment Occurrence`;
@@ -39,7 +39,7 @@ export function eventTabLabel(event: Event): string {
   return isMeeting ? gt`Meeting` : gt`Appointment *=> Type of calendar item: without attendees`;
 }
 
-export function responseCounts(event: Event): ResponseCounts {
+export function responseCounts(event: CalEvent): ResponseCounts {
   let counts: ResponseCounts = { accepted: 0, tentative: 0, declined: 0, none: 0 };
   for (let participant of event.participants) {
     switch (participant.response) {
@@ -61,7 +61,7 @@ export function responseCounts(event: Event): ResponseCounts {
   return counts;
 }
 
-export function responseSummary(event: Event): string {
+export function responseSummary(event: CalEvent): string {
   let counts = responseCounts(event);
   if (!counts.accepted && !counts.tentative && !counts.declined) {
     return gt`No responses have been received for this meeting`;
@@ -69,7 +69,7 @@ export function responseSummary(event: Event): string {
   return gt`Attendee responses: ${counts.accepted} accepted, ${counts.tentative} tentatively accepted, ${counts.declined} declined`;
 }
 
-export function eventWhenText(event: Event, locale: string): string {
+export function eventWhenText(event: CalEvent, locale: string): string {
   const kDay: Intl.DateTimeFormatOptions = { weekday: "long", year: "numeric", month: "long", day: "numeric" };
   let start = event.startTime;
   let end = event.endTime;
@@ -132,11 +132,11 @@ export function myResponseText(response: InvitationResponse): string {
   }
 }
 
-export function blocksTime(event: Event): boolean {
+export function blocksTime(event: CalEvent): boolean {
   return !event.allDay && !event.isCancelled && event.myParticipation != InvitationResponse.Decline;
 }
 
-export function eventConflict(event: Event, events: Iterable<Event>): "conflict" | "adjacent" | null {
+export function eventConflict(event: CalEvent, events: Iterable<CalEvent>): "conflict" | "adjacent" | null {
   if (!event.startTime || !event.endTime || !blocksTime(event)) {
     return null;
   }
@@ -160,7 +160,7 @@ export function eventConflict(event: Event, events: Iterable<Event>): "conflict"
   return result;
 }
 
-export function eventInfoMessages(event: Event, events: Iterable<Event>, now = new Date(), pattern = RecurrencePattern.fromEvent(event)): InfoMessage[] {
+export function eventInfoMessages(event: CalEvent, events: Iterable<CalEvent>, now = new Date(), pattern = RecurrencePattern.fromEvent(event)): InfoMessage[] {
   let messages: InfoMessage[] = [];
   let isMeeting = isMeetingEvent(event);
   if (event.isIncomingMeeting) {

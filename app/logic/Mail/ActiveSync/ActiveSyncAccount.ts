@@ -5,6 +5,7 @@ import type { EMail } from "../EMail";
 import type { Folder } from "../Folder";
 import { kMaxCount, ActiveSyncFolder, FolderType } from "./ActiveSyncFolder";
 import { ActiveSyncError } from "./ActiveSyncError";
+import { ActiveSyncAutoResponder } from "./ActiveSyncAutoResponder";
 import { CreateMIME } from "../SMTP/CreateMIME";
 import { newAddressbookForProtocol } from "../../Contacts/AccountsList/Addressbooks";
 import { ActiveSyncGAL } from "../../Contacts/ActiveSync/ActiveSyncGAL";
@@ -54,6 +55,10 @@ export class ActiveSyncAccount extends ExchangeMailAccount {
    * not tell which of the emails that we already have it found, and list them twice. */
   newSearch(): null {
     return null;
+  }
+
+  newAutoResponder(): ActiveSyncAutoResponder {
+    return new ActiveSyncAutoResponder(this);
   }
 
   /**
@@ -108,14 +113,15 @@ export class ActiveSyncAccount extends ExchangeMailAccount {
   async syncOnStartup() {
     await this.startupRunOnce.runOnce(async () => {
       try {
-        await super.syncOnStartup();
-
-        // `listFolders()` will subscribe to new user-added addressbooks and calendars
-
+        // One-time setup. Server errors should not stop these.
         if (!this.isDependentAccount &&
             !appGlobal.searchOnlyAddressbooks.some(ab => ab.mainAccount == this)) {
           appGlobal.searchOnlyAddressbooks.add(new ActiveSyncGAL(this));
         }
+
+        await super.syncOnStartup();
+
+        // `listFolders()` will subscribe to new user-added addressbooks and calendars
 
         // ActiveSync doesn't have streaming notifications, instead it
         // provides the Ping operation which will tell us when a pingable

@@ -11,7 +11,7 @@
           {$t`No event found`}
         {/if}
       {:catch ex}
-        {ex?.message ?? ex}
+        <value>{ex?.message ?? ex}</value>
       {/await}
     {/if}
     {#if $message.invitationMessage == InvitationMessage.Invitation}

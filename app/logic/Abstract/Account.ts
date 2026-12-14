@@ -327,6 +327,7 @@ export function getAllAccounts(): Collection<Account> {
   allAccounts.addAll(appGlobal.addressbooks);
   allAccounts.addAll(appGlobal.calendars);
   allAccounts.addAll(appGlobal.meetAccounts);
+  allAccounts.addAll(appGlobal.fileSharingAccounts);
   return allAccounts;
 }
 
@@ -359,6 +360,12 @@ export class ConnectError extends SpecificError {
 export class LoginError extends SpecificError {
   authFail = true;
   isUserError = true;
+}
+
+/** The login works, but lacks a permission that this function needs.
+ * E.g. a login from an older app version, which asked for fewer scopes.
+ * `MailAccount.upgradeScopes()` asks for them. */
+export class PermissionMissing extends LoginError {
 }
 
 /**

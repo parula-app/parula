@@ -3,7 +3,7 @@ import "../../../../logic/app";
 import { ActiveSyncAccount } from "../../../../logic/Mail/ActiveSync/ActiveSyncAccount";
 import type { ActiveSyncEMail } from "../../../../logic/Mail/ActiveSync/ActiveSyncEMail";
 import { ActiveSyncCalendar } from "../../../../logic/Calendar/ActiveSync/ActiveSyncCalendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { InvitationEvent } from "../../../../logic/Calendar/Invitation/InvitationEvent";
 import { InvitationMessage, InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { Participant } from "../../../../logic/Calendar/Participant";
@@ -39,7 +39,7 @@ function setup(protocolVersion: string) {
   return { account, calendar, meetingResponses, sent };
 }
 
-function addParticipants(event: Event) {
+function addParticipants(event: CalEvent) {
   event.participants.add(new Participant(kOrganizer, "Organizer", InvitationResponse.Organizer));
   event.participants.add(new Participant(kMe, "Me", InvitationResponse.NoResponseReceived));
   event.myParticipation = InvitationResponse.NoResponseReceived;

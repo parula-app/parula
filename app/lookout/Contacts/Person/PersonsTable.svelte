@@ -279,14 +279,14 @@
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (grouping && ContactGrouping.isHeader(selectedRow) && !event.ctrlKey && !event.altKey &&
+    if (grouping && ContactGrouping.isHeader(selectedRow) && !event.ctrlKey && !event.metaKey && !event.altKey &&
         (event.key == "ArrowLeft" || event.key == "ArrowRight" || event.key == "Enter")) {
       event.preventDefault();
       let group = selectedRow;
       setCollapsed(group, event.key == "Enter" ? !group.isCollapsed : event.key == "ArrowLeft");
       return;
     }
-    if (event.key == "Enter" && selected && !event.ctrlKey && !event.altKey) {
+    if (event.key == "Enter" && selected && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       ContactActions.edit(selected);
     }

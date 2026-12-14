@@ -24,7 +24,7 @@
 
 <script lang="ts">
   import type { EMail } from "../../../logic/Mail/EMail";
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Calendar } from "../../../logic/Calendar/Calendar";
   import type { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
   import InvitationButtons from "./InvitationButtons.svelte";
@@ -39,7 +39,7 @@
   $: calendars = message.folder.account.calendarsAvailable;
   let selectedCalendar: Calendar | undefined; // undefined, because `null` means "All accounts" for `<AccountDropDown>`
   let incomingInvitation: IncomingInvitation;
-  let eventInCalendar: Event | undefined;
+  let eventInCalendar: CalEvent | undefined;
 
   $: $message, initCalendar(message);
   function initCalendar(message: EMail) {

@@ -1,11 +1,11 @@
 <vbox class="app-logo">
   <Icon data={logo} size="20px" />
 </vbox>
-<h1>{appName} {appVersion}</h1>
+<h1 class="value">{appName} {appVersion}</h1>
 
 <div>
   <T msg={$t`Copyright 2024 Ben Bucksch, #, and other contributors`}>
-    <a href="{siteRoot}" target="_blank">{appName == "Parula" ? "Beonex GmbH" : "Mustang GmbH"}</a>
+    <a href="{siteRoot}" target="_blank">{appName == "Parula" || appName == "Lookout" ? "Beonex GmbH" : "Mustang GmbH"}</a>
   </T>
 </div>
 

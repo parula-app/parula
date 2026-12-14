@@ -7,6 +7,7 @@ import { getPublicKeyForPerson } from '../Mail/Encryption/KeyUtils';
 import { SMIMEPublicKey } from '../Mail/Encryption/SMIME/SMIMEPublicKey';
 import { appGlobal } from '../app';
 import { notifyChangedObservable, notifyChangedProperty, Observable } from '../util/Observable';
+import { ObservableMapToCollection } from '../util/collections';
 import { ArrayColl } from 'svelte-collections';
 import { sanitize } from '../../../lib/util/sanitizeDatatypes';
 import { gt } from '../../l10n/l10n';
@@ -19,6 +20,10 @@ export class Person extends ContactBase {
   lastName: string | null;
   readonly groups = new ArrayColl<ContactEntry>();
   readonly emailAddresses = new ArrayColl<ContactEntry>();
+  /** Each email address in lowercase, with this person. Follows the changes.
+   * For `Addressbook.personsByEMailAddress` */
+  readonly emailAddressesLowercase = new ObservableMapToCollection(this.emailAddresses,
+    entry => ({ emailAddress: entry.value?.toLowerCase(), person: this as Person }));
   readonly chatAccounts = new ArrayColl<ContactEntry>();
   readonly phoneNumbers = new ArrayColl<ContactEntry>();
   /** `StreetAddress` */
@@ -135,7 +140,7 @@ export class Person extends ContactBase {
   /** Adds a PGP key or S/MIME certificate for this contact,
    * unless we already have it. */
   addEncryptionPublicKey(key: PublicKey) {
-    if (this.encryptionPublicKeys.some(existing => existing.id == key.id)) {
+    if (this.encryptionPublicKeys.some(existing => existing.fingerprint == key.fingerprint)) {
       return;
     }
     this.encryptionPublicKeys.add(key);
@@ -269,6 +274,15 @@ export class Person extends ContactBase {
         this.addressbook?.errorCallback(ex);
       }
     }
+  }
+
+  /** Whether the user entered nothing, e.g. in a new contact */
+  get isEmpty(): boolean {
+    return [this.name, this.firstName, this.lastName, this.position, this.department, this.company, this.notes?.trim(), this.picture]
+      .every(value => !value) &&
+      [this.groups, this.emailAddresses, this.chatAccounts, this.phoneNumbers, this.streetAddresses, this.urls, this.custom]
+        .every(entries => entries.contents.every(entry => !entry.value)) &&
+      this.encryptionPublicKeys.isEmpty;
   }
 
   /** The contact information as human-readable text, e.g. for the clipboard.

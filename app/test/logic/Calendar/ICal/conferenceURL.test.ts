@@ -1,12 +1,12 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { convertICalToEvent } from "../../../../logic/Calendar/ICal/ICalToEvent";
 import { expect, test } from "vitest";
 
 /** @param conference the `CONFERENCE` lines, in the order the sender wrote them */
-function eventWithConference(...conference: string[]): Event {
-  let event = new Event();
+function eventWithConference(...conference: string[]): CalEvent {
+  let event = new CalEvent();
   convertICalToEvent([
     "BEGIN:VCALENDAR",
     "BEGIN:VEVENT",

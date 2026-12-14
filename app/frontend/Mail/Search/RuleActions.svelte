@@ -1,11 +1,13 @@
 <vbox flex class="rule-action">
   <Checkbox bind:checked={rule.markAsRead} allowIndetermined={true}
+    allowFalse={!cannotDo("markAsRead", false)}
     label={rule.markAsRead === false ? $t`Mark as unread` : $t`Mark as read`}
     classes="read {rule.markAsRead == false ?  "is-unread" : ""}">
     <CircleIcon size="16px" slot="icon" />
   </Checkbox>
   <Checkbox bind:checked={rule.markAsStarred} allowFalse={false} allowIndetermined={true}
     on:change={updateStar}
+    disabled={cannotDo("markAsStarred", true)}
     label={$t`Add star`}
     classes="star {rule.markAsStarred ? "starred" : ""}">
     <StarIcon size="16px" slot="icon" />
@@ -37,6 +39,7 @@
     </vbox>
   {/if}
   <Checkbox bind:checked={rule.markAsSpam} allowIndetermined={true}
+    disabled={cannotDo("markAsSpam", true)}
     label={rule.markAsSpam === false ? $t`Mark as not spam` : $t`Mark as spam`}
     classes="star">
     <SpamIcon size="16px" slot="icon" />
@@ -51,6 +54,7 @@
 
 <script lang="ts">
   import { FilterRuleAction } from "../../../logic/Mail/FilterRules/FilterRuleAction";
+  import { ServerFilterRule } from "../../../logic/Mail/FilterRules/ServerFilterRule";
   import { Folder } from "../../../logic/Mail/Folder";
   import { availableTags } from "../../../logic/Abstract/Tag";
   import FolderList from "../LeftPane/FolderList.svelte";
@@ -69,6 +73,10 @@
   /** The actions
    * in/out */
   export let rule: FilterRuleAction;
+
+  /** Why the user can't set this action to this value. null, if they can. */
+  $: cannotDo = (action: string, value: any) =>
+    rule instanceof ServerFilterRule && !rule.canRun(action, value) ? $t`The mail server cannot do this` : null;
 
   let hasAddTag: boolean | null = null;
   let hasFolder: boolean | null = null;

@@ -1,5 +1,5 @@
 import type { Calendar } from "../Calendar";
-import { RecurrenceCase, type Event } from "../Event";
+import { RecurrenceCase, type CalEvent } from "../Event";
 import { Participant } from "../Participant";
 import { InvitationMessage, InvitationResponse, type InvitationResponseInMessage } from "../Invitation/InvitationStatus";
 import { identityForCalendar } from "./OutgoingInvitation";
@@ -12,7 +12,7 @@ export class IncomingInvitation {
   readonly calendar: Calendar;
   readonly message: EMail;
   readonly invitationMessage: InvitationMessage;
-  readonly event: Event;
+  readonly event: CalEvent;
   myParticipation: InvitationResponse;
 
   constructor(calendar: Calendar, message: EMail) {
@@ -36,7 +36,7 @@ export class IncomingInvitation {
   }
 
   /** `this.event` is from the invitation email, but `calEvent` is the event in the calendar */
-  calEvent(): Event | null {
+  calEvent(): CalEvent | null {
     // First find a standalone event or master.
     let event = this.calendar.events.find(event => event.calUID == this.event.calUID && !event.recurrenceStartTime);
     // If this is an occurrence, find it now.
@@ -53,7 +53,7 @@ export class IncomingInvitation {
    * Writes an email about a meeting that I was invited to,
    * to its organizer, or to the organizer and all attendees.
    */
-  static replyToEventByMail(event: Event, toAll: boolean): EMail {
+  static replyToEventByMail(event: CalEvent, toAll: boolean): EMail {
     let identity = identityForCalendar(event.calendar);
     let mail = identity.newEMailFrom();
     mail.subject = "Re: " + event.title; // Do NOT translate "Re: "
@@ -70,7 +70,7 @@ export class IncomingInvitation {
    *   you'd simply add participants to the event.
    * - If it was an event without participants, you'd simply add participants.
    */
-  static async forwardEventByMail(event: Event): Promise<EMail> {
+  static async forwardEventByMail(event: CalEvent): Promise<EMail> {
     let identity = identityForCalendar(event.calendar);
     let mail = identity.newEMailFrom();
     mail.subject = "Fwd: " + event.title; // Do NOT translate "Fwd: "
@@ -89,7 +89,8 @@ export class IncomingInvitation {
     assert(this.invitationMessage == InvitationMessage.CancelledEvent, "Not a cancellation");
     let event = this.calEvent();
     assert(event, "Cannot process invitation update: The event was not found in your calendar");
-    if (!this.event.isNewerVersionThan(event)) {
+    if (!event.organizer?.matches(this.message.from) || // RFC 6047 section 3
+        !this.event.isNewerVersionThan(event)) {
       return;
     }
     event.isCancelled = true;
@@ -105,6 +106,8 @@ export class IncomingInvitation {
     assert(this.invitationMessage == InvitationMessage.Invitation, "Not an invitation");
     let event = this.calEvent();
     if (!event?.isIncomingMeeting ||
+        !event.organizer?.matches(this.message.from) || // RFC 6047 section 3
+        !this.event.startTime ||
         !this.event.isNewerVersionThan(event) ||
         !this.event.organizer?.matches(event.organizer)) {
       return;
@@ -113,8 +116,10 @@ export class IncomingInvitation {
     let myParticipation = isMoved ? InvitationResponse.NoResponseReceived : event.myParticipation;
     let wasMoved = event.isMoved;
     let alarmBeforeStart = event.alarm ? event.startTime.getTime() - event.alarm.getTime() : null;
+    let tags = event.tags.contents; // the user's own, not the organizer's
     event.startEditing();
     event.copyEditableFieldsFrom(this.event);
+    event.tags.replaceAll(tags);
     event.recurrenceRule = this.event.recurrenceRule;
     let me = event.participants.find(participant => this.message.folder.account.isMyEMailAddress(participant.emailAddress));
     if (me) {
@@ -130,7 +135,7 @@ export class IncomingInvitation {
 
   /** Whether the invitation has another time or physical place than the `event`
    * in the calendar, so that you need to check again whether you can attend */
-  protected isMovedFrom(event: Event): boolean {
+  protected isMovedFrom(event: CalEvent): boolean {
     let changed = this.event;
     return changed.startTime?.getTime() != event.startTime?.getTime() ||
       changed.endTime?.getTime() != event.endTime?.getTime() ||
@@ -145,12 +150,15 @@ export class IncomingInvitation {
     assert(this.invitationMessage == InvitationMessage.ParticipantReply, "Not a reply");
     let event = this.calEvent();
     assert(event, "Cannot process invitation update: The event was not found in your calendar");
+    let invitee = this.event.participants.find(participant => participant.matches(this.message.from) && participant.response != InvitationResponse.Organizer);
+    if (!invitee) { // RFC 6047 section 3
+      return;
+    }
     if (event.recurrenceCase == RecurrenceCase.Instance) {
       event.participants.replaceAll(event.participants.contents.map(p =>
         new Participant(p.emailAddress, p.name, p.response)));
     }
-    let invitee = this.event.participants.find(participant => participant.response != InvitationResponse.Organizer);
-    let participant = event.participants.find(participant => participant.emailAddress == invitee.emailAddress);
+    let participant = event.participants.find(participant => participant.matches(invitee));
     let timestamp = this.event.lastUpdateTime;
     if (participant &&
       (!participant.lastUpdateTime || participant.lastUpdateTime < timestamp)) {

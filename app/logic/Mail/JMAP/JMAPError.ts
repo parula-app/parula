@@ -19,7 +19,11 @@ export class JMAPCommandError extends SpecificError {
 export class JMAPChangeError extends Error {
   type: string;
   constructor(jmapError: TJMAPSetError, highLevelMessage: string) {
+    let type = sanitize.alphanumdash(jmapError.type, null);
     let msg = highLevelMessage;
+    if (type) {
+      msg += ": " + type;
+    }
     if (jmapError.description) {
       msg += ": " + sanitize.nonemptylabel(jmapError.description, "");
     }
@@ -27,7 +31,7 @@ export class JMAPChangeError extends Error {
       msg += " (" + sanitize.nonemptylabel(jmapError.properties.join(", "), "") + ")";
     }
     super(msg);
-    this.type = sanitize.alphanumdash(jmapError.type, null);
+    this.type = type;
   }
 }
 

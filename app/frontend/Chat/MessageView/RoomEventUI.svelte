@@ -4,7 +4,7 @@
   class:outgoing={message.outgoing}
   >
   <vbox class="right">
-    <hbox class="text selectable font-smallest">{@html sanitizeHTMLWithoutStyleTag(message.html)}</hbox>
+    <hbox class="text value font-smallest">{@html sanitizeHTMLWithoutStyleTag(message.html)}</hbox>
   </vbox>
 </hbox>
 

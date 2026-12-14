@@ -5,10 +5,12 @@ import { ActiveSyncGAL } from "../../../../logic/Contacts/ActiveSync/ActiveSyncG
 import type { ActiveSyncPerson } from "../../../../logic/Contacts/ActiveSync/ActiveSyncPerson";
 import { request2WBXML, WBXML2JSON } from "../../../../logic/Mail/ActiveSync/WBXML";
 import { SMIMEPublicKey } from "../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
-import { kCertificate, kCertificateEmailAddress } from "../testCertificate";
+import { kCertificate, kCertificateEmailAddress, trustTestCAs } from "../testCertificate";
 import { addSMIMEIdentities } from "../smimeIdentities";
 import { ArrayColl } from "svelte-collections";
 import { expect, test } from "vitest";
+
+trustTestCAs();
 
 const kPersons = [{
   DisplayName: "Ben Bucksch",
@@ -150,6 +152,23 @@ test("Certificates are optional, and their failure does not disturb the user", a
   await person.fetchEncryptionKeys();
   expect(person.encryptionPublicKeys.length).toBe(0);
   expect(errors.map(ex => ex.message)).toEqual(["Command not supported"]);
+});
+
+test("Ask again after a failed lookup, e.g. once the VPN is up", async () => {
+  let errors: Error[] = [];
+  let account = fakeAccount();
+  account.errorCallback = (ex: Error) => errors.push(ex);
+  let person = (await search("bucksch", account)).first;
+  let callEAS = account.callEAS;
+  account.callEAS = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  await person.fetchEncryptionKeys();
+  expect(person.encryptionPublicKeys.length).toBe(0);
+  expect(errors.map(ex => ex.message)).toContain("Failed to fetch");
+  account.callEAS = callEAS;
+  await person.fetchEncryptionKeys();
+  expect(person.encryptionPublicKeys.length).toBe(1);
 });
 
 test("ResolveRecipients survives the WBXML round trip", async () => {

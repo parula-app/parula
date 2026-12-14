@@ -13,8 +13,8 @@
 </SplitterBidirectional>
 
 <script lang="ts">
-  import type { Event } from "../../logic/Calendar/Event";
-  import { CalendarRange } from "./CalendarRange";
+  import type { CalEvent } from "../../logic/Calendar/Event";
+  import { CalendarRange } from "../../frontend/Calendar/CalendarRange";
   import { eventPeek } from "./selected";
   import { selectedDate } from "../../frontend/Calendar/selected";
   import { appGlobal } from "../../logic/app";
@@ -25,7 +25,7 @@
   import type { Collection } from "svelte-collections";
 
   export let start: Date;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   export let groups: CalendarColumnGroup[];
 
   $: daysRange = new CalendarRange("dual", $selectedDate);

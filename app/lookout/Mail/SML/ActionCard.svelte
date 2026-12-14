@@ -4,7 +4,7 @@
     <vbox flex class="card-titles">
       <span class="card-title">{title}</span>
       {#if subtitle}
-        <span class="card-subtitle">{subtitle}</span>
+        <span class="card-subtitle value">{subtitle}</span>
       {/if}
     </vbox>
     <hbox class="card-actions">

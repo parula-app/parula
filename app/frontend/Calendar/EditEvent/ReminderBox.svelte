@@ -17,13 +17,13 @@
 </hbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import DurationUnit from "./DurationUnit.svelte";
   import Button from "../../Shared/Button.svelte";
   import XIcon from "lucide-svelte/icons/x";
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   let durationUnit: DurationUnit;
   let durationInUnit: number;

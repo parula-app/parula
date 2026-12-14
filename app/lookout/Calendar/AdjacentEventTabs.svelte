@@ -15,8 +15,8 @@
 {/if}
 
 <script lang="ts">
-  import type { Event } from "../../logic/Calendar/Event";
-  import type { CalendarRange } from "./CalendarRange";
+  import type { CalEvent } from "../../logic/Calendar/Event";
+  import type { CalendarRange } from "../../frontend/Calendar/CalendarRange";
   import { EventLook } from "./DisplayEvent/EventLook";
   import { selectedDate, selectedEvent, startDate } from "../../frontend/Calendar/selected";
   import PreviousIcon from "lucide-svelte/icons/chevron-left";
@@ -25,20 +25,20 @@
   import { getDateTimeLocale, t } from "../../l10n/l10n";
 
   export let range: CalendarRange;
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
   export let isRangeEmpty: boolean;
   export let startOffset = 0;
 
   $: previousEvent = isRangeEmpty ? $events.contents.findLast(event => event.endTime <= range.start) ?? null : null;
   $: nextEvent = isRangeEmpty ? $events.contents.find(event => event.startTime >= range.end) ?? null : null;
 
-  function goTo(event: Event) {
+  function goTo(event: CalEvent) {
     $startDate = event.startTime;
     $selectedDate = event.startTime;
     $selectedEvent = event;
   }
 
-  function tooltip(event: Event): string {
+  function tooltip(event: CalEvent): string {
     let date = event.startTime.toLocaleDateString(getDateTimeLocale(), { dateStyle: "full" });
     return date + "\n" + new EventLook(event).tooltip(getDateTimeLocale());
   }

@@ -1,14 +1,14 @@
 <MessageBubble {message} {previousMessage}>
   <svelte:fragment slot="above-center">
     <hbox flex />
-    <hbox class="recipients">
+    <hbox class="recipients value">
       {$t`to:`}
       {recipientsLine}
     </hbox>
   </svelte:fragment>
   <svelte:fragment slot="inner-top">
     {#if !(previousMessage instanceof EMail && message.subject == previousMessage.subject)}
-      <h2 class="subject font-small">
+      <h2 class="subject value font-small">
         {$message.subject}
       </h2>
     {/if}
@@ -16,7 +16,7 @@
       {#await message.loadBody()}
         <!---->
       {:catch ex}
-        {ex.message ?? ex + ""}
+        <value>{ex.message ?? ex + ""}</value>
       {/await}
     {/if}
   </svelte:fragment>

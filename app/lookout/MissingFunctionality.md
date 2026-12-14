@@ -42,7 +42,7 @@ Folder pane, message list, reading pane, and the Home, Send / Receive, Folder, V
 | Low importance | Message list; reading pane; composer | A three-state importance in `EMail` (today the boolean `isImportant`) |
 | Follow-up flags with dates (Today, Tomorrow, This Week, Next Week, Custom), reminders, Mark Complete, the "Follow up" InfoBar | Home tab > Follow Up; flag on hover | Flag start, due and completed dates and reminders in `EMail`. Lookout's Follow Up menu offers No Date and Clear Flag (`markStarred`). |
 | Pin, Snooze | Hover actions (new Outlook) | A pinned state and a snooze time per message |
-| Block Sender, Never Block Sender / Domain, Safe Senders, always download pictures from a sender, Report Phishing | Home tab > Junk; Report; Pictures InfoBar | Blocked and safe sender lists, ideally synced with the server; a reporting service. Lookout's Junk menu offers Mark as Junk / Not Junk, and "Download pictures" for the shown message. |
+| Block Sender, Never Block Sender / Domain, Safe Senders, always download pictures from a sender, Report Phishing | Home tab > Junk; Report; Pictures InfoBar | Blocked and safe sender lists, ideally synced with the server; a reporting service. Lookout offers a button that toggles between Mark as Junk and Not Junk, and "Download pictures" for the shown message. |
 | Quick Steps, Sweep | Home tab | Stored action macros; bulk actions by sender |
 | Rename categories, category shortcut keys, Quick Click | Categorize > All Categories | Renaming tags, which the servers store by name; a shortcut key per tag. Lookout's Color Categories dialog adds, deletes and recolors categories. |
 | "You replied to this message on *date*", and a click on it opens the reply | Reading pane InfoBar | Finding the user's reply to a message: `EMail.findMyReply()` and `SearchEMail.inReplyTo`, PR #1497. Lookout's code for it is commented out until #1497 is in master. Until then, Lookout shows "You replied to this message." without a date, from `isReplied`. |
@@ -55,7 +55,7 @@ Folder pane, message list, reading pane, and the Home, Send / Receive, Folder, V
 | "Mark item as read when selection changes", single-key reading with the space bar | View > Reading Pane > Options | A "mark when leaving" mode for `mail.read.after`. Space bar paging is *UI only*. |
 | Forward several messages as attachments at once | Home tab > Respond > More | `forwardAsAttachment()` for a list of messages |
 | Reply with Meeting | Home tab > Respond | Creating an event from a message |
-| Drag a message to the desktop, or onto Calendar or People in the navigation rail | Message list | `.eml` drag-out from Electron; creating an `Event` or `Person` from an `EMail` |
+| Drag a message to the desktop, or onto Calendar or People in the navigation rail | Message list | `.eml` drag-out from Electron; creating an `CalEvent` or `Person` from an `EMail` |
 | "Click here to view it in a web browser" | Reading pane InfoBar | Writing the HTML to a temporary file and opening the system browser |
 | Save As `.msg` / `.txt` / `.html`; Sensitivity and the delivery options in Message Properties | File > Save As; File > Info > Properties | Exporters; sensitivity and delivery properties in `EMail`. Lookout saves `.eml`, and its Properties dialog shows the Internet headers and sets the importance. |
 | Find Related > Messages from Sender, also for unknown senders and for "from" only | Message context menu | A free-text sender criterion in `SearchEMail`. `includesPerson` needs a `Person` and also matches recipients. |
@@ -83,7 +83,7 @@ New message, reply and forward, with the Message, Insert, Options and Format Tex
 | Direct Replies To, Save Sent Item To | Options tab > More Options | A per-message `replyTo` and sent folder in `send()` |
 | Sensitivity (Private, Confidential), Do Not Forward, sensitivity labels | Options tab; Message tab | A sensitivity header; rights management |
 | HTML / Plain Text / Rich Text per message | Format Text tab > Format | A per-message override of the `mail.send.format` setting in `CreateMIME` and the protocol senders; RTF / TNEF for Rich Text |
-| Several named signatures per account (New, Rename, Delete), "Choose default signature" for new messages and for replies / forwards, the own signature visible in the editor, Personal Stationery | Signature menu > Signatures… | Named signatures per `MailIdentity` with defaults for new mail and replies, inserted when composing. Today each identity has one `signatureHTML`, appended when sending. Lookout's Signature menu lists one signature per identity and inserts the others; Signatures… edits them. |
+| Signature names, "Choose default signature" for replies / forwards apart from new messages, Personal Stationery | Signature menu > Signatures… | Names for the signatures of a `MailIdentity`, and a separate default for replies. Today each identity has a default `signatureHTML` and more `altSignatures`. The Signature menu lists them by their text and swaps the picked one in; Signatures… opens the Identities page of the account settings. |
 | Font family, color, highlight, alignment, paragraph indent, line spacing | Message tab > Basic Text; Format Text tab | Editor extensions (`@tiptap/extension-text-style` is installed), and a sanitizer that keeps these styles |
 | Tables, online pictures, shapes, icons, screenshots, Quick Parts, equations | Insert tab | Editor features. Lookout offers Attach File, Pictures, Link, Date & Time, Symbol, Horizontal Line and Emoji. |
 | Attach Item: a message, a business card, a calendar | Insert tab > Include | Attaching an `EMail` as `.eml`, a `Person` as vCard, a calendar range as iCalendar |
@@ -113,12 +113,11 @@ Rules and Alerts and Create Rule. All Mustang rules are client rules that run wh
 
 ## Automatic Replies (Out of Office)
 
-Not built: Mustang has no automatic-reply logic for any protocol.
-
 | Outlook feature | Where in Outlook | What the logic would need |
 |---|---|---|
-| Automatic replies on / off, messages for inside and outside the organization, time range, "My contacts only" | File > Info > Automatic Replies | Server auto-reply settings per protocol: EWS `GetUserOofSettings` / `SetUserOofSettings`, Graph `automaticRepliesSetting`, JMAP `VacationResponse`, ManageSieve `vacation` for IMAP |
-| "Automatic replies are being sent for this account" InfoBar with Turn Off | Below the ribbon | Reading the state above at start and periodically |
+| Automatic replies for IMAP accounts | File > Info > Automatic Replies | ManageSieve `vacation`, as an `AutoResponder` subclass |
+| Font, size, color, underline and indent for the messages | Automatic Replies dialog | More buttons in the editor toolbar, which has bold, italic, strike-through, lists, headings and links. Underline works with Ctrl+U. |
+| Updating the bar while the app runs | Below the ribbon | A periodic `autoResponder.load()`. Lookout reads the state when you go to the account. |
 | Automatic Reply Rules | Automatic Replies > Rules | Exchange OOF rules |
 | Block my calendar, decline new invitations, cancel my meetings during the period | Automatic replies (new Outlook) | Calendar integration of the above |
 | Auto reply for IMAP and POP accounts without server support | Rules Wizard: "reply using a specific template" | A reply action in rules |
@@ -129,9 +128,8 @@ Date navigator, calendar list, Day / Work Week / Week / Month and split view.
 
 | Outlook feature | Where in Outlook | What the logic would need |
 |---|---|---|
-| Show As (Free, Working Elsewhere, Tentative, Busy, Out of Office), with its patterns on the event blocks | Event blocks; Appointment tab > Options; context menu | `Event.showAs`, mapped to EWS `LegacyFreeBusyStatus`, JMAP `freeBusyStatus`, iCalendar `TRANSP` / `X-MICROSOFT-CDO-BUSYSTATUS`. Lookout shows own events as Busy, and invitations by their response. |
-| Private appointments (lock icon) | Event blocks; Appointment tab > Tags | `Event.isPrivate` (EWS `Sensitivity`, iCalendar `CLASS`, JSCalendar `privacy`) |
-| Categories with colors on events | Event blocks; Categorize; Appointment tab > Tags | `Event.categories` and category colors per account. Only JMAP has `Event.color`, which Lookout uses like `frontend/`. |
+| Show As (Free, Working Elsewhere, Tentative, Busy, Out of Office), with its patterns on the event blocks | Event blocks; Appointment tab > Options; context menu | `CalEvent.showAs`, mapped to EWS `LegacyFreeBusyStatus`, JMAP `freeBusyStatus`, iCalendar `TRANSP` / `X-MICROSOFT-CDO-BUSYSTATUS`. Lookout shows own events as Busy, and invitations by their response. |
+| Private appointments (lock icon) | Event blocks; Appointment tab > Tags | `CalEvent.isPrivate` (EWS `Sensitivity`, iCalendar `CLASS`, JSCalendar `privacy`) |
 | First day of the week, first week of the year | File > Options > Calendar > Work time | A week start setting. `logic/util/date.ts getWeekStart()` always starts the week on Monday. |
 | Work hours: off-work time shaded per calendar (also in the Schedule View and for shared calendars), the Work Week view with the work days, scrolling to the work start, new events at the work start; editing the work hours per weekday | Calendar views; File > Options > Calendar > Work time | Work hours per calendar, read from and saved on the server: PR #1495. Lookout's code for it is commented out until #1495 is in master; `Calendar/WorkingHours.ts`, `Settings/Calendar/WorkHours.svelte` and `test/Calendar/WorkingHours.test.ts` come back from the branch history (fe7fd83f8). Until then, Lookout shades no off-work time, the Work Week is Monday to Friday, and new events and the scroll position start at 8:00. |
 | Changing the calendar's own time zone; Swap Time Zones | File > Options > Calendar > Time zones | A display time zone other than the system's. `logic/` and Lookout compute days, all-day events and times in the time zone of the operating system (JS `Date`), as Outlook does with the Windows time zone. Lookout shows that zone in Options and adds the second and third time zone as rulers. |
@@ -141,7 +139,7 @@ Date navigator, calendar list, Day / Work Week / Week / Month and split view.
 | Calendar description, Home Page and AutoArchive tabs of Calendar Properties | Calendar context menu > Properties | A description on `Calendar`; archiving |
 | Delegates, meetings "on behalf of" | Share Calendar > Delegate | Delegate APIs (EWS `AddDelegate`) and organizer handling for delegated calendars |
 | Read-only shared calendars and their permission level | Folder pane; Calendar Permissions | `myRights` / read-only state on `Calendar` (EWS `EffectiveRights`, JMAP `myRights`, CalDAV privileges). Lookout allows edits, and the server refuses them. |
-| Move an event to another calendar; copy an event (Ctrl+drag, Copy to My Calendar) | Dragging between calendars; context menu; Appointment tab > Actions | `Event.moveToCalendar()` exists, but `frontend/` disabled it because of bugs (#1277), so Lookout drags only within a calendar. Copy semantics for events (new UID, organizer). |
+| Move an event to another calendar; copy an event (Ctrl+drag, Copy to My Calendar) | Dragging between calendars; context menu; Appointment tab > Actions | `CalEvent.moveToCalendar()` exists, but `frontend/` disabled it because of bugs (#1277), so Lookout drags only within a calendar. Copy semantics for events (new UID, organizer). |
 | Reminders window with Snooze, Dismiss, Dismiss All | Reminders window | Reminder state per occurrence (dismissed, snoozed until), synced (EWS `ReminderNextTime`) |
 | Print (Daily, Weekly, Monthly, Tri-fold) | File > Print | Print layouts and printing in the desktop app. File > Save Calendar (as `.ics`) is built. |
 | Holidays | File > Options > Calendar > Add Holidays | Holiday calendars per country |
@@ -154,7 +152,7 @@ Appointment and meeting form, recurrence, Scheduling Assistant and Tracking.
 
 | Outlook feature | Where in Outlook | What the logic would need |
 |---|---|---|
-| High / Low Importance of events (Show As, Private and Categorize: see Calendar views) | Appointment tab > Tags | `Event.importance` (EWS `Importance`, iCalendar `PRIORITY`) |
+| High / Low Importance of events (Show As and Private: see Calendar views) | Appointment tab > Tags | `CalEvent.importance` (EWS `Importance`, iCalendar `PRIORITY`) |
 | Optional attendees and resources (rooms) | Optional field; Scheduling Assistant | `Participant.role` mapped to EWS `OptionalAttendees` / `Resources`, iCalendar `ROLE` / `CUTYPE`, JSCalendar `roles` / `kind`. Lookout has one Required field. |
 | Room Finder, Add Rooms, location suggestions | Location; Scheduling Assistant | A room list API (EWS `GetRoomLists` / `GetRooms`) |
 | AutoPick, suggested times | Scheduling Assistant | Availability suggestions (EWS `GetUserAvailability` with suggestions) |
@@ -162,18 +160,18 @@ Appointment and meeting form, recurrence, Scheduling Assistant and Tracking.
 | Free/busy for CalDAV and JMAP calendars | Scheduling Assistant | `arePersonsFree()` for CalDAV (free-busy query) and JMAP (`Principal/getAvailability`). Lookout hides the Scheduling Assistant for these calendars. |
 | Cancel Invitation (turn an unsent meeting back into an appointment) | Meeting tab > Attendees | Removing the organizer and the attendees from an event |
 | Response Options: Request Responses, Allow New Time Proposals, Allow Forwarding, Hide Attendee List | Meeting tab > Response Options | Event properties (EWS `IsResponseRequested`, `AllowNewTimeProposal`; iCalendar `RSVP`) |
-| Save a meeting without sending; the "Send update?" choices after moving or editing a meeting: send, don't send, send only to added or removed attendees | Save; dialog after moving or editing a meeting | A send parameter on `Event.save()` / `OutgoingInvitation.sendInvitations()`. The logic always sends, so Lookout only asks whether to move the meeting and send the update. |
-| A note to the attendees with a cancellation | Cancel Meeting | A message parameter on `Event.deleteIt()` / `sendCancellations()` |
+| Save a meeting without sending; the "Send update?" choices after moving or editing a meeting: send, don't send, send only to added or removed attendees | Save; dialog after moving or editing a meeting | A send parameter on `CalEvent.save()` / `OutgoingInvitation.sendInvitations()`. The logic always sends, so Lookout only asks whether to move the meeting and send the update. |
+| A note to the attendees with a cancellation | Cancel Meeting | A message parameter on `CalEvent.deleteIt()` / `sendCancellations()` |
 | From ▾ (organizer identity) | Meeting form, above Title | Choosing the identity for `OutgoingInvitation.createOrganizer()`, which always uses the calendar's `inviteAs` identity |
 | Meeting Options (online meeting settings) | Online Meeting group | Settings of the meeting on the meeting server, `MeetAccount` has only `createMeetingURL()` |
 | Propose New Time, Accept Proposal | Respond menu | iTIP `COUNTER` / `DECLINECOUNTER`, EWS proposed times |
-| Time zone per event, separate start and end time zones | Appointment tab > Time Zones | A time zone picker (commented out in `frontend/`) and `Event.endTimezone`. Lookout shows the event's time zone when it differs from the local one. |
-| Moving the entire series from an occurrence, for a series in another time zone | Open an occurrence > Entire series | Moving a series by as much as the user moved an occurrence, in the time zone of the series: `Event.copyEditableFieldsFromOccurrence()`, PR #1588. Until it is in master, Lookout moves the series with its own `EventEditFlow.applyOccurrenceToSeries()` by the same days and minutes in the local time zone; then it switches to the logic method. |
+| Time zone per event, separate start and end time zones | Appointment tab > Time Zones | A time zone picker (commented out in `frontend/`) and `CalEvent.endTimezone`. Lookout shows the event's time zone when it differs from the local one. |
+| Moving the entire series from an occurrence, for a series in another time zone | Open an occurrence > Entire series | Moving a series by as much as the user moved an occurrence, in the time zone of the series: `CalEvent.copyEditableFieldsFromOccurrence()`, PR #1588. Until it is in master, Lookout moves the series with its own `EventEditFlow.applyOccurrenceToSeries()` by the same days and minutes in the local time zone; then it switches to the logic method. |
 | Default reminders (15 minutes, 18 hours for all-day events) | File > Options > Calendar | A calendar setting |
 | Save an appointment without a title ("(No subject)") | Save & Close | `hasMinimalProps()` requires a title |
 | Forward as iCalendar | Forward menu | Only `forwardEventByMail()` exists, which is what Forward does |
 | Tables in the event description | Insert tab | Editor features (as in the composer). |
-| Pictures in the event description | Event form > Insert > Pictures | Inline images (`cid:`) for events: `Event` drops inline attachments, and nothing turns the editor's `data:` images into attachments on save, as `EMail` does. The event form shares the composer's Insert, Format Text and Review tabs without Pictures. |
+| Pictures in the event description | Event form > Insert > Pictures | Inline images (`cid:`) for events: `CalEvent` drops inline attachments, and nothing turns the editor's `data:` images into attachments on save, as `EMail` does. The event form shares the composer's Insert, Format Text and Review tabs without Pictures. |
 
 ## People
 
@@ -181,7 +179,7 @@ Address books, contact list, contact card, contact and contact group forms.
 
 | Outlook feature | Where in Outlook | What the logic would need |
 |---|---|---|
-| "Save changes?" when closing a contact form, discarding changes | Contact form | An edit copy for `Person` and `Group`, like `Event.startEditing()` / `finishEditing()`. The form edits the live object (as in `frontend/`), so Lookout has no Cancel button. |
+| "Save changes?" when closing a contact form, discarding changes | Contact form | An edit copy for `Person` and `Group`, like `CalEvent.startEditing()` / `finishEditing()`. The form edits the live object (as in `frontend/`), so Lookout has no Cancel button. |
 | Middle name, title, suffix, nickname, File As; sorting by last name | Contact form > Full Name; list order | These fields on `Person` with vCard, JSContact and EWS mapping, and a File As rule. Lookout sorts by the display name. |
 | Birthday, anniversary, spouse, assistant, manager | Contact form > Details | Date and relation fields on `Person`; birthdays could then show in the calendar |
 | Categories, Follow Up and Private flags on contacts | Home tab > Tags | `Person.tags` like `EMail.tags`, and flag fields, with server mapping (EWS `Categories`, vCard `CATEGORIES`) |

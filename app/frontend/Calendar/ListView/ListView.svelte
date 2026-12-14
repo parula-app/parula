@@ -6,12 +6,12 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import ListViewLine from "./ListViewLine.svelte";
   import FastList from "../../Shared/FastList.svelte";
   import type { Collection } from "svelte-collections";
 
-  export let events: Collection<Event>;
+  export let events: Collection<CalEvent>;
 </script>
 
 <style>

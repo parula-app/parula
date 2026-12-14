@@ -1,5 +1,5 @@
 import type { Calendar, CalendarStorage } from "../Calendar";
-import type { Event } from "../Event";
+import type { CalEvent } from "../Event";
 import type { Attachment } from "../../Abstract/Attachment";
 import { ArrayColl, type Collection } from "svelte-collections";
 
@@ -8,9 +8,9 @@ export class DummyCalendarStorage implements CalendarStorage {
   }
   async saveCalendar(calendar: Calendar): Promise<void> {
   }
-  async saveEvent(event: Event): Promise<void> {
+  async saveEvent(event: CalEvent): Promise<void> {
   }
-  async deleteEvent(event: Event): Promise<void> {
+  async deleteEvent(event: CalEvent): Promise<void> {
   }
   static async readCalendars(): Promise<Collection<Calendar>> {
     return new ArrayColl<Calendar>();

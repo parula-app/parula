@@ -20,9 +20,9 @@
         <hbox class="person" role="listitem">
           <PersonCircle name={person.name || person.emailAddress} colorKey={person.emailAddress} size={32} />
           <vbox flex class="person-text">
-            <span class="person-name">{person.name || person.emailAddress}</span>
+            <span class="person-name value">{person.name || person.emailAddress}</span>
             {#if person.name}
-              <span class="person-address">{person.emailAddress}</span>
+              <span class="person-address value">{person.emailAddress}</span>
             {/if}
           </vbox>
           <button type="button" class="remove" title={$t`Remove`} aria-label={$t`Remove ${person.name || person.emailAddress}`}

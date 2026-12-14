@@ -8,6 +8,7 @@ import { selectedWorkspace } from "../../../frontend/MainWindow/Selected";
 import { globalSearchTerm } from "../../../frontend/AppsBar/selectedApp";
 import ContactsAppD from "../../../frontend/Contacts/ContactsAppD.svelte";
 import { flushSync, mount, unmount } from "svelte";
+import { get } from "svelte/store";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 
 beforeAll(() => {
@@ -83,4 +84,74 @@ test("Shows the actions for multiple persons only when the user selected several
   flushSync();
 
   expect(target.querySelector(".selection-toolbar")).not.toBeNull();
+});
+
+function clickNewContact(target: HTMLElement) {
+  target.querySelector<HTMLElement>(`button[title="New contact"]`).click();
+  flushSync();
+}
+
+test("Drops the new contact when the user goes to another app without entering anything", () => {
+  newTestPersons(["Anna", "Berta"]);
+  let target = mountContactsApp();
+  clickNewContact(target);
+  expect(target.querySelector(".new-person")).not.toBeNull();
+
+  // The user goes to another app and comes back
+  target = mountContactsApp();
+
+  expect(target.querySelector(".new-person")).toBeNull();
+  expect(get(newPerson)).toBeNull();
+  expect(get(selectedPerson)).toBeNull();
+});
+
+test("Keeps the new contact for editing when the user goes to another app after entering something", () => {
+  newTestPersons(["Anna", "Berta"]);
+  let target = mountContactsApp();
+  clickNewContact(target);
+  let nameInput = target.querySelector<HTMLInputElement>(`input[placeholder="First name Last name"]`);
+  nameInput.value = "Dora Klein";
+  nameInput.dispatchEvent(new Event("input"));
+  flushSync();
+
+  target = mountContactsApp();
+
+  expect(target.querySelector(".new-person").textContent).toContain("Dora Klein");
+  nameInput = target.querySelector<HTMLInputElement>(`input[placeholder="First name Last name"]`);
+  expect(nameInput?.value).toBe("Dora Klein");
+});
+
+test("Shows the new contact again when the user clicks on it", () => {
+  newTestPersons(["Anna", "Berta"]);
+  let target = mountContactsApp();
+  clickNewContact(target);
+  let anna = [...target.querySelectorAll<HTMLElement>(".row")]
+    .find(row => row.textContent.includes("Anna"));
+  anna.click();
+  flushSync();
+  expect(get(selectedPerson)).not.toBe(get(newPerson));
+
+  target.querySelector<HTMLElement>(".new-person .person").click();
+  flushSync();
+
+  expect(get(selectedPerson)).toBe(get(newPerson));
+  expect(target.querySelector(`input[placeholder="First name Last name"]`)).not.toBeNull();
+});
+
+test("Closes the new contact without saving it", () => {
+  let persons = newTestPersons(["Anna", "Berta"]);
+  let target = mountContactsApp();
+  clickNewContact(target);
+  let nameInput = target.querySelector<HTMLInputElement>(`input[placeholder="First name Last name"]`);
+  nameInput.value = "Dora Klein";
+  nameInput.dispatchEvent(new Event("input"));
+  flushSync();
+
+  target.querySelector<HTMLElement>(`.new-person button[title="Cancel"]`).click();
+  flushSync();
+
+  expect(target.querySelector(".new-person")).toBeNull();
+  expect(get(newPerson)).toBeNull();
+  expect(get(selectedPerson)).toBeNull();
+  expect(persons[0].addressbook.persons.contents.map(person => person.name)).not.toContain("Dora Klein");
 });

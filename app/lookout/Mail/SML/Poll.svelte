@@ -1,12 +1,12 @@
 <vbox class="poll" role="radiogroup" aria-label={poll.name || $t`Poll`}>
   {#if poll.name}
-    <span class="question">{poll.name}</span>
+    <span class="question value">{poll.name}</span>
   {/if}
   {#each options as option}
     <vbox class="option">
       <Radio bind:group={myReaction.object} value={option} name={groupName} label={option.name || $t`(no text)`} />
       {#if option.description}
-        <span class="description">{option.description}</span>
+        <span class="description value">{option.description}</span>
       {/if}
     </vbox>
   {:else}

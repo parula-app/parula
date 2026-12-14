@@ -2,7 +2,7 @@ import { ExchangeGAL } from "./ExchangeGAL";
 import { EWSPerson } from "./EWSPerson";
 import type { EWSAccount } from "../../Mail/EWS/EWSAccount";
 import type { PublicKey } from "../../Mail/Encryption/PublicKey";
-import { readDirectoryCertificates } from "../../Mail/Encryption/SMIME/SMIMEDirectory";
+import { SMIMEDirectory } from "../../Mail/Encryption/SMIME/SMIMEDirectory";
 import { ensureArray, NotReached } from "../../util/util";
 import { ArrayColl, type Collection } from "svelte-collections";
 
@@ -66,12 +66,13 @@ export class EWSGAL extends ExchangeGAL {
         candidate.Mailbox?.EmailAddress?.toLowerCase() == emailAddress.toLowerCase());
       // `UserSMIMECertificate` and `MSExchangeCertificate` are the AD
       // attributes `userSMIMECertificate` and `userCertificate`, resp.
-      return await readDirectoryCertificates(
+      return await new SMIMEDirectory(this.account.url).readDirectoryCertificates(emailAddress,
         ensureArray(resolution?.Contact?.UserSMIMECertificate?.Base64Binary),
         ensureArray(resolution?.Contact?.MSExchangeCertificate?.Base64Binary),
         this.errorCallback);
     } catch (ex) {
       if (ex.type != "ErrorNameResolutionNoResults") { // this error is expected
+        this.encryptionKeyLookups.delete(emailAddress); // ask again next time, e.g. once the VPN is up
         this.errorCallback(ex);
       }
       return new ArrayColl<PublicKey>();

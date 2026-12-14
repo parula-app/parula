@@ -10,7 +10,7 @@
     <div class="fields">
       {#each addressCardFields(person) as field}
         <span class="label">{field.label}</span>
-        <span class="value">{field.value}</span>
+        <span class="field-value">{field.value}</span>
       {/each}
     </div>
   {:else}
@@ -63,7 +63,7 @@
   .label {
     color: var(--lo-fg-secondary);
   }
-  .value {
+  .field-value {
     white-space: pre-line;
     overflow-wrap: anywhere;
   }

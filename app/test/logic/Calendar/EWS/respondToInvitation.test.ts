@@ -3,7 +3,7 @@ import "../../../../logic/app";
 import { EWSAccount } from "../../../../logic/Mail/EWS/EWSAccount";
 import type { EWSEMail } from "../../../../logic/Mail/EWS/EWSEMail";
 import { EWSCalendar } from "../../../../logic/Calendar/EWS/EWSCalendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { InvitationEvent } from "../../../../logic/Calendar/Invitation/InvitationEvent";
 import { InvitationMessage, InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { Participant } from "../../../../logic/Calendar/Participant";
@@ -27,7 +27,7 @@ function setup() {
   return { account, calendar, createItems };
 }
 
-function addParticipants(event: Event) {
+function addParticipants(event: CalEvent) {
   event.participants.add(new Participant(kOrganizer, "Organizer", InvitationResponse.Organizer));
   event.participants.add(new Participant(kMe, "Me", InvitationResponse.NoResponseReceived));
   event.myParticipation = InvitationResponse.NoResponseReceived;

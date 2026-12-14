@@ -145,6 +145,46 @@ block
       icon={ImageIcon}
       iconOnly
       />
+    <ButtonMenu bind:isMenuOpen={isTableMenuOpen} placement="bottom-start">
+      <Button
+        slot="control"
+        label={$t`Table`}
+        onClick={() => isTableMenuOpen = !isTableMenuOpen}
+        selected={editor.isActive('table')}
+        icon={TableIcon}
+        iconOnly
+        />
+      {#if editor.isActive('table')}
+        <MenuItem
+          label={$t`Add row`}
+          onClick={() => editor.chain().focus().addRowAfter().run()}
+          icon={AddRowIcon}
+          />
+        <MenuItem
+          label={$t`Delete row`}
+          onClick={() => editor.chain().focus().deleteRow().run()}
+          disabled={!editor.can().deleteRow()}
+          icon={DeleteIcon}
+          />
+        <MenuItem
+          label={$t`Add column`}
+          onClick={() => editor.chain().focus().addColumnAfter().run()}
+          icon={AddColumnIcon}
+          />
+        <MenuItem
+          label={$t`Delete column`}
+          onClick={() => editor.chain().focus().deleteColumn().run()}
+          disabled={!editor.can().deleteColumn()}
+          icon={DeleteIcon}
+          />
+      {:else}
+        <MenuItem
+          label={$t`Add table`}
+          onClick={() => editor.chain().focus().insertTable().run()}
+          icon={TableIcon}
+          />
+      {/if}
+    </ButtonMenu>
     <Button
       label={$t`Clear formatting`}
       onClick={() => editor.chain().focus().clearNodes().unsetAllMarks().run()}
@@ -218,6 +258,8 @@ block
 <script lang="ts">
   import Toolbar from '../../Shared/Toolbar/Toolbar.svelte';
   import Button from '../../Shared/Button.svelte';
+  import ButtonMenu from '../../Shared/Menu/ButtonMenu.svelte';
+  import MenuItem from '../../Shared/Menu/MenuItem.svelte';
   import ItalicIcon from "lucide-svelte/icons/italic";
   import CodeWordIcon from "lucide-svelte/icons/code";
   import CodeBlockIcon from "lucide-svelte/icons/code-xml";
@@ -226,6 +268,10 @@ block
   import LinkIcon from "lucide-svelte/icons/link";
   import LinkRemoveIcon from "lucide-svelte/icons/unlink";
   import ImageIcon from "lucide-svelte/icons/image-plus";
+  import TableIcon from "lucide-svelte/icons/table";
+  import AddRowIcon from "lucide-svelte/icons/between-horizontal-end";
+  import AddColumnIcon from "lucide-svelte/icons/between-vertical-end";
+  import DeleteIcon from "lucide-svelte/icons/trash-2";
   import OKIcon from "lucide-svelte/icons/check";
   import ListBulletedIcon from "lucide-svelte/icons/list";
   import ListNumberedIcon from "lucide-svelte/icons/list-ordered";
@@ -248,6 +294,8 @@ block
     editor.chain().focus().setLink({ href: linkTargetURL }).run();
     isEditingLink = false;
   }
+
+  let isTableMenuOpen = false;
 
   let isEditingImage = false;
   let imageURL: string = null;

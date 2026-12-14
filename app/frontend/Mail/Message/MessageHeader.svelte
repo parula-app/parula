@@ -1,9 +1,10 @@
-<vbox class="message-header"
+<vbox class="message-header window-drag"
   class:outgoing={$message.outgoing}
   on:swipeleft={onPreviousMessage}
   on:swiperight={onNextMessage}
   >
   <hbox>
+    <SecondaryWindowButtons />
     {#if $message.contact instanceof Person && $message.contact.picture}
       <PersonPicture person={$message.contact} />
     {/if}
@@ -38,6 +39,7 @@
             </TagSelector>
           </hbox>
         {/if}
+        <LinkedTopics target={message} />
       </hbox>
     </vbox>
   </hbox>
@@ -99,8 +101,10 @@
   import RecipientsList from "./RecipientsList.svelte";
   import Recipient from "./Recipient.svelte";
   import PersonPicture from "../../Contacts/Person/PersonPicture.svelte";
+  import SecondaryWindowButtons from "../../MainWindow/SecondaryWindowButtons.svelte";
   import DisplayModeSwitcher from "./DisplayModeSwitcher.svelte";
   import TagSelector from "../../Shared/Tag/TagSelector.svelte";
+  import LinkedTopics from "../../Topic/Picker/LinkedTopics.svelte";
   import EncryptionButtons from "./EncryptionButtons.svelte";
   import EncryptionDetails from "./EncryptionDetails.svelte";
   import ErrorMessageInline from "../../Shared/ErrorMessageInline.svelte";
@@ -176,6 +180,10 @@
     padding: 12px 20px 2px 20px;
     box-shadow: 0px -1px 5px 0px rgba(0, 0, 0, 8%);
     z-index: 1;
+  }
+  .message-header :global(.avatar) {
+    margin-inline-end: 10px;
+    margin-block-end: 6px;
   }
   .top-right {
     align-items: end;

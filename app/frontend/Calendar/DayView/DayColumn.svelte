@@ -14,28 +14,38 @@
     </EventContainer>
   {/each}
   <CurrentTimeMarker {day} {startHour} {endHour} />
+  <HiddenEventsBadges above={hiddenAbove.map(item => item.event)} below={hiddenBelow.map(item => item.event)}
+    on:scrollup={() => dispatch("scrolltorow", hiddenAbove[0].startRow)}
+    on:scrolldown={() => dispatch("scrolltorow", hiddenBelow.at(-1).startRow)} />
 </grid>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { layoutTimeColumn, kRowsPerHour, type EventInTimeColumn } from "./DayColumn";
   import HourSlot from "./HourSlot.svelte";
   import EventContainer from "./EventContainer.svelte";
   import EventContent from "./EventContent.svelte";
   import CurrentTimeMarker from "../CurrentTimeMarker.svelte";
+  import HiddenEventsBadges from "./HiddenEventsBadges.svelte";
   import { ArrayColl, type Collection } from "svelte-collections";
   import { derived } from "svelte/store";
+  import { createEventDispatcher } from "svelte";
 
   export let day: Date;
   export let column: number;
-  export let events: Collection<Event>;
-  export let overlayEvents: Collection<Event> | null = null;
+  export let events: Collection<CalEvent>;
+  export let overlayEvents: Collection<CalEvent> | null = null;
   export let startHour = 0;
   export let endHour = 24;
+  /** The rows that are scrolled into view */
+  export let visibleFromRow = 0;
+  export let visibleToRow = (endHour - startHour) * kRowsPerHour;
+
+  const dispatch = createEventDispatcher<{ scrolltorow: number }>();
 
   let hourStarts: Date[] = [];
-  let dayEvents: Collection<Event>;
-  let dayOverlayEvents: Collection<Event>;
+  let dayEvents: Collection<CalEvent>;
+  let dayOverlayEvents: Collection<CalEvent>;
   $: day, startHour, endHour, events, overlayEvents, setDay();
   function setDay() {
     hourStarts = [];
@@ -47,14 +57,18 @@
     let dayStart = hourStarts[0];
     let dayEnd = new Date(day);
     dayEnd.setHours(endHour, 0, 0, 0);
-    let isInDay = (ev: Event) => ev.startTime < dayEnd && ev.endTime > dayStart && !ev.allDay;
+    let isInDay = (ev: CalEvent) => ev.startTime < dayEnd && ev.endTime > dayStart && !ev.allDay;
     dayEvents = events.filterObservable(isInDay);
-    dayOverlayEvents = overlayEvents?.filterObservable(isInDay) ?? new ArrayColl<Event>();
+    dayOverlayEvents = overlayEvents?.filterObservable(isInDay) ?? new ArrayColl<CalEvent>();
   }
 
   $: layout = derived(
     [...$dayEvents.contents, ...$dayOverlayEvents.contents],
     eventsInDay => layoutTimeColumn(eventsInDay, day, startHour, endHour));
+
+  // Sorted by start, like the layout
+  $: hiddenAbove = $layout.filter(item => item.endRow <= visibleFromRow);
+  $: hiddenBelow = $layout.filter(item => item.startRow >= visibleToRow);
 
   function isEmpty(layout: EventInTimeColumn[], row: number): boolean {
     return !layout.some(item => item.startRow < row + kRowsPerHour && item.endRow > row);

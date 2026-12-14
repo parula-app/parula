@@ -9,7 +9,7 @@
         onClick={() => select(time)} />
     </DisplayList>
   {:else if state == TSMLBookMeState.UserConfirm}
-    <vbox class="summary">
+    <vbox class="summary value">
       <span class="summary-label">{$t`Request meeting`}</span>
       <span class="summary-time">{pollDayLabel(time)}</span>
       <span class="summary-time">{timeOfDayLabel(time)} – {timeOfDayLabel(pollOptionEnd(time, bookMe.duration))}</span>
@@ -30,7 +30,7 @@
           <SendIcon size={16} />
         {/if}
       </span>
-      <vbox>
+      <vbox class="value">
         <span class="booked-label">
           {state == TSMLBookMeState.BothConfirmed ? $t`Confirmed meeting` : $t`Requested meeting`}
         </span>

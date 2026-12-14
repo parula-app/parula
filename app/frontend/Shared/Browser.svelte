@@ -1,7 +1,7 @@
 {#if withURLbar}
   <hbox class="toolbar">
     <slot name="urlbar-left" />
-    <hbox class="urlbar" flex>
+    <hbox class="urlbar value" flex>
       {getDomain(currentURL)}
     </hbox>
     <hbox class="buttons right">
@@ -39,6 +39,8 @@
 
   /**
    * Displays untrusted HTML in a sandboxed iframe which does not allow any JavaScript.
+   * Desktop: Which permissions the page gets, e.g. for the camera or the location,
+   * decides `restrictPermissions()` in `desktop/src/main/index.ts`.
    */
 
   /** The start webpage to show. */

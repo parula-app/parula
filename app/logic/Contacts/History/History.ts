@@ -3,7 +3,7 @@ import { Message } from "../../Abstract/Message";
 import type { EMail } from "../../Mail/EMail";
 import type { ChatMessage } from "../../Chat/ChatMessage";
 import { VideoConfMeeting } from "../../Meet/VideoConfMeeting";
-import { Event, RecurrenceCase } from "../../Calendar/Event";
+import { CalEvent, RecurrenceCase } from "../../Calendar/Event";
 import { File } from "../../Files/File";
 import { newSearchEMail } from "../../Mail/Store/setStorage";
 import { newSearchChat } from "../../Chat/AccountsList/ChatAccounts";
@@ -11,7 +11,7 @@ import { ArrayColl, Collection, mergeColls } from "svelte-collections";
 import { showError } from "../../util/error";
 import { appGlobal } from "../../app";
 
-export type LogEntry = Message | File | Event | VideoConfMeeting; // & { time: Date }
+export type LogEntry = Message | File | CalEvent | VideoConfMeeting; // & { time: Date }
 
 export function searchLog(person: Person, limit: number): Collection<LogEntry> {
   if (!person) {
@@ -26,7 +26,7 @@ export function searchLog(person: Person, limit: number): Collection<LogEntry> {
     let time =
       entry instanceof Message ? entry.sent :
         entry instanceof File ? entry.lastMod :
-          entry instanceof Event ? entry.startTime :
+          entry instanceof CalEvent ? entry.startTime :
             entry instanceof VideoConfMeeting ? entry.started ?? entry.event?.startTime :
               old;
     (entry as any)._history_time = time;
@@ -70,10 +70,10 @@ async function getChatMessages(person: Person, limit: number): Promise<Collectio
   return await search.startSearch(limit);
 }
 
-async function getCalendarEvents(person: Person, limit: number): Promise<Collection<Event>> {
+async function getCalendarEvents(person: Person, limit: number): Promise<Collection<CalEvent>> {
   let future1Week = new Date();
   future1Week.setDate(future1Week.getDate() + 7);
-  let events = new ArrayColl<Event>();
+  let events = new ArrayColl<CalEvent>();
   for (let event of appGlobal.calendarEvents) {
     if (event.participants.hasItems &&
         event.participants.find(puid => puid.matchesPerson(person))) {

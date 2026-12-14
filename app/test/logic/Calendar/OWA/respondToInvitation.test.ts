@@ -3,7 +3,7 @@ import { appGlobal } from "../../../../logic/app";
 import { OWAAccount } from "../../../../logic/Mail/OWA/OWAAccount";
 import type { OWAEMail } from "../../../../logic/Mail/OWA/OWAEMail";
 import { OWACalendar } from "../../../../logic/Calendar/OWA/OWACalendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { InvitationEvent } from "../../../../logic/Calendar/Invitation/InvitationEvent";
 import { InvitationMessage, InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { Participant } from "../../../../logic/Calendar/Participant";
@@ -31,7 +31,7 @@ function setup() {
   return { account, calendar, createItems };
 }
 
-function addParticipants(event: Event) {
+function addParticipants(event: CalEvent) {
   event.participants.add(new Participant(kOrganizer, "Organizer", InvitationResponse.Organizer));
   event.participants.add(new Participant(kMe, "Me", InvitationResponse.NoResponseReceived));
   event.myParticipation = InvitationResponse.NoResponseReceived;

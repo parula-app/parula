@@ -138,7 +138,9 @@
   async function onSave() {
     person ??= personUID.createPerson(appGlobal.personalAddressbook);
     person.name = personUID.name;
-    contactEntry.value = personUID.emailAddress;
+    if (contactEntry) { // can be missing, if edited in Contacts app
+      contactEntry.value = personUID.emailAddress;
+    }
     if (!person.addressbook) {
       person.addressbook = appGlobal.personalAddressbook;
       person.addressbook.persons.add(person);

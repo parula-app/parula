@@ -1,4 +1,4 @@
-import { Event } from "../Event";
+import { CalEvent } from "../Event";
 import { JSCalendarEvent } from "./JSCalendarEvent";
 import type { TJMAPCalendarEvent } from "./TJSCalendar";
 import type { TID, TJMAPChangeResponse } from "../../Mail/JMAP/TJMAPGeneric";
@@ -9,7 +9,7 @@ import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { assert } from "../../util/util";
 import type { ArrayColl } from "svelte-collections";
 
-export class JMAPEvent extends Event {
+export class JMAPEvent extends CalEvent {
   declare calendar: JMAPCalendar;
   declare parentEvent: JMAPEvent;
   declare readonly exceptions: ArrayColl<JMAPEvent>;
@@ -34,7 +34,7 @@ export class JMAPEvent extends Event {
     this.original = jmap;
   }
 
-  updateRecurrenceOverrides(exceptions: ArrayColl<Event>) {
+  updateRecurrenceOverrides(exceptions: ArrayColl<CalEvent>) {
     let ro = this.original.recurrenceOverrides;
     for (let override in ro) {
       try {
@@ -43,10 +43,7 @@ export class JMAPEvent extends Event {
           this.makeExclusionLocally(recurrenceStartTime);
         } else {
           let instance = this.getOccurrenceByDate(recurrenceStartTime);
-          // The override contains only the changed properties, so overlay them on the master event
-          let json = { ...this.original, start: override, ...ro[override] } as TJMAPCalendarEvent;
-          delete json.recurrenceRule;
-          delete json.recurrenceOverrides;
+          let json = JSCalendarEvent.applyOverride(this.original, override, ro[override]);
           JSCalendarEvent.toEvent(json, instance);
           instance.original = ro[override];
           exceptions.add(instance);

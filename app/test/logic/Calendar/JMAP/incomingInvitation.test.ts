@@ -6,6 +6,7 @@ import { IMAPAccount } from "../../../../logic/Mail/IMAP/IMAPAccount";
 import type { JMAPEvent } from "../../../../logic/Calendar/JMAP/JMAPEvent";
 import type { TJMAPCalendarEvent } from "../../../../logic/Calendar/JMAP/TJSCalendar";
 import { ICalEMailProcessor } from "../../../../logic/Calendar/ICal/ICalEMailProcessor";
+import { PersonUID } from "../../../../logic/Abstract/PersonUID";
 import { IncomingInvitation } from "../../../../logic/Calendar/Invitation/IncomingInvitation";
 import { Participant } from "../../../../logic/Calendar/Participant";
 import { InvitationMessage, InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
@@ -121,6 +122,7 @@ function setupIMAP() {
 /** The invitation email, as it arrives in the inbox of `account` */
 async function newInvitationEMail(account: MailAccount, attendee = kMe, ics = invitationICal(attendee)): Promise<EMail> {
   let email = account.getSpecialFolder(SpecialFolder.Inbox).newEMail();
+  email.from = new PersonUID(kOrganizer);
   let attachment = email.newAttachment();
   attachment.fromFile(new File([ics], "invite.ics", { type: "text/calendar" }));
   email.attachments.add(attachment);

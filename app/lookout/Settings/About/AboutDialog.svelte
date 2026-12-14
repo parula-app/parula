@@ -3,7 +3,7 @@
     <span class="logo">{@html logo}</span>
     <vbox class="text">
       <span class="name">{appName}</span>
-      <span>{$t`Version ${appVersion}`}</span>
+      <span class="value">{$t`Version ${appVersion}`}</span>
       <span class="lo-secondary">{$t`Copyright 2024 Ben Bucksch, ${company}, and other contributors`}</span>
       <a href={siteRoot} target="_blank">{siteRoot}</a>
     </vbox>
@@ -17,7 +17,7 @@
   import { t } from "../../../l10n/l10n";
 
   // <copied from="../../../frontend/Settings/About/About.svelte">
-  const company = appName == "Parula" ? "Beonex GmbH" : "Mustang GmbH";
+  const company = appName == "Parula" || appName == "Lookout" ? "Beonex GmbH" : "Mustang GmbH";
   // </copied>
 </script>
 

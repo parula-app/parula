@@ -1,7 +1,7 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 
 export interface TimedEventItem {
-  event: Event;
+  event: CalEvent;
   startMinute: number;
   endMinute: number;
   lane: number;
@@ -14,7 +14,7 @@ export class TimeColumnLayout {
   static readonly kMinutesPerDay = 24 * 60;
   readonly items: TimedEventItem[] = [];
 
-  constructor(events: Event[], day: Date, minDurationMinutes: number) {
+  constructor(events: CalEvent[], day: Date, minDurationMinutes: number) {
     let dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
     let dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
     let minuteOf = (time: Date) => time.getHours() * 60 + time.getMinutes();

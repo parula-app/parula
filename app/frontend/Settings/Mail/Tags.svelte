@@ -50,6 +50,9 @@
   .tags :global(.tag) {
     font-size: 18px;
   }
+  .tags :global(.tag-list) {
+    max-height: none; /* The page to manage the tags shows them all */
+  }
   .tags :global(.remove) {
     padding: 2px;
   }

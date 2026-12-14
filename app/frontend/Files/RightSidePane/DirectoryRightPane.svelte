@@ -2,6 +2,10 @@
   <Rename file={dir} />
 
   <ActionToolbar file={dir} />
+
+  <hbox class="topics">
+    <LinkedTopics target={dir} />
+  </hbox>
 </vbox>
 
 <FileSelector bind:this={fileSelector} />
@@ -10,6 +14,7 @@
   import { Directory } from "../../../logic/Files/Directory";
   import Rename from "./Rename.svelte";
   import ActionToolbar from "./ActionToolbar.svelte";
+  import LinkedTopics from "../../Topic/Picker/LinkedTopics.svelte";
   import FileSelector from "../../Mail/Composer/Attachments/FileSelector.svelte";
   import { t } from "../../../l10n/l10n";
 
@@ -40,6 +45,9 @@
     align-items: stretch;
     margin-block: 40px;
     margin-inline: 20px;
+  }
+  .topics {
+    margin-block-start: 12px;
   }
   .name {
     font-size: 120%;

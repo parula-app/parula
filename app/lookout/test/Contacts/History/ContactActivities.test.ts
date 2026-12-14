@@ -2,7 +2,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../../logic/app";
 import { EMail } from "../../../../logic/Mail/EMail";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { File } from "../../../../logic/Files/File";
 import { ActivityKind, ContactActivities } from "../../../Contacts/History/ContactActivities";
 import { expect, test } from "vitest";
@@ -19,7 +19,7 @@ test("Activities are messages, files and meetings, each with its time", () => {
   expect(ContactActivities.kindOf(file)).toBe(ActivityKind.Files);
   expect(ContactActivities.timeOf(file)).toBe(sent);
 
-  let meeting = new Event();
+  let meeting = new CalEvent();
   meeting.startTime = sent;
   expect(ContactActivities.kindOf(meeting)).toBe(ActivityKind.Meetings);
   expect(ContactActivities.timeOf(meeting)).toBe(sent);

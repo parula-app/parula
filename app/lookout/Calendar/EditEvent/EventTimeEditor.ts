@@ -1,17 +1,17 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { setNewEventTime } from "../../../frontend/Calendar/event";
 
 export class EventTimeEditor {
-  readonly event: Event;
+  readonly event: CalEvent;
   protected previousTimezone: string = null;
   protected previousStartTime: Date = null;
   protected previousEndTime: Date = null;
 
-  constructor(event: Event) {
+  constructor(event: CalEvent) {
     this.event = event;
   }
 
-  static lastDay(event: Event): Date {
+  static lastDay(event: CalEvent): Date {
     let lastDay = new Date(event.endTime);
     if (event.allDay) {
       lastDay.setDate(lastDay.getDate() - 1);
