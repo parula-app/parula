@@ -66,7 +66,7 @@ export async function saveChildService(config: Account, main: Account): Promise<
   config.oAuth2 = null; // All services share the OAuth2 login of `main`
   config.mainAccount = main;
   await config.verifyLogin();
-  // CalDAV and CardDAV: The config has only the server. Set up all its calendars or address books.
+  // CalDAV and CardDAV: `config` has only the server, so we save not it, but each calendar or address book on the server
   let accounts = config.mayHaveSubAccounts ? await config.listPossibleSubAccounts() : new ArrayColl([config]);
   for (let account of accounts) {
     account.mainAccount = main;
