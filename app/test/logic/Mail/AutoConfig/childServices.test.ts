@@ -40,6 +40,11 @@ const kConfigXML = `<?xml version="1.0"?>
       <authentication>OAuth2</authentication>
       <username>%EMAILADDRESS%</username>
     </incomingServer>
+    <incomingServer type="ews">
+      <url>https://mail.example.com/EWS/Exchange.asmx</url>
+      <authentication>OAuth2</authentication>
+      <username>%EMAILADDRESS%</username>
+    </incomingServer>
     <incomingServer type="imap">
       <hostname>imap.example.com</hostname>
       <port>993</port>
@@ -88,12 +93,16 @@ function imapConfig(): MailAccount {
   return imap;
 }
 
-test("Calendar, address book and files come with IMAP, but not with JMAP, which has its own", () => {
+test("Calendar and address book come with IMAP, files also with Exchange, but not with JMAP, which has its own", () => {
   let configs = readConfigFromXML(kConfigXML, "example.com", "ispdb");
   let jmap = configs.find(config => config.protocol == "jmap");
+  let ews = configs.find(config => config.protocol == "ews");
   let imap = configs.find(config => config.protocol == "imap");
 
   expect(jmap.setup?.calendar).toBeFalsy();
+  expect(jmap.setup?.fileShare).toBeFalsy();
+  expect(ews.setup.calendar).toBeFalsy();
+  expect(ews.setup.fileShare).toBeInstanceOf(WebDAVAccount);
   expect(imap.setup.calendar).toBeInstanceOf(CalDAVCalendar);
   expect(imap.setup.calendar.url).toBe("https://dav.example.com/");
   expect(imap.setup.calendar.authMethod).toBe(AuthMethod.OAuth2);

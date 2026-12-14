@@ -82,15 +82,15 @@ export function readConfigFromXML(autoconfigXMLStr: string, forDomain: string | 
   let meet = readFirstServer(fullXML.$videoConference, displayName, fullXML, source, newMeetAccountForProtocol) as any as MeetAccount;
   for (let config of configs) {
     let setup = config.setup ??= new SetupInfo();
+    setup.fileShare = config.protocol != "jmap" ? fileShare : null; // JMAP brings its own files
     setup.chat = chat;
     setup.meet = meet;
   }
-  // The other mail protocols bring their own calendars, contacts and files
+  // The other mail protocols bring their own calendars and contacts
   for (let config of imapConfigs) {
     let setup = config.setup ??= new SetupInfo();
     setup.calendar = calendar;
     setup.addressbook = addressbook;
-    setup.fileShare = fileShare;
   }
 
   return configs;
