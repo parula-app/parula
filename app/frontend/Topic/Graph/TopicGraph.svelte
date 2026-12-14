@@ -5,19 +5,19 @@
       <filter id="tg-glow-lg" x="-60%" y="-60%" width="220%" height="220%">
         <feGaussianBlur stdDeviation="3" result="blur"/>
         <feComponentTransfer in="blur">
-          <feFuncA type="gamma" amplitude="0.5" exponent="0.8" offset="0"/>
+          <feFuncA type="gamma" amplitude="0.2" exponent="1" offset="0"/>
         </feComponentTransfer>
       </filter>
       <filter id="tg-glow-md" x="-60%" y="-60%" width="220%" height="220%">
         <feGaussianBlur stdDeviation="2.5" result="blur"/>
         <feComponentTransfer in="blur">
-          <feFuncA type="gamma" amplitude="0.5" exponent="1" offset="0"/>
+          <feFuncA type="gamma" amplitude="0.15" exponent="1" offset="0"/>
         </feComponentTransfer>
       </filter>
       <filter id="tg-glow-sm" x="-60%" y="-60%" width="220%" height="220%">
         <feGaussianBlur stdDeviation="1.75" result="blur"/>
         <feComponentTransfer in="blur">
-          <feFuncA type="gamma" amplitude="0.5" exponent="1.2" offset="0"/>
+          <feFuncA type="gamma" amplitude="0.1" exponent="1.2" offset="0"/>
         </feComponentTransfer>
       </filter>
     </defs>
@@ -36,15 +36,23 @@
     {#each nodes as node (node.id)}
       {@const pos = $anim[node.id]}
       {#if pos}
+        {@const imp = TopicImport.of(node.topic)}
         <g class="gc-node gc-{node.level}"
+          class:gc-highlighted={node.topic == highlightTopic}
           transform="translate({Math.round(pos.x)},{Math.round(pos.y)})"
           style="cursor: {node.clickable ? 'pointer' : 'default'}; opacity: {pos.opacity}"
           on:click={() => node.clickable && catchErrors(() => onNodeClick(node))}
         >
-          <title>{node.topic.name}</title>
+          <title>{imp?.topic == node.topic ? gt`${node.topic.name}, shared by ${imp.share.ownerName}` : node.topic.name}</title>
           <circle class="gc-fill" r={pos.r} />
           <circle class="gc-halo" r={pos.r} />
           <circle class="gc-ring" r={pos.r} />
+          {#if imp?.topic == node.topic && !node.isAddButton}
+            <g class="gc-shared" transform="translate({Math.round(pos.r * 0.7)},{Math.round(-pos.r * 0.7)})">
+              <circle r="9" />
+              <UsersIcon x="-6" y="-6" size="12" />
+            </g>
+          {/if}
         </g>
       {/if}
     {/each}
@@ -76,9 +84,20 @@
   import { cubicOut } from "svelte/easing";
   import { Topic } from "../../../logic/Topic/Topic";
   import { rootTopic } from "../../../logic/Topic/TopicAccounts";
+  import { TopicImport } from "../../../logic/Topic/Import/TopicImport";
+  import UsersIcon from "lucide-svelte/icons/users";
   import { catchErrors } from "../../Util/error";
+  import { gt } from "../../../l10n/l10n";
 
   export let selectedTopic: Topic;
+  /** The subtopic that the page is scrolled to. It's highlighted, and `selectedTopic` stays in the center. */
+  export let highlightTopic: Topic | null = null;
+  /** Size of the circles and their labels, e.g. 0.8 for smaller ones */
+  export let scale = 1;
+  /** For the + button. By default, adds a sub-topic "new" and shows it. null: no + button. */
+  export let onAdd = async (parent: Topic) => {
+    selectedTopic = await parent.newChild("new");
+  };
 
   let paneWidth = 0;
   let paneHeight = 0;
@@ -216,8 +235,8 @@
 
     /** Registers a node and its position in the layout. */
     function addNode(id: string, x: number, y: number, r: number, nd: NodeDef) {
-      nodeList.push(nd);
-      positions[id] = { x, y, r, opacity: 1 };
+      nodeList.push({ ...nd, fontSize: nd.fontSize * scale });
+      positions[id] = { x, y, r: r * scale, opacity: 1 };
     }
 
     /** Center node, i.e. the topic currently being viewed. */
@@ -322,33 +341,66 @@
     }
 
     // Add-child button: last orbit slot, slightly inward so it reads as secondary.
-    let addAngle = (2 * Math.PI * topic.children.length / slotCount) - Math.PI / 2;
-    let addNodeId = topic.id + "/add";
-    let addX = centerX + childOrbit * 0.85 * Math.cos(addAngle);
-    let addY = centerY + childOrbit * 0.85 * Math.sin(addAngle);
-    addNode(addNodeId, addX, addY, addBtnRadius, {
-      id: addNodeId,
-      topic,
-      level: "add",
-      fontSize: 10,
-      labelLines: ["+"],
-      clickable: true,
-      isAddButton: true,
-    });
+    if (onAdd) {
+      let addAngle = (2 * Math.PI * topic.children.length / slotCount) - Math.PI / 2;
+      let addNodeId = topic.id + "/add";
+      let addX = centerX + childOrbit * 0.85 * Math.cos(addAngle);
+      let addY = centerY + childOrbit * 0.85 * Math.sin(addAngle);
+      addNode(addNodeId, addX, addY, addBtnRadius, {
+        id: addNodeId,
+        topic,
+        level: "add",
+        fontSize: 10,
+        labelLines: ["+"],
+        clickable: true,
+        isAddButton: true,
+      });
+    }
+
+    // The subtopic that the page is scrolled to: Below the dots, add the way to it, further outwards.
+    // Show it with its name, and inside the pane.
+    if (highlightTopic && topic.descendants.includes(highlightTopic)) {
+      let path: Topic[] = [];
+      for (let each = highlightTopic; !positions[each.id]; each = each.parent) {
+        path.unshift(each);
+      }
+      for (let each of path) {
+        let parentPos = positions[each.parent.id];
+        let grandPos = positions[each.parent.parent.id];
+        let angle = Math.atan2(parentPos.y - grandPos.y, parentPos.x - grandPos.x);
+        addNode(each.id, parentPos.x + dotOrbit * Math.cos(angle), parentPos.y + dotOrbit * Math.sin(angle), dotRadius, {
+          id: each.id,
+          topic: each,
+          level: "l4",
+          fontSize: 0,
+          labelLines: [],
+          clickable: true,
+        });
+        lineList.push({ fromID: each.parent.id, toID: each.id, fromLevel: "l4" });
+      }
+      let node = nodeList.find(each => each.topic == highlightTopic);
+      let pos = positions[highlightTopic.id];
+      if (!node.labelLines.length) {
+        node.labelLines = wrapText(highlightTopic.name, 7);
+        node.fontSize = 9 * scale;
+        pos.r = grandRadius * scale;
+      }
+      pos.x = Math.min(Math.max(pos.x, pos.r), width - pos.r);
+      pos.y = Math.min(Math.max(pos.y, pos.r), height - pos.r);
+    }
 
     return { nodes: nodeList, lines: lineList, positions };
   }
 
   async function onNodeClick(node: NodeDef) {
     if (node.isAddButton) {
-      let newTopic = await node.topic.newChild("new");
-      selectedTopic = newTopic;
+      await onAdd(node.topic);
     } else {
       selectedTopic = node.topic === rootTopic ? null : node.topic;
     }
   }
 
-  $: $selectedTopic, paneWidth, paneHeight, rebuildLayout();
+  $: $selectedTopic, highlightTopic, paneWidth, paneHeight, rebuildLayout();
   function rebuildLayout() {
     let layout = buildLayout(selectedTopic ?? rootTopic, paneWidth, paneHeight);
     nodes = layout.nodes;
@@ -396,11 +448,11 @@
       --gc-fill:     #0d1f3c;
       --gc-fill-dim: #091628;
       --gc-text:     #ffffff;
-      --gc-line:     #1e4a6e;
+      /*--gc-line:     #1e4a6e;
       --gc-c0:       #4dd9ff;
-      --gc-c2:       #3bbfdd;
+      --gc-c2:       #3bbfdd;*/
       --gc-c3:       #2a9bb5;
-      --gc-c4:       #1a6d80;
+      /*--gc-c4:       #1a6d80;*/
     }
   }
 
@@ -426,10 +478,14 @@
   .graph-container :global(.gc-line-l3) {
     stroke: var(--gc-c3);
   }
+  .graph-container :global(.gc-line-l4) {
+    stroke: var(--gc-c4);
+  }
 
   /* labels: sharp, spaced, no filter inheritance */
   .graph-container :global(.gc-label) {
     fill: var(--gc-text);
+    stroke: none; /* `RoundButton` sets a stroke on all svgs, which drew an outline around the letters */
     font-family: inherit;
     letter-spacing: 0.06em;
   }
@@ -498,6 +554,15 @@
     stroke-width: 0.25px;
   }
 
+  /* the subtopic that the page is scrolled to */
+  .graph-container :global(.gc-highlighted .gc-fill) {
+    fill: var(--hover-bg);
+  }
+  .graph-container :global(.gc-highlighted .gc-ring) {
+    stroke: var(--gc-c0);
+    stroke-width: 2px;
+  }
+
   /* add-child button */
   .graph-container :global(.gc-add .gc-fill) {
     fill: var(--gc-fill-dim);
@@ -512,5 +577,11 @@
   }
   .graph-container :global(.gc-add .gc-label) {
     fill: var(--gc-c2);
+  }
+  .graph-container :global(.gc-shared circle) {
+    fill: var(--gc-c0);
+  }
+  .graph-container :global(.gc-shared svg) {
+    color: white;
   }
 </style>

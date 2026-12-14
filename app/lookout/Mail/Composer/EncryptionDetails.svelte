@@ -1,7 +1,7 @@
 {#if $mail.shouldEncrypt && $recipientsWithoutKeys.hasItems}
   <hbox class="info-bar warning" role="alert">
     <WarningIcon size={16} />
-    <span class="text">
+    <span class="text value">
       {$t`To encrypt this message, add certificates for`}
       {$recipientsWithoutKeys.contents.map(recipient => recipient.name || recipient.emailAddress).join("; ")}
     </span>
@@ -51,7 +51,7 @@
   async function autoFetchMissingKeys() {
     await Promise.all([
       Promise.all(recipientsWithoutKeys.contents.map(recipient =>
-        recipient.findPerson()?.fetchEncryptionKeys())),
+        recipient.fetchEncryptionKeys())),
       hasKeyServers ? queryKeyServers(recipientsWithoutKeys, true) : null,
     ]);
   }

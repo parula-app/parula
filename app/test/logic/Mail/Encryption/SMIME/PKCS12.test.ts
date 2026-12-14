@@ -1,9 +1,14 @@
+import "../../../../../logic/app"; // first, to resolve the import cycle around Abstract/Account.ts
 import { expect, test, describe } from "vitest";
 import { PKCS12 } from "../../../../../logic/Mail/Encryption/SMIME/PKCS12";
 import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPrivateKey";
-import { readKeyFile } from "../../../../../logic/Mail/Encryption/KeyUtils";
-import { Certificate, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
+import { importPrivateKey, needsPassphrase, readPrivateKeyFile } from "../../../../../logic/Mail/Encryption/KeyUtils";
+import { isOfKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEVerify";
+import { Attribute, AuthenticatedSafe, CertBag, Certificate, EncryptedData, EncryptedPrivateKeyInfo, OctetString, PBES2Params, PBKDF2Params, PFX, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SafeContents } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
+import { MailAccount } from "../../../../../logic/Mail/MailAccount";
+import { MailIdentity } from "../../../../../logic/Mail/MailIdentity";
 import { base64ToBytes } from "../../../../../../lib/asn1/decoders/pem";
+import { spawnSync } from "node:child_process";
 
 // The browser has these, but Node does not.
 globalThis.indexedDB ??= {
@@ -19,7 +24,7 @@ globalThis.indexedDB ??= {
 } as any;
 
 /**
- * All fixtures below contain the same 1024 bit key and certificate for
+ * Most fixtures below contain the same 1024 bit key and certificate for
  * `test@example.com`, and were made with `openssl pkcs12 -export`,
  * each with the ciphers that one of the common exporters uses.
  */
@@ -79,9 +84,17 @@ describe("PKCS#12 import", () => {
     expectKeyOfCertificate(p12);
   });
 
-  test("Contents that are not encrypted, in a file without a MAC", async () => {
-    let p12 = await readFixture(kPlainFixture);
+  test("Contents that are not encrypted, in a file without a MAC and without a passphrase", async () => {
+    let p12 = await readFixture(kPlainFixture, "");
     expectKeyOfCertificate(p12);
+  });
+
+  test("A file with a passphrase needs a MAC, else somebody could have changed it", async () => {
+    // E.g. replaced the certificate, or added their own key in the clear
+    await expect(readFixture(kPlainFixture)).rejects.toThrow(/MAC/);
+    let pfx = PFX.decode(base64ToBytes(kAESFixture.replace(/\s/g, "")), { berToDER: true });
+    delete pfx.macData;
+    await expect(new PKCS12(kPassphrase).read(PFX.encode(pfx))).rejects.toThrow(/MAC/);
   });
 
   test("Passphrase with non-ASCII characters", async () => {
@@ -93,7 +106,7 @@ describe("PKCS#12 import", () => {
     let p12 = await readFixture(kEmptyPassphraseFixture, "");
     expectKeyOfCertificate(p12);
     // We have no passphrase to protect the key that we store
-    let pem = await p12.toPEM();
+    let [pem] = await p12.toPEMs();
     expect(pem.match(/-----BEGIN [^-]+-----/g))
       .toEqual(["-----BEGIN PRIVATE KEY-----", "-----BEGIN CERTIFICATE-----"]);
     let key = await SMIMEPrivateKey.importPrivateKey(pem, "");
@@ -116,7 +129,8 @@ describe("PKCS#12 import", () => {
 
   test("The key and certificates end up in an S/MIME key", async () => {
     let p12 = await readFixture(kTripleDESChainFixture);
-    let key = await SMIMEPrivateKey.importPrivateKey(await p12.toPEM(), kPassphrase);
+    let [pem] = await p12.toPEMs();
+    let key = await SMIMEPrivateKey.importPrivateKey(pem, kPassphrase);
     expect(key.userIDs.contents).toEqual([kEmailAddress]);
     expect(key.keyLengthInBits).toBe(1024);
     // The CA certificate, for the chain
@@ -126,15 +140,164 @@ describe("PKCS#12 import", () => {
     expect(rawKey.n).toBe(RSAPrivateKey.decode(PrivateKeyInfo.decode(p12.keys[0]).privateKey).n);
   });
 
+  test("The certificates can be in any order in the file", async () => {
+    let keys: SMIMEPrivateKey[] = [];
+    for (let fixture of [kLeafFirstFixture, kRootFirstFixture]) {
+      let p12 = await readFixture(fixture);
+      let [pem] = await p12.toPEMs();
+      let key = await SMIMEPrivateKey.importPrivateKey(pem, kPassphrase);
+      // The certificate of the key, not of a CA
+      let certificate = Certificate.decodePEM(key.certificate, { label: "CERTIFICATE" });
+      let publicKey = RSAPublicKey.decode(certificate.tbsCertificate.publicKey.subjectPublicKey.data);
+      expect(publicKey.n).toBe(RSAPrivateKey.decode(PrivateKeyInfo.decode(p12.keys[0]).privateKey).n);
+      // The chain goes from the CA that issued it up to the root
+      expect(key.chain.contents.map(ca => ca.commonName)).toEqual(["Test Intermediate CA", "Test Root CA"]);
+      keys.push(key);
+    }
+    expect(keys[1].certificate).toBe(keys[0].certificate);
+  });
+
+  test("A key that is not RSA is rejected as unsupported", async () => {
+    let p12 = await readFixture(kECFixture);
+    let [pem] = await p12.toPEMs();
+    await expect(SMIMEPrivateKey.importPrivateKey(pem, kPassphrase)).rejects.toThrow(/unsupported/i);
+  });
+
   test("The file that the user picked is read as .p12 or as PEM", async () => {
     let bytes = base64ToBytes(kRC2AndTripleDESFixture.replace(/\s/g, ""));
-    let pem = await readKeyFile(new File([bytes], "mykey.p12"), kPassphrase);
-    expect(pem.match(/-----BEGIN [^-]+-----/g))
+    let pems = await readPrivateKeyFile(new File([bytes], "mykey.p12"), kPassphrase);
+    expect(pems).toHaveLength(1);
+    expect(pems[0].match(/-----BEGIN [^-]+-----/g))
       .toEqual(["-----BEGIN ENCRYPTED PRIVATE KEY-----", "-----BEGIN CERTIFICATE-----"]);
     // Key files that are already PEM are passed through
-    expect(await readKeyFile(new File([pem], "mykey.pem"), kPassphrase)).toBe(pem);
+    expect(await readPrivateKeyFile(new File([pems[0]], "mykey.pem"), kPassphrase)).toEqual(pems);
+  });
+
+  test("The import asks for the passphrase only if the file has one", async () => {
+    expect(await needsPassphrase(p12File(kAESFixture))).toBe(true);
+    expect(await needsPassphrase(p12File(kRC2AndTripleDESFixture))).toBe(true);
+    expect(await needsPassphrase(p12File(kEmptyPassphraseFixture))).toBe(false);
+    expect(await needsPassphrase(p12File(kNoPassphraseFixture))).toBe(false);
+    expect(await needsPassphrase(p12File(kPlainFixture))).toBe(false);
+    let [encryptedPEM] = await readPrivateKeyFile(p12File(kAESFixture), kPassphrase);
+    expect(await needsPassphrase(new File([encryptedPEM], "mykey.pem"))).toBe(true);
+    let [plainPEM] = await readPrivateKeyFile(p12File(kEmptyPassphraseFixture), "");
+    expect(await needsPassphrase(new File([plainPEM], "mykey.pem"))).toBe(false);
+  });
+
+  test("A file with 2 keys, each with its certificate, and their CA, as OpenSSL writes it", async () => {
+    let p12 = await readFixture(kTwoKeysFixture);
+    expect(p12.keys).toHaveLength(2);
+    expect(p12.certificates).toHaveLength(3);
+    // As the import in Settings does it
+    let identity = new MailIdentity(new MailAccount());
+    for (let pem of await readPrivateKeyFile(p12File(kTwoKeysFixture), kPassphrase)) {
+      (await importPrivateKey(pem, kPassphrase)).addToIdentity(identity);
+    }
+    expect(identity.encryptionPrivateKeys.length).toBe(1);
+    let signingKey = identity.encryptionPrivateKeys.first as SMIMEPrivateKey;
+    expect(signingKey.usableForSigning()).toBe(true);
+    expect(signingKey.encryptionKey?.usableForEncryption()).toBe(true);
+    expect(signingKey.encryptionKey.usableForSigning()).toBe(false);
+    // Only the CA in the chain, not the certificate of the other key
+    for (let key of signingKey.keyParts as SMIMEPrivateKey[]) {
+      expect(key.chain.contents.map(ca => ca.commonName)).toEqual(["Test CA"]);
+    }
+  });
+
+  test("The import tells right after picking a file that it has no secret key", async () => {
+    await expect(needsPassphrase(new File(["Shopping list: milk, bread"], "notes.txt"))).rejects.toThrow(/key/);
+    let certificate = (await readPrivateKeyFile(new File([base64ToBytes(kAESFixture.replace(/\s/g, ""))], "mykey.p12"), kPassphrase))[0]
+      .split("-----END ENCRYPTED PRIVATE KEY-----")[1];
+    await expect(needsPassphrase(new File([certificate], "mycert.pem"))).rejects.toThrow(/key/);
   });
 });
+
+describe("PKCS#12 export", () => {
+  test("The keys and certificates, which we read again, only with the passphrase", async () => {
+    let p12 = await readFixture(kTwoKeysFixture);
+    for (let passphrase of ["new passphrase", ""]) {
+      let file = await rewrite(kTwoKeysFixture, passphrase);
+      expect(PKCS12.needsPassphrase(file)).toBe(!!passphrase);
+      let read = new PKCS12(passphrase);
+      await read.read(file);
+      expect(read.keys).toEqual(p12.keys);
+      expect(read.certificates).toEqual(p12.certificates);
+    }
+    await expect(new PKCS12(kPassphrase).read(await rewrite(kTwoKeysFixture, "new passphrase"))).rejects.toThrow(/passphrase/i);
+  });
+
+  test("As OpenSSL 3 writes it: the keys and certificates encrypted with PBES2 with AES-256 and HMAC-SHA-256, and the MAC with SHA-256", async () => {
+    let pfx = PFX.decode(await rewrite(kTwoKeysFixture, kPassphrase));
+    expect(pfx.macData.mac.digestAlgorithm.algorithm).toBe("sha256");
+    let [certificates, keys] = AuthenticatedSafe.decode(OctetString.decode(pfx.authSafe.content));
+    let keyBags = SafeContents.decode(OctetString.decode(keys.content));
+    expect(keyBags.map(bag => bag.bagId)).toEqual(["pkcs8ShroudedKeyBag", "pkcs8ShroudedKeyBag"]);
+    expect(certificates.contentType).toBe("encryptedData");
+    for (let algorithm of [
+      EncryptedData.decode(certificates.content).encryptedContentInfo.contentEncryptionAlgorithm,
+      ...keyBags.map(bag => EncryptedPrivateKeyInfo.decode(bag.bagValue).encryptionAlgorithm),
+    ]) {
+      expect(algorithm.algorithm).toBe("pkcs5PBES2");
+      let pbes2 = PBES2Params.decode(algorithm.parameters);
+      expect(pbes2.encryptionScheme.algorithm).toBe("aes256cbc");
+      expect(PBKDF2Params.decode(pbes2.keyDerivationFunc.parameters).prf.algorithm).toBe("hmacWithSHA256");
+    }
+  });
+
+  test("Each key and its certificate have the same localKeyId, and the CA has none", async () => {
+    // Without passphrase, to look into the bags
+    let pfx = PFX.decode(await rewrite(kTwoKeysFixture, ""));
+    let [certBags, keyBags] = AuthenticatedSafe.decode(OctetString.decode(pfx.authSafe.content))
+      .map(safe => SafeContents.decode(OctetString.decode(safe.content)));
+    let localKeyId = (bag: any) => bag.bagAttributes?.map(attr => Attribute.decode(attr)).find(attr => attr.attrType == "localKeyId")?.attrValue[0];
+    let keyIDs = keyBags.map(localKeyId);
+    expect(new Set(keyIDs.map(id => id.join())).size).toBe(2);
+    for (let [i, keyBag] of keyBags.entries()) {
+      let certBag = certBags.find(bag => localKeyId(bag)?.join() == keyIDs[i].join());
+      let certificate = Certificate.decode(CertBag.decode(certBag.bagValue).certValue);
+      expect(isOfKey(certificate.tbsCertificate.publicKey, PrivateKeyInfo.decode(keyBag.bagValue))).toBe(true);
+    }
+    // The CA
+    expect(certBags.filter(bag => !localKeyId(bag))).toHaveLength(1);
+  });
+
+  test.skipIf(!kHasOpenSSL)("OpenSSL reads both keys and all certificates, and the MAC verifies", async () => {
+    for (let passphrase of ["Bärchen€", ""]) {
+      let file = await rewrite(kTwoKeysFixture, passphrase);
+      let { status, stdout, stderr } = openSSLInfo(file, passphrase);
+      expect(status, stderr).toBe(0);
+      expect(stderr).toContain("MAC: sha256");
+      expect(stdout.match(/-----BEGIN PRIVATE KEY-----/g)).toHaveLength(2);
+      expect(stdout.match(/-----BEGIN CERTIFICATE-----/g)).toHaveLength(3);
+      // Each of the 2 IDs once for the key, and once for its certificate
+      let localKeyIDs = stdout.match(/localKeyID: [0-9A-F ]+/g);
+      expect(localKeyIDs).toHaveLength(4);
+      expect(new Set(localKeyIDs).size).toBe(2);
+      expect(openSSLInfo(file, "wrong").status).not.toBe(0);
+    }
+  });
+});
+
+/** The keys and certificates of the fixture, written again, with this passphrase */
+async function rewrite(fixture: string, passphrase: string): Promise<Uint8Array<ArrayBuffer>> {
+  let p12 = await readFixture(fixture);
+  let written = new PKCS12(passphrase);
+  written.keys = p12.keys;
+  written.certificates = p12.certificates;
+  return await written.write();
+}
+
+function p12File(fixture: string): File {
+  return new File([base64ToBytes(fixture.replace(/\s/g, ""))], "mykey.p12");
+}
+
+const kHasOpenSSL = spawnSync("openssl", ["version"]).status == 0;
+
+/** What `openssl pkcs12 -info` shows of the file: the keys and certificates in PEM on stdout, how they are protected on stderr */
+function openSSLInfo(file: Uint8Array, passphrase: string) {
+  return spawnSync("openssl", ["pkcs12", "-info", "-nodes", "-passin", "pass:" + passphrase], { input: file, encoding: "utf8" });
+}
 
 /** PBES2 with AES-256-CBC and PBKDF2, MAC with SHA-256 */
 const kAESFixture = `
@@ -278,6 +441,145 @@ const kTripleDESChainFixture = `
   EAdjJsQJdhni0uR5RMLmrjmbdIsan+ikxhoPS6tj6jJGFngr7b6d/EIAAQ+R+tleqdtkl/ZlhqIx
   JTAjBgkqhkiG9w0BCRUxFgQUKahUr+VaNwpFeLs/0tN7ZLON0+kwMTAhMAkGBSsOAwIaBQAEFPKM
   cKU81QDv97Net38MmYKZoviZBAhwAxESlWr9oAICCAA=
+`;
+
+/** AES again, but another key, whose certificate for `test@example.com` comes
+ * first, then the intermediate CA that issued it, then the root CA */
+const kLeafFirstFixture = `
+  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
+  5QQIuyx8aSHtB0gCAggA
+`;
+
+/** The same key and certificates, but the root CA first and the certificate of the key last.
+ * OpenSSL always writes the certificate of the key first, so this was made with
+ * `openssl pkcs12 -export -nocerts -certfile root-intermediate-leaf.pem`. */
+const kRootFirstFixture = `
+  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
+`;
+
+/** AES again, but with an EC key, which we do not support */
+const kECFixture = `
+  MIIEbAIBAzCCBCIGCSqGSIb3DQEHAaCCBBMEggQPMIIECzCCAsIGCSqGSIb3DQEHBqCCArMwggKv
+  AgEAMIICqAYJKoZIhvcNAQcBMFcGCSqGSIb3DQEFDTBKMCkGCSqGSIb3DQEFDDAcBAiEhB3mk5TR
+  8AICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEHF6wgKB9ieNMWeZFQcxRsGAggJArhWq
+  3QCy9Ig7RoDq98WdKFoe1NfUjU/D2KjLEk/LuD1nsfS4lAYa+t0s/HaMMYOtyfmzH/quIttxdfGQ
+  InSEHwbcwziRm9cS04xcTjatyNRaEHAdlRGnE9AEfmG2r9o4jslxjWHgkoM0MuyQfZOzgvHrYOjF
+  MTkQTdhgg+2aXYVIPo6Eh61bLvNxv9wzmvkb5myMnZn9LBJDKzmfnK6Qmb23Y1jVRRoFHXY2eLhr
+  3Lqhby/PcKcP8++imvwJOhawDtyHLa8xh+vFsk1ziQZ657Oy8DWRV4Ase0q04jcXSFf/jmvQ2rOe
+  q/16+S4RXGLfd9EVcX+3ceRvKNj4K1ArZdNJhBD7wQF7GdBKJzwh5r1RKpd5p3w2QYm6tVu05fHK
+  YH/+31XSm29Wuwwd9NBAxqXAwg8PqVO+Uim9yJmNVGmDTz0bRSCo+FPaSjVgXfthCPXuP/SkgsIw
+  ztm4PAFbBDdsGO55RUmEb3ps0cgb5wQ7b0r1TPXUlMrjy1XiyxZ2Sq6wxnvDSN+Jt1z1iS8ZU/hd
+  FilvmygF360xo4h/NBQRuQdmkyrURpXjGiiLlKyWsEAhO1fHgBI79yhnxqohkavRf3TzwFMDn6HB
+  7Xe+yq80VzDq0+7ek/G884gom60ZwipdeuaDhs8Rslo6rVY6umJ389FUJF/PhsJq5oHWz6qTJsdg
+  1sBMj1I6VE4Hw6S6I7qfsdDYcno3jpvY4okUR+yhbuePkzCaSNRN4Edbdxqb5HFAa1t06W39zdgS
+  3DcgMIIBQQYJKoZIhvcNAQcBoIIBMgSCAS4wggEqMIIBJgYLKoZIhvcNAQwKAQKgge8wgewwVwYJ
+  KoZIhvcNAQUNMEowKQYJKoZIhvcNAQUMMBwECC7/Ma532/O6AgIIADAMBggqhkiG9w0CCQUAMB0G
+  CWCGSAFlAwQBKgQQbg0G2/EpDnxNM8XzZP2DvwSBkMyGRGagJoDiWzo+XLOw3wNOa39CfVBvQKLS
+  C+zwpJEeBz/NoFptrPhMUZb9QfZe/k2XA0qFP1aicxEQkT2u5pA1Ci/cBMC441n2mPnSxAVGSM4n
+  walKUBMz8udl12B6yX37s4dqeV5nHv9TX1P0JxRLVK0L8apx/lDmrhDEgGFgGNjG0BiMzFjwSFHs
+  ZSUnDjElMCMGCSqGSIb3DQEJFTEWBBTEFPesDESg9jOF324tupadREBEWzBBMDEwDQYJYIZIAWUD
+  BAIBBQAEIMdtEf88grvt6RYgRqc0u3D2atlf9MrzwCCMiDuCme3pBAjfq2YOT6S+3AICCAA=
 `;
 
 /** pbeWithSHAAnd128BitRC2CBC for the certificate,
@@ -494,4 +796,78 @@ const kNonASCIIFixture = `
   KZy2RUHj5/VrSII3nTElMCMGCSqGSIb3DQEJFTEWBBQpqFSv5Vo3CkV4uz/S03tks43T6TBBMDEw
   DQYJYIZIAWUDBAIBBQAEIMOQVNfefG9JyovOHPisJ6rBDMXtHzOl8Gwc74CmRb/0BAjFqBS7Apf1
   ywICCAA=
+`;
+
+/**
+ * 2 keys, one for signing and one for encryption, with their certificates for `test@example.com` from "Test CA", and its certificate.
+ * `openssl pkcs12 -export` writes only one key, so this is from a small program with OpenSSL 3.0's `PKCS12_add_key()`,
+ * `PKCS12_add_cert()` and `PKCS12_add_localkeyid()`, as `PKCS12_create()` uses them. PBES2 with AES-256-CBC, MAC with SHA-256.
+ */
+const kTwoKeysFixture = `
+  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
 `;

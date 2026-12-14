@@ -1,11 +1,11 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { ScheduleLayout } from "../../../Calendar/ScheduleView/ScheduleLayout";
 import { expect, test } from "vitest";
 
-function newEvent(start: Date, end: Date): Event {
-  let event = new Event();
+function newEvent(start: Date, end: Date): CalEvent {
+  let event = new CalEvent();
   event.title = "Meeting";
   event.startTime = start;
   event.endTime = end;
@@ -29,7 +29,7 @@ test("Overlapping events get separate lanes, later ones reuse free lanes", () =>
   let b = newEvent(new Date(2026, 9, 15, 10), new Date(2026, 9, 15, 12));
   let c = newEvent(new Date(2026, 9, 15, 11), new Date(2026, 9, 15, 13));
   let layout = new ScheduleLayout([ c, b, a ], kOneDay);
-  let laneOf = (event: Event) => layout.items.find(item => item.event == event).lane;
+  let laneOf = (event: CalEvent) => layout.items.find(item => item.event == event).lane;
   expect(laneOf(a)).toBe(0);
   expect(laneOf(b)).toBe(1);
   expect(laneOf(c)).toBe(0);

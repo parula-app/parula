@@ -8,18 +8,27 @@ import { SQLEMail } from "../../../../logic/Mail/SQL/SQLEMail";
 import { SQLMailStorage } from "../../../../logic/Mail/SQL/SQLMailStorage";
 import { getDatabase } from "../../../../logic/Mail/SQL/SQLDatabase";
 import { RawFilesAttachment } from "../../../../logic/Mail/Store/RawFilesAttachment";
+import { RawFilesEventAttachment } from "../../../../logic/Calendar/Store/RawFilesEventAttachment";
+import { CalEvent } from "../../../../logic/Calendar/Event";
+import { Participant } from "../../../../logic/Calendar/Participant";
+import { InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
+import { ChatMessage } from "../../../../logic/Chat/ChatMessage";
+import { ChatPersonUID } from "../../../../logic/Chat/ChatPersonUID";
+import { findOrCreatePersonUID } from "../../../../logic/Abstract/PersonUID";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
+import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import sql from "../../../../../lib/rs-sqlite";
 
 let folder: Folder;
+let filesDir: string;
 const kContent = new Uint8Array([1, 2, 3]);
 
 beforeAll(async () => {
   let tempDir: string;
   ({ folder, tempDir } = await setupTestFolder({
-    getFilesDir: () => path.join(tempDir, "files"),
+    getFilesDir: () => filesDir = path.join(tempDir, "files"),
     // <copied from="desktop/backend/backend.ts">
     async writeFile(filepath: string, permissions: number, contents: Uint8Array): Promise<void> {
       await fsPromises.rm(filepath, { force: true });
@@ -28,6 +37,7 @@ beforeAll(async () => {
       await fileHandle.close();
     },
     fs: fsPromises,
+    path: { join: path.join },
   }));
   folder.account.storage = new SQLMailStorage();
   folder.account.contentStorage.add(new RawFilesAttachment());
@@ -113,4 +123,64 @@ test("Deleting a mail deletes its attachment files", async () => {
 
   await email.deleteMessageLocally();
   await expect(fsPromises.stat(dir)).rejects.toThrow();
+});
+
+/** Valid for `sanitize.emailAddress()`. Its first 30 characters name the folder, and `sanitize.filename()` removes the `+`. */
+const kDotDotAddress = ".." + "+".repeat(28) + "@example.com";
+
+test("The attachments of a sender whose address could make `..` stay in the folder of email attachments", async () => {
+  let email = await newSavedEMail("dotdot@example.com");
+  email.from = findOrCreatePersonUID(kDotDotAddress, "Mallory");
+  let saved = await new RawFilesAttachment().save(email).then(() => true, () => false);
+  let base = path.join(filesDir, "files", "email");
+  if (saved) {
+    expect(path.resolve(email.attachments.first.filepathLocal).startsWith(base + path.sep)).toBe(true);
+  }
+  // Nothing next to the folder of email attachments
+  expect((await fsPromises.readdir(path.join(filesDir, "files"))).filter(name => !["email", "chat", "calendar", "cloud"].includes(name))).toEqual([]);
+});
+
+test("Attachment folders of chats and events stay in their folders, whatever the chat ID or organizer", async () => {
+  let base = path.join(filesDir, "files");
+  for (let hostile of [kDotDotAddress, "..", "../../../.ssh", "/etc", "..\\..\\x", ". .", "..+@x"]) {
+    let message = new ChatMessage(null);
+    message.from = new ChatPersonUID("xmpp", hostile);
+    message.dbID = 1;
+    let event = new CalEvent();
+    event.dbID = 1;
+    event.title = hostile;
+    event.participants.add(new Participant(hostile, "Mallory", InvitationResponse.Organizer));
+    for (let [dir, folder] of [
+      [await new RawFilesAttachment().getDirPath(message).catch(() => null), "chat"],
+      [await new RawFilesEventAttachment().getDirPath(event).catch(() => null), "calendar"],
+    ]) {
+      if (dir) {
+        expect(path.resolve(dir).startsWith(path.join(base, folder) + path.sep), hostile).toBe(true);
+      }
+    }
+  }
+  let message = new ChatMessage(null);
+  message.from = new ChatPersonUID("xmpp", "alice@example.com");
+  message.dbID = 1;
+  expect(path.resolve(await new RawFilesAttachment().getDirPath(message)).startsWith(path.join(base, "chat") + path.sep)).toBe(true);
+});
+
+test("Attachment folders stay in their folder, also when a sanitizer misses a name", async () => {
+  let filename = vi.spyOn(sanitize, "filename").mockImplementation(name => name); // lets everything through
+  try {
+    let email = newTestEMail(folder, "missed@example.com");
+    email.dbID = 1;
+    email.from = findOrCreatePersonUID("../../../../.ssh", "Mallory");
+    let message = new ChatMessage(null);
+    message.from = new ChatPersonUID("xmpp", "../../../../.ssh");
+    message.dbID = 1;
+    let event = new CalEvent();
+    event.dbID = 1;
+    event.participants.add(new Participant("../../../../.ssh", "Mallory", InvitationResponse.Organizer));
+    await expect(new RawFilesAttachment().getDirPath(email)).rejects.toThrow();
+    await expect(new RawFilesAttachment().getDirPath(message)).rejects.toThrow();
+    await expect(new RawFilesEventAttachment().getDirPath(event)).rejects.toThrow();
+  } finally {
+    filename.mockRestore();
+  }
 });

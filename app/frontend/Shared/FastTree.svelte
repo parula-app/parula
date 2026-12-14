@@ -31,7 +31,8 @@
   $: showItems = new ArrayColl($items);
 
   const selectOpens = true;
-  $: $items, selectOpens && selectedItem && openOnly(selectedItem)
+  $: selectedChildren = selectedItem?.children; // e.g. a folder that lists its sub-folders only when the user selects it
+  $: $items, $selectedChildren, selectOpens && selectedItem && openOnly(selectedItem)
   function openOnly(selectedItem: T) {
     for (let item of showItems) {
       item.expanded = false;

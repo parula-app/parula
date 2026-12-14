@@ -1,7 +1,7 @@
 # Node.js Mobile
 
 Node.js Mobile is the library and the app toolkit that builds the library. We have our own [fork](https://github.com/mustang-im/nodejs-mobile) and it uses different versions of Node.js for Android and iOS.
-- Android: It uses our branch [`update-22-9-0`](https://github.com/mustang-im/nodejs-mobile/tree/update-22-9-0) which is based on PR [#151](https://github.com/mustang-im/nodejs-mobile/pull/151) from upstream Node.js Mobile.
+- Android: It uses our branch [`node24-icu-android-build`](https://github.com/mustang-im/nodejs-mobile/tree/node24-icu-android-build), which is `update24-5-0` plus Android build changes.
 - iOS: It uses our branch [`update24-5-0`](https://github.com/mustang-im/nodejs-mobile/tree/update24-5-0) which is based on PR [#134](https://github.com/mustang-im/nodejs-mobile/pull/134) from upstream Node.js Mobile.
 
 ## How does it work?

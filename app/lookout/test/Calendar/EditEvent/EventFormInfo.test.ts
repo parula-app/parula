@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import "../../../../logic/app"; // first, to resolve the import cycle around Abstract/Account.ts
 import { Calendar } from "../../../../logic/Calendar/Calendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { Participant } from "../../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { Frequency } from "../../../../logic/Calendar/RecurrenceRule";
@@ -13,7 +13,7 @@ import { expect, test } from "vitest";
 const calendar = new Calendar();
 calendar.storage = new DummyCalendarStorage();
 
-function newEvent(start = new Date(2026, 9, 15, 10, 0), minutes = 30, title = "Planning"): Event {
+function newEvent(start = new Date(2026, 9, 15, 10, 0), minutes = 30, title = "Planning"): CalEvent {
   let event = calendar.newEvent();
   event.title = title;
   event.startTime = start;
@@ -21,7 +21,7 @@ function newEvent(start = new Date(2026, 9, 15, 10, 0), minutes = 30, title = "P
   return event;
 }
 
-function organize(event: Event, ...responses: InvitationResponse[]) {
+function organize(event: CalEvent, ...responses: InvitationResponse[]) {
   event.myParticipation = InvitationResponse.Organizer;
   event.participants.add(new Participant("me@example.com", "Me", InvitationResponse.Organizer));
   responses.forEach((response, i) => event.participants.add(new Participant(`p${i}@example.com`, `Person ${i}`, response)));
@@ -31,7 +31,7 @@ function plain(text: string): string {
   return text.replace(/\s/g, " ");
 }
 
-function invite(event: Event, myResponse: InvitationResponse) {
+function invite(event: CalEvent, myResponse: InvitationResponse) {
   event.myParticipation = myResponse;
   event.participants.add(new Participant("boss@example.com", "Boss", InvitationResponse.Organizer));
   event.participants.add(new Participant("me@example.com", "Me", myResponse));

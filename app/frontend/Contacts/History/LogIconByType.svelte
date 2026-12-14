@@ -19,9 +19,9 @@
     tooltip={message.name ?? ""}>
     <FileIcon ext={message.ext} localFilePath={message.filepathLocal} size={parseInt(size)} slot="icon" />
   </LogIcon>
-{:else if message instanceof Event}
+{:else if message instanceof CalEvent}
   <LogIcon type="event" outgoing={message.isIncomingMeeting}
-    repeatType={previousMessage instanceof Event}
+    repeatType={previousMessage instanceof CalEvent}
     color="#f4c81d" fgcolor="black"
     tooltip={message.title ?? ""}>
     <EventIcon {size} slot="icon" />
@@ -46,7 +46,7 @@
   import { EMail } from "../../../logic/Mail/EMail";
   import { ChatMessage } from "../../../logic/Chat/ChatMessage";
   import { File } from "../../../logic/Files/File";
-  import { Event } from "../../../logic/Calendar/Event";
+  import { CalEvent } from "../../../logic/Calendar/Event";
   import { VideoConfMeeting } from "../../../logic/Meet/VideoConfMeeting";
   import LogIcon from "./LogIcon.svelte";
   import FileIcon from "../../Files/Thumbnail/FileIcon.svelte";

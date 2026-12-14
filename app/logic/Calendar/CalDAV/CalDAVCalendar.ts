@@ -1,5 +1,6 @@
 import { Calendar } from "../Calendar";
 import type { Participant } from "../Participant";
+import type { FreeBusyEvent } from "../FreeBusyEvent";
 import { CalDAVEvent } from "./CalDAVEvent";
 import { CalDAVAvailability } from "./CalDAVAvailability";
 import { AuthMethod, type Account } from "../../Abstract/Account";
@@ -213,7 +214,7 @@ export class CalDAVCalendar extends Calendar {
     return new URL(href, this.calendarURL).href;
   }
 
-  async arePersonsFree(participants: Participant[], from: Date, to: Date): Promise<{ participant: Participant, availability?: { from: Date, to: Date, free: boolean }[] }[]> {
+  async arePersonsFree(participants: Participant[], from: Date, to: Date): Promise<{ participant: Participant, availability?: FreeBusyEvent[] }[]> {
     return [];
   }
 

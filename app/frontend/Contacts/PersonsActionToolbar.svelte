@@ -78,7 +78,7 @@
 
   async function onDelete() {
     assert(selectedPersons.hasItems, "Need contacts");
-    if (!confirm(gt`WARNING:\nAre you sure that you want to delete ${selectedPersons.length} contacts?`)) {
+    if (!confirm(gt`Warning:\nAre you sure that you want to delete ${selectedPersons.length} contacts?`)) {
       return;
     }
     let promises = new ArrayColl<Promise<void>>();

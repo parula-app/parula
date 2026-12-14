@@ -1,6 +1,7 @@
 {#if popupOpen}
   <!-- svelte-ignore a11y-no-static-element-interactions -->
   <vbox class="popup"
+    popover={topLayer ? "manual" : null}
     on:close
     on:click={onClickInside} on:mousewheel={onClickInside}
     bind:this={popupEl}
@@ -8,19 +9,23 @@
     <slot />
   </vbox>
 {/if}
-<svelte:window on:click={onClickOutside} on:mousewheel={onClickOutside} />
+<AppWindowEvents on:click={onClickOutside} on:mousewheel={onClickOutside} />
 
 <script lang="ts">
+  import { AppWindow } from '../MainWindow/AppWindow';
+  import AppWindowEvents from '../MainWindow/AppWindowEvents.svelte';
   import { createPopperActions } from 'svelte-popperjs';
-  import type { Placement } from '@popperjs/core';
+  import type { Placement, VirtualElement } from '@popperjs/core';
   import { onDestroy } from 'svelte';
 
   /** in/out */
   export let popupOpen: boolean;
   /** Under/above which element the popup window should appear.
    * The popup will not cover this element, but be just above/below it.
+   * A `VirtualElement` is a place that is not an element in our document,
+   * e.g. a link inside a `<webview>`.
    * in */
-  export let popupAnchor: HTMLElement;
+  export let popupAnchor: HTMLElement | VirtualElement;
   /** Where the popup should appear in relation to the anchor.
    * above/below ("top"/"bottom") and left/right ("start"/"end")
    * in */
@@ -36,6 +41,10 @@
    * in */
   export let boundaryElSel: string;
   export let autoClose: boolean = true;
+  /** Above all other content, also when a pane of the window would otherwise cover it, e.g. for a large popup */
+  export let topLayer = false;
+
+  const appWindow = AppWindow.current();
 
   const [popupRef, popupContent, getInstance] = createPopperActions({
     placement: placement,
@@ -53,7 +62,10 @@
         name: 'preventOverflow',
         options: {
           padding: 8,
-          boundary: document.querySelector(boundaryElSel),
+          boundary: appWindow.window.document.querySelector(boundaryElSel),
+          // A large popup may fit neither above nor below the anchor: keep it in the window, even if it covers the anchor
+          altAxis: topLayer,
+          tether: !topLayer,
         },
       },
       {
@@ -91,6 +103,7 @@
   // Re-position popup when popup content changes
   let popupEl: HTMLDivElement;
   $: popupEl && createResizeObserver();
+  $: popupEl && topLayer && popupEl.showPopover();
   function createResizeObserver() {
     contentObserver?.disconnect();
     contentObserver = new ResizeObserver(async () => {
@@ -109,5 +122,10 @@
     border-radius: 5px;
     margin: 5px;
     box-shadow: 2.281px 1.14px 9.123px 0px rgba(var(--shadow-color), 10%);
+  }
+  .popup[popover] {
+    border: none;
+    overflow: visible;
+    color: inherit;
   }
 </style>

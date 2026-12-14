@@ -1,6 +1,6 @@
 <vbox class="poll">
   <fieldset>
-    <legend class="question font-normal">{poll.name}</legend>
+    <legend class="question value font-normal">{poll.name}</legend>
     {#each ensureArray(poll.options) as option}
       <label class="option">
         <input type="radio" value={option} bind:group={myReaction.object}>

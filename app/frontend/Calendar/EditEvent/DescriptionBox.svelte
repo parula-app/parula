@@ -15,14 +15,14 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import HTMLEditorToolbar from "../../Shared/Editor/HTMLEditorToolbar.svelte";
   import HTMLEditor from "../../Shared/Editor/HTMLEditor.svelte";
   import Paper from "../../Shared/Paper.svelte";
   import Scroll from "../../Shared/Scroll.svelte";
   import type { Editor } from '@tiptap/core';
 
-  export let event: Event;
+  export let event: CalEvent;
 
   let editor: Editor;
 </script>

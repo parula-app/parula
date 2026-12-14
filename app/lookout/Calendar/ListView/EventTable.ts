@@ -1,4 +1,4 @@
-import { RecurrenceCase, type Event } from "../../../logic/Calendar/Event";
+import { RecurrenceCase, type CalEvent } from "../../../logic/Calendar/Event";
 import { Frequency, ruleAsLabel } from "../../../logic/Calendar/RecurrenceRule";
 import { getDateTimeLocale, gt } from "../../../l10n/l10n";
 
@@ -19,9 +19,9 @@ export enum EventTableGrouping {
 export class EventTableGroup {
   readonly id: string;
   readonly label: string;
-  readonly events: Event[];
+  readonly events: CalEvent[];
 
-  constructor(id: string, label: string, events: Event[]) {
+  constructor(id: string, label: string, events: CalEvent[]) {
     this.id = id;
     this.label = label;
     this.events = events;
@@ -46,11 +46,11 @@ export class EventTable {
     this.grouping = grouping;
   }
 
-  static isListed(event: Event): boolean {
+  static isListed(event: CalEvent): boolean {
     return event.recurrenceCase == RecurrenceCase.Normal || event.recurrenceCase == RecurrenceCase.Master;
   }
 
-  groups(events: Event[]): EventTableGroup[] {
+  groups(events: CalEvent[]): EventTableGroup[] {
     let sorted = this.sorted(events);
     if (this.grouping == EventTableGrouping.None) {
       return [ new EventTableGroup("all", "", sorted) ];
@@ -66,7 +66,7 @@ export class EventTable {
     return groups;
   }
 
-  sorted(events: Event[]): Event[] {
+  sorted(events: CalEvent[]): CalEvent[] {
     let direction = this.ascending ? 1 : -1;
     return events.slice().sort((a, b) =>
       direction * this.compare(a, b) || a.startTime.getTime() - b.startTime.getTime());
@@ -81,7 +81,7 @@ export class EventTable {
     }
   }
 
-  protected compare(a: Event, b: Event): number {
+  protected compare(a: CalEvent, b: CalEvent): number {
     switch (this.sortColumn) {
     case EventTableColumn.Subject:
       return EventTable.compareText(a.title, b.title);
@@ -105,7 +105,7 @@ export class EventTable {
     return a.localeCompare(b, getDateTimeLocale(), { sensitivity: "base" });
   }
 
-  static frequency(event: Event): Frequency {
+  static frequency(event: CalEvent): Frequency {
     return event.recurrenceRule?.frequency ?? Frequency.None;
   }
 
@@ -124,12 +124,12 @@ export class EventTable {
     }
   }
 
-  static recurrenceLabel(event: Event): string {
+  static recurrenceLabel(event: CalEvent): string {
     let rule = event.recurrenceRule;
     return rule ? ruleAsLabel(rule) : "";
   }
 
-  static timeLabel(event: Event, isEnd: boolean, locale: string): string {
+  static timeLabel(event: CalEvent, isEnd: boolean, locale: string): string {
     let time = isEnd ? event.endTime : event.startTime;
     if (event.allDay && isEnd) {
       time = new Date(time.getTime() - 1);

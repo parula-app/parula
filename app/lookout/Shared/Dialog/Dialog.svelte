@@ -47,6 +47,7 @@
   export let onApply: () => Promise<void> | void = null;
   export let applyLabel: string = null;
   export let applyDisabled: boolean | string = false;
+  export let errorCallback = showError;
 
   const dispatch = createEventDispatcher<{ close: void }>();
   let dialogEl: HTMLDialogElement;
@@ -76,7 +77,7 @@
       await onOK?.();
       dispatch("close");
     } catch (ex) {
-      showError(ex);
+      errorCallback(ex);
     } finally {
       isRunning = false;
     }
@@ -90,7 +91,7 @@
     try {
       await onApply?.();
     } catch (ex) {
-      showError(ex);
+      errorCallback(ex);
     } finally {
       isRunning = false;
     }

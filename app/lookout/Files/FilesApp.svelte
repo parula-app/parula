@@ -3,22 +3,48 @@
   <slot />
 </vbox>
 
-<svelte:window on:keydown={onKeyDown} />
+<AppWindowEvents on:keydown={onKeyDown} />
 
 <script lang="ts">
-  import { viewFile } from "../../frontend/Files/selected";
+  import { selectedFolder, viewFile } from "../../frontend/Files/selected";
+  import { statusBarContent, type StatusBarContent } from "../MainWindow/Selected";
   import FilesRibbon from "./FilesRibbon.svelte";
   import { catchErrors } from "../../frontend/Util/error";
+  import AppWindowEvents from "../../frontend/MainWindow/AppWindowEvents.svelte";
+  import { AppWindow } from "../../frontend/MainWindow/AppWindow";
+  import { get } from "svelte/store";
+  import { onDestroy } from "svelte";
+  import { t } from "../../l10n/l10n";
+
+  const appWindow = AppWindow.current();
 
   let ribbon: FilesRibbon;
   let pageEl: HTMLElement;
 
+  $: subDirs = $selectedFolder?.subDirs;
+  $: files = $selectedFolder?.files;
+  let status: StatusBarContent;
+  $: status = {
+    left: $selectedFolder ? [ { label: $t`Items: ${$subDirs.length + $files.length}` } ] : [],
+    right: [],
+    views: [],
+  };
+  // <copied from="../Mail/MailApp.svelte">
+  $: $statusBarContent = status;
+  onDestroy(() => {
+    let store = appWindow.uiState(statusBarContent);
+    if (get(store) == status) {
+      store.set(null);
+    }
+  });
+  // </copied>
+
   function onKeyDown(event: KeyboardEvent) {
     let target = event.target as HTMLElement;
-    if (event.defaultPrevented || !pageEl?.contains(target) && target != document.body) {
+    if (event.defaultPrevented || !pageEl?.contains(target) && target != pageEl?.ownerDocument.body) {
       return;
     }
-    if (target?.closest?.("input, textarea, select, [contenteditable]") || event.ctrlKey || event.altKey) {
+    if (target?.closest?.("input, textarea, select, [contenteditable]") || event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
     if (event.key == "Escape" && $viewFile) {
@@ -53,11 +79,9 @@
     font-size: 16px;
     font-weight: 600;
   }
+  /* In the status bar */
   .files-page :global(.main-pane > .header .count) {
-    margin-inline-end: 0;
-    opacity: 1;
-    color: var(--lo-fg-secondary);
-    font-size: var(--lo-font-size-small);
+    display: none;
   }
 
   /* File list, like the Contacts table */

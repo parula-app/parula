@@ -1,4 +1,4 @@
-<hbox class="header">
+<hbox class="header window-drag">
   <hbox class="buttons" class:hidden={!dir.parent}>
     <RoundButton
       onClick={goBack}
@@ -106,7 +106,7 @@
   }
 
   let fileSelector: FileSelector;
-  // <copied to="../../../lookout/Files/FilesRibbon.svelte">
+  // <copied to="../../../lookout/Files/FilesRibbon.svelte, ../drag.ts">
   async function addFile() {
     let fileBlobs = await fileSelector.selectFiles();
     if (!fileBlobs?.length) {
@@ -152,9 +152,13 @@
     font-weight: bold;
     margin-inline-start: 20px;
   }
+  /* When there's no room, cut at the end: "files" goes first, then the number */
   .count {
     opacity: 75%;
     margin-inline-end: 16px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
   }
   .buttons {
     align-items: center;

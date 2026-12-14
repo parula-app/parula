@@ -1,6 +1,6 @@
 <vbox flex>
   <hbox class="header">
-    <hbox class="emailAddress font-small">{$account.emailAddress}</hbox>
+    <hbox class="emailAddress value font-small">{$account.emailAddress}</hbox>
     <hbox flex />
     {#if account.oAuth2 instanceof OAuth2}
       <hbox class="buttons">

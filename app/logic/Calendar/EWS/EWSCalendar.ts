@@ -3,6 +3,7 @@ import { ExchangeWorkHours } from "./ExchangeWorkHours";
 import type { WorkHours } from "../WorkHours";
 import { CalendarShareCombinedPermissions } from "../Calendar";
 import type { Participant } from "../Participant";
+import { FreeBusyEvent } from "../FreeBusyEvent";
 import type { PersonUID } from "../../Abstract/PersonUID";
 import { EWSEvent } from "./EWSEvent";
 import { EWSIncomingInvitation } from "./EWSIncomingInvitation";
@@ -53,7 +54,7 @@ export class EWSCalendar extends ExchangeCalendar implements EWSSubscribable {
     return new EWSIncomingInvitation(this, message);
   }
 
-  async arePersonsFree(participants: Participant[], from: Date, to: Date): Promise<{ participant: Participant, availability?: { from: Date, to: Date, free: boolean }[] }[]> {
+  async arePersonsFree(participants: Participant[], from: Date, to: Date): Promise<{ participant: Participant, availability?: FreeBusyEvent[] }[]> {
     let request = this.availabilityRequest(participants.map(participant => participant.emailAddress), from, to);
     let results = await this.account.callEWS(request);
     let availabilities = [];
@@ -66,11 +67,18 @@ export class EWSCalendar extends ExchangeCalendar implements EWSSubscribable {
       }
       availabilities.push({
         participant,
-        availability: ensureArray(result.FreeBusyView.CalendarEventArray?.CalendarEvent).map(event => ({
-          from: sanitize.date(sanitize.nonemptystring(event.StartTime) + "Z"),
-          to: sanitize.date(sanitize.nonemptystring(event.EndTime) + "Z"),
-          free: event.BusyType == "Free",
-        })),
+        availability: ensureArray(result.FreeBusyView.CalendarEventArray?.CalendarEvent)
+          .filter(event => this.freeBusyStatus(event.BusyType))
+          .map(event => {
+            let appointment = new FreeBusyEvent(
+              sanitize.date(sanitize.nonemptystring(event.StartTime) + "Z"),
+              sanitize.date(sanitize.nonemptystring(event.EndTime) + "Z"),
+              this.freeBusyStatus(event.BusyType));
+            let details = sanitize.boolean(event.CalendarEventDetails?.IsPrivate, false) ? null : event.CalendarEventDetails;
+            appointment.title = sanitize.label(details?.Subject, null);
+            appointment.location = sanitize.label(details?.Location, null);
+            return appointment;
+          }),
       });
     }
     return availabilities;
@@ -92,7 +100,7 @@ export class EWSCalendar extends ExchangeCalendar implements EWSSubscribable {
             t$StartTime: from.toISOString(),
             t$EndTime: to.toISOString(),
           },
-          t$RequestedView: "FreeBusy",
+          t$RequestedView: "Detailed",
         },
       },
     };
@@ -241,6 +249,8 @@ export class EWSCalendar extends ExchangeCalendar implements EWSSubscribable {
               FieldURI: "item:Body",
             }, {
               FieldURI: "item:Attachments",
+            }, {
+              FieldURI: "item:Categories",
             }, {
               FieldURI: "item:ReminderIsSet",
             }, {

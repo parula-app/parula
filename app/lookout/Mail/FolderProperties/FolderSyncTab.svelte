@@ -2,11 +2,11 @@
   <GroupBox label={$t`Statistics for this folder`}>
     <FormGrid columns="max-content minmax(0, 1fr)">
       <span class="lo-form-label">{$t`Server folder contains`}</span>
-      <span>{$t`${$folder.countTotal ?? 0} items`}</span>
+      <span class="value">{$t`${$folder.countTotal ?? 0} items`}</span>
       <span class="lo-form-label">{$t`Unread *=> State of the message that has not been read`}</span>
-      <span>{$t`${$folder.countUnread ?? 0} items`}</span>
+      <span class="value">{$t`${$folder.countUnread ?? 0} items`}</span>
       <span class="lo-form-label">{$t`Downloaded to this computer`}</span>
-      <span>{$t`${downloadedCount} items`}</span>
+      <span class="value">{$t`${downloadedCount} items`}</span>
     </FormGrid>
   </GroupBox>
   <hbox class="buttons">

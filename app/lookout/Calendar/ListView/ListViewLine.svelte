@@ -1,7 +1,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="event-row" class:selected={isSelected} class:muted={look.status == "declined" || look.status == "cancelled"}
   role="row" aria-selected={isSelected}
-  style="--event-color: {$event.color ?? $calendar?.color ?? "var(--lo-accent)"}"
+  style="--event-color: {$event.tags.first?.color ?? $event.color ?? $calendar?.color ?? "var(--lo-accent)"}"
   on:click
   on:click={onSelect}
   on:dblclick={onOpen}
@@ -33,7 +33,7 @@
 </ContextMenu>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { EventTable } from "./EventTable";
   import { EventTableColumn } from "./EventTable";
   import { EventLook } from "../DisplayEvent/EventLook";
@@ -46,7 +46,7 @@
   import EventMenu from "../DisplayEvent/EventMenu.svelte";
   import { getDateTimeLocale } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
   export let columns: EventTableColumn[];
 
   let contextMenu: ContextMenu;

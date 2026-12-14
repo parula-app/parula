@@ -33,6 +33,7 @@
   import ErrorMessageInline from '../../Shared/ErrorMessageInline.svelte';
   import Button from '../../Shared/Button.svelte';
   import { siteRoot } from '../../../logic/build';
+  import { openExternalURL } from '../../../logic/util/os-integration';
   import { t } from '../../../l10n/l10n';
 
   let haveUpdate = false;
@@ -45,7 +46,10 @@
   }
 
   async function installUpdate() {
-    await appGlobal.remoteApp.installUpdate();
+    if (!await appGlobal.remoteApp.installUpdate()) {
+      await openExternalURL(siteRoot + "/download");
+      return;
+    }
     installingUpdate = true;
   }
 

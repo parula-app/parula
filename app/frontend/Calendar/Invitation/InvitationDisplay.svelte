@@ -11,10 +11,10 @@
 </vbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import DetailsGrid from "../DisplayEvent/DetailsGrid.svelte";
 
-  export let event: Event;
+  export let event: CalEvent;
 </script>
 
 <style>

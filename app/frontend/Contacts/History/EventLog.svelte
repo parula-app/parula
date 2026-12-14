@@ -7,11 +7,11 @@
 </Clickable>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { openEvent } from "../../Calendar/open";
   import Clickable from "../../Shared/Clickable.svelte";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   function onOpen() {
     openEvent(event, false);

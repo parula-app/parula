@@ -39,7 +39,7 @@
 
 <script lang="ts">
   import type { CalendarColumnGroup } from "../DayView/DayViewGrid.svelte";
-  import type { CalendarRange } from "../CalendarRange";
+  import type { CalendarRange } from "../../../frontend/Calendar/CalendarRange";
   import { ScheduleLayout } from "./ScheduleLayout";
   import { WorkingHours } from "../WorkingHours";
   import { now, eventPeek, timeZoneRulers } from "../selected";

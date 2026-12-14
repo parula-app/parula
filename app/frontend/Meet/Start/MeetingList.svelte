@@ -27,7 +27,7 @@
 {/if}
 
 <script lang="ts">
-  import type { Event as CalendarEvent} from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import Clickable from "../../Shared/Clickable.svelte";
   import Scroll from "../../Shared/Scroll.svelte";
   import VideoIcon from 'lucide-svelte/icons/video';
@@ -36,12 +36,12 @@
   import { getDateTimeString } from "../../../logic/util/date";
   import type { Collection } from "svelte-collections";
 
-  export let meetings: Collection<CalendarEvent>;
-  export let onClick = (meeting: CalendarEvent) => null;
+  export let meetings: Collection<CalEvent>;
+  export let onClick = (meeting: CalEvent) => null;
   export let errorCallback = showError;
 
   let disabled = false;
-  async function myOnClick(event: Event, meeting: CalendarEvent) {
+  async function myOnClick(event: Event, meeting: CalEvent) {
     if (!(onClick && typeof(onClick) == "function")) {
       return;
     }

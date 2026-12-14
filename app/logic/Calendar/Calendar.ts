@@ -1,9 +1,10 @@
 import { Account } from "../Abstract/Account";
 import type { AttachmentStorage } from "../Abstract/Attachment";
 import type { PersonUID } from "../Abstract/PersonUID";
-import { Event } from "./Event";
+import { CalEvent } from "./Event";
 import { WorkHours } from "./WorkHours";
 import type { Participant } from "./Participant";
+import type { FreeBusyEvent } from "./FreeBusyEvent";
 import type { EMail } from "../Mail/EMail";
 import { ICalIncomingInvitation } from "./ICal/ICalIncomingInvitation";
 import { SQLEvent } from "./SQL/SQLEvent";
@@ -26,7 +27,7 @@ export class Calendar extends Account {
    * - recurring masters
    * - recurring exceptions
    * If you want events to display @see eventWithRecurrences() */
-  readonly events = new ArrayColl<Event>();
+  readonly events = new ArrayColl<CalEvent>();
 
   /** Can this calendar accept incoming invitations from inboxes in other accounts? */
   readonly canAcceptAnyInvitation: boolean = true;
@@ -46,8 +47,8 @@ export class Calendar extends Account {
   syncState: string | null = null;
   readDBRunOnce = new RunOnce();
 
-  newEvent(parentEvent?: Event): Event {
-    return new Event(this, parentEvent);
+  newEvent(parentEvent?: CalEvent): CalEvent {
+    return new CalEvent(this, parentEvent);
   }
 
   get isLoggedIn(): boolean {
@@ -64,7 +65,7 @@ export class Calendar extends Account {
    * the cache needs to be invalidated when
    * recurring event masters change.
    */
-  eventsWithRecurrences: Collection<Event> = recurrenceColl(this.events);
+  eventsWithRecurrences: Collection<CalEvent> = recurrenceColl(this.events);
 
   protected invalidateRecurringCache() {
   }
@@ -74,7 +75,7 @@ export class Calendar extends Account {
   }
 
   /** Has a corresponding event with the same `calUID` */
-  hasMatchingEvent(event: Event) {
+  hasMatchingEvent(event: CalEvent) {
     return this.events.some(ev => ev.isSameUID(event));
   }
 
@@ -133,7 +134,7 @@ export class Calendar extends Account {
     });
   }
 
-  async arePersonsFree(participants: Participant[], from: Date, to: Date): Promise<{ participant: Participant, availability?: { from: Date, to: Date, free: boolean }[] }[]> {
+  async arePersonsFree(participants: Participant[], from: Date, to: Date): Promise<{ participant: Participant, availability?: FreeBusyEvent[] }[]> {
     return [];
   }
 
@@ -275,8 +276,8 @@ export class Calendar extends Account {
 }
 
 export interface CalendarStorage extends AttachmentStorage {
-  saveEvent(event: Event): Promise<void>;
-  deleteEvent(event: Event): Promise<void>;
+  saveEvent(event: CalEvent): Promise<void>;
+  deleteEvent(event: CalEvent): Promise<void>;
   saveCalendar(calendar: Calendar): Promise<void>;
   deleteCalendar(calendar: Calendar): Promise<void>;
 }

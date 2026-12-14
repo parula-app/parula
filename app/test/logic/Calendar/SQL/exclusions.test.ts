@@ -1,7 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
 import { Calendar } from "../../../../logic/Calendar/Calendar";
-import type { Event } from "../../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../../logic/Calendar/Event";
 import { Frequency, RecurrenceRule } from "../../../../logic/Calendar/RecurrenceRule";
 import { SQLCalendar } from "../../../../logic/Calendar/SQL/SQLCalendar";
 import { SQLCalendarStorage } from "../../../../logic/Calendar/SQL/SQLCalendarStorage";
@@ -29,7 +29,7 @@ beforeAll(async () => {
 });
 
 /** A daily series of 3, of which the 2nd occurrence was deleted */
-function newSeriesWithExclusion(): Event {
+function newSeriesWithExclusion(): CalEvent {
   let event = calendar.newEvent();
   event.title = "Standup";
   event.startTime = new Date("2026-07-14T10:00:00Z");

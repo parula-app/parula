@@ -3,11 +3,10 @@ import type { JMAPFolder } from "./JMAPFolder";
 import type { JMAPAccount } from "./JMAPAccount";
 import { SpecialFolder } from "../Folder";
 import { DeleteStrategy } from "../MailAccount";
-import { getTagByName, type Tag } from "../../Abstract/Tag";
+import { availableTags, getTagByName, type Tag } from "../../Abstract/Tag";
 import { PersonUID, findOrCreatePersonUID, kDummyPerson } from "../../Abstract/PersonUID";
 import type { TJMAPEmailAddress, TJMAPEmailBodyPart, TJMAPEMailHeaders, TJMAPPerson } from "./TJMAPMail";
 import type { TJMAPGetResponse } from "./TJMAPGeneric";
-import { retryOnTransientError } from "../../util/netUtil";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { assert, NotReached, getUserPreference } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
@@ -71,14 +70,22 @@ export class JMAPEMail extends EMail {
     this.isSpam = sanitize.boolean(flags["$junk"], false);
     // `isNewArrived` @see JMAPFolder.fetchChangedMessagesForAllFolders()
 
+    let tags: Tag[] = [];
     for (let customTag in flags) {
       if (!customTag ||
           customTag.startsWith("$") ||
           ["nonjunk", "junk"].includes(customTag.toLowerCase())) {
         continue;
       }
-      this.tags.add(getTagByName(sanitize.string(customTag)));
+      tags.push(JMAPEMail.tagForKeyword(sanitize.string(customTag)));
     }
+    this.tags.replaceAll(tags);
+  }
+
+  /** Servers return keywords in lowercase (RFC 8621 section 4.1.1), but our tag may be "Work" */
+  protected static tagForKeyword(keyword: string): Tag {
+    return availableTags.find(tag => tag.name.toLowerCase() == keyword.toLowerCase()) ??
+      getTagByName(keyword);
   }
 
   static getJMAPFlags(email: EMail): Record<string, boolean> {
@@ -169,19 +176,7 @@ export class JMAPEMail extends EMail {
         this.mimeBlobId = sanitize.string(json.blobId);
       }
 
-      let url = account.session.downloadUrl;
-      url = url
-        .replace("{accountId}", account.accountID)
-        .replace("{blobId}", this.mimeBlobId)
-        .replace("{name}", "email")
-        .replace("{type}", "message/rfc822");
-      let response = await retryOnTransientError(() => account.httpGet(url, {
-        headers: {
-          "Accept": "message/rfc822",
-          "Content-Type": undefined, // override
-        },
-        result: "blob",
-      }));
+      let response = await account.downloadBlob(this.mimeBlobId, "email", "message/rfc822");
       this.mime = new Uint8Array(await response.arrayBuffer());
       await this.parseMIME();
       await this.saveCompleteMessage();

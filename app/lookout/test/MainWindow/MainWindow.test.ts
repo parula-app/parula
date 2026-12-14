@@ -10,6 +10,8 @@ import { calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangAp
 import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
 import { createNewEvent } from "../../../frontend/Calendar/event";
 import { getLocalStorage } from "../../../frontend/Util/LocalStorage";
+import { AppWindow } from "../../../frontend/MainWindow/AppWindow";
+import ComposerWindow from "../../Mail/Composer/ComposerWindow.svelte";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -43,6 +45,7 @@ afterEach(() => {
   unmount(app);
   app = null;
   document.body.innerHTML = "";
+  getLocalStorage("mail.send.newWindow", false).value = false;
   vi.restoreAllMocks();
   vi.mocked(openApp).mockClear();
   vi.mocked(createNewEvent).mockClear();
@@ -109,7 +112,17 @@ test("New items from any module", () => {
   expect(writeMail).toHaveBeenCalledTimes(1);
 });
 
-test("F3 and Ctrl+E go to the search box, Alt+Q to Tell me", () => {
+test("With the setting, a new mail opens Lookout's composer in a new window", () => {
+  let mail = { to: [] };
+  let open = vi.spyOn(AppWindow.prototype, "open").mockImplementation(async () => null);
+  vi.spyOn(MessageActions, "accountForNewMail").mockReturnValue({ newEMailFrom: () => mail } as any);
+  getLocalStorage("mail.send.newWindow", false).value = true;
+  expect(handled("M", { code: "KeyM", ctrlKey: true, shiftKey: true })).toBe(true);
+  expect(open).toHaveBeenCalledWith(ComposerWindow, { mail }, 1000);
+  expect(openApp).not.toHaveBeenCalled();
+});
+
+test("F3 and Ctrl+E go to the search box", () => {
   let searchInput = () => document.querySelector(".title-bar .search-box input");
   expect(searchInput()).toBeTruthy();
   expect(handled("F3", { code: "F3" })).toBe(true);
@@ -119,22 +132,28 @@ test("F3 and Ctrl+E go to the search box, Alt+Q to Tell me", () => {
   expect(document.activeElement).toBe(searchInput());
   (document.activeElement as HTMLElement).blur();
   expect(handled("F3", { code: "F3", shiftKey: true })).toBe(false);
+});
 
-  let tellMe = document.createElement("button");
-  tellMe.className = "tell-me-button";
-  Object.defineProperty(tellMe, "offsetParent", { get: () => document.body });
-  let clicked = vi.fn();
-  tellMe.addEventListener("click", clicked);
-  document.body.append(tellMe);
+test("Alt+Q goes to the search box when no Tell me took it", () => {
+  let searchInput = () => document.querySelector(".title-bar .search-box input");
   expect(handled("q", { code: "KeyQ", altKey: true })).toBe(true);
-  expect(clicked).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(searchInput());
+  (document.activeElement as HTMLElement).blur();
+
+  // A ribbon's Tell me handles the key before
+  let tellMe = (event: KeyboardEvent) => event.preventDefault();
+  window.addEventListener("keydown", tellMe);
+  expect(handled("q", { code: "KeyQ", altKey: true })).toBe(true);
+  window.removeEventListener("keydown", tellMe);
+  expect(document.activeElement).not.toBe(searchInput());
+
   // Option+Q types "œ" on macOS
   onMac();
   expect(handled("œ", { code: "KeyQ", altKey: true })).toBe(false);
-  expect(clicked).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).not.toBe(searchInput());
 });
 
-test("Ctrl+F1 collapses and expands the ribbon", () => {
+test("Ctrl+F1 collapses and expands the ribbon also when no ribbon is shown", () => {
   let ribbonCollapsed = getLocalStorage<boolean>("lookout.ribbon.collapsed", false);
   let wasCollapsed = !!ribbonCollapsed.value;
   expect(handled("F1", { code: "F1", ctrlKey: true })).toBe(true);
@@ -142,6 +161,12 @@ test("Ctrl+F1 collapses and expands the ribbon", () => {
   expect(handled("F1", { code: "F1", ctrlKey: true })).toBe(true);
   expect(!!ribbonCollapsed.value).toBe(wasCollapsed);
   expect(handled("F1", { code: "F1" })).toBe(false);
+  // A shown ribbon handles the key before
+  let ribbon = (event: KeyboardEvent) => event.preventDefault();
+  window.addEventListener("keydown", ribbon);
+  expect(handled("F1", { code: "F1", ctrlKey: true })).toBe(true);
+  window.removeEventListener("keydown", ribbon);
+  expect(!!ribbonCollapsed.value).toBe(wasCollapsed);
 });
 
 test("Plain keys and other combinations are left to the pages", () => {

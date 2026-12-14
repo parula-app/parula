@@ -166,7 +166,7 @@
     true;
 
   $: actions = [
-    { id: "import-vcard", icon: ImportIcon, label: $t`Import a VCARD file (.vcf)`,
+    { id: "import-vcard", icon: ImportIcon, label: $t`Import a vCard file (.vcf)`,
       description: $t`Import the contacts of a vCard file into one of your address books` },
     { id: "import-ical", icon: ImportIcon, label: $t`Import an iCalendar (.ics) or vCalendar file (.vcs)`,
       description: $t`Import the appointments and meetings of an iCalendar or vCalendar file into one of your calendars` },
@@ -331,8 +331,8 @@
     align-items: center;
     flex-shrink: 0;
     gap: 8px;
-    height: 30px;
-    padding: 0 8px;
+    min-height: 30px;
+    padding: 4px 8px;
     border: none;
     border-radius: var(--lo-radius-small);
     background: none;

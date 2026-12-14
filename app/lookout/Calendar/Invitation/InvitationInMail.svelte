@@ -15,7 +15,7 @@
     {:catch ex}
       <hbox class="info-bar warning">
         <WarningIcon size={16} />
-        <span>{ex?.message ?? ex}</span>
+        <span class="value">{ex?.message ?? ex}</span>
       </hbox>
     {/await}
   {:else}
@@ -25,7 +25,7 @@
       {:else}
         <InfoIcon size={16} />
       {/if}
-      <span>{statusText}</span>
+      <span class="value">{statusText}</span>
     </hbox>
     {#if conflict == "conflict"}
       <hbox class="info-bar warning">
@@ -45,23 +45,20 @@
       </hbox>
     {:else if canRespond}
       <hbox class="respond" role="group" aria-label={$t`Respond *=> Buttons to answer the meeting invitation`}>
-        <ResponseButton label={$t`Accept *=> Accept the invitation to the meeting`} icon={AcceptIcon} classes="accept"
-          pressed={response == InvitationResponse.Accept}
-          onClick={() => onRespond(InvitationResponse.Accept)} />
-        <ResponseButton label={$t`Tentative *=> Not sure to join this business meeting`} icon={TentativeIcon} classes="tentative"
-          pressed={response == InvitationResponse.Tentative}
-          onClick={() => onRespond(InvitationResponse.Tentative)} />
-        <ResponseButton label={$t`Decline *=> Decline the invitation to the meeting`} icon={DeclineIcon} classes="decline"
-          pressed={response == InvitationResponse.Decline}
-          onClick={() => onRespond(InvitationResponse.Decline)} />
+        <RespondButtons {response} onRespond={onRespond}
+          onReplyToOrganizer={() => MessageActions.respond(message, message.compose.replyToAuthor())}
+          onReplyToAll={() => MessageActions.respond(message, message.compose.replyAll())}
+          onForward={clickEvent => MessageActions.forward(message, clickEvent as MouseEvent)} />
       </hbox>
     {/if}
     <grid class="details">
-      <ClockIcon size={16} />
-      <span class:cancelled={isCancelled}>{when}</span>
+      {#if when}
+        <ClockIcon size={16} />
+        <span class="value" class:cancelled={isCancelled}>{when}</span>
+      {/if}
       {#if $event.location}
         <LocationIcon size={16} />
-        <span>{$event.location}</span>
+        <span class="value">{$event.location}</span>
       {/if}
       {#if $event.isOnline && $event.onlineMeetingURL}
         <OnlineIcon size={16} />
@@ -72,15 +69,16 @@
         </hbox>
       {/if}
     </grid>
-    {#if kind != "reply"}
+    {#if kind != "reply" && $event.startTime}
       <EventInDayView event={$event} onShowInCalendar={showInCalendar} />
     {/if}
   {/if}
 </vbox>
 
 <script lang="ts">
+  import { personDisplayName } from "../../../logic/Abstract/PersonUID";
   import type { EMail } from "../../../logic/Mail/EMail";
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { Calendar } from "../../../logic/Calendar/Calendar";
   import type { IncomingInvitation } from "../../../logic/Calendar/Invitation/IncomingInvitation";
   import { InvitationMessage, InvitationResponse, type InvitationResponseInMessage } from "../../../logic/Calendar/Invitation/InvitationStatus";
@@ -88,19 +86,20 @@
   import { appGlobal } from "../../../logic/app";
   import { CalendarActions } from "../CalendarActions";
   import { calendarMustangApp } from "../../../frontend/Calendar/CalendarMustangApp";
+  import { openEvent } from "../../../frontend/Calendar/open";
   import { selectedDate, selectedEvent, startDate } from "../../../frontend/Calendar/selected";
   import { openApp } from "../../../frontend/AppsBar/selectedApp";
+  import { AppWindow } from "../../../frontend/MainWindow/AppWindow";
   import { eventWhenText, eventConflict, myResponseText } from "../EditEvent/EventFormInfo";
   import EventInDayView from "../DisplayEvent/EventInDayView.svelte";
   import ResponseButton from "./ResponseButton.svelte";
+  import RespondButtons from "./RespondButtons.svelte";
+  import { MessageActions } from "../../Mail/MessageActions";
   import { catchErrors } from "../../../frontend/Util/error";
   import InfoIcon from "lucide-svelte/icons/info";
   import WarningIcon from "lucide-svelte/icons/triangle-alert";
   import CancelledIcon from "lucide-svelte/icons/calendar-x-2";
   import RemoveIcon from "lucide-svelte/icons/calendar-minus-2";
-  import AcceptIcon from "lucide-svelte/icons/check";
-  import TentativeIcon from "lucide-svelte/icons/circle-help";
-  import DeclineIcon from "lucide-svelte/icons/x";
   import ClockIcon from "lucide-svelte/icons/clock-3";
   import LocationIcon from "lucide-svelte/icons/map-pin";
   import OnlineIcon from "lucide-svelte/icons/video";
@@ -121,7 +120,7 @@
   $: hasCalEvent = !!calEvent;
   $: isCancelled = kind == "cancellation" || !!calEvent?.isCancelled;
   $: statusText = response && invitationStatusText(message, incoming, response, calEvent);
-  $: when = $event ? eventWhenText($event, getDateTimeLocale()) : "";
+  $: when = $event?.startTime ? eventWhenText($event, getDateTimeLocale()) : "";
   $: conflict = kind == "invitation" && !isCancelled && $event && response != InvitationResponse.Decline
     ? eventConflict(calEvent ?? $event, $calendarEvents.filter(dayEvent => !dayEvent.isSameUID($event)))
     : null;
@@ -153,7 +152,7 @@
     return "invitation";
   }
 
-  function invitationStatusText(message: EMail, incoming: IncomingInvitation | null, myResponse: InvitationResponse, calEvent: Event | null): string {
+  function invitationStatusText(message: EMail, incoming: IncomingInvitation | null, myResponse: InvitationResponse, calEvent: CalEvent | null): string {
     let kind = kindOf(message);
     if (kind == "cancellation") {
       return $t`This meeting has been cancelled by the organizer`;
@@ -170,12 +169,15 @@
     if (calEvent?.isCancelled) {
       return $t`This meeting has been cancelled by the organizer`;
     }
+    if (calEvent?.isMoved) {
+      return $t`The organizer changed the time or place of this meeting. Please respond again.`;
+    }
     return myResponseText(myResponse);
   }
 
   function replyText(message: EMail): string {
     let participant = message.event?.participants.find(participant => participant.matches(message.from)) ?? null;
-    let name = participant?.name || participant?.emailAddress || message.from?.name || message.from?.emailAddress || "";
+    let name = personDisplayName(participant) || message.from?.name || message.from?.emailAddress || "";
     if (message.outgoing) {
       return myResponseText(participant?.response);
     }
@@ -198,8 +200,8 @@
   }
   // </copied>
 
-  async function onRespond(newResponse: InvitationResponseInMessage) {
-    await incoming.respondToInvitationFromMail(newResponse);
+  async function onRespond(newResponse: InvitationResponseInMessage, sendReply: boolean) {
+    await incoming.respondToInvitationFromMail(newResponse, sendReply);
     response = newResponse;
   }
 
@@ -212,11 +214,16 @@
   }
 
   function showInCalendar() {
-    let eventInCalendar = incoming?.calEvent() ?? null;
-    let day = new Date((eventInCalendar ?? event).startTime);
-    $selectedEvent = eventInCalendar;
-    $selectedDate = day;
-    $startDate = day;
+    let eventInCalendar = incoming?.calEvent();
+    if (eventInCalendar) {
+      openEvent(eventInCalendar, false);
+      return;
+    }
+    let day = new Date(event.startTime);
+    let appWindow = AppWindow.current().mainWindow;
+    appWindow.uiState(selectedEvent).set(null);
+    appWindow.uiState(selectedDate).set(day);
+    appWindow.uiState(startDate).set(day);
     openApp(calendarMustangApp, {});
   }
 

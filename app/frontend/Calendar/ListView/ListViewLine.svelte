@@ -21,13 +21,13 @@
 </hbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { selectedEvent } from "../selected";
   import { openEvent } from "../open";
   import { getDurationString } from "../../../logic/util/date";
   import { getDateTimeLocale } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 
   $: startDay = event.startTime.toLocaleString(getDateTimeLocale(), { day: "2-digit", month: "short" });
   $: startTime = event.startTime.toLocaleString(getDateTimeLocale(), { hour: "2-digit", minute: "2-digit" });

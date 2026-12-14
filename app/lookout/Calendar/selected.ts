@@ -1,6 +1,8 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
 import { WorkingHours } from "./WorkingHours";
+import type { TaggableObject } from "../../logic/Abstract/Tag";
+import type { CalendarPropertiesTab } from "./CalendarPropertiesDialog.svelte";
 import { shownCalendars } from "../../frontend/Calendar/selected";
 import { ShownWorkHours } from "../../frontend/Calendar/ShownWorkHours";
 import { k1MinuteMS } from "../../logic/util/date";
@@ -9,9 +11,8 @@ import { appGlobal } from "../../logic/app";
 import { mergeColls, type Collection } from "svelte-collections";
 import { TimeZoneRuler } from "./TimeZones";
 import { getLocalStorage } from "../../frontend/Util/LocalStorage";
+import { AppWindow } from "../../frontend/MainWindow/AppWindow";
 import { derived, readable, writable, type Readable } from "svelte/store";
-
-export type CalendarViewType = "day" | "workweek" | "week" | "month" | "schedule" | "dual";
 
 export enum CalendarCurrentView {
   Calendar = "calendar",
@@ -38,16 +39,16 @@ export interface CalendarSearchOptions {
   organizerEMail: string | null;
 }
 
-export const calendarSearchOptions = writable<CalendarSearchOptions>({
+export const calendarSearchOptions = AppWindow.perWindow(() => writable<CalendarSearchOptions>({
   scope: CalendarSearchScope.AllCalendarItems,
   isRecurring: false,
   hasAttachments: false,
   organizerEMail: null,
-});
+}));
 
-export const listedEvents: Collection<Event> =
-  mergeColls(shownCalendars.map(calendar => calendar.events)).filterObservable(event => EventTable.isListed(event));
-export const allListedEvents: Collection<Event> =
+export const listedEvents: Collection<CalEvent> = AppWindow.perWindow(appWindow =>
+  mergeColls(appWindow.uiState(shownCalendars).map(calendar => calendar.events)).filterObservable(event => EventTable.isListed(event)));
+export const allListedEvents: Collection<CalEvent> =
   mergeColls(appGlobal.calendars.map(calendar => calendar.events)).filterObservable(event => EventTable.isListed(event));
 
 export interface SlotSelection {
@@ -58,14 +59,18 @@ export interface SlotSelection {
 }
 
 export interface EventPeek {
-  event: Event;
+  event: CalEvent;
   anchor: HTMLElement;
 }
 
-export const selectedSlots = writable<SlotSelection | null>(null);
+export const selectedSlots = AppWindow.perWindow(() => writable<SlotSelection | null>(null));
 export const updatingCount = writable(0);
-export const eventPeek = writable<EventPeek | null>(null);
-export const inlineTitle = writable<string | null>(null);
+export const eventPeek = AppWindow.perWindow(() => writable<EventPeek | null>(null));
+export const inlineTitle = AppWindow.perWindow(() => writable<string | null>(null));
+export const isGoToDateOpen = AppWindow.perWindow(() => writable(false));
+export const openCalendarProperties = AppWindow.perWindow(() => writable<{ calendar: Calendar, tab: CalendarPropertiesTab } | null>(null));
+export const openSharedCalendar = AppWindow.perWindow(() => writable<{ fromAddressBook: boolean } | null>(null));
+export const openColorCategories = AppWindow.perWindow(() => writable<TaggableObject[] | null>(null));
 // <copied from="../../frontend/Calendar/CurrentTimeMarker.svelte">
 export const now = readable(new Date(), set => {
   let timeout: ReturnType<typeof setTimeout>;
@@ -79,8 +84,8 @@ export const now = readable(new Date(), set => {
   return () => clearTimeout(timeout);
 });
 // </copied>
-export const workWeekHours = WorkingHours.ofAll(new ShownWorkHours(
-  shownCalendars.filterObservable(calendar => !calendar.isOtherPersonsCalendar)));
+export const workWeekHours = AppWindow.perWindow(appWindow => WorkingHours.ofAll(new ShownWorkHours(
+  appWindow.uiState(shownCalendars).filterObservable(calendar => !calendar.isOtherPersonsCalendar))));
 
 export const timeZoneRulers: Readable<TimeZoneRuler[]> = derived([
   getLocalStorage<string>("lookout.calendar.timeZone.label", ""),

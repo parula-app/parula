@@ -1,15 +1,15 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import { k1DayMS } from "../../../logic/util/date";
 
 export class ScheduleItem {
-  readonly event: Event;
+  readonly event: CalEvent;
   readonly startMinute: number;
   readonly endMinute: number;
   readonly continuesBefore: boolean;
   readonly continuesAfter: boolean;
   lane = 0;
 
-  constructor(event: Event, startMinute: number, endMinute: number, continuesBefore: boolean, continuesAfter: boolean) {
+  constructor(event: CalEvent, startMinute: number, endMinute: number, continuesBefore: boolean, continuesAfter: boolean) {
     this.event = event;
     this.startMinute = startMinute;
     this.endMinute = endMinute;
@@ -25,7 +25,7 @@ export class ScheduleLayout {
   readonly items: ScheduleItem[] = [];
   laneCount = 0;
 
-  constructor(events: Event[], days: Date[]) {
+  constructor(events: CalEvent[], days: Date[]) {
     this.start = new Date(days[0].getFullYear(), days[0].getMonth(), days[0].getDate());
     this.dayCount = days.length;
     let totalMinutes = this.totalMinutes;

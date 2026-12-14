@@ -5,7 +5,7 @@
   <Checkbox bind:checked={account.loginOnStartup} label={$t`Login on startup`} allowIndetermined={false} />
 
   <hbox class="interval-box">
-    <label for="pollInterval" title={$t`How often to check for new and deleted messages.\n\nNote: If the server supports PUSH mail, new emails will appear immediately independent of this setting.\nTherefore, the interval should be high.`}>
+    <label for="pollInterval" title={$t`How often to check for new and deleted messages.\n\nNote: If the server supports push mail, new emails will appear immediately independent of this setting.\nTherefore, the interval should be high.`}>
       {$t`Poll interval`}
       <InfoIcon size="14px" class="info" />
     </label>

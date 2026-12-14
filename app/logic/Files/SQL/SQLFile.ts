@@ -42,6 +42,7 @@ export class SQLFile {
     } else {
       await (await getDatabase()).run(sql`
         UPDATE file SET
+          directoryID = ${directory.dbID},
           name = ${file.name}, path = ${file.path}, pathLocal = ${pathLocal},
           size = ${file.size}, mimetype = ${file.mimetype},
           lastMod = ${lastMod}, lastModOnServer = ${lastModOnserver},
@@ -70,14 +71,20 @@ export class SQLFile {
       `) as any;
     assert(row, `File ${dbID} not found in DB`);
     file.dbID = sanitize.integer(dbID);
-    SQLFile.readRow(row, file);
+    await SQLFile.readRow(row, file);
     return file;
   }
 
-  static readRow(row: any, file: File) {
+  static async readRow(row: any, file: File) {
+    filesDir ??= await getFilesDir();
+    let accountDir = `${filesDir}/files/cloud/${file.account.id}`;
     file.setFileName(sanitize.filename(row.name));
     file.path = sanitize.nonemptystring(row.path);
-    file.filepathLocal = row.pathLocal ? `${filesDir}/files/cloud/${file.account.id}/${sanitize.dirname(row.pathLocal)}` : null;
+    let pathLocal = row.pathLocal ? `${accountDir}/${sanitize.dirname(row.pathLocal)}` : null;
+    if (pathLocal) {
+      await File.assertInFolder(pathLocal, accountDir); // like `File.getLocalFilePath()`, because we read, write, delete and open it
+    }
+    file.filepathLocal = pathLocal;
     file.size = sanitize.integerRange(row.size, 0, Number.MAX_SAFE_INTEGER, 0);
     file.mimetype = sanitize.string(row.mimetype, "");
     file.lastMod = sanitize.date(sanitize.integer(row.lastMod, null) * 1000, new Date());
@@ -105,7 +112,7 @@ export class SQLFile {
       }
       let file = directory.newFile("");
       file.dbID = id;
-      SQLFile.readRow(row, file);
+      await SQLFile.readRow(row, file);
       directory.files.add(file);
     }
   }

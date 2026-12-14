@@ -1,5 +1,5 @@
 import { WorkingHours } from "../../Calendar/WorkingHours";
-import { CalendarRange } from "../../Calendar/CalendarRange";
+import { CalendarRange } from "../../../frontend/Calendar/CalendarRange";
 import { WorkHours } from "../../../logic/Calendar/WorkHours";
 import { get, writable } from "svelte/store";
 import { expect, test } from "vitest";

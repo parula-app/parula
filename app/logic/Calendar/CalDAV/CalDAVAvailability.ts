@@ -22,8 +22,8 @@ export class CalDAVAvailability {
 
   static fromICal(ical: string): CalDAVAvailability {
     let availability = new CalDAVAvailability();
-    let parser = new ICalParser(ical);
-    for (let available of parser.containers["available"] ?? []) {
+    let vavailabilities = new ICalParser(ical).containers.vcalendar?.flatMap(vcalendar => vcalendar.containers.vavailability ?? []) ?? [];
+    for (let available of vavailabilities.flatMap(vavailability => vavailability.containers.available ?? [])) {
       availability.addAvailable(available);
     }
     for (let day of availability.periods) {

@@ -1,4 +1,4 @@
-import { EMail } from "../EMail";
+import { EMail, msgIDWithoutBrackets } from "../EMail";
 import type { GraphFolder } from "./GraphFolder";
 import type { GraphAccount } from "./GraphAccount";
 import { SpecialFolder } from "../Folder";
@@ -33,7 +33,7 @@ export class GraphEMail extends EMail {
     if (this.downloadComplete) {
       return;
     }
-    this.id = sanitize.nonemptystring(json.internetMessageId, this.pID);
+    this.id = msgIDWithoutBrackets(json.internetMessageId) ?? this.pID;
     this.subject = sanitize.string(json.subject, null);
     this.received = sanitize.date(json.receivedDateTime, this.received ?? new Date());
     this.sent = sanitize.date(json.sentDateTime, this.received);
@@ -57,21 +57,26 @@ export class GraphEMail extends EMail {
     this.isDraft = sanitize.boolean(json.isDraft, false);
     this.isStarred = json.flag?.flagStatus && json.flag.flagStatus != "notFlagged";
 
-    for (let customTag in json.categories) {
+    if (!Array.isArray(json.categories)) {
+      return;
+    }
+    let tags: Tag[] = [];
+    for (let customTag of json.categories) {
       if (!customTag ||
           customTag.startsWith("$") ||
           ["nonjunk", "junk"].includes(customTag.toLowerCase())) {
         continue;
       }
-      this.tags.add(getTagByName(sanitize.string(customTag)));
+      tags.push(getTagByName(sanitize.string(customTag)));
     }
+    this.tags.replaceAll(tags);
   }
 
   fromHeaders(headers: TGraphEMailHeader[]) {
     for (let header of headers) {
       this.headers.set(header.name, header.value);
     }
-    this.inReplyTo = this.headers.get("In-Reply-To")?.split(" ")[0]; // TODO remove <>
+    this.inReplyTo = msgIDWithoutBrackets(this.headers.get("In-Reply-To")?.split(" ")[0]);
   }
 
   static getGraphCategories(email: EMail): string[] {
@@ -111,7 +116,7 @@ export class GraphEMail extends EMail {
     let e: TGraphEMail = {
       id: undefined,
       subject: email.subject,
-      internetMessageId: email.messageID,
+      internetMessageId: "<" + email.messageID + ">",
       from: GraphEMail.getGraphEmailAddress(email.from),
       replyTo: email.replyTo ? [GraphEMail.getGraphEmailAddress(email.replyTo)] : undefined,
       toRecipients: GraphEMail.getGraphEmailAddresses(email.to),
@@ -247,6 +252,9 @@ export class GraphEMail extends EMail {
 
   async addTagOnServer(tag: Tag) {
     await this.setFlagServer(tag.name, true);
+    let account = this.folder.account;
+    account.tags.add(tag)
+      .catch(account.errorCallback);
   }
 
   async removeTagOnServer(tag: Tag) {

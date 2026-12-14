@@ -1,10 +1,10 @@
-import type { Event } from "../../logic/Calendar/Event";
+import type { CalEvent } from "../../logic/Calendar/Event";
 import { k1DayMS, k1MinuteMS } from "../../logic/util/date";
 
 export type EventDragMode = "move" | "resize-start" | "resize-end" | "move-days";
 
 export class EventDrag {
-  readonly event: Event;
+  readonly event: CalEvent;
   readonly mode: EventDragMode;
   readonly pxPerMinute: number;
   readonly snapMinutes: number;
@@ -12,6 +12,7 @@ export class EventDrag {
   protected readonly startX: number;
   protected readonly startY: number;
   protected readonly originTarget: HTMLElement | null;
+  protected readonly doc: Document;
   protected target: HTMLElement | null;
   protected navigatorTarget: HTMLElement | null = null;
   protected originalHeight: string | null = null;
@@ -19,7 +20,7 @@ export class EventDrag {
   deltaDays = 0;
   hasMoved = false;
 
-  constructor(event: Event, mode: EventDragMode, pointerEvent: PointerEvent, pxPerMinute = 1, snapMinutes = 15) {
+  constructor(event: CalEvent, mode: EventDragMode, pointerEvent: PointerEvent, pxPerMinute = 1, snapMinutes = 15) {
     this.event = event;
     this.mode = mode;
     this.pxPerMinute = pxPerMinute;
@@ -27,6 +28,7 @@ export class EventDrag {
     this.targetClass = mode == "move-days" ? "drop-day" : "day-column";
     this.startX = pointerEvent.clientX;
     this.startY = pointerEvent.clientY;
+    this.doc = (pointerEvent.target as Node).ownerDocument;
     this.originTarget = this.targetAt(pointerEvent.clientX, pointerEvent.clientY, null);
     this.target = this.originTarget;
   }
@@ -78,7 +80,7 @@ export class EventDrag {
 
   preview(element: HTMLElement) {
     if (this.navigatorTarget || this.mode == "move-days") {
-      for (let marked of document.querySelectorAll(".drop-target")) {
+      for (let marked of this.doc.querySelectorAll(".drop-target")) {
         marked.classList.remove("drop-target");
       }
       (this.navigatorTarget ?? this.target)?.classList.add("drop-target");
@@ -118,13 +120,13 @@ export class EventDrag {
   }
 
   protected targetAt(x: number, y: number, group: string | null | undefined): HTMLElement | null {
-    let elements = document.elementsFromPoint(x, y) as HTMLElement[];
+    let elements = this.doc.elementsFromPoint(x, y) as HTMLElement[];
     return elements.find(element => element.classList.contains(this.targetClass) &&
       (group === null || element.dataset.group == group)) ?? null;
   }
 
   protected navigatorDayAt(x: number, y: number): HTMLElement | null {
-    let elements = document.elementsFromPoint(x, y) as HTMLElement[];
+    let elements = this.doc.elementsFromPoint(x, y) as HTMLElement[];
     return elements.find(element => element.dataset.navDay) ?? null;
   }
 

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../logic/app";
-import { Event } from "../../../logic/Calendar/Event";
+import { CalEvent } from "../../../logic/Calendar/Event";
 import { Calendar } from "../../../logic/Calendar/Calendar";
-import { CalendarRange } from "../../Calendar/CalendarRange";
+import { CalendarRange } from "../../../frontend/Calendar/CalendarRange";
 import DayViewGrid from "../../Calendar/DayView/DayViewGrid.svelte";
 import MonthView from "../../Calendar/MonthView/MonthView.svelte";
 import ScheduleView from "../../Calendar/ScheduleView/ScheduleView.svelte";
@@ -38,16 +38,16 @@ function at(dayOffset: number, hours = 0): Date {
 }
 
 /** One meeting per day, for 6 weeks, plus an all-day event every Monday */
-function newEvents(): ArrayColl<Event> {
-  let events = new ArrayColl<Event>();
+function newEvents(): ArrayColl<CalEvent> {
+  let events = new ArrayColl<CalEvent>();
   for (let day = 0; day < 42; day++) {
-    let event = new Event();
+    let event = new CalEvent();
     event.title = "Meeting " + day;
     event.startTime = at(day, 10);
     event.endTime = at(day, 11);
     events.add(event);
     if (day % 7 == 0) {
-      let allDay = new Event();
+      let allDay = new CalEvent();
       allDay.title = "Trip " + day;
       allDay.allDay = true;
       allDay.startTime = at(day);
@@ -59,7 +59,7 @@ function newEvents(): ArrayColl<Event> {
 }
 
 /** How many observers are subscribed to the events */
-function subscriptions(events: ArrayColl<Event>): number {
+function subscriptions(events: ArrayColl<CalEvent>): number {
   return events.contents.reduce((sum, event) => sum + event._observers.length, 0);
 }
 

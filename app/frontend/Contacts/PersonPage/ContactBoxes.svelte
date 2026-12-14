@@ -99,6 +99,16 @@
     </GroupBox>
   {/if}
 
+  {#if showTopics}
+    <GroupBox classes="topics" headerName={$t`Topic`}>
+      <TopicIcon size="16px" slot="icon" />
+      <hbox class="topic-list" slot="content">
+        <LinkedTopics target={person} />
+        <AddToTopicButton target={person} icon={AddIcon} bind:popupOpen={isTopicPickerOpen} />
+      </hbox>
+    </GroupBox>
+  {/if}
+
   <!--
   <GroupBox classes="preferences" headerName={$t`Preferences`}>
     <Icon data={ChatIcon} size="16px" slot="icon" />
@@ -123,6 +133,8 @@
           label={$t`Street address`} icon={StreetIcon} classes="street" addIconSize="18px" />
         <ExpanderButton bind:expanded={showURLs} on:expand={addURL}
           label={$t`Website`} icon={WebsiteIcon} classes="website" addIconSize="18px" />
+        <ExpanderButton bind:expanded={showTopics} on:expand={addTopic}
+          label={$t`Topic`} icon={TopicIcon} classes="topic" addIconSize="18px" />
         <ExpanderButton bind:expanded={showEncryption} on:expand={addKey}
           label={$t`Encryption`} icon={EncryptionIcon} classes="encryption" addIconSize="18px" />
         <!--<ExpanderButton bind:expanded={showGroups} on:expand={addGroup}
@@ -169,6 +181,10 @@
   import StreetAddressDisplay from "./StreetAddressDisplay.svelte";
   import StreetAddressEdit from "./StreetAddressEdit.svelte";
   import SameName from "./SameName.svelte";
+  import AddToTopicButton from "../../Topic/Picker/AddToTopicButton.svelte";
+  import LinkedTopics from "../../Topic/Picker/LinkedTopics.svelte";
+  import TopicIcon from "../../Topic/TopicIcon.svelte";
+  import { topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
   import Encryption from "./Encryption.svelte";
   import ExpanderButtons from "../../Shared/ExpanderButtons.svelte";
   import ExpanderButton from "../../Shared/ExpanderButton.svelte";
@@ -183,6 +199,7 @@
   import EncryptionIcon from "lucide-svelte/icons/lock";
   import GroupIcon from "lucide-svelte/icons/users-round";
   import NotesIcon from "lucide-svelte/icons/notebook-pen";
+  import AddIcon from "lucide-svelte/icons/plus";
   import { showError } from "../../Util/error";
   import { t } from "../../../l10n/l10n";
 
@@ -198,6 +215,7 @@
   $: urls = person.urls;
   $: keys = person.encryptionPublicKeys;
   $: groups = person.groups;
+  $: topicLinks = topicLinksTo(person);
 
   $: showEmail = $emailAddresses.hasItems;
   $: showChat = $chatAccounts.hasItems;
@@ -206,9 +224,11 @@
   $: showURLs = $urls.hasItems;
   $: showEncryption = $keys.hasItems;
   $: showGroups = $groups.hasItems;
+  $: showTopics = $topicLinks.hasItems;
   $: showNotes = !!$person.notes;
 
   let showEncryptionOverride = false;
+  let isTopicPickerOpen = false;
 
   function addEmail() {
     let entry = new ContactEntry("", "work");
@@ -242,6 +262,10 @@
   }
   function addKey() {
     showEncryptionOverride = true;
+  }
+  /** Opens the topic picker right away, like in the event editor */
+  function addTopic() {
+    isTopicPickerOpen = true;
   }
   function addNotes() {
     person.notes = " ";
@@ -298,6 +322,11 @@
   }
   .expanders :global(.phone .icon path) {
     stroke-width: 1.5px;
+  }
+  .topic-list {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
   }
   .notes {
     margin: 6px;

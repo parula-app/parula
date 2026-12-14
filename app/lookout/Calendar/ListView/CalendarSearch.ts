@@ -1,7 +1,7 @@
-import type { Event } from "../../../logic/Calendar/Event";
+import type { CalEvent } from "../../../logic/Calendar/Event";
 import type { PersonUID } from "../../../logic/Abstract/PersonUID";
 
-export function eventOrganizers(events: Event[]): PersonUID[] {
+export function eventOrganizers(events: CalEvent[]): PersonUID[] {
   let byEMail = new Map<string, PersonUID>();
   for (let event of events) {
     let organizer = event.organizer;

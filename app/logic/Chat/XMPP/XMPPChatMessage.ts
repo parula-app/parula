@@ -206,6 +206,7 @@ export class XMPPChatMessage extends ChatMessage {
     attachment.disposition = attachment.mimeType.startsWith("image/")
       ? ContentDisposition.inline
       : ContentDisposition.attachment;
+    attachment.hidden = false; // The sender shared it, e.g. an .ics, unlike the invitation in an email
     this.attachments.add(attachment);
     this.chatRoom.account.media.download(url)
       .then(async data => {

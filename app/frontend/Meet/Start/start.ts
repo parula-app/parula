@@ -4,7 +4,7 @@ import { LiveKitAccount } from "../../../logic/Meet/LiveKit/LiveKitAccount";
 import { VideoStream } from "../../../logic/Meet/VideoStream";
 import { MeetingParticipant } from "../../../logic/Meet/Participant";
 import type { Person } from "../../../logic/Abstract/Person";
-import { Event } from "../../../logic/Calendar/Event";
+import { CalEvent } from "../../../logic/Calendar/Event";
 import { joinConferenceByURL } from "../../../logic/Meet/StartCall";
 import { isLicensed } from "../../../logic/util/LicenseClient";
 import { appGlobal } from "../../../logic/app";
@@ -52,7 +52,7 @@ class FakeIncomingCall extends VideoConfMeeting {
 
 export async function testIncoming(person: Person) {
   const { faker } = await import("@faker-js/faker");
-  let fakeMeeting = new Event();
+  let fakeMeeting = new CalEvent();
   fakeMeeting.startTime = faker.date.soon({ days: 1/24/4 });
   fakeMeeting.endTime = faker.date.soon({ days: 1/24 });
   fakeMeeting.title = faker.word.words();
@@ -72,7 +72,7 @@ export async function callSelected(person: Person): Promise<VideoConfMeeting> {
   callee.name = person.name;
   callee.picture = person.picture;
 
-  let event = new Event();
+  let event = new CalEvent();
   event.startTime = new Date();
   let endTime = new Date();
   endTime.setHours(endTime.getHours() + 2)

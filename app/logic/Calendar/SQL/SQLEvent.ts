@@ -1,14 +1,16 @@
-import { Event, RecurrenceCase } from "../Event";
+import { CalEvent, RecurrenceCase } from "../Event";
 import { Participant } from "../Participant";
 import { RecurrenceRule } from "../RecurrenceRule";
 import type { Calendar } from "../Calendar";
 import { type Attachment, ContentDisposition } from "../../Abstract/Attachment";
+import { getTagByName } from "../../Abstract/Tag";
 import { getDatabase } from "./SQLDatabase";
 import { appGlobal } from "../../app";
 import { getFilesDir } from "../../util/backend-wrapper";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { dataError } from "../../util/error";
-import { assert, fileExtensionForMIMEType } from "../../util/util";
+import { assert } from "../../util/util";
+import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { ArrayColl, Collection } from "svelte-collections";
 import sql from "../../../../lib/rs-sqlite";
 
@@ -31,8 +33,8 @@ async function absoluteFilepath(filepath: string | null): Promise<string | null>
   return filesDir + "/" + filepath;
 }
 
-export class SQLEvent extends Event {
-  static async save(event: Event) {
+export class SQLEvent extends CalEvent {
+  static async save(event: CalEvent) {
     assert(event.calendar?.dbID, "Need calendar DB ID to save the event");
     let jsonStr = JSON.stringify(event.toExtraJSON(), null, 2);
     let original = typeof (event.original) == "string" ? event.original : JSON.stringify(event.original, null, 2);
@@ -83,12 +85,13 @@ export class SQLEvent extends Event {
       await this.saveExclusions(event);
       await this.saveParticipants(event);
       await this.saveAttachments(event);
+      await this.saveTags(event);
     } finally {
       lock.release();
     }
   }
 
-  protected static async saveExclusions(event: Event) {
+  protected static async saveExclusions(event: CalEvent) {
     await (await getDatabase()).run(sql`
       DELETE FROM eventExclusion
       WHERE recurrenceMasterEventID = ${event.dbID}
@@ -108,7 +111,7 @@ export class SQLEvent extends Event {
     }
   }
 
-  protected static async saveParticipants(event: Event) {
+  protected static async saveParticipants(event: CalEvent) {
     await (await getDatabase()).run(sql`
       DELETE FROM eventParticipant
       WHERE eventID = ${event.dbID}
@@ -119,7 +122,7 @@ export class SQLEvent extends Event {
     }
   }
 
-  protected static async saveParticipant(event: Event, participant: Participant) {
+  protected static async saveParticipant(event: CalEvent, participant: Participant) {
     let json = {} as any;
     json.lastUpdateTime = participant.lastUpdateTime;
     await (await getDatabase()).run(sql`
@@ -131,10 +134,25 @@ export class SQLEvent extends Event {
       )`);
   }
 
+  protected static async saveTags(event: CalEvent) {
+    await (await getDatabase()).runMultiple([
+      sql`
+        DELETE FROM eventTag
+        WHERE eventID = ${event.dbID}
+        `,
+      ...event.tags.contents.map(tag => sql`
+        INSERT OR IGNORE INTO eventTag (
+          eventID, tagName
+        ) VALUES (
+          ${event.dbID}, ${tag.name}
+        )`),
+    ]);
+  }
+
   /** Updates the existing rows, keeping `filepathLocal`, and deletes only
    * the rows of attachments that the user removed from the event.
    * @see SQLEMail.saveAttachments() */
-  protected static async saveAttachments(event: Event) {
+  protected static async saveAttachments(event: CalEvent) {
     let db = await getDatabase();
     let existingRows = await db.all(sql`
       SELECT
@@ -161,7 +179,7 @@ export class SQLEvent extends Event {
     }
   }
 
-  protected static async saveAttachment(event: Event, a: Attachment) {
+  protected static async saveAttachment(event: CalEvent, a: Attachment) {
     assert(event.dbID, "Need to save event before attachment");
     await (await getDatabase()).run(sql`
       INSERT OR IGNORE INTO eventAttachment (
@@ -186,7 +204,7 @@ export class SQLEvent extends Event {
 
   /** After downloading and saving the attachment file locally, or moving it on disk,
    * save its local disk location. */
-  static async saveAttachmentFilename(event: Event, a: Attachment) {
+  static async saveAttachmentFilename(event: CalEvent, a: Attachment) {
     assert(event.dbID, "Need to save event before attachment");
     await (await getDatabase()).run(sql`
       UPDATE eventAttachment SET
@@ -198,7 +216,7 @@ export class SQLEvent extends Event {
   }
 
   /** Will also delete all event participant entries, but not the persons itself */
-  static async deleteIt(event: Event) {
+  static async deleteIt(event: CalEvent) {
     assert(event.dbID, "Need Event DB ID to delete");
     let lock = await event.storageLock.lock();
     try {
@@ -213,7 +231,7 @@ export class SQLEvent extends Event {
     }
   }
 
-  static async read(dbID: number, event: Event, row?: any, events?: Collection<Event>): Promise<Event> {
+  static async read(dbID: number, event: CalEvent, row?: any, events?: Collection<CalEvent>): Promise<CalEvent> {
     if (!row) {
       // <copied to="readAll()" />
       row = await (await getDatabase()).get(sql`
@@ -221,7 +239,8 @@ export class SQLEvent extends Event {
           title, descriptionText, descriptionHTML,
           startTime, endTime, allDay, startTimeTZ,
           calUID, responseToOrganizer, pID, calendarID,
-          recurrenceRule, recurrenceMasterEventID, recurrenceStartTime, source, json
+          recurrenceRule, recurrenceMasterEventID, recurrenceStartTime, source, json,
+          (SELECT json_group_array(tagName) FROM eventTag WHERE eventID = event.id) AS tagNames
         FROM event
         WHERE id = ${dbID}
         `) as any;
@@ -240,6 +259,7 @@ export class SQLEvent extends Event {
     event.calUID = row.calUID;
     event.myParticipation = sanitize.integerRange(row.responseToOrganizer, 0, 5);
     event.pID = row.pID;
+    event.tags.replaceAll(sanitize.json(row.tagNames, []).map((name: string) => getTagByName(sanitize.label(name))));
     event.fromExtraJSON(sanitize.json(row.json, {}));
     if (row.source?.[0] == "{") {
       event.original = sanitize.json(row.source, undefined);
@@ -279,7 +299,7 @@ export class SQLEvent extends Event {
     return event;
   }
 
-  protected static async readExclusions(event: Event) {
+  protected static async readExclusions(event: CalEvent) {
     let rows = await (await getDatabase()).all(sql`
       SELECT
         recurrenceIndex
@@ -298,7 +318,7 @@ export class SQLEvent extends Event {
     }
   }
 
-  protected static async readParticipants(event: Event) {
+  protected static async readParticipants(event: CalEvent) {
     let rows = await (await getDatabase()).all(sql`
       SELECT
         emailAddress, name, confirmed, json
@@ -317,7 +337,7 @@ export class SQLEvent extends Event {
     }
   }
 
-  protected static async readAttachments(event: Event) {
+  protected static async readAttachments(event: CalEvent) {
     let rows = await (await getDatabase()).all(sql`
       SELECT
         filename, filepathLocal, mimeType, size, pID, json
@@ -356,12 +376,13 @@ export class SQLEvent extends Event {
         title, descriptionText, descriptionHTML,
         startTime, endTime, allDay, startTimeTZ,
         calUID, responseToOrganizer, pID, id,
-        recurrenceRule, recurrenceMasterEventID, recurrenceStartTime, source, json
+        recurrenceRule, recurrenceMasterEventID, recurrenceStartTime, source, json,
+        (SELECT json_group_array(tagName) FROM eventTag WHERE eventID = event.id) AS tagNames
       FROM event
       WHERE calendarID = ${calendar.dbID}
       ORDER BY id
       `) as any;
-    let newEvents = new ArrayColl<Event>();
+    let newEvents = new ArrayColl<CalEvent>();
     for (let row of rows) {
       try {
         let event = calendar.events.find(event => event.dbID == row.id);

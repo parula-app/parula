@@ -22,7 +22,7 @@
     padding="4px"
     classes="plain"
     >
-    <FileIcon ext={$file.ext} localFilePath={$file.path} size={20} slot="icon" />
+    <FileIcon ext={$file.ext} localFilePath={$file.filepathLocal} size={20} slot="icon" />
   </RoundButton>
 </vbox>
 

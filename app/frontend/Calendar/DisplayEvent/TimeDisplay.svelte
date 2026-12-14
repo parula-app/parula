@@ -1,4 +1,4 @@
-<hbox class="time font-normal">
+<hbox class="time value font-normal">
   <hbox class="starttime">
     {#if $event.allDay}
       {getDateString($event.startTime)}
@@ -26,11 +26,11 @@
 </hbox>
 
 <script lang="ts">
-  import type { Event } from "../../../logic/Calendar/Event";
+  import type { CalEvent } from "../../../logic/Calendar/Event";
   import { getDateTimeString, getDateString, getDurationString, getTimezoneDisplay, isSameTimezone } from "../../../logic/util/date";
   import { getDateTimeLocale, t } from "../../../l10n/l10n";
 
-  export let event: Event;
+  export let event: CalEvent;
 </script>
 
 <style>

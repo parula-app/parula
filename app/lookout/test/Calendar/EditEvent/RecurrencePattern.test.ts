@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import "../../../../logic/app"; // first, to resolve the import cycle around Abstract/Account.ts
 import { Calendar } from "../../../../logic/Calendar/Calendar";
-import { Event, RecurrenceCase } from "../../../../logic/Calendar/Event";
+import { CalEvent, RecurrenceCase } from "../../../../logic/Calendar/Event";
 import { Frequency, RecurrenceRule } from "../../../../logic/Calendar/RecurrenceRule";
 import { DummyCalendarStorage } from "../../../../logic/Calendar/SQL/DummyCalendarStorage";
 import { RecurrencePattern } from "../../../Calendar/EditEvent/RecurrencePattern";
 import { expect, test } from "vitest";
 
-function newEvent(start = new Date(2026, 9, 15, 10, 0)): Event {
+function newEvent(start = new Date(2026, 9, 15, 10, 0)): CalEvent {
   let calendar = new Calendar();
   calendar.storage = new DummyCalendarStorage();
   let event = calendar.newEvent();

@@ -101,6 +101,25 @@ export class Directory extends FileOrDirectory {
     await this.moveOrCopyFilesOnServer(action, files);
   }
 
+  /**
+   * Moves `folder` with all its contents into this folder, on the same account.
+   * To move a folder, call this on the target folder.
+   */
+  async moveFolderHere(folder: Directory) {
+    assert(folder.account == this.account, "Can move a folder only within the same account");
+    assert(!this.path.startsWith(folder.path), "Can't move a folder into itself");
+    await this.moveFolderOnServer(folder);
+    folder.parent?.subDirs.remove(folder);
+    folder.parent = this;
+    this.subDirs.add(folder);
+    await folder.saveLocally();
+  }
+
+  /** Subclasses move the folder on the server, and change the paths of it and its contents */
+  protected async moveFolderOnServer(folder: Directory) {
+    throw new AbstractFunction();
+  }
+
   /** Subclasses implement the server-side move/copy. Source and target are on the same account. */
   protected async moveOrCopyFilesOnServer(action: "move" | "copy", files: Collection<File>) {
     throw new AbstractFunction();
@@ -124,6 +143,13 @@ export class Directory extends FileOrDirectory {
   async deleteLocally(): Promise<void> {
     this.parent?.subDirs.remove(this);
     await this.account.storage?.deleteDirectory(this);
+  }
+
+  /** The `json` column of the DB row, for properties without a column of their own */
+  toExtraJSON(): any {
+    return {};
+  }
+  fromExtraJSON(json: any) {
   }
 
   /** Root-relative path of a child file of this directory. */

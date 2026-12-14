@@ -1,6 +1,6 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
-import { Event } from "../../../../logic/Calendar/Event";
+import { CalEvent } from "../../../../logic/Calendar/Event";
 import { getICal } from "../../../../logic/Calendar/ICal/ICalGenerator";
 import { k1HourMS, k1MinuteMS } from "../../../../logic/util/date";
 import { expect, test } from "vitest";
@@ -130,8 +130,8 @@ test.each(kTimezones)("Times in %s are correct all year", async timezone => {
   }
 });
 
-function eventIn(timezone: string, startTime = new Date(Date.UTC(kYear, 5, 15, 12))): Event {
-  let event = new Event();
+function eventIn(timezone: string, startTime = new Date(Date.UTC(kYear, 5, 15, 12))): CalEvent {
+  let event = new CalEvent();
   event.calUID = "b0d1c2e3-0000-0000-0000-000000000001";
   event.title = "Test event";
   event.timezone = timezone;
