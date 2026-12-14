@@ -215,7 +215,7 @@ export class File extends FileOrDirectory {
     await conflictedCopy.saveLocally();
   }
 
-  /** @returns Path of the file on disk, which we no longer reference, so the caller must delete or rename it. null = not on disk */
+  /** @returns Path of the old file on disk. The caller must delete or rename it. null = not on disk */
   protected forgetLocalCache(): string | null {
     this.clearURL();
     this.contents = null;
