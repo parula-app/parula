@@ -14,6 +14,8 @@ export class WebDAVAccount extends FileSharingAccount {
   declare readonly rootDirs: ArrayColl<WebDAVDirectory>;
   @notifyChangedProperty
   client: WebDAVClient;
+  /** The OAuth2 access token that `client` authenticates with */
+  protected clientAccessToken: string | null = null;
   protected readonly loginRunOnce = new RunOnce<void>();
 
   newDirectory(name: string, dir = new WebDAVDirectory()): WebDAVDirectory {
@@ -21,25 +23,25 @@ export class WebDAVAccount extends FileSharingAccount {
   }
 
   async login(interactive: boolean) {
-    if (this.isLoggedIn) {
-      return;
-    }
     await this.loginRunOnce.runOnce(async () => {
-      if (this.isLoggedIn) {
-        return;
-      }
       let useOAuth2 = this.authMethod == AuthMethod.OAuth2;
       let usePassword = this.authMethod == AuthMethod.Password;
+      let oAuth2 = this.oAuth2 ?? this.mainAccount?.oAuth2;
+      if (useOAuth2) {
+        assert(oAuth2, gt`Need OAuth2 configuration`);
+        if (!oAuth2.isLoggedIn) {
+          await oAuth2.login(interactive);
+        }
+      }
+      if (this.client && (!useOAuth2 || this.clientAccessToken == oAuth2.accessToken)) {
+        return; // already logged in. The client caches the auth headers, so re-create it once the access token changed.
+      }
       let options: { authType?: AuthType, username?: string, password?: string, token?: OAuthToken };
       if (useOAuth2) {
-        assert(this.oAuth2, gt`Need OAuth2 configuration`);
-        if (!this.oAuth2.isLoggedIn) {
-          await this.oAuth2.login(interactive);
-        }
         options = {
           authType: "token" as AuthType,
           token: {
-            access_token: this.oAuth2.accessToken,
+            access_token: oAuth2.accessToken,
             token_type: "Bearer",
           },
         };
@@ -54,6 +56,7 @@ export class WebDAVAccount extends FileSharingAccount {
       if (!URL.canParse(this.url)) {
         throw new UserError(gt`Please enter the server URL, e.g. https://dav.example.com/`);
       }
+      this.clientAccessToken = useOAuth2 ? oAuth2.accessToken : null;
       this.client = await appGlobal.remoteApp.createWebDAVClient(this.url, options);
     });
   }

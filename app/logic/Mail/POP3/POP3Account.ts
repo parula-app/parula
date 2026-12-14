@@ -62,10 +62,14 @@ export class POP3Account extends MailAccount {
   }
 
   async syncOnStartup() {
-    await super.syncOnStartup();
-    this.notifyObservers();
-    (this.inbox as POP3Folder).startPolling();
-    this.isPolling = true;
+    try {
+      await super.syncOnStartup();
+      this.notifyObservers();
+      (this.inbox as POP3Folder).startPolling();
+      this.isPolling = true;
+    } finally { // Even when the mail folders failed, so that calendar and addressbook still work
+      await this.startupDependentAccounts();
+    }
   }
 
   async verifyLogin(): Promise<void> {

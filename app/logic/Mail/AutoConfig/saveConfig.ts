@@ -9,11 +9,11 @@ import { FileSharingAccount } from "../../Files/FileSharingAccount";
 import { ChatAccount } from "../../Chat/ChatAccount";
 import { MeetAccount } from "../../Meet/MeetAccount";
 import { appGlobal } from "../../app";
-import { minorError } from "../../util/error";
+import { minorError, showError } from "../../util/error";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { NotReached, UserError, assert } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
-import { SetColl } from "svelte-collections";
+import { ArrayColl, SetColl } from "svelte-collections";
 
 export async function saveAndInitConfig(config: MailAccount, emailAddress: string, password: string): Promise<void> {
   await saveConfig(config, emailAddress, password);
@@ -23,7 +23,11 @@ export async function saveAndInitConfig(config: MailAccount, emailAddress: strin
     let services = [s.calendar, s.addressbook, s.fileShare, s.chat, s.meet];
     for (let service of services) {
       if (service) {
-        await saveChildService(service, config);
+        try {
+          await saveChildService(service, config);
+        } catch (ex) {
+          showError(ex); // The mail account works without it
+        }
       }
     }
   }
@@ -58,9 +62,17 @@ export async function saveChildService(config: Account, main: Account): Promise<
   config.name = main.name;
   config.color = main.color;
   config.icon = main.icon;
+  config.workspace = main.workspace;
+  config.oAuth2 = null; // All services share the OAuth2 login of `main`
   config.mainAccount = main;
-  addAccountToGlobal(config);
-  await config.save();
+  await config.verifyLogin();
+  // CalDAV and CardDAV: The config has only the server. Set up all its calendars or address books.
+  let accounts = config.mayHaveSubAccounts ? await config.listPossibleSubAccounts() : new ArrayColl([config]);
+  for (let account of accounts) {
+    account.mainAccount = main;
+    addAccountToGlobal(account);
+    await account.save();
+  }
 }
 
 /**

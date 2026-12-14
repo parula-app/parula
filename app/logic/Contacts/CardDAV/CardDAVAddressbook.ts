@@ -212,7 +212,7 @@ export class CardDAVAddressbook extends Addressbook {
    * If you are in settings (not setup), this function lists the addressbooks are that not set up yet.
    */
   async listPossibleSubAccounts(): Promise<ArrayColl<CardDAVAddressbook>> {
-    assert(!this.isDependentAccount, "Call this on the main account");
+    assert(this.mayHaveSubAccounts, "Call this on the main account");
     let addressbooks = await this.listAddressbooks();
     let newAddressbooks = addressbooks.filterOnce(ab =>
       this.addressbookURL != ab.url &&
@@ -231,8 +231,9 @@ export class CardDAVAddressbook extends Addressbook {
     return newAccounts;
   }
 
+  /** Also the setup dummy, which may already belong to a mail account */
   get mayHaveSubAccounts() {
-    return !this.isDependentAccount;
+    return !this.isDependentAccount || !this.addressbookURL;
   }
 
   fromConfigJSON(json: any) {

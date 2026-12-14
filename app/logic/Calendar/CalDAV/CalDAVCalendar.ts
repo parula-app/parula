@@ -223,7 +223,7 @@ export class CalDAVCalendar extends Calendar {
    * If you are in settings (not setup), this function lists the calendars are that not set up yet.
    */
   async listPossibleSubAccounts(): Promise<ArrayColl<CalDAVCalendar>> {
-    assert(!this.isDependentAccount, "Call this on the main account");
+    assert(this.mayHaveSubAccounts, "Call this on the main account");
     let calendars = await this.listCalendars();
     let newCalendars = calendars.filterOnce(ab =>
       this.calendarURL != ab.url &&
@@ -242,8 +242,9 @@ export class CalDAVCalendar extends Calendar {
     return newAccounts;
   }
 
+  /** Also the setup dummy, which may already belong to a mail account */
   get mayHaveSubAccounts() {
-    return !this.isDependentAccount;
+    return !this.isDependentAccount || !this.calendarURL;
   }
 
   fromConfigJSON(json: any) {
