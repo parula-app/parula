@@ -5,14 +5,14 @@
       {#if workHours}
         {#each kWeekdays as weekday}
           {@const day = $workHours.days[weekday]}
-          <Checkbox label={weekdayName(weekday)} checked={day.isWorkDay} disabled={readOnly}
+          <Checkbox label={weekdayLabel(weekday, "long")} checked={day.isWorkDay} disabled={readOnly}
             on:change={event => onWorkDayChanged(weekday, event.detail)} />
           <TimeInput time={timeOf(day.startMinutes)} options={startTimes}
-            label={$t`Start time on ${weekdayName(weekday)}`} disabled={readOnly || !day.isWorkDay}
+            label={$t`Start time on ${weekdayLabel(weekday, "long")}`} disabled={readOnly || !day.isWorkDay}
             on:change={event => onStartChanged(weekday, event.detail)} />
           <span class="until" class:disabled={readOnly || !day.isWorkDay}>{$t`to *=> as in: Monday to Friday`}</span>
           <TimeInput time={timeOf(day.endMinutes)} options={endTimes}
-            label={$t`End time on ${weekdayName(weekday)}`} disabled={readOnly || !day.isWorkDay}
+            label={$t`End time on ${weekdayLabel(weekday, "long")}`} disabled={readOnly || !day.isWorkDay}
             on:change={event => onEndChanged(weekday, event.detail)} />
         {/each}
         <span class="first" class:disabled={readOnly}>{$t`Time zone`}</span>
@@ -50,8 +50,9 @@
   import ComboBox from "../../Shared/Form/ComboBox.svelte";
   import TimeInput from "../../Calendar/EditEvent/TimeInput.svelte";
   import WorkHoursIcon from "lucide-svelte/icons/briefcase-business";
+  import { weekdayLabel } from "../../../logic/util/date";
   import { catchErrors } from "../../../frontend/Util/error";
-  import { getDateTimeLocale, t } from "../../../l10n/l10n";
+  import { t } from "../../../l10n/l10n";
   import debounce from "lodash/debounce";
 
   export let account: Calendar;
@@ -67,12 +68,6 @@
     { value: "", label: $t`Time zone of this computer (${ZoneClock.systemZone})` },
     ...TimeZoneChoice.all(undefined, [ workHours?.timezone ]).map(choice => ({ value: choice.zone, label: choice.label })),
   ];
-
-  function weekdayName(weekday: number): string {
-    // 2024-01-07 is a Sunday
-    return new Date(Date.UTC(2024, 0, 7 + weekday))
-      .toLocaleDateString(getDateTimeLocale(), { weekday: "long", timeZone: "UTC" });
-  }
 
   function timeOf(minutes: number): Date {
     return new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, minutes);

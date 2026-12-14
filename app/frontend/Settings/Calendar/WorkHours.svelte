@@ -8,7 +8,7 @@
             {@const day = workHours.days[weekday]}
             <Checkbox
               checked={day.isWorkDay}
-              label={weekdayName(weekday)}
+              label={weekdayLabel(weekday, "long")}
               disabled={readOnly}
               on:change={event => onWorkDayChanged(weekday, event.detail)}
               />
@@ -63,9 +63,9 @@
   import { kMinutesPerDay } from "../../../logic/Calendar/WorkHours";
   import HeaderGroupBox from "../../Shared/HeaderGroupBox.svelte";
   import Checkbox from "../../Shared/Checkbox.svelte";
-  import { myTimezone } from "../../../logic/util/date";
+  import { myTimezone, weekdayLabel } from "../../../logic/util/date";
   import { catchErrors } from "../../Util/error";
-  import { getDateTimeLocale, t } from "../../../l10n/l10n";
+  import { t } from "../../../l10n/l10n";
   import debounce from "lodash/debounce";
 
   export let account: Calendar;
@@ -79,12 +79,6 @@
   function timezoneList(current: string | null): string[] {
     let timezones = Intl.supportedValuesOf("timeZone");
     return current && !timezones.includes(current) ? [current, ...timezones] : timezones;
-  }
-
-  function weekdayName(weekday: number): string {
-    // 2024-01-07 is a Sunday
-    return new Date(Date.UTC(2024, 0, 7 + weekday))
-      .toLocaleDateString(getDateTimeLocale(), { weekday: "long", timeZone: "UTC" });
   }
 
   /** As `<input type="time">` wants it, e.g. "08:30" */
