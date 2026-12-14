@@ -102,8 +102,8 @@ async function signedByPrimaryKey(key: OpenPGP.PublicKey, openPGP: OpenPGPModule
   let primaryKey = key.keyPacket;
   let types = openPGP.enums.signature;
   async function valid(signatures: OpenPGP.SignaturePacket[], type: OpenPGP.enums.signature, data: object) {
-    let isValid = await Promise.all(signatures.map(signature => signature.verify(primaryKey, type, data).then(() => true, () => false)));
-    return signatures.filter((signature, i) => isValid[i]);
+    let results = await Promise.allSettled(signatures.map(signature => signature.verify(primaryKey, type, data)));
+    return signatures.filter((signature, i) => results[i].status == "fulfilled");
   }
   key.revocationSignatures = await valid(key.revocationSignatures, types.keyRevocation, { key: primaryKey });
   (key as any).directSignatures = await valid((key as any).directSignatures, types.key, { key: primaryKey });
