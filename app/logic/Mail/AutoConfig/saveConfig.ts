@@ -13,7 +13,7 @@ import { minorError, showError } from "../../util/error";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { NotReached, UserError, assert } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
-import { ArrayColl, SetColl } from "svelte-collections";
+import { SetColl } from "svelte-collections";
 
 export async function saveAndInitConfig(config: MailAccount, emailAddress: string, password: string): Promise<void> {
   await saveConfig(config, emailAddress, password);
@@ -65,14 +65,12 @@ export async function saveChildService(config: Account, main: Account): Promise<
   config.workspace = main.workspace;
   config.oAuth2 = null; // All services share the OAuth2 login of `main`
   config.mainAccount = main;
-  await config.verifyLogin();
-  // CalDAV and CardDAV: `config` has only the server, so we save not it, but each calendar or address book on the server
-  let accounts = config.mayHaveSubAccounts ? await config.listPossibleSubAccounts() : new ArrayColl([config]);
-  for (let account of accounts) {
-    account.mainAccount = main;
-    addAccountToGlobal(account);
-    await account.save();
+  if (config.mayHaveSubAccounts) {
+    return; // CalDAV, CardDAV: Saved once the user selected the calendars, in `SelectChildServices`
   }
+  await config.verifyLogin();
+  addAccountToGlobal(config);
+  await config.save();
 }
 
 /**

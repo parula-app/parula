@@ -9,7 +9,8 @@ import { Calendar } from "../../../../logic/Calendar/Calendar";
 import { CalDAVCalendar } from "../../../../logic/Calendar/CalDAV/CalDAVCalendar";
 import { CardDAVAddressbook } from "../../../../logic/Contacts/CardDAV/CardDAVAddressbook";
 import { WebDAVAccount } from "../../../../logic/Files/WebDAV/WebDAVAccount";
-import { SQLAccount, AccountType } from "../../../../logic/Mail/SQL/Account/SQLAccount";
+import { newCalendarForProtocol } from "../../../../logic/Calendar/AccountsList/Calendars";
+import { newAddressbookForProtocol } from "../../../../logic/Contacts/AccountsList/Addressbooks";
 import { InProcessSQLiteDatabase } from "../../util/inProcessSQLite";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -112,56 +113,53 @@ test("Calendar and address book come with IMAP, files also with Exchange, but no
   expect(imap.setup.fileShare.url).toBe("https://files.example.com/dav/");
 });
 
-test("All calendars on the CalDAV server become calendars of the mail account, with its OAuth2 login", async () => {
+test("The calendars that the user selects under the mail account log in with its OAuth2 login", async () => {
   let imap = imapConfig();
   let tokens: string[] = [];
   appGlobal.remoteApp.createTSDAVClient = async (options: any) => {
     tokens.push(options.credentials.accessToken);
-    return {
-      login: async () => undefined,
-      fetchCalendars: async () => [
-        { url: "https://dav.example.com/calendars/fred/home/", displayName: "Home" },
-        { url: "https://dav.example.com/calendars/fred/work/", displayName: "Work" },
-      ],
-    };
+    return { login: async () => undefined };
   };
+  let primary = imap.setup.calendar as CalDAVCalendar;
 
-  await saveChildService(imap.setup.calendar, imap);
+  await saveChildService(primary, imap);
 
-  expect(tokens.length).toBeGreaterThan(0);
-  expect(tokens.every(token => token == "token 1")).toBe(true);
-  let calendars = appGlobal.calendars.contents.filter(cal => cal.mainAccount == imap) as CalDAVCalendar[];
-  expect(calendars.map(cal => cal.calendarURL).sort()).toEqual([
-    "https://dav.example.com/calendars/fred/home/",
-    "https://dav.example.com/calendars/fred/work/",
-  ]);
-  expect(calendars.every(cal => !cal.oAuth2 && cal.authMethod == AuthMethod.OAuth2)).toBe(true);
-  expect(appGlobal.calendars.contains(imap.setup.calendar)).toBe(false);
+  expect(appGlobal.calendars.contains(primary)).toBe(false);
+  expect(primary.oAuth2).toBeFalsy();
+  expect(primary.mayHaveSubAccounts).toBe(true);
+  // What `CalDAVSelectCalendar` does
+  primary.calendarURL = "https://dav.example.com/calendars/fred/home/";
+  let other = newCalendarForProtocol("caldav") as CalDAVCalendar;
+  other.initFromMainAccount(primary);
+  other.calendarURL = "https://dav.example.com/calendars/fred/work/";
+  expect(other.mayHaveSubAccounts).toBe(false);
 
-  // For the next app start
-  let saved = (await SQLAccount.readAll(AccountType.Calendar)).filter(row => row.mainAccountIDStr == imap.id);
-  expect(saved.length).toBe(2);
-  expect(saved.every(row => !JSON.parse(row.json).oAuth2 && !!JSON.parse(row.json).calendarURL)).toBe(true);
+  await primary.login(false);
+  await other.login(false);
+  expect(tokens).toEqual(["token 1", "token 1"]);
 });
 
-test("All address books on the CardDAV server become address books of the mail account, with its password", async () => {
+test("The address books that the user selects under the mail account log in with its OAuth2 login", async () => {
   let imap = imapConfig();
-  let passwords: string[] = [];
+  let tokens: string[] = [];
   appGlobal.remoteApp.createTSDAVClient = async (options: any) => {
-    passwords.push(options.credentials.password);
-    return {
-      login: async () => undefined,
-      fetchAddressBooks: async () => [
-        { url: "https://dav.example.com/addressbooks/fred/contacts/", displayName: "Contacts" },
-      ],
-    };
+    tokens.push(options.credentials.accessToken);
+    return { login: async () => undefined };
   };
+  let primary = imap.setup.addressbook as CardDAVAddressbook;
+  primary.authMethod = AuthMethod.OAuth2;
 
-  await saveChildService(imap.setup.addressbook, imap);
+  await saveChildService(primary, imap);
 
-  expect(passwords.every(password => password == "mail password")).toBe(true);
-  let addressbooks = appGlobal.addressbooks.contents.filter(ab => ab.mainAccount == imap) as CardDAVAddressbook[];
-  expect(addressbooks.map(ab => ab.addressbookURL)).toEqual(["https://dav.example.com/addressbooks/fred/contacts/"]);
+  expect(appGlobal.addressbooks.contains(primary)).toBe(false);
+  primary.addressbookURL = "https://dav.example.com/addressbooks/fred/contacts/";
+  let other = newAddressbookForProtocol("carddav") as CardDAVAddressbook;
+  other.initFromMainAccount(primary);
+  other.addressbookURL = "https://dav.example.com/addressbooks/fred/work/";
+
+  await primary.login(false);
+  await other.login(false);
+  expect(tokens).toEqual(["token 1", "token 1"]);
 });
 
 test("Files log in with the OAuth2 login of the mail account, and again after it got a new access token", async () => {

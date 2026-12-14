@@ -47,7 +47,7 @@ export class CalDAVCalendar extends Calendar {
     await this.loginRunOnce.runOnce(async () => {
       let useOAuth2 = this.authMethod == AuthMethod.OAuth2;
       let usePassword = this.authMethod == AuthMethod.Password;
-      let oAuth2 = this.oAuth2 ?? this.mainAccount?.oAuth2;
+      let oAuth2 = this.oAuth2 ?? this.mainAccount?.oAuth2 ?? this.mainAccount?.mainAccount?.oAuth2;
       if (useOAuth2) {
         if (this.isDependentAccount) {
           await this.mainAccount.login(interactive);
@@ -242,9 +242,8 @@ export class CalDAVCalendar extends Calendar {
     return newAccounts;
   }
 
-  /** Also the setup dummy, which may already belong to a mail account */
   get mayHaveSubAccounts() {
-    return !this.isDependentAccount || !this.calendarURL;
+    return !(this.mainAccount instanceof CalDAVCalendar);
   }
 
   fromConfigJSON(json: any) {
