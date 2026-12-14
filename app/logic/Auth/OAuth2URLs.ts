@@ -40,7 +40,7 @@ export const OAuth2URLs = [
   {
     provider: Provider.Google,
     domains: ["google.com", "gmail.com", "googlemail.com" ],
-    hostnames: ["imap.gmail.com", "smtp.gmail.com", "pop.gmail.com"],
+    hostnames: ["imap.gmail.com", "smtp.gmail.com", "pop.gmail.com", "apidata.googleusercontent.com", "www.googleapis.com"], // CalDAV, CardDAV
     authURL: "https://accounts.google.com/o/oauth2/auth",
     tokenURL: "https://accounts.google.com/o/oauth2/token",
     logoutURL: "https://www.google.com/accounts/Logout?continue=https://appengine.google.com/_ah/logout?continue=http://localhost",
@@ -93,7 +93,7 @@ export const OAuth2URLs = [
   {
     provider: null,
     domains: ["fastmail.com", "fastmail.fm"],
-    hostnames: ["api.fastmail.com", "fastmail.com", "imap.fastmail.com"],
+    hostnames: ["api.fastmail.com", "fastmail.com", "imap.fastmail.com", "caldav.fastmail.com", "carddav.fastmail.com"],
     authURL: "https://api.fastmail.com/oauth/authorize",
     authDoneURL: null,
     tokenURL: "https://api.fastmail.com/oauth/refresh",
