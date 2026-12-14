@@ -1,5 +1,5 @@
 {#if $message.isReplied}
-  <hbox class="replied font-small" class:found={!!reply}>
+  <hbox class="replied font-small">
     <Button plain
       icon={RepliedIcon} iconSize="14px"
       label={reply?.sent
@@ -8,7 +8,8 @@
       tooltip={reply
         ? $t`Open your reply`
         : isSearching ? null : $t`Your reply was not found in your folders`}
-      onClick={reply ? onOpenReply : null} />
+      disabled={!reply}
+      onClick={onOpenReply} />
   </hbox>
 {/if}
 
@@ -59,9 +60,5 @@
     padding: 2px 8px;
     color: inherit;
     font-size: inherit;
-  }
-  .replied:not(.found) :global(button:hover) {
-    background-color: transparent;
-    color: inherit;
   }
 </style>
