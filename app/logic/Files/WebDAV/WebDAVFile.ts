@@ -89,7 +89,7 @@ export class WebDAVFile extends File {
     let bytes = Buffer.from(await contents.arrayBuffer()); // Buffer needed for JPC
     let headers: Record<string, string> = {};
     if (this.etag) {
-      headers["If-Match"] = this.etag;
+      headers["If-Match"] = `"${this.etag}"`; // The `webdav` library removes the quotes from the ETag
     }
     if (lastMod) {
       headers["X-OC-MTime"] = Math.floor(lastMod.getTime() / 1000).toString();

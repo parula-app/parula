@@ -45,6 +45,17 @@ async function startServer(): Promise<void> {
     httpAuthentication: new v2.HTTPBasicAuthentication(userManager, "test"),
     privilegeManager,
   });
+  // If-Match like Nextcloud's SabreDAV `Server::checkPreconditions()`: the ETag exactly as in PROPFIND, with its quotes. webdav-server ignores If-Match.
+  server.beforeRequest(async (ctx: any, next: () => void) => {
+    let ifMatch: string = ctx.request.headers["if-match"];
+    let etag = ifMatch && await ctx.getResourceAsync().then((resource: any) => resource.etagAsync()).catch(() => null);
+    if (ifMatch && ifMatch != "*" && !ifMatch.split(",").some(tag => tag.trim() == etag)) {
+      ctx.setCode(412);
+      ctx.exit();
+      return;
+    }
+    next();
+  });
   await new Promise<void>(resolve => server.start((httpServer: any) => {
     port = httpServer.address().port;
     resolve();
@@ -361,6 +372,15 @@ test("Uploads a file as soon as another app saved it, and shows the new contents
   expect(await file.contents.text()).toBe("Saved by another app\n");
   expect(file.url).toBeTruthy();
   expect(file.url).not.toBe(oldURL);
+});
+
+test("An upload doesn't overwrite what somebody else saved on the server in the meantime", async () => {
+  let { file, changed } = await downloadedFile("both.txt");
+  await verify.putFileContents("/both.txt", "Saved on another device\n");
+  await fs.writeFile(file.filepathLocal, "Saved by another app\n");
+
+  await changed().catch(() => null);
+  expect(await verify.getFileContents("/both.txt", { format: "text" })).toBe("Saved on another device\n");
 });
 
 test("When the user deletes our file on disk, we forget it, and it stays on the server", async () => {
