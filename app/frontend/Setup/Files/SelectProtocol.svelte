@@ -18,6 +18,8 @@
   import WebDAVSetup from "./WebDAVSetup.svelte";
   // #if [!WEBMAIL && PROPRIETARY]
   import GoogleDriveSetup from "./GoogleDriveSetup.svelte";
+  import { GoogleDriveAccount } from "../../../logic/Files/Google/GoogleDriveAccount";
+  import { goTo } from "../../AppsBar/selectedApp";
   // #endif
   import ProtocolSelector, { ProtocolDescription } from "../Shared/ProtocolSelector.svelte";
   import ButtonsBottom from "../Shared/ButtonsBottom.svelte";
@@ -50,8 +52,10 @@
     if (selectedProtocol.startsWith("webdav")) {
       showPage = WebDAVSetup;
     // #if [!WEBMAIL && PROPRIETARY]
-    } else if (selectedProtocol == "google-drive") {
+    } else if (selectedProtocol == "google-drive" && GoogleDriveAccount.googleMailAccounts.length) {
       showPage = GoogleDriveSetup;
+    } else if (selectedProtocol == "google-drive") {
+      goTo("/setup/mail", {});
     // #endif
     } else {
       throw new NotReached();

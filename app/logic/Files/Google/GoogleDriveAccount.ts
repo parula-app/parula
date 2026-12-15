@@ -59,7 +59,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
     if (!await isLicensed()) {
       return;
     }
-    for (let mail of appGlobal.emailAccounts.contents.filter(account => GoogleDriveAccount.isGoogleMail(account))) {
+    for (let mail of GoogleDriveAccount.googleMailAccounts) {
       if (!mail.dependentAccounts().find(account => account instanceof GoogleDriveAccount)) {
         let drive = new GoogleDriveAccount();
         setStorage(drive);
@@ -70,17 +70,13 @@ export class GoogleDriveAccount extends FileSharingAccount {
   }
 
   /** The user added Google Drive in the Files setup.
-   * @throws UserError, if the user has no license, or no Google mail account with this address, or it has Google Drive already */
-  async addForEmailAddress(emailAddress: string) {
+   * @throws UserError, if the user has no license, or the mail account has Google Drive already */
+  async addForMailAccount(mail: MailAccount) {
     if (!await isLicensed()) {
       throw new UserError(gt`Google Drive needs a license`);
     }
-    let mail = appGlobal.emailAccounts.find(account => GoogleDriveAccount.isGoogleMail(account) && account.emailAddress?.toLowerCase() == emailAddress.toLowerCase());
-    if (!mail) {
-      throw new MailAccountMissing(gt`Please first set up ${emailAddress} as mail account. Google Drive uses its login.`);
-    }
     if (mail.dependentAccounts().find(account => account instanceof GoogleDriveAccount)) {
-      throw new UserError(gt`Google Drive of ${emailAddress} is already set up`);
+      throw new UserError(gt`Google Drive of ${mail.emailAddress} is already set up`);
     }
     await this.addToGoogleMailAccount(mail);
   }
@@ -93,6 +89,10 @@ export class GoogleDriveAccount extends FileSharingAccount {
     this.url = url; // the API server, not the mail server
     appGlobal.fileSharingAccounts.add(this);
     await this.save();
+  }
+
+  static get googleMailAccounts(): MailAccount[] {
+    return appGlobal.emailAccounts.contents.filter(account => GoogleDriveAccount.isGoogleMail(account));
   }
 
   static isGoogleMail(account: Account): account is MailAccount {
@@ -560,6 +560,3 @@ interface UploadSession {
 
 /** Not an ID, because IDs have no spaces */
 const kSharedWithMePath = "/shared with me/";
-
-export class MailAccountMissing extends UserError {
-}
