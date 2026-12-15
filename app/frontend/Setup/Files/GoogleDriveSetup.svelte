@@ -13,7 +13,12 @@
   </grid>
 </vbox>
 
-<ErrorMessageInline bind:this={errorUI} />
+<ErrorMessageInline bind:this={errorUI} bind:ex={error} />
+{#if error instanceof MailAccountMissing}
+  <hbox class="mail-setup">
+    <Button label={$t`Set up mail account`} onClick={onSetupMail} />
+  </hbox>
+{/if}
 
 <ButtonsBottom
   onContinue={() => catchErrors(onContinue, errorUI.showError)}
@@ -24,10 +29,12 @@
 
 <script lang="ts">
   import type { FileSharingAccount } from "../../../logic/Files/FileSharingAccount";
-  import type { GoogleDriveAccount } from "../../../logic/Files/Google/GoogleDriveAccount";
+  import { type GoogleDriveAccount, MailAccountMissing } from "../../../logic/Files/Google/GoogleDriveAccount";
+  import { goTo } from "../../AppsBar/selectedApp";
   import ButtonsBottom from "../Shared/ButtonsBottom.svelte";
   import Header from "../Shared/Header.svelte";
   import ErrorMessageInline from "../../Shared/ErrorMessageInline.svelte";
+  import Button from "../../Shared/Button.svelte";
   import { catchErrors } from "../../Util/error";
   import { t } from "../../../l10n/l10n";
 
@@ -38,6 +45,7 @@
   export let onCancel = (event: Event) => undefined;
 
   let errorUI: ErrorMessageInline;
+  let error: Error = null;
 
   async function onContinue() {
     errorUI.clearError();
@@ -45,6 +53,10 @@
     await (config as GoogleDriveAccount).addForEmailAddress(config.username);
     showPage = null;
     await config.syncOnStartup();
+  }
+
+  function onSetupMail() {
+    goTo("/setup/mail", {});
   }
 </script>
 
@@ -54,5 +66,9 @@
     align-items: center;
     margin: 32px;
     gap: 8px 24px;
+  }
+  .mail-setup {
+    justify-content: end;
+    margin: 8px;
   }
 </style>

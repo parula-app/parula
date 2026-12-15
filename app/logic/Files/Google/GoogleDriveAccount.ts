@@ -77,7 +77,7 @@ export class GoogleDriveAccount extends FileSharingAccount {
     }
     let mail = appGlobal.emailAccounts.find(account => GoogleDriveAccount.isGoogleMail(account) && account.emailAddress?.toLowerCase() == emailAddress.toLowerCase());
     if (!mail) {
-      throw new UserError(gt`Please first set up ${emailAddress} as mail account. Google Drive uses its login.`);
+      throw new MailAccountMissing(gt`Please first set up ${emailAddress} as mail account. Google Drive uses its login.`);
     }
     if (mail.dependentAccounts().find(account => account instanceof GoogleDriveAccount)) {
       throw new UserError(gt`Google Drive of ${emailAddress} is already set up`);
@@ -560,3 +560,6 @@ interface UploadSession {
 
 /** Not an ID, because IDs have no spaces */
 const kSharedWithMePath = "/shared with me/";
+
+export class MailAccountMissing extends UserError {
+}

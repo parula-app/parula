@@ -9,7 +9,7 @@ vi.mock("../../../../logic/util/LicenseClient", async () => {
 import { gLicense } from "../../../../logic/util/License";
 import { AuthMethod } from "../../../../logic/Abstract/Account";
 import { appGlobal } from "../../../../logic/app";
-import { GoogleDriveAccount } from "../../../../logic/Files/Google/GoogleDriveAccount";
+import { GoogleDriveAccount, MailAccountMissing } from "../../../../logic/Files/Google/GoogleDriveAccount";
 import { GoogleAPI, HTTPMethod, RateLimited } from "../../../../logic/Files/Google/GoogleAPI";
 import type { GoogleDriveDirectory } from "../../../../logic/Files/Google/GoogleDriveDirectory";
 import type { GoogleDriveFile } from "../../../../logic/Files/Google/GoogleDriveFile";
@@ -930,7 +930,7 @@ test("The Files setup adds Google Drive only with a license and a Google mail ac
   gLicense.license = null;
   await expect(new GoogleDriveAccount().addForEmailAddress("carol@gmail.com")).rejects.toThrow(/license/);
   gLicense.license = { valid: true };
-  await expect(new GoogleDriveAccount().addForEmailAddress("dave@gmail.com")).rejects.toThrow(/dave@gmail.com/);
+  await expect(new GoogleDriveAccount().addForEmailAddress("dave@gmail.com")).rejects.toThrow(MailAccountMissing);
   expect(drivesOf(gmail)).toEqual([]);
 
   let drive = new GoogleDriveAccount();
