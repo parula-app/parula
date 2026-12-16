@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
  * The stream sends `ConnectionStatus` OK right away and then every 45 s,
  * a notification about a second after the change,
  * and `ConnectionStatus` Closed after `ConnectionTimeout` minutes, then it ends.
+ * A new stream for the same subscription ends the previous one with `ErrorNewEventStreamConnectionOpened`.
  * While no stream is connected, the server keeps the events of a subscription
  * and sends them once a stream connects again.
  *
@@ -113,7 +114,7 @@ export class StreamingTestServer {
         res.end(streamError(lostCode));
         return;
       }
-      this.streams.get(id)?.end(); // A subscription streams on one connection at a time
+      this.streams.get(id)?.fail("ErrorNewEventStreamConnectionOpened"); // A subscription streams on one connection at a time
       let stream = new Stream(res, minutes, () => {
         if (this.streams.get(id) == stream) {
           this.streams.delete(id);

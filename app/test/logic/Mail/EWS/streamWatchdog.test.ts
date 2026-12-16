@@ -190,8 +190,10 @@ test("A stream that stopped sending heartbeats is opened again", async () => {
 
   await account.subscribeToNotifications();
   await vi.advanceTimersByTimeAsync(3 * kHeartbeatMS + 1000);
-
   expect(requests.length).toBe(2);
+  expect(requests[0].signal.aborted).toBe(false); // in case a load balancer still sends it, see `HoldingProxy`
+  await vi.advanceTimersByTimeAsync(30 * 1000);
+
   expect(requests[0].signal.aborted).toBe(true);
   expect(requests[1].signal.aborted).toBe(false);
   await account.unsubscribeAllSubscriptions();

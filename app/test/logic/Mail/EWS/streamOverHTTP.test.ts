@@ -77,7 +77,16 @@ test("New mail arrives right away", async () => {
   expect(account.reported).toEqual([]);
 });
 
-test("Through a load balancer that holds the stream until it ends, new mail arrives within a minute", async () => {
+test("A stream stays open for 29 minutes", async () => {
+  await subscribe(server.url);
+
+  await wait(30 * 60);
+
+  expect(server.streamRequests).toEqual([29, 29]);
+  expect(account.reported).toEqual([]);
+}, 60 * 1000);
+
+test("Through a load balancer that holds the stream until it ends, new mail arrives within 90 s, without more requests", async () => {
   proxy = new HoldingProxy(server.url);
   await proxy.start();
   await subscribe(proxy.url);
@@ -87,7 +96,8 @@ test("Through a load balancer that holds the stream until it ends, new mail arri
   await wait(5 * 60);
 
   expect(account.newMailAt.length).toBe(1);
-  expect(account.newMailAt[0] - sent).toBeLessThanOrEqual(65 * 1000);
+  expect(account.newMailAt[0] - sent).toBeLessThanOrEqual(90 * 1000);
+  expect(server.streamRequests.length).toBeLessThanOrEqual(1 + 5 * 60 / 90); // every 90 s, as before
   expect(account.reported).toEqual([]);
 }, 30 * 1000);
 
@@ -145,5 +155,5 @@ test("When the server deletes every new subscription right away, we don't hammer
   await wait(5 * 60);
 
   expect(server.subscribeRequests).toBeGreaterThan(2); // keeps trying
-  expect(server.subscribeRequests).toBeLessThanOrEqual(5 * 60 / 10 + 2);
+  expect(server.subscribeRequests).toBeLessThanOrEqual(5 * 60 / 90 + 2);
 }, 30 * 1000);

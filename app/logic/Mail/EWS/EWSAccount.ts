@@ -40,7 +40,7 @@ import { notifyChangedProperty } from "../../util/Observable";
 import { isNetworkError } from "../../util/netUtil";
 import { logErrorToServer } from "../../util/error";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
-import { assert, ensureArray, sleep, waitTime, NotReached, NotSupported, UserError, type Json } from "../../util/util";
+import { assert, ensureArray, sleep, NotReached, NotSupported, UserError, type Json } from "../../util/util";
 import { base64ToUint8Array } from "../../util/blob";
 import { gt } from "../../../l10n/l10n";
 import { ArrayColl } from "svelte-collections";
@@ -77,6 +77,8 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
   protected subscribeLock = new Lock();
   /** SubscriptionId for unsubscribing on disconnect */
   subscriptionID?: string;
+  /** When we last got a new subscription, because the server had deleted the previous one */
+  protected lastResubscribe = 0;
 
   newFolder(): EWSFolder {
     return new EWSFolder(this);
@@ -497,14 +499,22 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     const kRetrySeconds = 10;
     let lastAttempt: number;
     let signal = abort.signal;
+    /** Replaced by a newer stream, or unsubscribed */
+    let replaced = () => this.notificationAbort[username] != abort;
     // Exchange sends a heartbeat every 45 seconds. Without it, the connection is dead, e.g. after a VPN drop,
     // which doesn't always end the stream, or the stream below ended right away.
-    // Longer than a whole stream, because some load balancers hold back the stream until it ended.
     let watchdog = new Timeout(2 * 45, () => {
-      if (!signal.aborted) { // not replaced by a newer stream, nor unsubscribed
-        this.streamNotifications(username)
-          .catch(this.errorCallback);
+      if (replaced()) {
+        abort.abort("Replaced by a newer stream"); // It had its time to end, see below
+        return;
       }
+      // Some load balancers hold back the whole stream until it ended (#1621).
+      // The new stream makes Exchange end this one, and only then we get its notifications.
+      // So we don't abort this one right away.
+      delete this.notificationAbort[username];
+      this.streamNotifications(username)
+        .catch(this.errorCallback);
+      watchdog.restart(30);
     });
     do {
       try {
@@ -540,28 +550,26 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
               }
               await responseCallback(message);
             } catch (ex) {
-              if (signal.aborted) {
-                continue; // Server errors on cancel
+              if (replaced()) {
+                continue; // Server errors on cancel, e.g. "Another connection was opened against this subscription."
               }
               if (["ErrorSubscriptionNotFound", "ErrorMissedNotificationEvents", "ErrorReadEventsFailed", "ErrorInvalidSubscription"].includes(ex.type)) {
                 // The server deleted it, e.g. while the computer slept, or when the mailbox moved to another database
-                if (Date.now() - lastAttempt < kRetrySeconds * 1000) {
-                  await sleep(kRetrySeconds * waitTime.factor); // in case the server deletes the new one right away, too
-                  if (signal.aborted) {
-                    return; // unsubscribed meanwhile
-                  }
+                if (Date.now() - this.lastResubscribe < 2 * 45 * 1000) {
+                  watchdog.restart(); // The server deleted the new one right away, too. Try again later.
+                  return;
                 }
                 try {
-                  await this.resubscribeNotifications(username);
+                  await this.resubscribeNotifications(username); // restarts the stream, and aborts this one
+                  this.lastResubscribe = Date.now();
                 } catch (ex) {
-                  // E.g. the mailbox database is still unavailable, or the network is down.
-                  // We keep the lost subscription, so the watchdog's stream finds out again, and we try again.
-                  watchdog.restart();
-                  if (!isNetworkError(ex)) {
-                    this.errorCallback(ex);
+                  if (isNetworkError(ex)) {
+                    throw ex; // try again soon
                   }
+                  this.errorCallback(ex); // e.g. the mailbox database is unavailable
+                  watchdog.restart(); // try again later
                 }
-                return; // it restarted the stream, and aborted this one
+                return;
               }
               this.errorCallback(ex);
               if (ex instanceof EWSItemError) {
@@ -573,7 +581,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
         };
         let response: any;
         if (this.authMethod == AuthMethod.NTLM) {
-          // The stream runs for a minute, so give it its own
+          // The stream runs for up to 29 minutes, so give it its own
           // TCP connection, outside of the pool.
           let conn = this.ntlm.newDedicatedConnection(username);
           let onAbort = () => conn.close(); // the only way to abort the stream
@@ -599,7 +607,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
           }
         }
       } catch (ex) {
-        if (signal.aborted) {
+        if (replaced()) {
           // Log only for development purposes.
           console.log(signal.reason);
           break;
@@ -617,7 +625,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
         watchdog.fulfilled();
         break;
       }
-    } while (!signal.aborted && Date.now() - lastAttempt >= kRetrySeconds * 1000) // quit when the stream ended sooner. The watchdog tries again later.
+    } while (!replaced() && Date.now() - lastAttempt >= kRetrySeconds * 1000) // quit when the stream ended sooner. The watchdog tries again later.
   }
 
   /** The server lost our subscription. Get a new one, which restarts the stream. */
@@ -776,12 +784,10 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
         },
         // Maximum number of minutes to keep a stream open.
         // In minutes, between 1 and 30, inclusive.
-        // Some load balancers hold back the stream until it ended (#1621),
-        // so end it soon, and `callStream()` opens the next one.
-        m$ConnectionTimeout: 1, // minutes
+        m$ConnectionTimeout: 29, // minutes
       },
     };
-    // Now, connect and wait for the notifications. Runs a minute long, so don't `await` it.
+    // Now, connect and wait for the notifications. Runs 29 minutes long, so don't `await` it.
     this.callStream(streamRequest, this.notificationAbort[username], async message => {
       for (let notification of ensureArray(message.Notifications?.Notification)) {
         await this.processNotification(notification);
