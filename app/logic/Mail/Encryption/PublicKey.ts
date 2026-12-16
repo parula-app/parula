@@ -84,14 +84,6 @@ export class PublicKey extends Observable {
     return batches.join(" ");
   }
 
-  /** `fingerprintDisplay` in 2 lines of the same length:
-   * 5 batches each for the 40 chars of a v4 PGP key, 8 for the 64 chars of a v6 key or S/MIME certificate */
-  get fingerprintDisplayLines(): string[] {
-    let batches = this.fingerprintDisplay.split(" ");
-    let half = Math.ceil(batches.length / 2);
-    return [batches.slice(0, half).join(" "), batches.slice(half).join(" ")];
-  }
-
   publicKeyAsFile(): File {
     // Implement using this.keyAsFile()
     throw new AbstractFunction();

@@ -92,11 +92,7 @@
           <hbox class="label">
             <hbox class="name-label">{personName}</hbox>
           </hbox>
-          <vbox class="value">
-            {#each key.fingerprintDisplayLines as line}
-              <hbox>{line}</hbox>
-            {/each}
-          </vbox>
+          <hbox class="value" style="max-width: {key.fingerprintDisplay.length * 0.55}ch;">{key.fingerprintDisplay}</hbox>
         </hbox>
         {#if myPrivateKey}
           <hbox>
@@ -106,11 +102,7 @@
                 <IdentitySelector bind:selectedIdentity={myIdentity} identities={allIdentitiesWithKeys} fromAddress="" fromName="" />
               </hbox>-->
             </hbox>
-            <vbox class="value">
-              {#each myPrivateKey.fingerprintDisplayLines as line}
-                <hbox>{line}</hbox>
-              {/each}
-            </vbox>
+            <hbox class="value" style="max-width: {myPrivateKey.fingerprintDisplay.length * 0.55}ch;">{myPrivateKey.fingerprintDisplay}</hbox>
           </hbox>
         {/if}
       </vbox>
@@ -184,7 +176,7 @@
               </hbox>
               <hbox class="fingerprint" class:obsolete={certificate.obsolete}>
                 <hbox class="label">{$t`Fingerprint`}</hbox>
-                <hbox class="value">{certificate.fingerprintDisplay}</hbox>
+                <hbox class="value" style="max-width: {certificate.fingerprintDisplay.length * 0.55}ch;">{certificate.fingerprintDisplay}</hbox>
               </hbox>
             {/each}
           </vbox>
@@ -374,7 +366,7 @@
   }
   .fingerprint .value,
   .verification-code .value {
-    letter-spacing: 0.05em;
+    letter-spacing: 0.1ch;
     padding-block: 8px;
     font-family: 'Courier New', Courier, monospace;
   }
