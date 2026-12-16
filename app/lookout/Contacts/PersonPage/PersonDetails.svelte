@@ -65,7 +65,7 @@
           {/each}
           {#each $urls.each as entry}
             <CardField icon={WebsiteIcon} label={entryLabel(entry, $t`Website`)} copyValue={entry.value}>
-              <a class="link" href={entry.value} target="_blank">{entry.value}</a>
+              <a class="link" href={addHTTPSToHostname(entry.value)} target="_blank">{entry.value}</a>
             </CardField>
           {/each}
           {#each $streetAddresses.each as entry}
@@ -169,6 +169,7 @@
   import { topicLinksTo } from "../../../logic/Topic/Link/TopicLinks";
   import Popup from "../../../frontend/Shared/Popup.svelte";
   import { shownCalendars } from "../../../frontend/Calendar/selected";
+  import { addHTTPSToHostname } from "../../../logic/util/netUtil";
   import MailIcon from "lucide-svelte/icons/mail";
   import MeetingIcon from "lucide-svelte/icons/calendar-plus";
   import CallIcon from "lucide-svelte/icons/phone-outgoing";
