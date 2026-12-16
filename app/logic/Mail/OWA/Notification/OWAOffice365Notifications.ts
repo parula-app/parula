@@ -54,6 +54,10 @@ export class OWAOffice365Notifications extends OWANotifications {
     let connection = new AbortController();
     let stream: any;
     let pingTimer: ReturnType<typeof setInterval>;
+    let abortStream = () => {
+      stream.abort()
+        .catch(console.error);
+    };
     try {
       stream = await appGlobal.remoteApp.OWA.fetchInSession(this.account.partition, connectionURL, {
         headers: {
@@ -64,12 +68,9 @@ export class OWAOffice365Notifications extends OWANotifications {
           "x-owa-sessionid": this.account.owaSessionID,
         },
       });
-      // `abort`: e.g. a newer listener took over
-      AbortSignal.any([connection.signal, this.abort.signal]).addEventListener("abort", () => {
-        stream.abort()
-          .catch(console.error);
-      });
       this.abort.signal.throwIfAborted();
+      connection.signal.addEventListener("abort", abortStream);
+      this.abort.signal.addEventListener("abort", abortStream); // e.g. a newer listener took over
       if (!stream.ok) {
         throw new Error(`stream fetch failed with HTTP ${stream.status} ${stream.statusText}`);
       }
@@ -84,7 +85,11 @@ export class OWAOffice365Notifications extends OWANotifications {
       let eventStream = new ReadableStream<string>({
         async pull(controller) {
           let chunk = await chunks.next();
-          chunk.done ? controller.close() : controller.enqueue(chunk.value);
+          if (!chunk.done) {
+            controller.enqueue(chunk.value);
+          } else {
+            controller.close();
+          }
         },
       }).pipeThrough(new TransformStream(new EventDecoder()));
       for await (let event of eventStream) {
@@ -126,6 +131,7 @@ export class OWAOffice365Notifications extends OWANotifications {
     } catch (ex) {
       throw connection.signal.reason ?? ex;
     } finally {
+      this.abort.signal.removeEventListener("abort", abortStream);
       clearInterval(pingTimer);
       await stream?.abort();
     }
