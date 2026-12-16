@@ -60,7 +60,7 @@ class TestConnection {
     return new ReadableStream({
       start: controller => {
         this.controller = controller;
-        controller.enqueue(new TextEncoder().encode(":\r\n"));
+        controller.enqueue(":\r\n");
       },
       cancel: () => this.onClosed(),
     });
@@ -72,7 +72,7 @@ class TestConnection {
       return;
     }
     let data = messages.map(message => JSON.stringify(message) + kRecordSeparator).join("");
-    this.controller.enqueue(new TextEncoder().encode("data: " + data + "\r\n\r\n"));
+    this.controller.enqueue("data: " + data + "\r\n\r\n");
   }
 
   /** The server sends notifications to the client, the way Office 365 does */
@@ -123,7 +123,7 @@ class TestConnection {
 class TestServer {
   readonly account: TestOWAAccount;
   readonly connections: TestConnection[] = [];
-  /** Requests without the account's current access token */
+  /** Requests without the account's current access token, or not in the account's session */
   readonly rejectedRequests: string[] = [];
   /** The most event streams that were open at the same time */
   maxOpenStreams = 0;
@@ -135,7 +135,7 @@ class TestServer {
   constructor(account: TestOWAAccount) {
     this.account = account;
     account.server = this;
-    globalThis.fetch = this.fetch.bind(this) as any;
+    appGlobal.remoteApp.OWA.fetchInSession = this.fetchInSession.bind(this);
   }
 
   get openConnections(): TestConnection[] {
@@ -158,10 +158,11 @@ class TestServer {
     }
   }
 
-  async fetch(url: string, options: any): Promise<any> {
-    if (options?.headers?.Authorization != this.account.authorizationHeader) {
+  /** Like the backend's `fetchInSession()` */
+  async fetchInSession(partition: string, url: string, options: any): Promise<any> {
+    if (partition != this.account.partition || options?.headers?.Authorization != this.account.authorizationHeader) {
       this.rejectedRequests.push(url);
-      return new Response(null, { status: 401, statusText: "Unauthorized" });
+      return { ok: false, status: 401, statusText: "Unauthorized" };
     }
     let hubURL = this.account.url + "notificationchannel";
     let { pathname, searchParams } = new URL(url);
@@ -172,7 +173,7 @@ class TestServer {
       return {
         ok: true,
         status: 200,
-        json: async () => ({
+        text: async () => JSON.stringify({
           negotiateVersion: 1,
           connectionId: "connection-id-" + this.connections.length,
           connectionToken: connection.connectionToken,
@@ -187,7 +188,7 @@ class TestServer {
     expect(pathname).toBe(new URL(hubURL).pathname);
     let connection = this.connections.find(connection => connection.connectionToken == searchParams.get("id"));
     if (!connection || connection.closed) {
-      return new Response(null, { status: 404, statusText: "Not Found" });
+      return { ok: false, status: 404, statusText: "Not Found" };
     }
     if (options.method == "POST") {
       for (let record of options.body.split(kRecordSeparator).filter(Boolean)) {
@@ -200,16 +201,17 @@ class TestServer {
       return {
         ok: true,
         status: 200,
-        arrayBuffer: async () => {
+        text: async () => {
           this.unreadAnswers--;
-          return new ArrayBuffer(0);
+          return "";
         },
       };
     }
     expect(options.headers.Accept).toBe("text/event-stream");
-    let body = connection.openStream(options.signal);
+    let abort = new AbortController();
+    let body = connection.openStream(abort.signal);
     this.maxOpenStreams = Math.max(this.maxOpenStreams, this.openConnections.length);
-    return { ok: true, status: 200, body };
+    return { ok: true, status: 200, textStream: async () => body, abort: async () => abort.abort() };
   }
 }
 

@@ -245,7 +245,7 @@ test("OWA: When the server was reachable again only later, e.g. a late VPN, we f
 function office365Stream(count: number, signal: AbortSignal): ReadableStream {
   return new ReadableStream({
     start(controller) {
-      let send = (message: any) => controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(message) + "\x1e\n\n"));
+      let send = (message: any) => controller.enqueue("data: " + JSON.stringify(message) + "\x1e\n\n");
       send({});
       send({ type: 1, target: "syncMessage", arguments: [[{ id: "ChannelReady", EventType: "0" }]] });
       let sent = 0;
@@ -266,16 +266,22 @@ function office365Stream(count: number, signal: AbortSignal): ReadableStream {
  * @returns the streams that were opened */
 function serveOffice365(keepAlives: number[]): AbortSignal[] {
   let streams: AbortSignal[] = [];
-  globalThis.fetch = (async (url: string, options: any) => {
-    if (url.includes("notificationchannel/negotiate")) {
-      return { ok: true, status: 200, json: async () => ({ connectionToken: "token", availableTransports: [{ transport: "ServerSentEvents" }] }) };
-    }
-    if (options.headers.Accept == "text/event-stream") {
-      streams.push(options.signal);
-      return { ok: true, status: 200, body: office365Stream(keepAlives[streams.length - 1], options.signal) };
-    }
-    return new Response(null, { status: 200 }); // handshake, ping
-  }) as any;
+  appGlobal.remoteApp = {
+    OWA: {
+      fetchInSession: async (_partition: string, url: string, options: any) => {
+        if (url.includes("notificationchannel/negotiate")) {
+          return { ok: true, status: 200, text: async () => JSON.stringify({ connectionToken: "token", availableTransports: [{ transport: "ServerSentEvents" }] }) };
+        }
+        if (options.headers.Accept == "text/event-stream") {
+          let abort = new AbortController();
+          streams.push(abort.signal);
+          let body = office365Stream(keepAlives[streams.length - 1], abort.signal);
+          return { ok: true, status: 200, textStream: async () => body, abort: async () => abort.abort() };
+        }
+        return { ok: true, status: 200, text: async () => "" }; // handshake, ping
+      },
+    },
+  } as any;
   return streams;
 }
 

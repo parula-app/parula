@@ -17,22 +17,24 @@ let calls: { url: string, action: string, body: any }[] = [];
 let response: any;
 
 beforeEach(() => {
-  appGlobal.remoteApp = { OWA: {} } as any;
   calls = [];
-  vi.stubGlobal("fetch", async (url: string, options: any) => {
-    calls.push({ url, action: options.headers.Action, body: JSON.parse(options.body) });
-    return {
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      url,
-      headers: new Headers({ "Content-Type": "application/json; charset=utf-8" }),
-      text: async () => JSON.stringify(response),
-    };
-  });
+  appGlobal.remoteApp = {
+    OWA: {
+      fetchInSession: async (_partition: string, url: string, options: any) => {
+        calls.push({ url, action: options.headers.Action, body: JSON.parse(options.body) });
+        return {
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          url,
+          headers: { "content-type": "application/json; charset=utf-8" },
+          text: async () => JSON.stringify(response),
+        };
+      },
+    },
+  } as any;
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 

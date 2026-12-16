@@ -1,6 +1,7 @@
 import { OWANotifications } from "./OWANotifications";
 import { OWASubscribeToHierarchyNotificationRequest, OWASubscribeToRowNotificationRequest } from "../Request/OWASubscribeToNotificationRequest";
 import { EventDecoder } from "../../../util/eventSource";
+import { appGlobal } from "../../../app";
 import { ensureArray, sleep } from "../../../util/util";
 import { URLPart } from "../../../util/blob";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -26,7 +27,7 @@ export class OWAOffice365Notifications extends OWANotifications {
   /** Returns when the server ended the connection */
   protected async connect(cid: string): Promise<void> {
     let hubURL = this.account.url + "notificationchannel";
-    let negotiate = await fetch(hubURL + URLPart`/negotiate?negotiateVersion=1&cid=${cid}`, {
+    let negotiate = await appGlobal.remoteApp.OWA.fetchInSession(this.account.partition, hubURL + URLPart`/negotiate?negotiateVersion=1&cid=${cid}`, {
       method: "POST",
       headers: {
         Authorization: this.account.authorizationHeader,
@@ -34,11 +35,11 @@ export class OWAOffice365Notifications extends OWANotifications {
       },
     });
     if (!negotiate.ok) {
-      let allowed = negotiate.headers.get("Allow");
+      let allowed = negotiate.headers["allow"];
       throw new Error(`negotiate failed with HTTP ${negotiate.status} ${negotiate.statusText}` +
         (allowed ? `, server allows ${allowed}` : ""));
     }
-    let json = await negotiate.json();
+    let json = JSON.parse(await negotiate.text());
     if (json.error) {
       throw new Error("Office 365 refused the notification channel: " + sanitize.label(json.error, ""));
     }
@@ -48,16 +49,22 @@ export class OWAOffice365Notifications extends OWANotifications {
     let connectionURL = hubURL + URLPart`?id=${sanitize.nonemptystring(json.connectionToken ?? json.connectionId)}&cid=${cid}`;
 
     let connection = new AbortController();
+    let stream: any;
     let pingTimer: ReturnType<typeof setInterval>;
     try {
-      let stream = await fetch(connectionURL, {
+      stream = await appGlobal.remoteApp.OWA.fetchInSession(this.account.partition, connectionURL, {
         headers: {
           Authorization: this.account.authorizationHeader,
           Accept: "text/event-stream",
           "Cache-Control": "no-cache",
         },
-        signal: AbortSignal.any([connection.signal, this.abort.signal]), // `abort`: e.g. a newer listener took over
       });
+      // `abort`: e.g. a newer listener took over
+      AbortSignal.any([connection.signal, this.abort.signal]).addEventListener("abort", () => {
+        stream.abort()
+          .catch(console.error);
+      });
+      this.abort.signal.throwIfAborted();
       if (!stream.ok) {
         throw new Error(`stream fetch failed with HTTP ${stream.status} ${stream.statusText}`);
       }
@@ -68,7 +75,13 @@ export class OWAOffice365Notifications extends OWANotifications {
           .catch(ex => connection.abort(ex));
       }, 60 * 1000);
       let handshakeDone = false;
-      let eventStream = stream.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream(new EventDecoder()));
+      let chunks = (await stream.textStream())[Symbol.asyncIterator](); // The backend's stream arrives here as an iterator
+      let eventStream = new ReadableStream<string>({
+        async pull(controller) {
+          let chunk = await chunks.next();
+          chunk.done ? controller.close() : controller.enqueue(chunk.value);
+        },
+      }).pipeThrough(new TransformStream(new EventDecoder()));
       for await (let event of eventStream) {
         this.watchdog.fulfilled(); // processing the notifications may take longer
         for (let record of event.data.split(OWAOffice365Notifications.kRecordSeparator)) {
@@ -109,12 +122,12 @@ export class OWAOffice365Notifications extends OWANotifications {
       throw connection.signal.reason ?? ex;
     } finally {
       clearInterval(pingTimer);
-      connection.abort();
+      await stream?.abort();
     }
   }
 
   protected async send(connectionURL: string, message: Record<string, any>): Promise<void> {
-    let response = await fetch(connectionURL, {
+    let response = await appGlobal.remoteApp.OWA.fetchInSession(this.account.partition, connectionURL, {
       method: "POST",
       headers: {
         Authorization: this.account.authorizationHeader,
@@ -122,7 +135,7 @@ export class OWAOffice365Notifications extends OWANotifications {
       },
       body: JSON.stringify(message) + OWAOffice365Notifications.kRecordSeparator,
     });
-    await response.arrayBuffer(); // Otherwise, the request stays open until garbage collection, which aborts it
+    await response.text(); // Otherwise, the request stays open until garbage collection, which aborts it
     // 409: Our previous message is still being sent. The connection stays open.
     if (!response.ok && response.status != 409) {
       throw new Error(`notification send failed with HTTP ${response.status} ${response.statusText}`);

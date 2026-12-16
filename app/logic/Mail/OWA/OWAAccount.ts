@@ -124,12 +124,12 @@ export class OWAAccount extends ExchangeMailAccount {
       method: "POST",
     };
     if (this.authorizationHeader) {
-      let response = await fetch(url, options);
+      let response = await appGlobal.remoteApp.OWA.fetchInSession(this.partition, url, options);
       if ([401, 440].includes(response.status)) {
         return false;
       }
       try {
-        await response.json();
+        JSON.parse(await response.text());
         return true;
       } catch (ex) {
         return false;
@@ -416,8 +416,7 @@ export class OWAAccount extends ExchangeMailAccount {
       return await mainAccount.callOWAWithOffice365Attachment(aRequest, attachment, this.username);
     }
     return await this.callOWAShared(this.url + "service.svc/CreateAttachmentFromLocalFile", {
-      // n.b. use `await attachment.content.arrayBuffer` if you want to inspect
-      body: attachment.content,
+      body: new Uint8Array(await attachment.content.arrayBuffer()), // The backend can't read a `Blob`
       headers: {
         Action: "CreateAttachmentFromLocalFile",
         Authorization: this.authorizationHeader,
@@ -451,13 +450,13 @@ export class OWAAccount extends ExchangeMailAccount {
     let response: any;
     try {
       if (this.authorizationHeader) {
-        let result = await fetch(url, options);
+        let result = await appGlobal.remoteApp.OWA.fetchInSession(this.partition, url, options);
         response = {
           ok: result.ok,
           status: result.status,
           statusText: result.statusText,
           url: result.url,
-          contentType: result.headers.get('Content-Type'),
+          contentType: result.headers["content-type"],
           text: await result.text(),
         };
         try {

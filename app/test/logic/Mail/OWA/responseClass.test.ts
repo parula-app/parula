@@ -2,24 +2,24 @@
 import { appGlobal } from "../../../../logic/app";
 import { OWAAccount } from "../../../../logic/Mail/OWA/OWAAccount";
 import { owaResolveNamesRequest } from "../../../../logic/Contacts/OWA/Request/OWAPersonRequests";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 
 /** What the server answers, as JSON */
 let response: any;
 
 beforeEach(() => {
-  appGlobal.remoteApp = { OWA: {} } as any;
-  vi.stubGlobal("fetch", async (url: string) => ({
-    ok: true,
-    status: 200,
-    statusText: "OK",
-    url,
-    headers: new Headers({ "Content-Type": "application/json; charset=utf-8" }),
-    text: async () => JSON.stringify(response),
-  }));
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
+  appGlobal.remoteApp = {
+    OWA: {
+      fetchInSession: async (_partition: string, url: string) => ({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        url,
+        headers: { "content-type": "application/json; charset=utf-8" },
+        text: async () => JSON.stringify(response),
+      }),
+    },
+  } as any;
 });
 
 class TestOWAAccount extends OWAAccount {

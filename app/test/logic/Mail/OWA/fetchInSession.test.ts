@@ -1,3 +1,5 @@
+import { appGlobal } from "../../../../logic/app.ts"; // defeats circular import
+import { OWAAccount } from "../../../../logic/Mail/OWA/OWAAccount";
 import { fetchInSession } from "../../../../../desktop/backend/owa";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -71,4 +73,19 @@ test("OWA: Backend: fetchInSession() streams the answer until the caller aborts 
   expect((await chunks.next()).value).toContain("data: 1");
   response.abort();
   await expect(chunks.next()).rejects.toThrow();
+});
+
+test("OWA: Office 365: The login check and the calls go out in the account's session", async () => {
+  appGlobal.remoteApp = { OWA: { fetchInSession, getAnyScrapedAuth: async () => "Bearer token" } } as any;
+  let account = new OWAAccount();
+  account.id = "office365-account";
+  account.url = baseURL;
+  partitions.length = 0;
+
+  expect(await account.testLoggedIn()).toBe(true);
+  (account as any).hasLoggedIn = true;
+  let result = await account.callOWA({ action: "GetFolder" });
+
+  expect(result.method).toBe("POST");
+  expect(partitions).toEqual([account.partition, account.partition]);
 });
