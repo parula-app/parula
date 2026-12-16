@@ -91,7 +91,7 @@ function subscriptionLost(): any {
   };
 }
 
-/** The server refuses the stream, e.g. because we have no rights, and would do so again */
+/** The server refuses the stream, because it belongs to another user, and would do so again */
 function refused(): any {
   return {
     ok: true,
@@ -104,8 +104,8 @@ function refused(): any {
               <GetStreamingEventsResponse xmlns="http://schemas.microsoft.com/exchange/services/2006/messages">
                 <ResponseMessages>
                   <GetStreamingEventsResponseMessage ResponseClass="Error">
-                    <MessageText>The subscription is invalid.</MessageText>
-                    <ResponseCode>ErrorInvalidSubscription</ResponseCode>
+                    <MessageText>Access to the subscription is denied.</MessageText>
+                    <ResponseCode>ErrorSubscriptionAccessDenied</ResponseCode>
                     <ConnectionStatus>Closed</ConnectionStatus>
                   </GetStreamingEventsResponseMessage>
                 </ResponseMessages>
@@ -270,7 +270,7 @@ test("When the server refuses the stream, we report that once, and don't ask aga
   await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
 
   expect(requests.length).toBe(1);
-  expect(errors.map(ex => ex.type)).toEqual(["ErrorInvalidSubscription"]);
+  expect(errors.map(ex => ex.type)).toEqual(["ErrorSubscriptionAccessDenied"]);
 });
 
 test("When the access token expired while the computer slept, we get a new one before we reconnect", async () => {

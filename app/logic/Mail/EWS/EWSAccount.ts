@@ -40,7 +40,7 @@ import { notifyChangedProperty } from "../../util/Observable";
 import { isNetworkError } from "../../util/netUtil";
 import { logErrorToServer } from "../../util/error";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
-import { assert, ensureArray, sleep, NotReached, NotSupported, UserError, type Json } from "../../util/util";
+import { assert, ensureArray, sleep, waitTime, NotReached, NotSupported, UserError, type Json } from "../../util/util";
 import { base64ToUint8Array } from "../../util/blob";
 import { gt } from "../../../l10n/l10n";
 import { ArrayColl } from "svelte-collections";
@@ -499,6 +499,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     let signal = abort.signal;
     // Exchange sends a heartbeat every 45 seconds. Without it, the connection is dead, e.g. after a VPN drop,
     // which doesn't always end the stream, or the stream below ended right away.
+    // Longer than a whole stream, because some load balancers hold back the stream until it ended.
     let watchdog = new Timeout(2 * 45, () => {
       if (!signal.aborted) { // not replaced by a newer stream, nor unsubscribed
         this.streamNotifications(username)
@@ -542,9 +543,24 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
               if (signal.aborted) {
                 continue; // Server errors on cancel
               }
-              if (ex.type == "ErrorSubscriptionNotFound" || ex.type == "ErrorMissedNotificationEvents") {
-                // The server dropped it, e.g. while the computer slept
-                await this.resubscribeNotifications(username);
+              if (["ErrorSubscriptionNotFound", "ErrorMissedNotificationEvents", "ErrorReadEventsFailed", "ErrorInvalidSubscription"].includes(ex.type)) {
+                // The server deleted it, e.g. while the computer slept, or when the mailbox moved to another database
+                if (Date.now() - lastAttempt < kRetrySeconds * 1000) {
+                  await sleep(kRetrySeconds * waitTime.factor); // in case the server deletes the new one right away, too
+                  if (signal.aborted) {
+                    return; // unsubscribed meanwhile
+                  }
+                }
+                try {
+                  await this.resubscribeNotifications(username);
+                } catch (ex) {
+                  // E.g. the mailbox database is still unavailable, or the network is down.
+                  // We keep the lost subscription, so the watchdog's stream finds out again, and we try again.
+                  watchdog.restart();
+                  if (!isNetworkError(ex)) {
+                    this.errorCallback(ex);
+                  }
+                }
                 return; // it restarted the stream, and aborted this one
               }
               this.errorCallback(ex);
@@ -557,7 +573,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
         };
         let response: any;
         if (this.authMethod == AuthMethod.NTLM) {
-          // The stream runs for up to 29 minutes, so give it its own
+          // The stream runs for a minute, so give it its own
           // TCP connection, outside of the pool.
           let conn = this.ntlm.newDedicatedConnection(username);
           let onAbort = () => conn.close(); // the only way to abort the stream
@@ -760,10 +776,12 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
         },
         // Maximum number of minutes to keep a stream open.
         // In minutes, between 1 and 30, inclusive.
-        m$ConnectionTimeout: 29, // minutes
+        // Some load balancers hold back the stream until it ended (#1621),
+        // so end it soon, and `callStream()` opens the next one.
+        m$ConnectionTimeout: 1, // minutes
       },
     };
-    // Now, connect and wait for the notifications. Runs 29 minutes long, so don't `await` it.
+    // Now, connect and wait for the notifications. Runs a minute long, so don't `await` it.
     this.callStream(streamRequest, this.notificationAbort[username], async message => {
       for (let notification of ensureArray(message.Notifications?.Notification)) {
         await this.processNotification(notification);
