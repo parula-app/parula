@@ -1,10 +1,6 @@
 <hbox class="verification-code" class:obsolete={$key.obsolete}>
   <hbox class="label">{$t`Verification code`}</hbox>
-  <vbox class="value">
-    {#each $key.fingerprintDisplayLines as line}
-      <hbox>{line}</hbox>
-    {/each}
-  </vbox>
+  <hbox class="value" style="max-width: {$key.fingerprintDisplay.length * 0.55}ch;">{$key.fingerprintDisplay}</hbox>
 </hbox>
 <hbox>
   <hbox class="label">{$t`Created`}</hbox>
@@ -90,7 +86,7 @@
       </hbox>
       <hbox class="fingerprint" class:obsolete={certificate.obsolete}>
         <hbox class="label">{$t`Fingerprint`}</hbox>
-        <hbox class="value">{certificate.fingerprintDisplay}</hbox>
+        <hbox class="value" style="max-width: {certificate.fingerprintDisplay.length * 0.55}ch;">{certificate.fingerprintDisplay}</hbox>
       </hbox>
     {/each}
   </vbox>
@@ -169,7 +165,7 @@
   .fingerprint .value,
   .verification-code .value {
     padding-block: 8px;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.1ch;
     font-family: 'Courier New', Courier, monospace;
     font-size: 15px;
   }
