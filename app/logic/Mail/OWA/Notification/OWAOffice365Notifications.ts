@@ -13,6 +13,7 @@ export class OWAOffice365Notifications extends OWANotifications {
   protected async listen(): Promise<never> {
     const kMinConnectionSeconds = 60;
     let cid = "00000000-0000-0000-0000-000000000000".replace(/0/g, () => Math.floor(Math.random() * 16).toString(16));
+    this.account.channelID = cid;
     // This loop only ends by exception (e.g. logout) or app shutdown.
     while (true) {
       let started = Date.now();
@@ -32,6 +33,8 @@ export class OWAOffice365Notifications extends OWANotifications {
       headers: {
         Authorization: this.account.authorizationHeader,
         "Content-Type": "text/plain;charset=UTF-8",
+        "x-anchormailbox": this.account.anchorMailbox,
+        "x-owa-sessionid": this.account.owaSessionID,
       },
     });
     if (!negotiate.ok) {
@@ -57,6 +60,8 @@ export class OWAOffice365Notifications extends OWANotifications {
           Authorization: this.account.authorizationHeader,
           Accept: "text/event-stream",
           "Cache-Control": "no-cache",
+          "x-anchormailbox": this.account.anchorMailbox,
+          "x-owa-sessionid": this.account.owaSessionID,
         },
       });
       // `abort`: e.g. a newer listener took over
@@ -101,7 +106,7 @@ export class OWAOffice365Notifications extends OWANotifications {
               await this.account.callOWA(new OWASubscribeToHierarchyNotificationRequest());
               for (let folder of this.account.folderMap.values()) {
                 if (folder.listening) {
-                  await this.account.callOWA(new OWASubscribeToRowNotificationRequest(folder.id));
+                  await this.account.callOWA(new OWASubscribeToRowNotificationRequest(folder.id, cid));
                 }
               }
               this.connected();
@@ -132,6 +137,8 @@ export class OWAOffice365Notifications extends OWANotifications {
       headers: {
         Authorization: this.account.authorizationHeader,
         "Content-Type": "text/plain;charset=UTF-8",
+        "x-anchormailbox": this.account.anchorMailbox,
+        "x-owa-sessionid": this.account.owaSessionID,
       },
       body: JSON.stringify(message) + OWAOffice365Notifications.kRecordSeparator,
     });

@@ -10,19 +10,11 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const kRecordSeparator = "\x1e";
 
 class TestOWAAccount extends OWAAccount {
+  hasLoggedIn = true;
   server: TestServer;
   readonly notifications: any[] = [];
   /** The `SubscriptionId`s that we subscribed to */
   readonly subscriptions: string[] = [];
-
-  async callOWA(request: any): Promise<any> {
-    if (request.action == "SubscribeToNotification") {
-      this.subscriptions.push(...request.subscriptionData.map(data => data.SubscriptionId));
-      this.server.subscribe();
-      return {};
-    }
-    throw new Error("Unexpected OWA call " + request.action);
-  }
 
   async onNotificationMessages(messages: any[][]) {
     this.notifications.push(...messages.flat());
@@ -32,6 +24,8 @@ class TestOWAAccount extends OWAAccount {
 /** One SignalR connection, from `negotiate` until the client or the server ends it */
 class TestConnection {
   readonly connectionToken: string;
+  /** The `cid` of `negotiate`, which the `RowNotification` subscriptions must name as `ChannelId` */
+  readonly channelID: string;
   /** The messages that the client sent, and when */
   readonly received: { time: number, message: any }[] = [];
   /** When the event stream was opened and closed */
@@ -45,8 +39,9 @@ class TestConnection {
   protected pingTimer: ReturnType<typeof setInterval>;
   protected clientTimeout: ReturnType<typeof setTimeout>;
 
-  constructor(connectionToken: string) {
+  constructor(connectionToken: string, channelID: string) {
     this.connectionToken = connectionToken;
+    this.channelID = channelID;
   }
 
   openStream(signal: AbortSignal): ReadableStream {
@@ -123,8 +118,10 @@ class TestConnection {
 class TestServer {
   readonly account: TestOWAAccount;
   readonly connections: TestConnection[] = [];
-  /** Requests without the account's current access token, or not in the account's session */
+  /** Requests without the account's current access token, session ID and anchor mailbox, or not in the account's session */
   readonly rejectedRequests: string[] = [];
+  /** `X-OWA-SessionId` of the first request. All others must have the same. */
+  sessionID: string | null = null;
   /** The most event streams that were open at the same time */
   maxOpenStreams = 0;
   /** Answers to the client's messages that the client didn't read */
@@ -142,10 +139,15 @@ class TestServer {
     return this.connections.filter(connection => connection.opened != null && connection.closed == null);
   }
 
-  /** `SubscribeToNotification` doesn't say for which connection.
-   * Our guess: It's for the connections that are ready at that time. */
-  subscribe() {
-    for (let connection of this.openConnections.filter(connection => connection.ready)) {
+  /** A `RowNotification` subscription is for the connection that its `ChannelId` names, if that is ready.
+   * Not for an explicit logon, which is for shared mailboxes. */
+  subscribe(headers: Record<string, string>, request: any) {
+    this.account.subscriptions.push(...request.subscriptionData.map(data => data.SubscriptionId));
+    if (headers["x-owa-explicitlogonuser"]) {
+      return;
+    }
+    let channelIDs = request.subscriptionData.map(data => data.Parameters.ChannelId);
+    for (let connection of this.openConnections.filter(connection => connection.ready && channelIDs.includes(connection.channelID))) {
       connection.subscribed = true;
     }
   }
@@ -160,15 +162,22 @@ class TestServer {
 
   /** Like the backend's `fetchInSession()` */
   async fetchInSession(partition: string, url: string, options: any): Promise<any> {
-    if (partition != this.account.partition || options?.headers?.Authorization != this.account.authorizationHeader) {
+    let headers = options.headers;
+    this.sessionID ??= headers["x-owa-sessionid"];
+    if (partition != this.account.partition || headers.Authorization != this.account.authorizationHeader ||
+        !headers["x-owa-sessionid"] || headers["x-owa-sessionid"] != this.sessionID || headers["x-anchormailbox"] != this.account.anchorMailbox) {
       this.rejectedRequests.push(url);
-      return { ok: false, status: 401, statusText: "Unauthorized" };
+      return { ok: false, status: 401, statusText: "Unauthorized", headers: {} };
+    }
+    let { pathname, searchParams } = new URL(url);
+    if (pathname == new URL(this.account.url + "service.svc").pathname && headers.Action == "SubscribeToNotification") {
+      this.subscribe(headers, JSON.parse(options.body));
+      return { ok: true, status: 200, headers: { "content-type": "application/json" }, text: async () => "{}" };
     }
     let hubURL = this.account.url + "notificationchannel";
-    let { pathname, searchParams } = new URL(url);
     if (options.method == "POST" && pathname == new URL(hubURL).pathname + "/negotiate") {
       expect(searchParams.get("negotiateVersion")).toBe("1");
-      let connection = new TestConnection("connection-token-" + this.connections.length);
+      let connection = new TestConnection("connection-token-" + this.connections.length, searchParams.get("cid"));
       this.connections.push(connection);
       return {
         ok: true,
@@ -188,7 +197,7 @@ class TestServer {
     expect(pathname).toBe(new URL(hubURL).pathname);
     let connection = this.connections.find(connection => connection.connectionToken == searchParams.get("id"));
     if (!connection || connection.closed) {
-      return { ok: false, status: 404, statusText: "Not Found" };
+      return { ok: false, status: 404, statusText: "Not Found", headers: {} };
     }
     if (options.method == "POST") {
       for (let record of options.body.split(kRecordSeparator).filter(Boolean)) {
@@ -219,7 +228,13 @@ function newTestAccount(): TestOWAAccount {
   appGlobal.remoteApp ??= { OWA: {} } as any; // `OWAAccount` needs the backend
   let account = new TestOWAAccount();
   account.url = "https://outlook.office.com/owa/";
+  account.emailAddress = "alice@example.com";
   account.authorizationHeader = "Bearer access-token-1";
+  account.anchorMailbox = "PUID:1003@tenant-1"; // from the login
+  let inbox = new OWAFolder(account);
+  inbox.id = "inbox-folder";
+  inbox.listening = true; // `OWAFolder.listMessages()` subscribed it, maybe before the channel was ready
+  account.folderMap.set(inbox.id, inbox);
   return account;
 }
 
@@ -254,6 +269,7 @@ test("OWA: Office 365: New mail arrives over SignalR v2", async () => {
   await vi.advanceTimersByTimeAsync(1000);
 
   expect(result.error).toBeNull();
+  expect(server.rejectedRequests).toEqual([]);
   expect(server.connections.length).toBe(1);
   // The handshake must be the first message
   expect(server.connections[0].received[0].message).toEqual({ protocol: "json", version: 1 });
@@ -263,10 +279,6 @@ test("OWA: Office 365: New mail arrives over SignalR v2", async () => {
 test("OWA: Office 365: When the channel is ready, we subscribe to the changes of the folders and of the emails in the listed folders", async () => {
   let account = newTestAccount();
   new TestServer(account);
-  let folder = new OWAFolder(account);
-  folder.id = "inbox-folder";
-  folder.listening = true; // `OWAFolder.listMessages()` subscribed it, maybe before the channel was ready
-  account.folderMap.set(folder.id, folder);
 
   startNotifications(account);
   await vi.advanceTimersByTimeAsync(60 * 1000);

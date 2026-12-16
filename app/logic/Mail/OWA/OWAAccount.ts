@@ -61,6 +61,12 @@ export class OWAAccount extends ExchangeMailAccount {
    * In future it might be possible to perform requests from the front end?
    */
   authorizationHeader: string | undefined;
+  /** Office 365: `X-AnchorMailbox` header of the login's `startupdata` request, for our own mailbox */
+  anchorMailbox: string | undefined;
+  /** Office 365: `X-OWA-SessionId` header of all requests. The notification channel needs the same in its subscriptions. */
+  readonly owaSessionID = crypto.randomUUID();
+  /** Office 365: The `cid` of the current notification channel, which the `RowNotification` subscriptions need */
+  channelID: string | undefined;
   /** requests only work after the login form has been successfully submitted */
   @notifyChangedProperty
   protected hasLoggedIn = false;
@@ -116,7 +122,7 @@ export class OWAAccount extends ExchangeMailAccount {
       throw new NotReached();
     }
     assert(!this.hasLoggedIn, "Only for use during login");
-    this.authorizationHeader = await appGlobal.remoteApp.OWA.getAnyScrapedAuth(this.partition);
+    await this.readScrapedHeaders();
     let url = this.url + 'service.svc';
     let options = {
       body: JSON.stringify(owaFindFoldersRequest(false)),
@@ -189,10 +195,16 @@ export class OWAAccount extends ExchangeMailAccount {
       await ensureLicensed();
       await super.login(interactive);
       await this.loginCommon(interactive);
-      this.authorizationHeader = await appGlobal.remoteApp.OWA.getAnyScrapedAuth(this.partition);
+      await this.readScrapedHeaders();
       this.hasLoggedIn = true;
       this.notifyObserversOfSubaccounts();
     });
+  }
+
+  /** Office 365: What the login's `startupdata` request sent */
+  protected async readScrapedHeaders() {
+    this.authorizationHeader = await appGlobal.remoteApp.OWA.getAnyScrapedAuth(this.partition);
+    this.anchorMailbox = sanitize.nonemptystring(await appGlobal.remoteApp.OWA.getScrapedAnchorMailbox(this.partition), this.emailAddress);
   }
 
   async syncOnStartup() {
@@ -301,9 +313,10 @@ export class OWAAccount extends ExchangeMailAccount {
       Action: action,
       Authorization: this.authorizationHeader,
       "Content-type": "application/json",
-      "x-anchormailbox": mailbox ?? this.emailAddress,
-      "x-customowascenariodata": "MailboxAccess:SharedMailbox,ExplicitLogon",
-      "x-owa-explicitlogonuser": mailbox ?? this.emailAddress,
+      "x-anchormailbox": mailbox ?? this.anchorMailbox,
+      "x-owa-sessionid": this.owaSessionID,
+      "x-customowascenariodata": mailbox ? "MailboxAccess:SharedMailbox,ExplicitLogon" : undefined,
+      "x-owa-explicitlogonuser": mailbox,
     }
     : {
       Action: action,
@@ -420,9 +433,10 @@ export class OWAAccount extends ExchangeMailAccount {
       headers: {
         Action: "CreateAttachmentFromLocalFile",
         Authorization: this.authorizationHeader,
-        "x-anchormailbox": mailbox ?? this.emailAddress,
-        "x-customowascenariodata": "MailboxAccess:SharedMailbox,ExplicitLogon",
-        "x-owa-explicitlogonuser": mailbox ?? this.emailAddress,
+        "x-anchormailbox": mailbox ?? this.anchorMailbox,
+        "x-owa-sessionid": this.owaSessionID,
+        "x-customowascenariodata": mailbox ? "MailboxAccess:SharedMailbox,ExplicitLogon" : undefined,
+        "x-owa-explicitlogonuser": mailbox,
         "x-owa-urlpostdata": encodeURIComponent(JSON.stringify(aRequest)),
       },
       method: "POST",

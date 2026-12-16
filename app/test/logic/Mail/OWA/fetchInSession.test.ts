@@ -34,7 +34,7 @@ beforeAll(async () => {
     request.on("data", chunk => body += chunk);
     request.on("end", () => {
       response.writeHead(request.url == "/expired" ? 440 : 200, { "Content-Type": "application/json" });
-      response.end(JSON.stringify({ method: request.method, sessionID: request.headers["x-owa-sessionid"], body }));
+      response.end(JSON.stringify({ method: request.method, sessionID: request.headers["x-owa-sessionid"], anchorMailbox: request.headers["x-anchormailbox"], body }));
     });
   });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -76,7 +76,13 @@ test("OWA: Backend: fetchInSession() streams the answer until the caller aborts 
 });
 
 test("OWA: Office 365: The login check and the calls go out in the account's session", async () => {
-  appGlobal.remoteApp = { OWA: { fetchInSession, getAnyScrapedAuth: async () => "Bearer token" } } as any;
+  appGlobal.remoteApp = {
+    OWA: {
+      fetchInSession,
+      getAnyScrapedAuth: async () => "Bearer token",
+      getScrapedAnchorMailbox: async () => "PUID:1003@tenant-1",
+    },
+  } as any;
   let account = new OWAAccount();
   account.id = "office365-account";
   account.url = baseURL;
@@ -87,5 +93,7 @@ test("OWA: Office 365: The login check and the calls go out in the account's ses
   let result = await account.callOWA({ action: "GetFolder" });
 
   expect(result.method).toBe("POST");
+  expect(result.sessionID).toBe(account.owaSessionID);
+  expect(result.anchorMailbox).toBe("PUID:1003@tenant-1");
   expect(partitions).toEqual([account.partition, account.partition]);
 });
