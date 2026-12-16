@@ -3,8 +3,8 @@ import { GoogleDriveDirectory } from "./GoogleDriveDirectory";
 import { GoogleDriveFile } from "./GoogleDriveFile";
 import { ReceivedShare } from "../ReceivedShare";
 import { Sharee } from "../Share";
-import { type Account, AuthMethod } from "../../Abstract/Account";
-import { MailAccount } from "../../Mail/MailAccount";
+import { AuthMethod } from "../../Abstract/Account";
+import type { MailAccount } from "../../Mail/MailAccount";
 import { setStorage } from "../Store/setStorage";
 import { appGlobal } from "../../app";
 import { getProvider } from "../../Auth/OAuth2Util";
@@ -92,12 +92,8 @@ export class GoogleDriveAccount extends FileSharingAccount {
   }
 
   static get googleMailAccounts(): MailAccount[] {
-    return appGlobal.emailAccounts.contents.filter(account => GoogleDriveAccount.isGoogleMail(account));
-  }
-
-  static isGoogleMail(account: Account): account is MailAccount {
-    return account instanceof MailAccount && !account.isDependentAccount &&
-      getProvider(account) == Provider.Google && account.authMethod == AuthMethod.OAuth2;
+    return appGlobal.emailAccounts.contents.filter(account => !account.isDependentAccount &&
+      getProvider(account) == Provider.Google && account.authMethod == AuthMethod.OAuth2);
   }
 
   newDirectory(name: string, dir = new GoogleDriveDirectory()): GoogleDriveDirectory {

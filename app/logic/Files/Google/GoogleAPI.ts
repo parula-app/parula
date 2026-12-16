@@ -176,9 +176,12 @@ export class GoogleAPI {
       throw new PermissionMissing(ex, msg); // The user unticked this API on the consent page of Google
     }
     if (ext.httpCode == 429 || ext.httpCode == 403 && ["rateLimitExceeded", "userRateLimitExceeded"].includes(ext.code)) {
-      // `RetryInfo` is a `Duration` in seconds, e.g. "1.5s"
+      // `RetryInfo` <https://github.com/googleapis/googleapis/blob/master/google/rpc/error_details.proto> is a `Duration` in seconds, e.g. "1.5s"
       let serverSeconds = retryDelay?.endsWith("s") ? Number(retryDelay.slice(0, -1)) : ext.retryAfterSeconds;
-      let waitSeconds = GoogleAPI.rateLimitWait(serverSeconds, this.rateLimits++);
+      // At least as long as the server says, and exponential backoff with jitter <https://developers.google.com/workspace/drive/api/guides/limits#exponential>
+      const kMaxSeconds = 64;
+      let backoff = 2 ** this.rateLimits++ + Math.random();
+      let waitSeconds = Math.min(Math.max(Number.isFinite(serverSeconds) ? serverSeconds : 0, backoff), kMaxSeconds);
       this.throttle.waitForSecond(waitSeconds);
       throw new RateLimited(ex, msg, waitSeconds);
     }
@@ -188,18 +191,6 @@ export class GoogleAPI {
       this.throttle.waitForSecond(Math.min(ext.retryAfterSeconds ?? kDefaultBackoffSec, kMaxBackoffSec));
     }
     throw new ConnectError(ex, msg);
-  }
-
-  /** How long to wait after a rate limit: At least as long as the server says, and exponential backoff with jitter,
-   * as Google says <https://developers.google.com/workspace/drive/api/guides/limits#exponential>
-   * and <https://github.com/googleapis/googleapis/blob/master/google/rpc/error_details.proto> `RetryInfo`
-   * @param serverSeconds From the server, so it may be anything
-   * @param rateLimits How many rate limits came in a row before this one
-   * @returns seconds, from 1 to 64 */
-  static rateLimitWait(serverSeconds: any, rateLimits: number): number {
-    const kMaxSeconds = 64;
-    let backoff = 2 ** rateLimits + Math.random(); // so that the requests don't all come back at the same time
-    return Math.min(Math.max(Number.isFinite(serverSeconds) ? serverSeconds : 0, backoff), kMaxSeconds);
   }
 
   /** Adds the `params` to the URL query, without those that are null or undefined */

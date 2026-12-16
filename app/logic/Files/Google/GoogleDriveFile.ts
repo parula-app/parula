@@ -315,8 +315,11 @@ export class GoogleDriveFile extends File {
     folder = folder.fileID ? folder : this.account.myDrive; // not in Shared with me, which exists only for us
     let stat = await appGlobal.remoteApp.statFile(this.filepathLocal);
     let lastMod = new Date(stat.lastMod);
+    let stamp = [lastMod.getFullYear() % 100, lastMod.getMonth() + 1, lastMod.getDate(), lastMod.getHours(), lastMod.getMinutes(), lastMod.getSeconds()]
+      .map(number => String(number).padStart(2, "0"))
+      .join("-");
     let json = await this.account.uploadContents(null, {
-      name: this.conflictName(lastMod),
+      name: `${this.nameWithoutExt}-modified-${stamp}` + (this.ext ? "." + this.ext : ""),
       parents: [folder.fileID],
       mimeType: this.mimetype,
       modifiedTime: lastMod.toISOString(),
@@ -415,14 +418,6 @@ export class GoogleDriveFile extends File {
     }
     this.filepathLocal = wanted;
     await this.saveLocally();
-  }
-
-  /** E.g. `report-modified-26-10-21-14-03-59.docx`. The date is in local time. */
-  protected conflictName(date: Date): string {
-    let stamp = [date.getFullYear() % 100, date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()]
-      .map(number => String(number).padStart(2, "0"))
-      .join("-");
-    return `${this.nameWithoutExt}-modified-${stamp}` + (this.ext ? "." + this.ext : "");
   }
 
   toExtraJSON(): any {

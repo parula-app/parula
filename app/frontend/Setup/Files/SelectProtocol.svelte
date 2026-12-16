@@ -52,10 +52,12 @@
     if (selectedProtocol.startsWith("webdav")) {
       showPage = WebDAVSetup;
     // #if [!WEBMAIL && PROPRIETARY]
-    } else if (selectedProtocol == "google-drive" && GoogleDriveAccount.googleMailAccounts.length) {
-      showPage = GoogleDriveSetup;
     } else if (selectedProtocol == "google-drive") {
-      goTo("/setup/mail", {});
+      if (GoogleDriveAccount.googleMailAccounts.length) {
+        showPage = GoogleDriveSetup;
+      } else {
+        goTo("/setup/mail", {});
+      }
     // #endif
     } else {
       throw new NotReached();

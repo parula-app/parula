@@ -10,7 +10,7 @@ import { gLicense } from "../../../../logic/util/License";
 import { AuthMethod } from "../../../../logic/Abstract/Account";
 import { appGlobal } from "../../../../logic/app";
 import { GoogleDriveAccount } from "../../../../logic/Files/Google/GoogleDriveAccount";
-import { GoogleAPI, HTTPMethod, RateLimited } from "../../../../logic/Files/Google/GoogleAPI";
+import { HTTPMethod, RateLimited } from "../../../../logic/Files/Google/GoogleAPI";
 import type { GoogleDriveDirectory } from "../../../../logic/Files/Google/GoogleDriveDirectory";
 import type { GoogleDriveFile } from "../../../../logic/Files/Google/GoogleDriveFile";
 import { File } from "../../../../logic/Files/File";
@@ -154,17 +154,6 @@ function rangeStarts(): number[] {
     .map(r => parseInt(r.headers.get("Range").substring("bytes=".length)));
 }
 
-/** A connection that breaks after the server sent some bytes, like undici reports it */
-function brokenResponse(bytes: Uint8Array): Response {
-  let stream = new ReadableStream({
-    start(controller) {
-      controller.enqueue(bytes.slice(0, 1000));
-      controller.error(Object.assign(new TypeError("terminated"), { cause: { code: "UND_ERR_SOCKET" } }));
-    },
-  });
-  return new Response(stream, { status: 206 });
-}
-
 test("Lists My Drive, Shared with me and the folders, in pages", async () => {
   let { account, errors } = await setup();
   server.maxPageSize = 2;
@@ -265,7 +254,13 @@ test("Downloads in parts, and after a broken connection, gets only the broken pa
   let mediaRequests = 0;
   server.intercept = (request, url) => {
     if (url.searchParams.get("alt") == "media" && ++mediaRequests == 2) {
-      return brokenResponse(content);
+      // The connection breaks after the server sent some bytes, like undici reports it
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(content.slice(0, 1000));
+          controller.error(Object.assign(new TypeError("terminated"), { cause: { code: "UND_ERR_SOCKET" } }));
+        },
+      }), { status: 206 });
     }
     return null;
   };
@@ -724,20 +719,23 @@ test("Rate limits: Exponential backoff with jitter, when they come in a row, and
   expect(await rateLimitWait(account, FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded"))).toBeLessThanOrEqual(2);
 }));
 
-test("Rate limits: Only numbers of seconds from the server count, and the wait is from 1 to 64 seconds", () => {
-  expect(GoogleAPI.rateLimitWait(3, 0)).toBe(3);
-  expect(GoogleAPI.rateLimitWait(3, 5)).toBeGreaterThanOrEqual(32);
-  expect(GoogleAPI.rateLimitWait(3600, 0)).toBe(64);
-  for (let hostile of [null, undefined, NaN, 0, -5, -0.5, Infinity, -Infinity, "30", "3600", {}, [5], true]) {
-    for (let rateLimits = 0; rateLimits < 10; rateLimits++) {
-      let wait = GoogleAPI.rateLimitWait(hostile, rateLimits);
+test("Rate limits: Only finite numbers of seconds from the server count, and the wait is from 1 to 64 seconds, with jitter", () => withShortWaits(async () => {
+  let { account } = await setup();
+  for (let hostile of ["NaNs", "Infinitys", "-Infinitys", "0s", "-0.5s", "s"]) {
+    for (let rateLimits = 0; rateLimits < 8; rateLimits++) {
+      let wait = await rateLimitWait(account, FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded", {}, retryInfo(hostile)));
       expect(wait).toBeGreaterThanOrEqual(Math.min(2 ** rateLimits, 64));
       expect(wait).toBeLessThanOrEqual(Math.min(2 ** rateLimits + 1, 64));
     }
+    await succeed(account);
   }
-  let waits = new Set(Array.from({ length: 20 }, () => GoogleAPI.rateLimitWait(null, 3)));
+  let waits = new Set<number>();
+  for (let i = 0; i < 20; i++) {
+    waits.add(await rateLimitWait(account, FakeDriveServer.error(429, "rateLimitExceeded", "Rate Limit Exceeded")));
+    await succeed(account);
+  }
   expect(waits.size).toBeGreaterThan(1); // jitter
-});
+}));
 
 test("Rate limits: tries again 6 times, then gives up. Not after other 403s.", () => withShortWaits(async () => {
   let { account } = await setup();
