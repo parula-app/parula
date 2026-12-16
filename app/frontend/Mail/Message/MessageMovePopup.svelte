@@ -28,14 +28,25 @@
   </hbox>
   {#if !showAccounts}
     <vbox class="tags">
-      <hbox class="header font-smallest">{$t`Tags`}</hbox>
-      <TagSelector
-        tags={availableTags}
-        selectedTags={commonTags}
-        {partialTags}
-        on:select={event => catchErrors(() => onAddTag(event.detail))}
-        on:unselect={event => catchErrors(() => onRemoveTag(event.detail))}
-        />
+      <hbox class="header font-smallest">
+        {$t`Tags`}
+        <hbox flex />
+        <Button plain
+          label={$showTagsSetting.value ? $t`Collapse` : $t`Expand`}
+          icon={$showTagsSetting.value ? CollapseIcon : ExpandIcon}
+          iconOnly
+          onClick={() => showTagsSetting.value = !showTagsSetting.value}
+          />
+      </hbox>
+      {#if $showTagsSetting.value}
+        <TagSelector
+          tags={availableTags}
+          selectedTags={commonTags}
+          {partialTags}
+          on:select={event => catchErrors(() => onAddTag(event.detail))}
+          on:unselect={event => catchErrors(() => onRemoveTag(event.detail))}
+          />
+      {/if}
     </vbox>
   {/if}
   {#if showAccounts}
@@ -47,18 +58,17 @@
     <FolderList folders={selectedAccount.rootFolders} bind:selectedFolder bind:selectedFolders>
       <svelte:fragment slot="buttons" let:folder>
         {#if folder != sourceFolder}
-          <Button plain
+          <Button
             label={$t`Copy`}
             tooltip={$t`Copy this email to folder ${folder.name}`}
             onClick={() => onCopyTo(folder)}
-            icon={CopyIcon}
-            iconOnly
+            classes="quick"
             />
-          <Button plain
+          <Button
             label={$t`Move`}
             tooltip={$t`Move this email to folder ${folder.name}`}
             onClick={() => onMoveTo(folder)}
-            icon={MoveIcon}
+            classes="quick"
             />
         {/if}
       </svelte:fragment>
@@ -78,6 +88,24 @@
       </svelte:fragment>
     </FolderList>
   </vbox>
+  <hbox class="footer">
+    <hbox flex />
+    <Button
+      label={$t`Cancel`}
+      onClick={onClose}
+      />
+    <Button
+      label={$t`Copy`}
+      disabled={!isOtherFolder}
+      onClick={() => onCopyTo(selectedFolder)}
+      />
+    <Button
+      label={isOtherFolder ? $t`Move to ${selectedFolder.name}` : $t`Choose a folder`}
+      classes="filled"
+      disabled={!isOtherFolder}
+      onClick={() => onMoveTo(selectedFolder)}
+      />
+  </hbox>
 </vbox>
 
 <script lang="ts">
@@ -94,10 +122,11 @@
   import SpamIcon from "lucide-svelte/icons/shield-x";
   import NotSpamIcon from "lucide-svelte/icons/shield-off";
   import ArchiveIcon from "lucide-svelte/icons/archive";
-  import MoveIcon from "lucide-svelte/icons/folder-input";
-  import CopyIcon from "lucide-svelte/icons/mails";
   import AccountsIcon from "lucide-svelte/icons/share";
   import CloseIcon from "lucide-svelte/icons/x";
+  import CollapseIcon from "lucide-svelte/icons/chevron-up";
+  import ExpandIcon from "lucide-svelte/icons/chevron-down";
+  import { getLocalStorage } from "../../Util/LocalStorage";
   import { catchErrors } from "../../Util/error";
   import { ArrayColl, Collection, SetColl } from "svelte-collections";
   import { t } from "../../../l10n/l10n";
@@ -121,6 +150,8 @@
   let selectedMessageIndex = sourceFolder.messages.getKeyForValue(messages.first);
   let wasSelected = $selectedMessage == messages.first; // just safety measure
   let showAccounts = false;
+  const showTagsSetting = getLocalStorage("mail.move.showTags", true);
+  $: isOtherFolder = selectedFolder && selectedFolder != sourceFolder;
   $: messages, updateTagStates();
 
   function onClose() {
@@ -226,6 +257,29 @@
   }
   .folders {
     height: 22em;
+  }
+  .folders :global(.buttons) {
+    gap: 2px;
+    margin-inline-end: 4px;
+  }
+  .folders :global(.buttons .quick) {
+    font-size: 12px;
+    padding: 1px 10px;
+    background-color: var(--button-bg);
+    color: var(--button-fg);
+  }
+  .footer {
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+  }
+  .footer :global(.filled .label) {
+    display: block;
+    max-width: 12em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .buttons {
     border-top: 1px solid var(--border);
