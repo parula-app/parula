@@ -158,6 +158,16 @@ export class FakeFileNodeServer {
     return [...this.nodes.values()].find(node => node.name == name && node.parentId == parentId);
   }
 
+  /** Whether the directory `id` is above `node`, also further up */
+  protected isAncestor(id: string, node: Node): boolean {
+    for (let parent = this.nodes.get(node.parentId); parent; parent = this.nodes.get(parent.parentId)) {
+      if (parent.id == id) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   protected create(properties: Omit<Node, "id" | "modified"> & { modified?: string }): string {
     let node = { modified: "2026-10-01T10:00:00.000Z", ...properties, id: "n" + this.nextID++ } as Node;
     if (node.blobId) {
@@ -268,7 +278,8 @@ export class FakeFileNodeServer {
     if (method == "FileNode/query") {
       let all = [...this.nodes.values()]
         .filter(node => visible(node.id))
-        .filter(node => !args.filter || (args.filter.isTopLevel ? node.parentId == null : node.parentId == args.filter.parentId))
+        .filter(node => !args.filter || (args.filter.isTopLevel ? node.parentId == null :
+          args.filter.ancestorId ? this.isAncestor(args.filter.ancestorId, node) : node.parentId == args.filter.parentId))
         .map(node => node.id);
       let position = args.position ?? 0;
       let ids = all.slice(position, position + (args.limit ?? all.length));
