@@ -81,6 +81,22 @@ export async function fetchJSON(partition: string, url: string, options: any) {
   return result;
 }
 
+/** `fetch()` with the cookies, HTTP cache and connections of this partition. The caller does the rest. */
+export async function fetchInSession(partition: string, url: string, options: RequestInit) {
+  let abort = new AbortController();
+  let response = await Session.fromPartition(partition).fetch(url, { ...options, signal: abort.signal });
+  return {
+    ok: response.ok,
+    status: response.status,
+    statusText: response.statusText,
+    url: response.url,
+    headers: Object.fromEntries(response.headers),
+    text: () => response.text(),
+    textStream: () => response.body.pipeThrough(new TextDecoderStream()),
+    abort: () => abort.abort(),
+  };
+}
+
 /**
  * Fetches an HTTPS URL using a specific electron partition.
  * @param partition {string}
