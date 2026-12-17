@@ -1,4 +1,4 @@
-import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo } from "./SMIMEASN1";
+import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, kRSAEncryption } from "./SMIMEASN1";
 import { assert } from "../../../util/util";
 import { ml_kem512, ml_kem768, ml_kem1024 } from "@noble/post-quantum/ml-kem.js";
 import { x25519 } from "@noble/curves/ed25519.js";
@@ -175,5 +175,3 @@ async function rsaOAEPKey(bits: number, rsaPublicKey: Uint8Array): Promise<Crypt
   let spki = SubjectPublicKeyInfo.encode({ algorithmIdentifier: kRSAEncryption, subjectPublicKey: { unused: 0, data: rsaPublicKey } });
   return await crypto.subtle.importKey("spki", spki, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
 }
-
-const kRSAEncryption = { algorithm: "rsaEncryption", parameters: Null.encode() };

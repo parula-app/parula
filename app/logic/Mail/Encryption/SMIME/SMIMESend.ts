@@ -4,7 +4,7 @@ import { getMySigningKey, getMyPrivateKeys, getPublicKeyForPersonUID, isUsableKe
 import { CreateMIME } from "../../SMTP/CreateMIME";
 import { SMIMEPublicKey } from "./SMIMEPublicKey";
 import { SMIMEPrivateKey } from "./SMIMEPrivateKey";
-import { Oid, UTCTime, Attribute, Attributes, DigestAlgorithm, SignedData, Certificate, RSAPublicKey, Null, OctetString, EnvelopedData, AuthEnvelopedData, GCMParameters, SMIMECapabilities, SMIMEEncryptionKeyPreference } from "./SMIMEASN1";
+import { Oid, UTCTime, Attribute, Attributes, DigestAlgorithm, SignedData, Certificate, RSAPublicKey, Null, OctetString, EnvelopedData, AuthEnvelopedData, GCMParameters, SMIMECapabilities, SMIMEEncryptionKeyPreference, kRSAEncryption } from "./SMIMEASN1";
 import { padRandom, encrypt } from "./SMIMERSAES";
 import { contentDigest } from "./SMIMEVerify";
 import { KEMAlgorithm } from "./SMIMEKEM";
@@ -208,10 +208,7 @@ export class SMIMESend {
                 serialNumber: cert.tbsCertificate.serialNumber,
               }
             },
-            keyEncryptionAlgorithm: {
-              algorithm: "rsaEncryption",
-              parameters: Null.encode(),
-            },
+            keyEncryptionAlgorithm: kRSAEncryption,
             encryptedKey: encrypt(padRandom(symmetricKey, rsa), rsa),
           },
         });

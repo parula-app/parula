@@ -1,4 +1,4 @@
-import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, type WebCryptoAlgorithm } from "./SMIMEASN1";
+import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, type WebCryptoAlgorithm, kRSAEncryption } from "./SMIMEASN1";
 import { assert } from "../../../util/util";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
@@ -187,5 +187,3 @@ function ecSecretKey(trad: TradAlgorithm, tradSK: Uint8Array): Uint8Array {
   assert(version == 1n && parameters && Oid.decode(parameters) == trad.oid, "The EC part of the composite private key is malformed");
   return privateKey;
 }
-
-const kRSAEncryption = { algorithm: "rsaEncryption", parameters: Null.encode() };

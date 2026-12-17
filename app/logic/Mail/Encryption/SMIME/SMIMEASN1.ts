@@ -896,3 +896,5 @@ export const PBEParams = define("PBEParams", function() {
  * Decode the RSA public key from a certificate:
  * RSAPublicKey.decode(cert.tbsCertificate.publicKey.subjectPublicKey.data)
  */
+
+export const kRSAEncryption = { algorithm: "rsaEncryption", parameters: Null.encode() };

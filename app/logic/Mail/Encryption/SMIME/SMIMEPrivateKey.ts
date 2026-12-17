@@ -2,7 +2,7 @@ import type { PrivateKey } from "../PrivateKey";
 import type { PublicKey } from "../PublicKey";
 import type { MailIdentity } from "../../MailIdentity";
 import { SMIMEPublicKey, splitPEM } from "./SMIMEPublicKey";
-import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, Extensions, SubjectAlternativeName, KeyUsage, KeyUsageBit, ExtKeyUsage, PrivateKeyPossessionStatement, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo } from "./SMIMEASN1";
+import { Any, PrivateKeyInfo, EncryptedPrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, CertificationRequestInfo, DigestInfo, CertificationRequest, Null, Extensions, SubjectAlternativeName, KeyUsage, KeyUsageBit, ExtKeyUsage, PrivateKeyPossessionStatement, HKDFAlgorithm, KeyWrapAlgorithm, algorithmName, type AlgorithmIdentifier, type KEMRecipientInfo, kRSAEncryption } from "./SMIMEASN1";
 import { decryptPBES2, encryptPrivateKey } from "./PBES2";
 import { PKCS12 } from "./PKCS12";
 import { decrypt, padFF } from "./SMIMERSAES";
@@ -123,7 +123,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
       digest: sha256(content),
     };
     return {
-      signatureAlgorithm: { algorithm: "rsaEncryption", parameters: Null.encode() },
+      signatureAlgorithm: kRSAEncryption,
       signature: decrypt(padFF(DigestInfo.encode(digestInfo), rawKey), rawKey),
     };
   }
