@@ -93,7 +93,7 @@ export async function dsaVerify(publicKey: SubjectPublicKeyInfo, signature: Uint
     default: { // RSA
       assert(RSAPublicKey.decode(tradPK).n.toString(2).length == trad.bits, "The RSA key of the certificate has the wrong size");
       let spki = SubjectPublicKeyInfo.encode({ algorithmIdentifier: kRSAEncryption, subjectPublicKey: { unused: 0, data: tradPK } });
-      let rsaKey = await crypto.subtle.importKey("spki", spki as BufferSource, { name: trad.name, hash: trad.hash }, false, ["verify"]);
+      let rsaKey = await crypto.subtle.importKey("spki", spki, { name: trad.name, hash: trad.hash }, false, ["verify"]);
       return await crypto.subtle.verify({ name: trad.name, saltLength: trad.saltLength }, rsaKey, tradSignature as BufferSource, representative as BufferSource);
     }
     }
@@ -118,7 +118,7 @@ export async function dsaSign(privateKeyInfo: PrivateKeyInfo, message: Uint8Arra
     return concatBytes(mldsaSignature, trad.curve.sign(representative, tradSK));
   default: { // RSA
     let pkcs8 = PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: kRSAEncryption, privateKey: tradSK });
-    let rsaKey = await crypto.subtle.importKey("pkcs8", pkcs8 as BufferSource, { name: trad.name, hash: trad.hash }, false, ["sign"]);
+    let rsaKey = await crypto.subtle.importKey("pkcs8", pkcs8, { name: trad.name, hash: trad.hash }, false, ["sign"]);
     return concatBytes(mldsaSignature, new Uint8Array(await crypto.subtle.sign({ name: trad.name, saltLength: trad.saltLength }, rsaKey, representative as BufferSource)));
   }
   }
@@ -155,7 +155,7 @@ export function dsaGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
     // Without the public key, RFC 10073 section 4
     privateKey = concatBytes(seed, trad.name == "ECDSA" ? ECPrivateKey.encode({ version: 1n, privateKey: tradSK, parameters: Oid.encode(trad.oid) }) : tradSK);
   }
-  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm, parameters: undefined }, privateKey }) as Uint8Array<ArrayBuffer>;
+  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm, parameters: undefined }, privateKey });
 }
 
 /** M' of RFC 10073 section 2.2, with the empty context */

@@ -223,7 +223,7 @@ export class SMIMEPublicKey extends PublicKey {
   protected async kemKeyEncryptionKey(sharedSecret: Uint8Array, kemri: KEMRecipientInfo): Promise<Uint8Array> {
     let key = await crypto.subtle.importKey("raw", sharedSecret as BufferSource, "HKDF", false, ["deriveBits"]);
     let info = CMSORIforKEMOtherInfo.encode({ wrap: kemri.wrap, kekLength: kemri.kekLength, ukm: kemri.ukm });
-    return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: HKDFAlgorithm[kemri.kdf.algorithm as string], salt: new Uint8Array(), info: info as BufferSource }, key, Number(kemri.kekLength) * 8));
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: HKDFAlgorithm[kemri.kdf.algorithm as string], salt: new Uint8Array(), info: info }, key, Number(kemri.kekLength) * 8));
   }
 
   /** Copies `contentCiphers` and `contentCiphersSigned` from `signer` to this stored key,
@@ -355,7 +355,7 @@ export class SMIMEPublicKey extends PublicKey {
     if (!curve || !hash) {
       return false;
     }
-    let key = await crypto.subtle.importKey("spki", SubjectPublicKeyInfo.encode(publicKey) as BufferSource, { name: "ECDSA", namedCurve: "P-" + curve }, false, ["verify"]);
+    let key = await crypto.subtle.importKey("spki", SubjectPublicKeyInfo.encode(publicKey), { name: "ECDSA", namedCurve: "P-" + curve }, false, ["verify"]);
     // WebCrypto wants r and s one after the other, each in the size of the curve
     let size = curve + 7 >> 3;
     let max = 1n << BigInt(size * 8);
