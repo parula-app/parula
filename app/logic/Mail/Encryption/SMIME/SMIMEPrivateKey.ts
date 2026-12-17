@@ -7,7 +7,7 @@ import { decryptPBES2, encryptPrivateKey } from "./PBES2";
 import { PKCS12 } from "./PKCS12";
 import { decrypt, padFF } from "./SMIMERSAES";
 import { KEMAlgorithm, kemDecapsulate, kemEncapsulate, kemGenerateKey, kemPublicKey } from "./SMIMEKEM";
-import { SignatureKeyAlgorithm, dsaGenerateKey, dsaPublicKey, dsaSign, dsaVerify } from "./SMIMEDSA";
+import { DSAAlgorithm, dsaGenerateKey, dsaPublicKey, dsaSign, dsaVerify } from "./SMIMEDSA";
 import { identifiesCertificate, isOfKey } from "./SMIMEVerify";
 import { CannotReadMail } from "../../EMailProcessor";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
@@ -103,7 +103,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
 
   /** The digest algorithm of our signatures: SHA-256 with RSA, else as the post-quantum algorithm says, without parameters (RFC 9882 section 3.3, RFC 10082 section 3.4) */
   get digestAlgorithm(): AlgorithmIdentifier {
-    let algorithm = sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null);
+    let algorithm = sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, DSAAlgorithm, null);
     return algorithm ? { algorithm: algorithm.digests[0], parameters: undefined } : { algorithm: "sha256", parameters: Null.encode() };
   }
 
@@ -111,7 +111,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   async sign(content: Uint8Array): Promise<{ signatureAlgorithm: AlgorithmIdentifier, signature: Uint8Array }> {
     let privateKeyInfo = PrivateKeyInfo.decode(await this.decryptKeyPKCS8());
     let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
-    if (sanitize.translate(algorithm, SignatureKeyAlgorithm, null)) {
+    if (sanitize.translate(algorithm, DSAAlgorithm, null)) {
       return {
         signatureAlgorithm: { algorithm, parameters: undefined }, // RFC 9882 section 3.3, RFC 10082 section 3.4
         signature: await dsaSign(privateKeyInfo, content),
@@ -269,7 +269,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     let pairedKey = identity.encryptionPrivateKeys.find(key => key instanceof SMIMEPrivateKey && key.encryptionKey == this);
     let signingKeys = identity.encryptionPrivateKeys.filterOnce(key => key instanceof SMIMEPrivateKey && !!key.certificate && !key.obsolete &&
       key.allowsAnyKeyUsage(KeyUsageBit.digitalSignature, KeyUsageBit.nonRepudiation) &&
-      (key.cipher == "RSA" || !!sanitize.translate(key.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null)) &&
+      (key.cipher == "RSA" || !!sanitize.translate(key.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, DSAAlgorithm, null)) &&
       (!pairedKey || key == pairedKey));
     assert(signingKeys.hasItems, gt`To request a certificate for a post-quantum encryption key, you first need an S/MIME key with a certificate for signing. It signs the request.`);
     // ML-DSA, which is at least as strong as the KEM key, RFC 9883 section 6. Of those, the newest.
@@ -327,7 +327,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     let privateKeyInfo = PrivateKeyInfo.decode(await key.decryptKeyPKCS8());
     let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
     let kem = sanitize.translate(algorithm, KEMAlgorithm, null);
-    let dsa = sanitize.translate(algorithm, SignatureKeyAlgorithm, null);
+    let dsa = sanitize.translate(algorithm, DSAAlgorithm, null);
     if (algorithm == "rsaEncryption") {
       let rawKey = RSAPrivateKey.decode(privateKeyInfo.privateKey);
       assert(rawKey.n == rawKey.p * rawKey.q, "modulus should be product of primes");

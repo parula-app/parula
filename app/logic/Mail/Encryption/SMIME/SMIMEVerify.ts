@@ -1,7 +1,7 @@
 import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMECapabilities, Time, type Certificate, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
 import { SMIMEPublicKey, kContentCiphers } from "./SMIMEPublicKey";
 import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
-import { SignatureKeyAlgorithm, dsaPublicKey } from "./SMIMEDSA";
+import { DSAAlgorithm, dsaPublicKey } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { k1DayMS } from "../../../util/date";
@@ -37,7 +37,7 @@ export async function verifySignedData(signedData: any, content: Uint8Array, dat
   // `verify()` refuses other keys, too, but `addCertificate()` below throws for them first,
   // and the mail would show that error instead of being unsigned
   if (publicKey.algorithmIdentifier.algorithm != "rsaEncryption" && publicKey.algorithmIdentifier.algorithm != "ecPublicKey" &&
-      !sanitize.translate(publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null)) {
+      !sanitize.translate(publicKey.algorithmIdentifier.algorithm, DSAAlgorithm, null)) {
     console.log("certificate does not contain an RSA, EC or ML-DSA public key");
     return null;
   }
@@ -172,5 +172,8 @@ export function isOfKey(publicKey: SubjectPublicKeyInfo, privateKeyInfo: Private
   if (sanitize.translate(algorithm, KEMAlgorithm, null)) {
     return !indexedDB.cmp(kemPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
   }
-  return !!sanitize.translate(algorithm, SignatureKeyAlgorithm, null) && !indexedDB.cmp(dsaPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
+  if (sanitize.translate(algorithm, DSAAlgorithm, null)) {
+    return !indexedDB.cmp(dsaPublicKey(privateKeyInfo), publicKey.subjectPublicKey.data);
+  }
+  return false;
 }

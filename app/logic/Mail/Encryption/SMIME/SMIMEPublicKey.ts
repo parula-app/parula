@@ -3,7 +3,7 @@ import { EncryptionSystem, TrustLevel, trustOrder } from "../enums";
 import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, KeyWrapAlgorithm, HKDFAlgorithm, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, KEMRecipientInfo, SMIMEEncryptionKeyPreference, CMSORIforKEMOtherInfo, algorithmName, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
 import { BlockType, unpadPKCS, decrypt, encrypt, padFF, Uint8ArrayFromHex } from "./SMIMERSAES";
 import { KEMAlgorithm, kemEncapsulate } from "./SMIMEKEM";
-import { SignatureKeyAlgorithm, dsaVerify } from "./SMIMEDSA";
+import { DSAAlgorithm, dsaVerify } from "./SMIMEDSA";
 import { sameName, identifiesCertificate, keyWithChain } from "./SMIMEVerify";
 import { appGlobal } from "../../../app";
 import { uint8ArrayToHex, base64ToUint8Array } from "../../../util/blob";
@@ -73,7 +73,7 @@ export class SMIMEPublicKey extends PublicKey {
         this.keyLengthInBits = sanitize.bigint(RSAPublicKey.decode(publicKey.subjectPublicKey.data).n).toString(16).length * 4;
         break;
       default:
-        this.cipher = (sanitize.translate(algorithm, KEMAlgorithm, null) ?? sanitize.translate(algorithm, SignatureKeyAlgorithm, null))?.name;
+        this.cipher = sanitize.translate(algorithm, KEMAlgorithm, null)?.name ?? sanitize.translate(algorithm, DSAAlgorithm, null)?.name;
         if (!this.cipher) {
           throw new NotImplemented(gt`Certificates with ${algorithmName(algorithm)} keys are not supported`);
         }
@@ -315,7 +315,7 @@ export class SMIMEPublicKey extends PublicKey {
    * both without parameters: RFC 9881 section 2, RFC 9882 section 3.3, RFC 10082 section 3.4 */
   protected async verifyMLDSA(signature: Uint8Array, content: Uint8Array, signatureAlgorithm: AlgorithmIdentifier, digestAlgorithm?: AlgorithmIdentifier): Promise<boolean> {
     let publicKey = this.decodedCertificate.tbsCertificate.publicKey;
-    let algorithm = sanitize.translate(publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null);
+    let algorithm = sanitize.translate(publicKey.algorithmIdentifier.algorithm, DSAAlgorithm, null);
     if (!algorithm || signatureAlgorithm.algorithm != publicKey.algorithmIdentifier.algorithm || signatureAlgorithm.parameters ||
         digestAlgorithm && (!algorithm.digests.includes(digestAlgorithm.algorithm as string) || digestAlgorithm.parameters)) {
       return false;
@@ -457,7 +457,7 @@ export class SMIMEPublicKey extends PublicKey {
     }
     let algorithm = this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm;
     // ML-DSA can only sign, also without keyUsage in the certificate
-    return !sanitize.translate(algorithm, SignatureKeyAlgorithm, null) &&
+    return !sanitize.translate(algorithm, DSAAlgorithm, null) &&
       this.allowsAnyKeyUsage(algorithm == "ecPublicKey" ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
   }
 

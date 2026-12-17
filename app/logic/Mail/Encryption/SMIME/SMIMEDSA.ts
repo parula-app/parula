@@ -18,7 +18,7 @@ import { concatBytes, randomBytes, utf8ToBytes } from "@noble/hashes/utils.js";
  * that are strong enough (RFC 9882 section 3.3), for composite ML-DSA its pre-hash (RFC 10082 section 3.4).
  * `trad` is the traditional algorithm, and `label` goes into the message representative and is the context of ML-DSA.
  */
-export const SignatureKeyAlgorithm: Record<string, { name: string, mldsa: typeof ml_dsa44, digests: string[], trad?: TradAlgorithm, label?: string }> = {
+export const DSAAlgorithm: Record<string, { name: string, mldsa: typeof ml_dsa44 | typeof ml_dsa65 | typeof ml_dsa87, digests: string[], trad?: TradAlgorithm, label?: string }> = {
   mlDsa44: { name: "ML-DSA-44", mldsa: ml_dsa44, digests: ["sha512", "sha384", "sha256", "shake256"] },
   mlDsa65: { name: "ML-DSA-65", mldsa: ml_dsa65, digests: ["sha512", "sha384", "shake256"] },
   mlDsa87: { name: "ML-DSA-87", mldsa: ml_dsa87, digests: ["sha512", "shake256"] },
@@ -66,7 +66,7 @@ interface TradAlgorithm {
  * @returns false also for malformed keys and signatures
  */
 export async function dsaVerify(publicKey: SubjectPublicKeyInfo, signature: Uint8Array, message: Uint8Array): Promise<boolean> {
-  let { mldsa, trad, label, digests } = SignatureKeyAlgorithm[publicKey.algorithmIdentifier.algorithm as string];
+  let { mldsa, trad, label, digests } = DSAAlgorithm[publicKey.algorithmIdentifier.algorithm as string];
   let key = publicKey.subjectPublicKey.data;
   try {
     // RFC 9881 section 2, RFC 10073 section 5.3
@@ -104,7 +104,7 @@ export async function dsaVerify(publicKey: SubjectPublicKeyInfo, signature: Uint
 
 /** Signs with our ML-DSA or composite ML-DSA key, with the empty context. RFC 10073 section 3.2 */
 export async function dsaSign(privateKeyInfo: PrivateKeyInfo, message: Uint8Array): Promise<Uint8Array> {
-  let { mldsa, trad, label, digests } = SignatureKeyAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
+  let { mldsa, trad, label, digests } = DSAAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
   if (!trad) {
     return mldsa.sign(message, mldsaSecretKey(mldsa, privateKeyInfo.privateKey));
   }
@@ -126,7 +126,7 @@ export async function dsaSign(privateKeyInfo: PrivateKeyInfo, message: Uint8Arra
 
 /** The public key, as the certificate has it, of our private ML-DSA or composite ML-DSA key */
 export function dsaPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
-  let { mldsa, trad } = SignatureKeyAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
+  let { mldsa, trad } = DSAAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
   assert(!privateKeyInfo.privateKeyAlgorithm.parameters, "The ML-DSA private key is malformed");
   if (!trad) {
     return mldsa.getPublicKey(mldsaSecretKey(mldsa, privateKeyInfo.privateKey));
@@ -144,7 +144,7 @@ export function dsaPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
  * @returns the key as PKCS#8: ML-DSA as its seed (RFC 9881 section 6), composite as the ML-DSA seed followed by the ECDSA or EdDSA key (RFC 10073 section 4.2)
  */
 export function dsaGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
-  let { trad } = SignatureKeyAlgorithm[algorithm];
+  let { trad } = DSAAlgorithm[algorithm];
   let seed = randomBytes(32);
   let privateKey: Uint8Array;
   if (!trad) {

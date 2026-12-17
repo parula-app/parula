@@ -8,7 +8,7 @@ import { Oid, UTCTime, Attribute, Attributes, DigestAlgorithm, SignedData, Certi
 import { padRandom, encrypt } from "./SMIMERSAES";
 import { contentDigest } from "./SMIMEVerify";
 import { KEMAlgorithm } from "./SMIMEKEM";
-import { SignatureKeyAlgorithm } from "./SMIMEDSA";
+import { DSAAlgorithm } from "./SMIMEDSA";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
 import { splitMIMEHeaders, kLineBreak, newBoundary } from "../MIME";
 import { UserError, assert } from "../../../util/util";
@@ -271,7 +271,7 @@ export const kOurCapabilities = [
   { capabilityID: "aes128cbc" },
   // Signature algorithms: the post-quantum ones first, composite before pure ML-DSA, stronger before weaker.
   // RFC 9881 section 3 and RFC 10073 section 5.3 define their capabilities.
-  ...Object.keys(SignatureKeyAlgorithm).reverse().map(capabilityID => ({ capabilityID })),
+  ...Object.keys(DSAAlgorithm).reverse().map(capabilityID => ({ capabilityID })),
   { capabilityID: "sha512WithRSAEncryption" },
   { capabilityID: "sha384WithRSAEncryption" },
   { capabilityID: "sha256WithRSAEncryption" },
