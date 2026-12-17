@@ -115,13 +115,13 @@ class OWAGetOwaUserConfigurationRequest {
 }
 
 class OWAGetMasterCategoryListRequest {
-  readonly request: any;
+  readonly request = {
+    __type: "GetMasterCategoryListRequest:#Exchange",
+    EmailAddress: "",
+  };
 
   constructor(emailAddress: string) {
-    this.request = {
-      __type: "GetMasterCategoryListRequest:#Exchange",
-      EmailAddress: emailAddress,
-    };
+    this.request.EmailAddress = emailAddress;
   }
 
   get action() {
