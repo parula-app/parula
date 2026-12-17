@@ -23,7 +23,7 @@ export class EMailLink extends TopicLink {
   /** Without <> and spaces, like `EMail.messageID` */
   protected isValidTargetID(targetID: string): boolean {
     return targetID.startsWith("mid:") && targetID.length > "mid:".length &&
-      !Array.from(targetID).some(char => char == " " || char == "<" || char == ">");
+      !targetID.includes(" ") && !targetID.includes("<") && !targetID.includes(">");
   }
 
   /** The MIME source */
