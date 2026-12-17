@@ -130,13 +130,13 @@ class OWAGetMasterCategoryListRequest {
 }
 
 class OWAUpdateMasterCategoryListRequest {
-  readonly request: any;
+  readonly request = {
+    __type: "UpdateMasterCategoryListRequest:#Exchange",
+    AddCategoryList: [],
+  };
 
   constructor(addCategories: any[]) {
-    this.request = {
-      __type: "UpdateMasterCategoryListRequest:#Exchange",
-      AddCategoryList: addCategories,
-    };
+    this.request.AddCategoryList = addCategories;
   }
 
   get action() {
