@@ -202,11 +202,11 @@ export class SMIMEPublicKey extends PublicKey {
           serialNumber: cert.tbsCertificate.serialNumber,
         },
       },
-      kem: { algorithm: cert.tbsCertificate.publicKey.algorithmIdentifier.algorithm, parameters: undefined },
+      kem: { algorithm: cert.tbsCertificate.publicKey.algorithmIdentifier.algorithm },
       kemct: cipherText,
-      kdf: { algorithm: "hkdfWithSHA256", parameters: undefined },
+      kdf: { algorithm: "hkdfWithSHA256" },
       kekLength: BigInt(KeyWrapAlgorithm[wrap] / 8),
-      wrap: { algorithm: wrap, parameters: undefined },
+      wrap: { algorithm: wrap },
       encryptedKey: null,
     };
     kemri.encryptedKey = aeskw(await this.kemKeyEncryptionKey(sharedSecret, kemri)).encrypt(symmetricKey);

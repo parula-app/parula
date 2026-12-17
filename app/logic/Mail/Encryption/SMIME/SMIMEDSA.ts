@@ -155,7 +155,7 @@ export function dsaGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
     // Without the public key, RFC 10073 section 4
     privateKey = concatBytes(seed, trad.name == "ECDSA" ? ECPrivateKey.encode({ version: 1n, privateKey: tradSK, parameters: Oid.encode(trad.oid) }) : tradSK);
   }
-  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm, parameters: undefined }, privateKey });
+  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm }, privateKey });
 }
 
 /** M' of RFC 10073 section 2.2, with the empty context */

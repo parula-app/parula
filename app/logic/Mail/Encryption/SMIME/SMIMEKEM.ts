@@ -129,7 +129,7 @@ export function kemGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
     // Without the public key, composite draft section 4
     privateKey = concatBytes(seed, curve ? ECPrivateKey.encode({ version: 1n, privateKey: tradSK, parameters: Oid.encode(curve) }) : tradSK);
   }
-  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm, parameters: undefined }, privateKey });
+  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm }, privateKey });
 }
 
 /** The expanded ML-KEM private key from any of the forms of RFC 9935 section 6, checked as its section 8 requires */

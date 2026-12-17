@@ -104,7 +104,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
   /** The digest algorithm of our signatures: SHA-256 with RSA, else as the post-quantum algorithm says, without parameters (RFC 9882 section 3.3, RFC 10082 section 3.4) */
   get digestAlgorithm(): AlgorithmIdentifier {
     let algorithm = sanitize.translate(this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm, DSAAlgorithm, null);
-    return algorithm ? { algorithm: algorithm.digests[0], parameters: undefined } : { algorithm: "sha256", parameters: Null.encode() };
+    return algorithm ? { algorithm: algorithm.digests[0] } : { algorithm: "sha256", parameters: Null.encode() };
   }
 
   /** Signs the signed attributes of a `SignerInfo` or a certificate request, with RSA PKCS#1 v1.5 and SHA-256, or with ML-DSA or composite ML-DSA */
@@ -113,7 +113,7 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
     let algorithm = privateKeyInfo.privateKeyAlgorithm.algorithm;
     if (sanitize.translate(algorithm, DSAAlgorithm, null)) {
       return {
-        signatureAlgorithm: { algorithm, parameters: undefined }, // RFC 9882 section 3.3, RFC 10082 section 3.4
+        signatureAlgorithm: { algorithm }, // RFC 9882 section 3.3, RFC 10082 section 3.4
         signature: await dsaSign(privateKeyInfo, content),
       };
     }

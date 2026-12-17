@@ -258,7 +258,7 @@ export const Time = define<Time>("Time", function() {
 /** An algorithm */
 export interface AlgorithmIdentifier {
   algorithm: string | number[];
-  parameters: Uint8Array;
+  parameters?: Uint8Array;
 }
 export const AlgorithmIdentifier = define<AlgorithmIdentifier>("AlgorithmIdentifier", function() {
   this.seq().obj(
