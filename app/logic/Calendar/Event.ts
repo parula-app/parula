@@ -122,12 +122,12 @@ export class CalEvent extends Observable implements TaggableObject {
    * Shows whether this is a normal non-recurring event,
    * recurrence master, generated instance, or exception.
    *
-   * | `CalEvent.recurrenceCase` | `CalEvent.parentEvent` | `CalEvent.recurrenceRule` |
-   * | ---------------------- | ------------------- | ---------------------- |
-   * | Normal                 | without             | without                |
-   * | Master                 | without             | with                   |
-   * | Instance               | with                | without                |
-   * | Exception              | with                | without                |
+   * | `.recurrenceCase` | `.parentEvent` | `.recurrenceRule` |
+   * | ----------------- | -------------- | ----------------- |
+   * | Normal            | without        | without           |
+   * | Master            | without        | with              |
+   * | Instance          | with           | without           |
+   * | Exception         | with           | without           |
    *
    * Other state combinations are invalid.
    */
