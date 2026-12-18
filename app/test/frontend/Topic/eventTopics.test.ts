@@ -88,6 +88,27 @@ test("A new event: [+ Topic] in the editor opens the picker, and the event can b
   expect(document.body.querySelector(".topics .linked-topics")?.textContent).toContain("Project");
 });
 
+test("A new event: After removing the last topic in the editor, the [+ Topic] expander shows again", async () => {
+  let event = newTestEvent();
+  event.startEditing();
+  show(event);
+  button("Topic").click();
+  flushSync();
+  [...document.body.querySelectorAll<HTMLElement>(".topic-picker .row .name")].find(name => name.textContent.includes("Project")).click();
+  flushSync();
+  button("Add to Project").click();
+  await waitFor(() => !document.body.querySelector(".topic-picker"));
+  flushSync();
+  expect(document.body.querySelector(".topics")?.textContent).toContain("Project");
+  expect(button("Topic")).toBeFalsy();
+
+  button("Remove from topic Project").click();
+  await waitFor(() => project.links.isEmpty);
+  flushSync();
+  expect(button("Topic")).toBeTruthy();
+  expect(document.body.querySelector(".topics")).toBeFalsy();
+});
+
 test("An invitation: [+ Topic] next to [+ Tags]", () => {
   let event = newTestEvent();
   event.calUID = "invitation@example.com";
