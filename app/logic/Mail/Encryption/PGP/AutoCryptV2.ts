@@ -21,32 +21,35 @@ async function rotatingSubkeys(key: OpenPGP.PublicKey): Promise<{ subkey: OpenPG
     return [];
   }
   // `null`: Whether the signatures verify, also those of subkeys that expired
+  let directSignature: OpenPGP.SignaturePacket;
   try {
-    let directSignature = await key.getPrimarySelfSignature(null);
-    // 0x08: SEIPDv2, RFC 9580 section 5.2.3.32. `enums.features` is missing in the types of openpgp.js.
-    if (directSignature.keyExpirationTime || !(directSignature.features?.[0] & 0x08)) {
-      return [];
-    }
-  } catch (ex) {
+    directSignature = await key.getPrimarySelfSignature(null);
+  } catch (ex) { // openpgp.js: no direct-key signature verifies, so this is no valid v6 certificate
+    return [];
+  }
+  // 0x08: SEIPDv2, RFC 9580 section 5.2.3.32. `enums.features` is missing in the types of openpgp.js.
+  if (directSignature.keyExpirationTime || !(directSignature.features?.[0] & 0x08)) {
     return [];
   }
   let hasFallback = false;
   let rotating = [];
   for (let subkey of key.subkeys) {
+    let signature: OpenPGP.SignaturePacket;
     try {
-      let signature = await subkey.verify(null);
-      let created = subkey.keyPacket.created.getTime();
-      if (subkey.keyPacket.algorithm != enums.publicKey.mlkem768X25519) {
-        continue;
-      }
-      if (created == kAutoCryptV2Created && !signature.keyExpirationTime &&
-          signature.keyFlags?.[0] == (enums.keyFlags.encryptCommunication | enums.keyFlags.encryptStorage)) {
-        hasFallback = true;
-      } else if (signature.keyExpirationTime && signature.created.getTime() == created &&
-          signature.keyFlags?.[0] == enums.keyFlags.encryptCommunication) {
-        rotating.push({ subkey, expires: created + signature.keyExpirationTime * 1000 });
-      }
-    } catch (ex) {
+      signature = await subkey.verify(null);
+    } catch (ex) { // openpgp.js: no binding signature verifies, or the subkey is revoked. Never encrypt to it.
+      continue;
+    }
+    let created = subkey.keyPacket.created.getTime();
+    if (subkey.keyPacket.algorithm != enums.publicKey.mlkem768X25519) {
+      continue;
+    }
+    if (created == kAutoCryptV2Created && !signature.keyExpirationTime &&
+        signature.keyFlags?.[0] == (enums.keyFlags.encryptCommunication | enums.keyFlags.encryptStorage)) {
+      hasFallback = true;
+    } else if (signature.keyExpirationTime && signature.created.getTime() == created &&
+        signature.keyFlags?.[0] == enums.keyFlags.encryptCommunication) {
+      rotating.push({ subkey, expires: created + signature.keyExpirationTime * 1000 });
     }
   }
   return hasFallback ? rotating : [];
@@ -70,9 +73,10 @@ export async function autoCryptV2EncryptionKeyID(key: OpenPGP.PublicKey): Promis
     // Not expired, not revoked, and not created in the future
     try {
       await subkey.verify();
-      return subkey.getKeyID();
-    } catch (ex) {
+    } catch (ex) { // openpgp.js: expired, revoked, or no binding signature verifies now
+      continue;
     }
+    return subkey.getKeyID();
   }
   return undefined;
 }
