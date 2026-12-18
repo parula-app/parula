@@ -5,7 +5,7 @@
   {:else}
     <Scroll>
       <vbox class="tree-branch">
-        <TopicTreeBranch topic={rootTopic} bind:selectedTopic />
+        <TopicTreeBranch topic={rootTopic} bind:selectedTopic {highlightTopic} />
       </vbox>
     </Scroll>
   {/if}

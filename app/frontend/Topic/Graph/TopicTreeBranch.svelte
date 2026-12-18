@@ -1,7 +1,7 @@
 <vbox>
   <hbox class="row">
     <Clickable onClick={onSelect}>
-      <hbox class="topic" class:selected={topic == selectedTopic}>
+      <hbox class="topic" class:selected={topic == selectedTopic} class:highlighted={topic == highlightTopic} bind:this={topicE}>
         <hbox class="name">{$topic.name}</hbox>
         {#if $imp?.topic == topic}
           <hbox class="shared" title={!$imp.isShared ? $t`No longer shared` : imp.share.canEdit ? $t`Shared by ${imp.share.ownerName} · Can edit` : $t`Shared by ${imp.share.ownerName} · Can view`}>
@@ -36,7 +36,7 @@
 
   <vbox class="children">
     {#each $children.each as child}
-      <svelte:self topic={child} bind:selectedTopic />
+      <svelte:self topic={child} bind:selectedTopic {highlightTopic} />
     {/each}
   </vbox>
 
@@ -75,6 +75,13 @@
   export let topic: Topic;
   /** in/out */
   export let selectedTopic: Topic;
+  /** The subtopic that the page is scrolled to */
+  export let highlightTopic: Topic | null = null;
+
+  let topicE: HTMLElement;
+  $: if (topic == highlightTopic) {
+    topicE?.scrollIntoView({ block: "nearest" });
+  }
 
   $: children = topic.children;
   $: imports = topic.account?.imports;
@@ -112,6 +119,10 @@
     background-color: var(--selected-bg);
     color: var(--selected-fg);
   }
+  .topic.highlighted {
+    background-color: var(--hover-bg);
+    border-color: var(--selected-bg);
+  }
   .topic .buttons :global(button) {
     opacity: 60%;
   }
@@ -139,5 +150,8 @@
   .gone {
     margin-inline-start: 8px;
     opacity: 60%;
+  }
+  :global(.lookout-window) .topic.highlighted {
+    border-color: var(--lo-accent);
   }
 </style>
