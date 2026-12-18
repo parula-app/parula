@@ -134,7 +134,7 @@ export class File extends FileOrDirectory {
 
   protected async saveAsLocalFile() {
     assert(this.contents, "Need contents");
-    this.filepathLocal ??= await this.getLocalFilePath();
+    this.filepathLocal ??= await this.uniqueLocalPath(await this.getLocalFilePath());
     let contents = new Uint8Array(await this.contents.arrayBuffer());
     await appGlobal.remoteApp.writeFile(this.filepathLocal, 0o600, contents);
     await this.saveLocally(); // file path as marker that we have the file on disk
@@ -258,6 +258,34 @@ export class File extends FileOrDirectory {
     await File.assertInFolder(filePath, accountDir); // The names come from the server
     await appGlobal.remoteApp.fs.mkdir(fullDir, { recursive: true, mode: 0o700 });
     return filePath;
+  }
+
+  /** @returns `filepath`, or, if that is already taken on disk,
+   * with a number before the extension, e.g. `report-1.docx` */
+  protected async uniqueLocalPath(filepath: string): Promise<string> {
+    let { base, ext } = this.splitExt(filepath);
+    const kMaxTries = 100;
+    for (let i = 0; i <= kMaxTries; i++) {
+      let candidate = i ? `${base}-${i}${ext}` : filepath;
+      try {
+        await appGlobal.remoteApp.fs.stat(candidate);
+      } catch (ex) {
+        if (ex.code == "ENOENT") {
+          return candidate;
+        }
+        throw ex;
+      }
+    }
+    throw new Error(`${this.name}: Too many files with this name`);
+  }
+
+  /** E.g. `/dir/report.docx` -> `/dir/report` and `.docx` */
+  protected splitExt(filepath: string): { base: string, ext: string } {
+    let dot = filepath.lastIndexOf(".");
+    if (dot <= filepath.lastIndexOf("/") + 1) {
+      return { base: filepath, ext: "" };
+    }
+    return { base: filepath.substring(0, dot), ext: filepath.substring(dot) };
   }
 }
 

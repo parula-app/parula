@@ -477,6 +477,28 @@ test("Rename a folder: Its files keep their own paths on the server, also if the
   expect(await marked.contents.text()).toBe("With direction mark\n");
 });
 
+test("Two files whose names become the same each get their own copy on disk", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Same names");
+  await verify.putFileContents("/Same names/a?b.txt", "File A\n");
+  let lastModOnServer = new Date("2025-01-02T03:04:05Z");
+  await fs.utimes(path.join(storageDir, "Same names", "a?b.txt"), lastModOnServer, lastModOnServer);
+  await verify.putFileContents("/Same names/ab.txt", "File B\n");
+  await folder.listContents();
+  let a = folder.files.find(f => f.path.endsWith("/a?b.txt"));
+  let b = folder.files.find(f => f.path.endsWith("/ab.txt"));
+  expect(a.name).toBe(b.name);
+
+  await a.download();
+  await b.download();
+  expect(a.filepathLocal).not.toBe(b.filepathLocal);
+  a.contents = null;
+  await a.download();
+  expect(await a.contents.text()).toBe("File A\n");
+  await folder.uploadChangedFiles();
+  expect(await verify.getFileContents("/Same names/a?b.txt", { format: "text" })).toBe("File A\n");
+});
+
 test("The local copy of a file stays in the folder of the account, even if a sanitizer missed something", async () => {
   let { sanitize } = await import("../../../../../lib/util/sanitizeDatatypes");
   let root = account.rootDirs.first;
