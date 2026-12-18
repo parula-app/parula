@@ -32,6 +32,8 @@ let WebDAVDirectoryCls: any;
 let openedFiles: { path: string, contents: string | null }[] = [];
 /** Directory on disk -> how the backend tells us about a change of a file in it */
 let watches = new Map<string, (filename: string | null) => Promise<void>>();
+/** Runs for each PUT after its If-Match check, before the write, e.g. to make an upload slow */
+let beforePUTWrite = async () => {};
 
 async function startServer(): Promise<void> {
   storageDir = await fs.mkdtemp(path.join(os.tmpdir(), "mustang-webdav-test-"));
@@ -53,6 +55,9 @@ async function startServer(): Promise<void> {
       ctx.setCode(412);
       ctx.exit();
       return;
+    }
+    if (ctx.request.method == "PUT") {
+      await beforePUTWrite();
     }
     next();
   });
@@ -357,7 +362,7 @@ async function downloadedFile(name: string) {
     } finally {
       vi.useRealTimers();
     }
-    await changedOnDisk.mock.results[0].value;
+    await changedOnDisk.mock.results.at(-1).value;
   }
   return { file, changed };
 }
@@ -381,6 +386,35 @@ test("An upload doesn't overwrite what somebody else saved on the server in the 
 
   await changed().catch(() => null);
   expect(await verify.getFileContents("/both.txt", { format: "text" })).toBe("Saved on another device\n");
+});
+
+test("A save that is reported again while its upload runs is uploaded once, and the local copy stays", async () => {
+  let { file, changed } = await downloadedFile("twice.txt");
+  let puts = 0;
+  let reportedAgain: Promise<void>;
+  beforePUTWrite = async () => {
+    if (puts++) {
+      return;
+    }
+    // 1 s: The times on the server have only seconds. A real timer, set before `changed()` fakes them.
+    let slowUpload = new Promise(resolve => setTimeout(resolve, 1000));
+    reportedAgain = changed();
+    await slowUpload;
+  };
+  await fs.writeFile(file.filepathLocal, "Saved by another app\n");
+  try {
+    await changed();
+    await reportedAgain;
+  } finally {
+    beforePUTWrite = async () => {};
+  }
+  expect(puts).toBe(1);
+  expect(await fs.readFile(file.filepathLocal, "utf8")).toBe("Saved by another app\n");
+  expect(await verify.getFileContents("/twice.txt", { format: "text" })).toBe("Saved by another app\n");
+
+  await fs.writeFile(file.filepathLocal, "Saved again\n");
+  await changed();
+  expect(await verify.getFileContents("/twice.txt", { format: "text" })).toBe("Saved again\n");
 });
 
 test("When the user deletes our file on disk, we forget it, and it stays on the server", async () => {

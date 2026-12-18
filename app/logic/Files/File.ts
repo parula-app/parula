@@ -5,6 +5,7 @@ import { openOSAppForFile } from "../util/os-integration";
 import { getFilesDir } from "../util/backend-wrapper";
 import { appGlobal } from "../app";
 import { RunOnce } from "../util/flow/RunOnce";
+import { Lock } from "../util/flow/Lock";
 import { notifyChangedProperty } from "../util/Observable";
 import { NotImplemented, UserError, assert, type URLString } from "../util/util";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
@@ -35,6 +36,7 @@ export class File extends FileOrDirectory {
   protected readonly downloadRunOnce = new RunOnce<void>();
   protected readonly readFileRunOnce = new RunOnce<void>();
   protected readonly getURLRunOnce = new RunOnce<URLString | null>();
+  protected readonly uploadLock = new Lock();
 
   /** If a File is GCed, the registered blob: URL is revoked automatically.
    * @see Abstract/Attachment. */
@@ -88,11 +90,16 @@ export class File extends FileOrDirectory {
    * upload it to the server.
    * @return We did an upload */
   async uploadIfChanged(): Promise<boolean> {
-    if (await this.isLocalFileChanged()) {
-      await this.upload();
-      return true;
-    } else {
-      return false;
+    let lock = await this.uploadLock.lock(); // Waits for a running upload, because the check and the upload need its new lastMod and ETag
+    try {
+      if (await this.isLocalFileChanged()) {
+        await this.upload();
+        return true;
+      } else {
+        return false;
+      }
+    } finally {
+      lock.release();
     }
   }
 
