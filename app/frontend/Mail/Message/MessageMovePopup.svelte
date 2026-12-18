@@ -28,14 +28,25 @@
   </hbox>
   {#if !showAccounts}
     <vbox class="tags">
-      <hbox class="header font-smallest">{$t`Tags`}</hbox>
-      <TagSelector
-        tags={availableTags}
-        selectedTags={commonTags}
-        {partialTags}
-        on:select={event => catchErrors(() => onAddTag(event.detail))}
-        on:unselect={event => catchErrors(() => onRemoveTag(event.detail))}
-        />
+      <hbox class="header font-smallest">
+        {$t`Tags`}
+        <hbox flex />
+        <Button plain
+          label={$showTagsSetting.value ? $t`Collapse` : $t`Expand`}
+          icon={$showTagsSetting.value ? CollapseIcon : ExpandIcon}
+          iconOnly
+          onClick={() => showTagsSetting.value = !showTagsSetting.value}
+          />
+      </hbox>
+      {#if $showTagsSetting.value}
+        <TagSelector
+          tags={availableTags}
+          selectedTags={commonTags}
+          {partialTags}
+          on:select={event => catchErrors(() => onAddTag(event.detail))}
+          on:unselect={event => catchErrors(() => onRemoveTag(event.detail))}
+          />
+      {/if}
     </vbox>
   {/if}
   {#if showAccounts}
@@ -118,6 +129,9 @@
   import CopyIcon from "lucide-svelte/icons/mails";
   import AccountsIcon from "lucide-svelte/icons/share";
   import CloseIcon from "lucide-svelte/icons/x";
+  import CollapseIcon from "lucide-svelte/icons/chevron-up";
+  import ExpandIcon from "lucide-svelte/icons/chevron-down";
+  import { getLocalStorage } from "../../Util/LocalStorage";
   import { catchErrors } from "../../Util/error";
   import { ArrayColl, Collection, SetColl } from "svelte-collections";
   import { t } from "../../../l10n/l10n";
@@ -141,6 +155,7 @@
   let selectedMessageIndex = sourceFolder.messages.getKeyForValue(messages.first);
   let wasSelected = $selectedMessage == messages.first; // just safety measure
   let showAccounts = false;
+  const showTagsSetting = getLocalStorage("mail.showTags", true);
   $: isOtherFolder = selectedFolder && selectedFolder != sourceFolder;
   $: messages, updateTagStates();
 

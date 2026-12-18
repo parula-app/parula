@@ -1,5 +1,7 @@
 <vbox flex class="person-page font-small">
-  <NameBox {person} bind:isEditing />
+  <vbox class="top window-drag">
+    <NameBox {person} bind:isEditing />
+  </vbox>
 
   <Splitter initialRightRatio={1} name="contact-history">
     <Scroll hideHorizontalScrollbar={true} slot="left">
@@ -35,5 +37,10 @@
     /** for media query */
     container-type: inline-size;
     container-name: right-page;
+  }
+  .top {
+    /* Without title bar, also the page padding around the name moves the window */
+    margin: -8px -8px 0px -8px;
+    padding: 8px 8px 0px 8px;
   }
 </style>
