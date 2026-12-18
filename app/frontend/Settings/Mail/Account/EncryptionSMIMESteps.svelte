@@ -16,11 +16,11 @@
         <vbox class="post-quantum">
           <vbox>
             <label>
-              <input type="radio" value={true} bind:group={useDualMLDSA} />
+              <input type="radio" value={true} bind:group={useDualML} />
               {$t`ML-KEM+ML-DSA and ECDH+ECDSA combines traditional and post quantum crypto and is secure as long as one of the two is secure (recommended)`}
             </label>
             <label>
-              <input type="radio" value={false} bind:group={useDualMLDSA} />
+              <input type="radio" value={false} bind:group={useDualML} />
               {$t`Only ML-KEM+ML-DSA: What public certificate authorities issue for now`}
             </label>
           </vbox>
@@ -103,9 +103,8 @@
   /** After the user added the certificate */
   export let onDone: () => void;
 
-  let useDualMLDSA = true;
   /** One choice for both: dual for signing and single for encryption, or vice versa, makes no sense */
-  $: useDualMLKEM = useDualMLDSA;
+  let useDualML = true;
 
   /** A key from before probably waits for its certificate */
   let requestSaved = !!key;
@@ -122,9 +121,9 @@
     error = null;
     assert(!identity.isCatchAll, gt`Cannot create keys for catch-all email addresses. Please create an identity with a specific email address.`);
     if (postQuantum) {
-      key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualMLDSA ? "MLDSA65-ECDSA-P384-SHA512" : "mlDsa65");
+      key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualML ? "MLDSA65-ECDSA-P384-SHA512" : "mlDsa65");
       // The partner of ML-KEM must also exchange keys: ECDH or RSA-OAEP. P-384: 192 bits strong, like ML-KEM-768 and ML-DSA-65, and in CA/B Forum ballot SMC019.
-      key.encryptionKey = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualMLKEM ? "MLKEM768-ECDH-P384-SHA3-256" : "mlKem768");
+      key.encryptionKey = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress, useDualML ? "MLKEM768-ECDH-P384-SHA3-256" : "mlKem768");
     } else {
       key = await SMIMEPrivateKey.createNewPrivateKey(identity.emailAddress);
     }

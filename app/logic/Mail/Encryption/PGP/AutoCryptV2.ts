@@ -21,17 +21,27 @@ async function rotatingSubkeys(key: OpenPGP.PublicKey): Promise<{ subkey: OpenPG
     return [];
   }
   // `null`: Whether the signatures verify, also those of subkeys that expired
-  let directSignature = await key.getPrimarySelfSignature(null).catch(() => null);
+  let directSignature: OpenPGP.SignaturePacket;
+  try {
+    directSignature = await key.getPrimarySelfSignature(null);
+  } catch (ex) { // openpgp.js: no direct-key signature verifies, so this is no valid v6 certificate
+    return [];
+  }
   // 0x08: SEIPDv2, RFC 9580 section 5.2.3.32. `enums.features` is missing in the types of openpgp.js.
-  if (!directSignature || directSignature.keyExpirationTime || !(directSignature.features?.[0] & 0x08)) {
+  if (directSignature.keyExpirationTime || !(directSignature.features?.[0] & 0x08)) {
     return [];
   }
   let hasFallback = false;
   let rotating = [];
   for (let subkey of key.subkeys) {
-    let signature = await subkey.verify(null).catch(() => null);
+    let signature: OpenPGP.SignaturePacket;
+    try {
+      signature = await subkey.verify(null);
+    } catch (ex) { // openpgp.js: no binding signature verifies, or the subkey is revoked. Never encrypt to it.
+      continue;
+    }
     let created = subkey.keyPacket.created.getTime();
-    if (!signature || subkey.keyPacket.algorithm != enums.publicKey.mlkem768X25519) {
+    if (subkey.keyPacket.algorithm != enums.publicKey.mlkem768X25519) {
       continue;
     }
     if (created == kAutoCryptV2Created && !signature.keyExpirationTime &&
@@ -61,9 +71,12 @@ async function rotatingSubkeys(key: OpenPGP.PublicKey): Promise<{ subkey: OpenPG
 export async function autoCryptV2EncryptionKeyID(key: OpenPGP.PublicKey): Promise<OpenPGP.KeyID | undefined> {
   for (let { subkey } of (await rotatingSubkeys(key)).sort((a, b) => a.expires - b.expires)) {
     // Not expired, not revoked, and not created in the future
-    if (await subkey.verify().catch(() => null)) {
-      return subkey.getKeyID();
+    try {
+      await subkey.verify();
+    } catch (ex) { // openpgp.js: expired, revoked, or no binding signature verifies now
+      continue;
     }
+    return subkey.getKeyID();
   }
   return undefined;
 }

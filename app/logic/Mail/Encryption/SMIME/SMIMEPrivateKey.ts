@@ -324,14 +324,14 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
       key.cipher = "RSA";
       key.keyLengthInBits = id.length * 4;
     } else if (kem) {
-      let publicKey = { algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0 as const, data: kemPublicKey(privateKeyInfo) } };
+      let publicKey: SubjectPublicKeyInfo = { algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0, data: kemPublicKey(privateKeyInfo) } };
       // Pairwise consistency check. Also finds an ML-KEM key whose expanded form was changed, RFC 9935 section 8.
       let { cipherText, sharedSecret } = await kemEncapsulate(publicKey);
       assert(!indexedDB.cmp(await kemDecapsulate(privateKeyInfo, cipherText), sharedSecret), "The private key is inconsistent");
       key.id = key.publicKeyID(publicKey);
       key.cipher = kem.name;
     } else if (dsa) {
-      let publicKey = { algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0 as const, data: dsaPublicKey(privateKeyInfo) } };
+      let publicKey: SubjectPublicKeyInfo = { algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0, data: dsaPublicKey(privateKeyInfo) } };
       // Pairwise consistency check. Also finds an ML-DSA key whose expanded form was changed.
       let message = new Uint8Array(32);
       assert(await dsaVerify(publicKey, await dsaSign(privateKeyInfo, message), message), "The private key is inconsistent");
