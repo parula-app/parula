@@ -1,13 +1,24 @@
 <vbox class="tags">
   {#if showStaticLabel}
-    <hbox class="header font-smallest">{$t`Tags`}</hbox>
+    <hbox class="header font-smallest">
+      {$t`Tags`}
+      <hbox flex />
+      <Button plain
+        label={$showTagsSetting.value ? $t`Collapse` : $t`Expand`}
+        icon={$showTagsSetting.value ? CollapseIcon : ExpandIcon}
+        iconOnly
+        onClick={() => showTagsSetting.value = !showTagsSetting.value}
+        />
+    </hbox>
   {/if}
-  <vbox class="list">
-    <TagSelector tags={availableTags} {selectedTags} canAdd={false}
-      on:select={() => catchErrors(onSelect)}
-      on:unselect={() => catchErrors(onSelect)}
-      />
-  </vbox>
+  {#if $showTagsSetting.value || !showStaticLabel}
+    <vbox class="list">
+      <TagSelector tags={availableTags} {selectedTags} canAdd={false}
+        on:select={() => catchErrors(onSelect)}
+        on:unselect={() => catchErrors(onSelect)}
+        />
+    </vbox>
+  {/if}
 </vbox>
 
 <script lang="ts">
@@ -16,6 +27,10 @@
   import type { EMail } from '../../../logic/Mail/EMail';
   import { newServerSearchEMail } from '../../../logic/Mail/Store/setStorage';
   import TagSelector from '../../Shared/Tag/TagSelector.svelte';
+  import Button from '../../Shared/Button.svelte';
+  import CollapseIcon from 'lucide-svelte/icons/chevron-up';
+  import ExpandIcon from 'lucide-svelte/icons/chevron-down';
+  import { getLocalStorage } from '../../Util/LocalStorage';
   import { catchErrors } from '../../Util/error';
   import { ArrayColl, SetColl } from 'svelte-collections';
   import { t } from '../../../l10n/l10n';
@@ -26,6 +41,8 @@
   export let folder: Folder;
   export let searchMessages: ArrayColl<EMail> | null = null;
   export let showStaticLabel = true;
+
+  const showTagsSetting = getLocalStorage("mail.showTags", true);
 
   $: folder, catchErrors(onSelect);
 
