@@ -53,7 +53,7 @@ export async function loginOnStartup(startupErrorCallback: (ex: Error) => void):
 /** On wake up */
 function checkAccounts(): void {
   for (let account of appGlobal.chatAccounts) {
-    if (!account.isLoggedIn && !account.isDependentAccount) {
+    if (!account.isLoggedIn && !account.isDependentAccount && !account.stayLoggedOut) {
       account.loginAndStartup(false)
         .catch(account.errorCallback);
     }
@@ -62,7 +62,7 @@ function checkAccounts(): void {
     if (account.isLoggedIn) {
       account.inbox?.getNewMessages()
         .catch(account.errorCallback);
-    } else {
+    } else if (!account.stayLoggedOut) {
       account.loginAndStartup(false)
         .catch(account.errorCallback);
     }

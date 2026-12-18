@@ -46,6 +46,8 @@ export class Account extends Observable {
   acceptBrokenTLSCerts = false;
   @notifyChangedProperty
   loginOnStartup = true;
+  /** `logout()` was called, so we don't log in by ourselves, e.g. after a wake-up, until `login()` */
+  stayLoggedOut = false;
   /** Error that broke the server connection, unrecoverable, including login failures. */
   fatalError: Error | null = null;
   /** Non-fatal errors that are not about a single email or data item. */
@@ -141,6 +143,7 @@ export class Account extends Observable {
    */
   async login(interactive: boolean): Promise<void> {
     this.errors.clear();
+    this.stayLoggedOut = false;
 
     if (this.isDependentAccount && !this.isLoggedIn) {
       await this.mainAccount.login(interactive);
@@ -164,6 +167,7 @@ export class Account extends Observable {
   }
 
   async logout(): Promise<void> {
+    this.stayLoggedOut = true;
     await this.disconnect();
     await this.oAuth2?.logout();
   }

@@ -97,6 +97,31 @@ test("After a wrong password, we don't try again", async () => {
   expect(remote.loggedIn).toBe(false);
 });
 
+test("After the user logged out, we don't log in again by ourselves, also not after a network error", async () => {
+  await remote.loginAndStartup(true);
+  remote.errors.add(Object.assign(new Error("getaddrinfo ENOTFOUND imap.example.com"), { code: "ENOTFOUND" })); // e.g. a poll while the Wi-Fi was down
+  await remote.logout();
+  remote.calls = [];
+
+  await vi.advanceTimersByTimeAsync(5 * k1MinuteMS);
+  window.dispatchEvent(new Event("online"));
+  await sleep(0.1);
+
+  expect(remote.calls).toEqual([]);
+  expect(remote.loggedIn).toBe(false);
+});
+
+test("After the user logged in again, we log in again by ourselves when the network comes back", async () => {
+  await remote.loginAndStartup(true);
+  remote.loggedIn = false; // the connection died
+  remote.calls = [];
+
+  window.dispatchEvent(new Event("online"));
+  await sleep(0.1);
+
+  expect(remote.calls).toEqual(["login", "startup"]);
+});
+
 /** `login()` only logs in. The caller runs `syncOnStartup()`. */
 class TestAccount extends ChatAccount {
   calls: string[] = [];
@@ -116,6 +141,11 @@ class TestAccount extends ChatAccount {
       throw ex;
     }
     this.loggedIn = true;
+  }
+
+  async logout() {
+    await super.logout();
+    this.loggedIn = false;
   }
 
   async syncOnStartup() {
