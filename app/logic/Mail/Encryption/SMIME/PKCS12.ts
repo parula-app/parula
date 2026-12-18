@@ -111,9 +111,9 @@ export class PKCS12 {
         : safeBag("keyBag", key, keyCertificates[i]));
     }
     let authSafe = AuthenticatedSafe.encode([
-      await this.encryptSafe(SafeContents.encode(certBags) as Uint8Array<ArrayBuffer>),
-      { contentType: "data", content: OctetString.encode(SafeContents.encode(keyBags) as Uint8Array<ArrayBuffer>) },
-    ]) as Uint8Array<ArrayBuffer>;
+      await this.encryptSafe(SafeContents.encode(certBags)),
+      { contentType: "data", content: OctetString.encode(SafeContents.encode(keyBags)) },
+    ]);
     let macSalt = crypto.getRandomValues(new Uint8Array(8));
     let iterations = 2048n;
     let macKey = this.deriveKey(KeyPurpose.MAC, sha256.outputLen, macSalt, iterations, sha256);
@@ -122,7 +122,7 @@ export class PKCS12 {
       version: 3n,
       authSafe: { contentType: "data", content: OctetString.encode(authSafe) },
       macData: { mac, macSalt, iterations },
-    }) as Uint8Array<ArrayBuffer>;
+    });
   }
 
   /** One part of the file, as `decryptSafe()` reads it: encrypted with our passphrase, or in the clear without one */

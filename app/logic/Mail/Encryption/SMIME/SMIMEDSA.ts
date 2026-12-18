@@ -1,4 +1,4 @@
-import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, type WebCryptoAlgorithm } from "./SMIMEASN1";
+import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, type WebCryptoAlgorithm, kRSAEncryption } from "./SMIMEASN1";
 import { assert } from "../../../util/util";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
@@ -18,7 +18,7 @@ import { concatBytes } from "@noble/hashes/utils.js";
  * that are strong enough (RFC 9882 section 3.3), for composite ML-DSA its pre-hash (RFC 10082 section 3.4).
  * `trad` is the traditional algorithm, and `label` goes into the message representative and is the context of ML-DSA.
  */
-export const SignatureKeyAlgorithm: Record<string, { name: string, mldsa: typeof ml_dsa44, digests: string[], trad?: TradAlgorithm, label?: string }> = {
+export const DSAAlgorithm: Record<string, { name: string, mldsa: typeof ml_dsa44 | typeof ml_dsa65 | typeof ml_dsa87, digests: string[], trad?: TradAlgorithm, label?: string }> = {
   mlDsa44: { name: "ML-DSA-44", mldsa: ml_dsa44, digests: ["sha512", "sha384", "sha256", "shake256"] },
   mlDsa65: { name: "ML-DSA-65", mldsa: ml_dsa65, digests: ["sha512", "sha384", "shake256"] },
   mlDsa87: { name: "ML-DSA-87", mldsa: ml_dsa87, digests: ["sha512", "shake256"] },
@@ -66,7 +66,7 @@ interface TradAlgorithm {
  * @returns false also for malformed keys and signatures
  */
 export async function dsaVerify(publicKey: SubjectPublicKeyInfo, signature: Uint8Array, message: Uint8Array): Promise<boolean> {
-  let { mldsa, trad, label, digests } = SignatureKeyAlgorithm[publicKey.algorithmIdentifier.algorithm as string];
+  let { mldsa, trad, label, digests } = DSAAlgorithm[publicKey.algorithmIdentifier.algorithm as string];
   let key = publicKey.subjectPublicKey.data;
   try {
     // RFC 9881 section 2, RFC 10073 section 5.3
@@ -93,7 +93,7 @@ export async function dsaVerify(publicKey: SubjectPublicKeyInfo, signature: Uint
     default: { // RSA
       assert(RSAPublicKey.decode(tradPK).n.toString(2).length == trad.bits, "The RSA key of the certificate has the wrong size");
       let spki = SubjectPublicKeyInfo.encode({ algorithmIdentifier: kRSAEncryption, subjectPublicKey: { unused: 0, data: tradPK } });
-      let rsaKey = await crypto.subtle.importKey("spki", spki as BufferSource, { name: trad.name, hash: trad.hash }, false, ["verify"]);
+      let rsaKey = await crypto.subtle.importKey("spki", spki, { name: trad.name, hash: trad.hash }, false, ["verify"]);
       return await crypto.subtle.verify({ name: trad.name, saltLength: trad.saltLength }, rsaKey, tradSignature as BufferSource, representative as BufferSource);
     }
     }
@@ -104,7 +104,7 @@ export async function dsaVerify(publicKey: SubjectPublicKeyInfo, signature: Uint
 
 /** Signs with our ML-DSA or composite ML-DSA key, with the empty context. RFC 10073 section 3.2 */
 export async function dsaSign(privateKeyInfo: PrivateKeyInfo, message: Uint8Array): Promise<Uint8Array> {
-  let { mldsa, trad, label, digests } = SignatureKeyAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
+  let { mldsa, trad, label, digests } = DSAAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
   if (!trad) {
     return mldsa.sign(message, mldsaSecretKey(mldsa, privateKeyInfo.privateKey));
   }
@@ -118,7 +118,7 @@ export async function dsaSign(privateKeyInfo: PrivateKeyInfo, message: Uint8Arra
     return concatBytes(mldsaSignature, trad.curve.sign(representative, tradSK));
   default: { // RSA
     let pkcs8 = PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: kRSAEncryption, privateKey: tradSK });
-    let rsaKey = await crypto.subtle.importKey("pkcs8", pkcs8 as BufferSource, { name: trad.name, hash: trad.hash }, false, ["sign"]);
+    let rsaKey = await crypto.subtle.importKey("pkcs8", pkcs8, { name: trad.name, hash: trad.hash }, false, ["sign"]);
     return concatBytes(mldsaSignature, new Uint8Array(await crypto.subtle.sign({ name: trad.name, saltLength: trad.saltLength }, rsaKey, representative as BufferSource)));
   }
   }
@@ -126,7 +126,7 @@ export async function dsaSign(privateKeyInfo: PrivateKeyInfo, message: Uint8Arra
 
 /** The public key, as the certificate has it, of our private ML-DSA or composite ML-DSA key */
 export function dsaPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
-  let { mldsa, trad } = SignatureKeyAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
+  let { mldsa, trad } = DSAAlgorithm[privateKeyInfo.privateKeyAlgorithm.algorithm as string];
   assert(!privateKeyInfo.privateKeyAlgorithm.parameters, "The ML-DSA private key is malformed");
   if (!trad) {
     return mldsa.getPublicKey(mldsaSecretKey(mldsa, privateKeyInfo.privateKey));
@@ -144,7 +144,7 @@ export function dsaPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
  * @returns the key as PKCS#8: ML-DSA as its seed (RFC 9881 section 6), composite as the ML-DSA seed followed by the ECDSA or EdDSA key (RFC 10073 section 4.2)
  */
 export function dsaGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
-  let { trad } = SignatureKeyAlgorithm[algorithm];
+  let { trad } = DSAAlgorithm[algorithm];
   let seed = crypto.getRandomValues(new Uint8Array(32));
   let privateKey: Uint8Array;
   if (!trad) {
@@ -155,7 +155,7 @@ export function dsaGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
     // Without the public key, RFC 10073 section 4
     privateKey = concatBytes(seed, trad.name == "ECDSA" ? ECPrivateKey.encode({ version: 1n, privateKey: tradSK, parameters: Oid.encode(trad.oid) }) : tradSK);
   }
-  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm, parameters: undefined }, privateKey }) as Uint8Array<ArrayBuffer>;
+  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm }, privateKey });
 }
 
 /** M' of RFC 10073 section 2.2, with the empty context */
@@ -187,5 +187,3 @@ function ecSecretKey(trad: TradAlgorithm, tradSK: Uint8Array): Uint8Array {
   assert(version == 1n && parameters && Oid.decode(parameters) == trad.oid, "The EC part of the composite private key is malformed");
   return privateKey;
 }
-
-const kRSAEncryption = { algorithm: "rsaEncryption", parameters: Null.encode() };

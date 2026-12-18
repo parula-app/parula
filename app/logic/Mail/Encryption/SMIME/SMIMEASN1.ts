@@ -247,14 +247,18 @@ export const UTCTime = define<number>("UTCTime", function() {
 });
 
 /** UTCTime through 2049, GeneralizedTime after, e.g. the signing time, RFC 5652 section 11.3 */
-export const Time = define<{ type: "utctime" | "gentime", value: number }>("Time", function() {
+export interface UTCOrGeneralTime {
+  type: "utctime" | "gentime";
+  value: number;
+}
+export const UTCOrGeneralTime = define<UTCOrGeneralTime>("UTCOrGeneralTime", function() {
   this.choice({ utctime: this.utctime(), gentime: this.gentime() });
 });
 
 /** An algorithm */
 export interface AlgorithmIdentifier {
   algorithm: string | number[];
-  parameters: Uint8Array;
+  parameters?: Uint8Array;
 }
 export const AlgorithmIdentifier = define<AlgorithmIdentifier>("AlgorithmIdentifier", function() {
   this.seq().obj(
@@ -455,7 +459,7 @@ export interface TBSCertificate {
   serialNumber: bigint,
   signature: AlgorithmIdentifier,
   issuer: AttributeValue[],
-  validity: Record<"notBefore" | "notAfter", { type: "utctime" | "gentime", value: number }>,
+  validity: Record<"notBefore" | "notAfter", UTCOrGeneralTime>,
   subject: AttributeValue[],
   publicKey: SubjectPublicKeyInfo,
   issuerUniqueId?: BitString,
@@ -469,8 +473,8 @@ export const TBSCertificate = define<TBSCertificate>("TBSCertificate", function(
     this.key("signature").use(AlgorithmIdentifier),
     this.key("issuer").seqof(AttributeValue),
     this.key("validity").seq().obj(
-      this.key("notBefore").choice({ utctime: this.utctime(), gentime: this.gentime() }),
-      this.key("notAfter").choice({ utctime: this.utctime(), gentime: this.gentime() }),
+      this.key("notBefore").use(UTCOrGeneralTime),
+      this.key("notAfter").use(UTCOrGeneralTime),
     ),
     this.key("subject").seqof(AttributeValue),
     this.key("publicKey").use(SubjectPublicKeyInfo),
@@ -892,3 +896,5 @@ export const PBEParams = define("PBEParams", function() {
  * Decode the RSA public key from a certificate:
  * RSAPublicKey.decode(cert.tbsCertificate.publicKey.subjectPublicKey.data)
  */
+
+export const kRSAEncryption = { algorithm: "rsaEncryption", parameters: Null.encode() };

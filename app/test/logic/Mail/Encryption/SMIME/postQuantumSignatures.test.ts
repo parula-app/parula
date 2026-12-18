@@ -8,7 +8,7 @@ import { SMIMEPrivateKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIM
 import { PKCS12 } from "../../../../../logic/Mail/Encryption/SMIME/PKCS12";
 import { SMIMEPublicKey, KeyStatus, verifySignature } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEPublicKey";
 import { verifySignedData } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEVerify";
-import { SignatureKeyAlgorithm, dsaGenerateKey, dsaPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDSA";
+import { DSAAlgorithm, dsaGenerateKey, dsaPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEDSA";
 import { kemPublicKey } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEKEM";
 import { Any, AuthEnvelopedData, Certificate, CertificationRequest, ECPrivateKey, KeyUsage, MLPrivateKey, Null, Oid, OctetString, PrivateKeyInfo, SignedData, SubjectAlternativeName, SubjectPublicKeyInfo, type BitString } from "../../../../../logic/Mail/Encryption/SMIME/SMIMEASN1";
 import type { Folder } from "../../../../../logic/Mail/Folder";
@@ -232,7 +232,7 @@ describe("A message that we sign", () => {
     expect(received.signedPublicKeyFingerprint).toBe(dsaKey.fingerprint);
   });
 
-  test.each(Object.keys(SignatureKeyAlgorithm))("with our %s key is valid", async algorithm => {
+  test.each(Object.keys(DSAAlgorithm))("with our %s key is valid", async algorithm => {
     let key = await ourKey(algorithm);
     identity.encryptionPrivateKeys.replaceAll([key]);
     let mail = folder.newEMail();
@@ -258,7 +258,7 @@ async function ourKey(algorithm: string, kemKey?: string): Promise<SMIMEPrivateK
     let certificate = certificateFor({ algorithmIdentifier: privateKeyInfo.privateKeyAlgorithm, subjectPublicKey: { unused: 0, data: kemPublicKey(privateKeyInfo) } }, "bob@example.com", kKeyEncipherment);
     return await SMIMEPrivateKey.importPrivateKey(Any.encodePEM(PrivateKeyInfo.encode(privateKeyInfo) as Uint8Array<ArrayBuffer>, { label: "PRIVATE KEY" }) + "\n" + Certificate.encodePEM(certificate, { label: "CERTIFICATE" }));
   }
-  let { trad } = SignatureKeyAlgorithm[algorithm];
+  let { trad } = DSAAlgorithm[algorithm];
   let seed = crypto.getRandomValues(new Uint8Array(32));
   let privateKey: Uint8Array = MLPrivateKey.encode({ type: "seed", value: seed });
   if (trad?.name == "ECDSA") {

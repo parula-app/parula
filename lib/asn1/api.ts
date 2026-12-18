@@ -38,8 +38,8 @@ export class Entity<T = any> {
     return this.encoder ??= new PEMEncoder(this);
   }
 
-  encode(...rest: T extends void ? [] : [T] | [T, Reporter]): Uint8Array;
-  encode(data?: T, reporter?: Reporter): Uint8Array {
+  encode(...rest: T extends void ? [] : [T] | [T, Reporter]): Uint8Array<ArrayBuffer>;
+  encode(data?: T, reporter?: Reporter): Uint8Array<ArrayBuffer> {
     return this._getEncoder().encode(data, reporter);
   }
 
