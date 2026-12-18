@@ -5,6 +5,7 @@ import { TopicAccount } from "../../../logic/Topic/TopicAccount";
 import { createRootTopic } from "../../../logic/Topic/TopicAccounts";
 import type { Topic } from "../../../logic/Topic/Topic";
 import TopicGraph from "../../../frontend/Topic/Graph/TopicGraph.svelte";
+import TopicGraphOrTOC from "../../../frontend/Topic/Graph/TopicGraphOrTOC.svelte";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -75,4 +76,16 @@ test("The subtopic that the page is scrolled to is highlighted, also when it's d
   expect(x).toBeLessThan(300);
   expect(y).toBeGreaterThan(0);
   expect(y).toBeLessThan(300);
+});
+
+test("The table of contents highlights the subtopic that the page is scrolled to, and scrolls to it", () => {
+  let scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+  let target = document.createElement("div");
+  document.body.append(target);
+  component = mount(TopicGraphOrTOC, { target, props: { selectedTopic: project, highlightTopic: video } });
+  flushSync();
+  let highlighted = target.querySelectorAll(".topic.highlighted");
+  expect(highlighted.length).toBe(1);
+  expect(highlighted[0].querySelector(".name").textContent).toBe("Video");
+  expect(scrollIntoView.mock.contexts).toContain(highlighted[0]);
 });
