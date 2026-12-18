@@ -640,13 +640,52 @@ export class JMAPFileAccount extends FileSharingAccount {
   protected async setShareWith(item: FileOrDirectory, sharee: Sharee, rights: TJMAPFilesRights | null) {
     // The ID goes into the patch path, so it must not contain `/` or `~`
     let principalID = sanitize.alphanumdash(sharee.id);
-    await this.setNodes({
-      update: {
-        [JMAPFileAccount.nodeIDOf(item)]: {
+    let nodeIDs = [JMAPFileAccount.nodeIDOf(item)];
+    // <compat for="Stalwart" reason="Up to v0.16 (draft-14), the share of a folder reaches only the nodes directly in it, and those added later. The deeper ones that are already there stay hidden. Since v1.0, they inherit it.">
+    if (item instanceof JMAPDirectory && this.isFileNodeDraft14) {
+      nodeIDs = [...new Set([...nodeIDs, ...await this.descendantIDs(nodeIDs[0])])];
+    }
+    // </compat>
+    let pageSize = this.jmapAccount.maxObjectsInSet;
+    for (let i = 0; i < nodeIDs.length; i += pageSize) {
+      await this.setNodes({
+        update: Object.fromEntries(nodeIDs.slice(i, i + pageSize).map(nodeID => [nodeID, {
           ["shareWith/" + principalID]: rights,
-        },
-      },
+        }])),
+      });
+    }
+  }
+
+  /** @returns the IDs of the files and directories in the directory, also those deeper inside */
+  protected async descendantIDs(nodeID: string): Promise<string[]> {
+    let ids: string[] = [];
+    let position = 0;
+    let pageSize = this.jmapAccount.maxObjectsInGet;
+    const kMaxRounds = 1000; // 500 000 entries
+    let loop = new LoopGuard(kMaxRounds, () => {
+      throw new Error(`${this.name}: The server keeps listing more files. Stopped.`);
     });
+    while (loop.nextRound()) {
+      let query = await this.jmapAccount.makeSingleCall("FileNode/query", {
+        accountId: this.jmapAccount.accountID,
+        filter: { ancestorId: nodeID },
+        position: position,
+        limit: pageSize,
+        calculateTotal: true,
+      }) as TJMAPQueryResponse;
+      let page = sanitize.array(query.ids, []);
+      if (!page.length || loop.isSameAsLastRound(page.join(","))) {
+        break;
+      }
+      position += page.length;
+      // They go into the request as keys
+      ids.push(...page.map(id => sanitize.alphanumdash(id, null)).filter(id => id));
+      let total = sanitize.integer(query.total, null);
+      if (total != null ? position >= total : page.length < pageSize) {
+        break;
+      }
+    }
+    return ids;
   }
 
   protected static nodeIDOf(item: FileOrDirectory): string {
