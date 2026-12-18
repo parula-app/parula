@@ -62,12 +62,15 @@
             label={$t`Copy`}
             tooltip={$t`Copy this email to folder ${folder.name}`}
             onClick={() => onCopyTo(folder)}
+            icon={CopyIcon}
+            iconOnly
             classes="quick"
             />
           <Button
             label={$t`Move`}
             tooltip={$t`Move this email to folder ${folder.name}`}
             onClick={() => onMoveTo(folder)}
+            icon={MoveIcon}
             classes="quick"
             />
         {/if}
@@ -122,6 +125,8 @@
   import SpamIcon from "lucide-svelte/icons/shield-x";
   import NotSpamIcon from "lucide-svelte/icons/shield-off";
   import ArchiveIcon from "lucide-svelte/icons/archive";
+  import MoveIcon from "lucide-svelte/icons/folder-input";
+  import CopyIcon from "lucide-svelte/icons/mails";
   import AccountsIcon from "lucide-svelte/icons/share";
   import CloseIcon from "lucide-svelte/icons/x";
   import CollapseIcon from "lucide-svelte/icons/chevron-up";
