@@ -7,7 +7,7 @@ import { p256, p384, p521 } from "@noble/curves/nist.js";
 import { brainpoolP256r1, brainpoolP384r1 } from "@noble/curves/misc.js";
 import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { concatBytes, randomBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { concatBytes } from "@noble/hashes/utils.js";
 
 /**
  * The post-quantum signature algorithms that we verify and sign with, by the name of their OID:
@@ -80,7 +80,7 @@ export async function dsaVerify(publicKey: SubjectPublicKeyInfo, signature: Uint
     let { publicKey: mldsaLength, signature: mldsaSignatureLength } = mldsa.lengths;
     let tradPK = key.subarray(mldsaLength);
     let tradSignature = signature.subarray(mldsaSignatureLength);
-    if (!mldsa.verify(signature.subarray(0, mldsaSignatureLength), representative, key.subarray(0, mldsaLength), { context: utf8ToBytes(label) })) {
+    if (!mldsa.verify(signature.subarray(0, mldsaSignatureLength), representative, key.subarray(0, mldsaLength), { context: new TextEncoder().encode(label) })) {
       return false;
     }
     switch (trad.name) {
@@ -109,7 +109,7 @@ export async function dsaSign(privateKeyInfo: PrivateKeyInfo, message: Uint8Arra
     return mldsa.sign(message, mldsaSecretKey(mldsa, privateKeyInfo.privateKey));
   }
   let representative = messageRepresentative(label, digests[0], message);
-  let mldsaSignature = mldsa.sign(representative, mldsa.keygen(privateKeyInfo.privateKey.subarray(0, 32)).secretKey, { context: utf8ToBytes(label) });
+  let mldsaSignature = mldsa.sign(representative, mldsa.keygen(privateKeyInfo.privateKey.subarray(0, 32)).secretKey, { context: new TextEncoder().encode(label) });
   let tradSK = privateKeyInfo.privateKey.subarray(32);
   switch (trad.name) {
   case "ECDSA":
@@ -145,7 +145,7 @@ export function dsaPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
  */
 export function dsaGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
   let { trad } = SignatureKeyAlgorithm[algorithm];
-  let seed = randomBytes(32);
+  let seed = crypto.getRandomValues(new Uint8Array(32));
   let privateKey: Uint8Array;
   if (!trad) {
     privateKey = MLPrivateKey.encode({ type: "seed", value: seed });
@@ -161,7 +161,7 @@ export function dsaGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
 /** M' of RFC 10073 section 2.2, with the empty context */
 function messageRepresentative(label: string, preHash: string, message: Uint8Array): Uint8Array {
   let hash = preHash == "sha256" ? sha256(message) : preHash == "sha512" ? sha512(message) : shake256(message, { dkLen: 64 });
-  return concatBytes(utf8ToBytes("CompositeAlgorithmSignatures2025"), utf8ToBytes(label), Uint8Array.of(0), hash);
+  return concatBytes(new TextEncoder().encode("CompositeAlgorithmSignatures2025"), new TextEncoder().encode(label), Uint8Array.of(0), hash);
 }
 
 /** The expanded ML-DSA private key from any of the forms of RFC 9881 section 6, whose seed and expanded key must match */

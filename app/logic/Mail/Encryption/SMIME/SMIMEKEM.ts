@@ -6,7 +6,7 @@ import { x448 } from "@noble/curves/ed448.js";
 import { p256, p384, p521 } from "@noble/curves/nist.js";
 import { brainpoolP256r1, brainpoolP384r1 } from "@noble/curves/misc.js";
 import { sha3_256 } from "@noble/hashes/sha3.js";
-import { concatBytes, randomBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { concatBytes } from "@noble/hashes/utils.js";
 
 /**
  * The key encapsulation mechanisms (KEM) that we read and write in a `KEMRecipientInfo` (RFC 9629),
@@ -59,7 +59,7 @@ export async function kemEncapsulate(publicKey: SubjectPublicKeyInfo): Promise<{
   let tradSS: Uint8Array;
   let tradCT: Uint8Array;
   if (typeof trad == "number") {
-    tradSS = randomBytes(32);
+    tradSS = crypto.getRandomValues(new Uint8Array(32));
     tradCT = new Uint8Array(await crypto.subtle.encrypt("RSA-OAEP", await rsaOAEPKey(trad, tradPK), tradSS as BufferSource));
   } else {
     let ephemeralKey = trad.utils.randomSecretKey();
@@ -68,7 +68,7 @@ export async function kemEncapsulate(publicKey: SubjectPublicKeyInfo): Promise<{
   }
   return {
     cipherText: concatBytes(cipherText, tradCT),
-    sharedSecret: sha3_256(concatBytes(sharedSecret, tradSS, tradCT, tradPK, utf8ToBytes(label))),
+    sharedSecret: sha3_256(concatBytes(sharedSecret, tradSS, tradCT, tradPK, new TextEncoder().encode(label))),
   };
 }
 
@@ -95,7 +95,7 @@ export async function kemDecapsulate(privateKeyInfo: PrivateKeyInfo, cipherText:
     tradSS = ecdh(trad, ecSecretKey(privateKeyInfo, tradSK), tradCT);
   }
   let tradPK = kemPublicKey(privateKeyInfo).subarray(mlkem.lengths.publicKey);
-  return sha3_256(concatBytes(sharedSecret, tradSS, tradCT, tradPK, utf8ToBytes(label)));
+  return sha3_256(concatBytes(sharedSecret, tradSS, tradCT, tradPK, new TextEncoder().encode(label)));
 }
 
 /** The public key, as the certificate has it, of our private ML-KEM or composite ML-KEM key */
@@ -119,7 +119,7 @@ export function kemPublicKey(privateKeyInfo: PrivateKeyInfo): Uint8Array {
  */
 export function kemGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
   let { trad, curve } = KEMAlgorithm[algorithm];
-  let seed = randomBytes(64);
+  let seed = crypto.getRandomValues(new Uint8Array(64));
   let privateKey: Uint8Array;
   if (!trad) {
     privateKey = MLPrivateKey.encode({ type: "seed", value: seed });
