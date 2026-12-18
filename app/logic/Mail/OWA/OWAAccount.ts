@@ -24,7 +24,6 @@ import { OWAOptionsRequest } from "./Request/OWAOptionsRequest";
 import { owaFindOutlookRulesCopyRequest, owaGetOutlookRulesStreamRequest } from "./Request/OWARulesRequests";
 import { OWACreateItemRequest } from "./Request/OWACreateItemRequest";
 import { OWAUpdateItemRequest } from "./Request/OWAUpdateItemRequest";
-import { OWASubscribeToHierarchyNotificationRequest } from "./Request/OWASubscribeToNotificationRequest";
 import { owaCreateNewTopLevelFolderRequest, owaFindFoldersRequest, owaSharedFolderRequest } from "./Request/OWAFolderRequests";
 import { OWACalendarShortcut } from "../../Calendar/OWA/OWACalendarShortcut";
 import { EWSCalendarShortcut } from "../../Calendar/EWS/EWSCalendarShortcut";
@@ -62,6 +61,12 @@ export class OWAAccount extends ExchangeMailAccount {
    * In future it might be possible to perform requests from the front end?
    */
   authorizationHeader: string | undefined;
+  /** Office 365: `X-AnchorMailbox` header of the login's `startupdata` request, for our own mailbox */
+  anchorMailbox: string | undefined;
+  /** Office 365: `X-OWA-SessionId` header of all requests. The notification channel needs the same in its subscriptions. */
+  readonly owaSessionID = crypto.randomUUID();
+  /** Office 365: The `cid` of the current notification channel, which the `RowNotification` subscriptions need */
+  channelID: string | undefined;
   /** requests only work after the login form has been successfully submitted */
   @notifyChangedProperty
   protected hasLoggedIn = false;
@@ -117,7 +122,7 @@ export class OWAAccount extends ExchangeMailAccount {
       throw new NotReached();
     }
     assert(!this.hasLoggedIn, "Only for use during login");
-    this.authorizationHeader = await appGlobal.remoteApp.OWA.getAnyScrapedAuth(this.partition);
+    await this.readScrapedHeaders();
     let url = this.url + 'service.svc';
     let options = {
       body: JSON.stringify(owaFindFoldersRequest(false)),
@@ -125,12 +130,12 @@ export class OWAAccount extends ExchangeMailAccount {
       method: "POST",
     };
     if (this.authorizationHeader) {
-      let response = await fetch(url, options);
+      let response = await appGlobal.remoteApp.OWA.fetchInSession(this.partition, url, options);
       if ([401, 440].includes(response.status)) {
         return false;
       }
       try {
-        await response.json();
+        JSON.parse(await response.text());
         return true;
       } catch (ex) {
         return false;
@@ -190,10 +195,16 @@ export class OWAAccount extends ExchangeMailAccount {
       await ensureLicensed();
       await super.login(interactive);
       await this.loginCommon(interactive);
-      this.authorizationHeader = await appGlobal.remoteApp.OWA.getAnyScrapedAuth(this.partition);
+      await this.readScrapedHeaders();
       this.hasLoggedIn = true;
       this.notifyObserversOfSubaccounts();
     });
+  }
+
+  /** Office 365: What the login's `startupdata` request sent */
+  protected async readScrapedHeaders() {
+    this.authorizationHeader = await appGlobal.remoteApp.OWA.getAnyScrapedAuth(this.partition);
+    this.anchorMailbox = sanitize.nonemptystring(await appGlobal.remoteApp.OWA.getScrapedAnchorMailbox(this.partition), this.emailAddress);
   }
 
   async syncOnStartup() {
@@ -222,7 +233,6 @@ export class OWAAccount extends ExchangeMailAccount {
           await addressbook.save();
         }
 
-        await this.callOWA(new OWASubscribeToHierarchyNotificationRequest());
         this.listenForNotifications();
       } finally { // Even when the mail folders failed, so that calendar and addressbook still work
         await this.startupDependentAccounts();
@@ -303,9 +313,10 @@ export class OWAAccount extends ExchangeMailAccount {
       Action: action,
       Authorization: this.authorizationHeader,
       "Content-type": "application/json",
-      "x-anchormailbox": mailbox ?? this.emailAddress,
-      "x-customowascenariodata": "MailboxAccess:SharedMailbox,ExplicitLogon",
-      "x-owa-explicitlogonuser": mailbox ?? this.emailAddress,
+      "x-anchormailbox": mailbox ?? this.anchorMailbox,
+      "x-owa-sessionid": this.owaSessionID,
+      "x-customowascenariodata": mailbox ? "MailboxAccess:SharedMailbox,ExplicitLogon" : undefined,
+      "x-owa-explicitlogonuser": mailbox,
     }
     : {
       Action: action,
@@ -418,14 +429,14 @@ export class OWAAccount extends ExchangeMailAccount {
       return await mainAccount.callOWAWithOffice365Attachment(aRequest, attachment, this.username);
     }
     return await this.callOWAShared(this.url + "service.svc/CreateAttachmentFromLocalFile", {
-      // n.b. use `await attachment.content.arrayBuffer` if you want to inspect
-      body: attachment.content,
+      body: new Uint8Array(await attachment.content.arrayBuffer()), // The backend can't read a `Blob`
       headers: {
         Action: "CreateAttachmentFromLocalFile",
         Authorization: this.authorizationHeader,
-        "x-anchormailbox": mailbox ?? this.emailAddress,
-        "x-customowascenariodata": "MailboxAccess:SharedMailbox,ExplicitLogon",
-        "x-owa-explicitlogonuser": mailbox ?? this.emailAddress,
+        "x-anchormailbox": mailbox ?? this.anchorMailbox,
+        "x-owa-sessionid": this.owaSessionID,
+        "x-customowascenariodata": mailbox ? "MailboxAccess:SharedMailbox,ExplicitLogon" : undefined,
+        "x-owa-explicitlogonuser": mailbox,
         "x-owa-urlpostdata": encodeURIComponent(JSON.stringify(aRequest)),
       },
       method: "POST",
@@ -453,13 +464,13 @@ export class OWAAccount extends ExchangeMailAccount {
     let response: any;
     try {
       if (this.authorizationHeader) {
-        let result = await fetch(url, options);
+        let result = await appGlobal.remoteApp.OWA.fetchInSession(this.partition, url, options);
         response = {
           ok: result.ok,
           status: result.status,
           statusText: result.statusText,
           url: result.url,
-          contentType: result.headers.get('Content-Type'),
+          contentType: result.headers["content-type"],
           text: await result.text(),
         };
         try {
