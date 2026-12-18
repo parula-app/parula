@@ -208,10 +208,23 @@ export class Folder extends Observable {
       if (action == "move") {
         sourceFolder.messages.removeAll(messages);
       }
+      // Our decrypted copy must never go to a server, so it gets a clone with the encrypted original. The source keeps the decrypted copy, e.g. in case the user loses the key.
+      let uploads = await Promise.all(messages.contents.map(async message => {
+        if (!message.wasEncrypted) {
+          return message;
+        }
+        let upload = sourceFolder.newEMail();
+        upload.copyFrom(message);
+        upload.pID = message.pID;
+        upload.text = ""; // without the decrypted text, HTML and attachments
+        upload.attachments.clear();
+        upload.mime = await message.downloadMIME();
+        return upload;
+      }));
       if (!sameServer) {
-        for (let message of messages) {
-          await message.loadMIME();
-          await this.addMessage(message);
+        for (let [i, message] of messages.contents.entries()) {
+          await uploads[i].loadMIME();
+          await this.addMessage(uploads[i]);
           if (action == "move") {
             await message.deleteMessage();
           }
@@ -221,7 +234,7 @@ export class Folder extends Observable {
 
       this.countTotal += messages.length;
 
-      await this.moveOrCopyMessagesOnServer(action, messages);
+      await this.moveOrCopyMessagesOnServer(action, new ArrayColl(uploads));
 
       if (action == "move") {
         sourceFolder.countTotal -= messages.length;
