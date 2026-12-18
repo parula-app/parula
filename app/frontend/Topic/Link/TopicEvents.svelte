@@ -1,5 +1,5 @@
 <!-- The events of the topic -->
-<TopicSection {topic} type={TopicLinkType.Event} {app} bind:expanded {hasItems}
+<TopicSection {topic} type={TopicLinkType.CalEvent} {app} bind:expanded {hasItems}
   addLabel={$t`New event`} onAdd={onNewEvent} let:links>
   <hbox class="event-filter" slot="header">
     <EventFilterSwitcher bind:filter={eventFilter} />

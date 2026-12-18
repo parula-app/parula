@@ -32,7 +32,7 @@
   export let events: Collection<CalEvent>;
 
   let filter = EventFilter.All;
-  $: topicEvents = $selectedTopic?.linkTargetsObservable(TopicLinkType.Event) ?? new ArrayColl<CalEvent>();
+  $: topicEvents = $selectedTopic?.linkTargetsObservable(TopicLinkType.CalEvent) ?? new ArrayColl<CalEvent>();
   $: events = occurrences($topicEvents, filter);
 
   /** Also in the calendars that the user switched off */
