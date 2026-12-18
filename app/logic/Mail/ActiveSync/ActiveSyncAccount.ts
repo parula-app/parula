@@ -160,14 +160,11 @@ export class ActiveSyncAccount extends ExchangeMailAccount {
   }
 
   /**
-   * As per ActiveSync documentation, the ClientID can be a simple counter
-   * incremented for each new message. (Except that everything is a string in
-   * ActiveSync of course.)
+   * Random, so that the user's accounts share no counter that a server could link them by.
+   * 32 hex digits: Sync allows only letters and digits, SendMail at most 40 characters.
    */
   nextClientID(): string {
-    let clientID = String(1 + Number(localStorage.getItem("active_sync.client_id")));
-    localStorage.setItem("active_sync.client_id", clientID);
-    return clientID;
+    return crypto.randomUUID().replaceAll("-", "");
   }
 
   /** For setup only. Test that the login works, and get the protocol version. */
