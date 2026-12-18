@@ -90,7 +90,8 @@ export class MarkdownWriter {
       filter: "blockquote",
       // `>>` for a quote in a quote, as format=flowed needs it.
       // At most 30 levels, because each level adds its `>` to every line of the quote.
-      replacement: content => "\n\n" + content.trim().split("\n").map(line => {
+      // Keeps the space before a `>` of the text, which `PlaintextEMailWriter` puts there
+      replacement: content => "\n\n" + content.replace(/^\n+/, "").trimEnd().split("\n").map(line => {
         if (line.startsWith(">")) {
           return !line.startsWith(">".repeat(30)) ? ">" + line : line;
         }
@@ -99,7 +100,7 @@ export class MarkdownWriter {
     });
     this.turndown.addRule("signature", {
       filter: node => node.nodeName == "FOOTER" && node.classList.contains("signature"),
-      replacement: content => "\n\n" + this.signature(content.trim()) + "\n\n",
+      replacement: content => "\n\n" + this.signature(content.replace(/^\n+/, "").trimEnd()) + "\n\n",
     });
     this.turndown.addRule("codeBlock", {
       filter: "pre",

@@ -53,3 +53,13 @@ test("The plaintext part is format=flowed, and a mail app reads the original lin
   // E.g. a received mail without MIME source, copied to another account
   expect(await readBack("Hello \r\nall \r\n\r\nBye")).toBe("Hello\nall\n\nBye");
 });
+
+test("A paragraph that starts with `>` is no quote in the plaintext part, and a mail app reads it back as written", async () => {
+  let account = setUpAccount();
+  let mail = newTestEMail(account);
+  mail.html = "<p>&gt; Not a quote</p><blockquote><p>A quote</p></blockquote>";
+  let raw = ((await CreateMIME.getNMMail(mail)).text as { raw: string }).raw;
+  expect(raw).toContain("\r\n > Not a quote\r\n");
+  expect(raw).toContain("\r\n> A quote");
+  expect((await PostalMIME.parse(raw)).text.split(/\r?\n/)).toContain("> Not a quote");
+});
