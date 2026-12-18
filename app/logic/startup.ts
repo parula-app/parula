@@ -7,6 +7,7 @@ import { readCalendars } from './Calendar/AccountsList/Calendars';
 import { readMeetAccounts } from './Meet/AccountsList/MeetAccounts';
 import { readFileSharingAccounts } from './Files/AccountsList/FileSharingAccounts';
 import { readTopicAccounts } from './Topic/TopicAccounts';
+import { sharedTopics } from './Topic/Import/SharedTopics';
 import { readSavedSearches } from './Mail/Virtual/SavedSearchFolder';
 import { loadWorkspaces } from './Abstract/Workspace';
 import { loadTagsList } from './Abstract/Tag';
@@ -83,6 +84,7 @@ export async function getStartObjects(): Promise<void> {
   appGlobal.calendars.addAll(await readCalendars());
   appGlobal.topicAccounts.addAll(await readTopicAccounts());
   setMainAccounts();
+  sharedTopics.start();
 
   // TODO Save the address book type and ensure that they are of the right type
   appGlobal.personalAddressbook = appGlobal.addressbooks.first;

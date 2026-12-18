@@ -29,6 +29,11 @@ export class FileSharingAccount extends Account {
   async sync() {
   }
 
+  /** The server tells us about the changes in the folders that we listed, so they stay up to date without listing them again @see `Directory.listContentsIfNeeded()` */
+  get followsChanges(): boolean {
+    return false;
+  }
+
   /** The folders and files that other users shared with us. Empty, if the protocol has no sharing. */
   async listSharedWithMe(): Promise<ReceivedShare[]> {
     return [];

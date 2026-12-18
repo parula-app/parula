@@ -9,11 +9,12 @@ import type { TopicLink } from "../Link/TopicLink";
 import { Directory } from "../../Files/Directory";
 import type { File } from "../../Files/File";
 import { convertHTMLToMarkdown, convertMarkdownToHTML, sanitizeHTMLForEditor } from "../../util/convertHTML";
+import { appGlobal } from "../../app";
 import { Lock } from "../../util/flow/Lock";
 import { Cancelled } from "../../util/flow/Abortable";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../../l10n/l10n";
-import { ArrayColl } from "svelte-collections";
+import { ArrayColl, type Collection } from "svelte-collections";
 
 /**
  * Stores the topics as files, which the user may edit, rename and move with other apps.
@@ -56,6 +57,14 @@ export class FileTopicStorage implements TopicAccountStorage {
   protected readonly positions = new Map<Topic, number>();
   /** A rename changes the paths of the sub-topics */
   protected readonly lock = new Lock();
+  /** One sync at a time for the changes of the files @see `changed()` */
+  protected readonly changeLock = new Lock();
+  /** A change of the files waits for its sync */
+  protected changeWaits = false;
+  /** We change the files now, so their changes are ours */
+  protected writing = false;
+  /** Stop observing the folders and files @see `observe()` */
+  protected unobserve: (() => void)[] = [];
 
   constructor(folder: Directory, branch: Topic | null = null, parts = kAllTopicParts) {
     this.folder = folder;
@@ -76,7 +85,7 @@ export class FileTopicStorage implements TopicAccountStorage {
    * @returns the topic of the folder */
   async readBranch(parent: Topic): Promise<Topic> {
     let account = parent.account;
-    await this.folder.listContents();
+    await this.folder.listContentsIfNeeded();
     let jsonld = this.folder.files.find(file => file.name == kMainFile + ".jsonld");
     let json = jsonld ? sanitize.object(sanitize.json(await readText(jsonld), {}), {}) as any : {};
     let id = idFromJSONLD(json);
@@ -114,19 +123,16 @@ export class FileTopicStorage implements TopicAccountStorage {
     await this.deleteFiles(topic);
   }
 
-  /** Reads the topics that changed in the files into the database, and writes the files of the topics
-   * that changed in the app. Also when the user turns on these files, and again later, e.g. for the changes of other devices.
-   * @param onProgress While writing the files: `done` of `total` topics
-   * @param abort Stops writing the files, with `Cancelled`
-   * @throws after writing all others, if some topics could not be written */
-  async sync(account: TopicAccount, onProgress?: (done: number, total: number) => void, abort?: AbortController): Promise<void> {
+  /** Reads the topics that changed in the files into the database, and then observes the files
+   * @returns the topics whose files we need to write */
+  protected async readChangedFiles(account: TopicAccount): Promise<Set<Topic>> {
     let outdated = new Set<Topic>();
     let lock = await this.lock.lock();
     try {
       // Where the files are now. A second run would else take the files of the known topics for copies.
       this.paths.clear();
       this.positions.clear();
-      await this.folder.listContents();
+      await this.folder.listContentsIfNeeded();
       if (this.branch) {
         let file = (extension: string) => this.folder.files.find(file => file.name == kMainFile + extension);
         await this.syncTopic(this.branch.parent, kMainFile, file(".md"), file(".jsonld"), outdated, []);
@@ -141,8 +147,20 @@ export class FileTopicStorage implements TopicAccountStorage {
         }
       }
     } finally {
+      this.observe(account);
       lock.release();
     }
+    return outdated;
+  }
+
+  /** Reads the topics that changed in the files into the database, and writes the files of the topics
+   * that changed in the app. Also when the user turns on these files, and again later, e.g. for the changes of other devices.
+   * Then it observes the files, and reads their changes right away. @see `observe()`
+   * @param onProgress While writing the files: `done` of `total` topics
+   * @param abort Stops writing the files, with `Cancelled`
+   * @throws after writing all others, if some topics could not be written */
+  async sync(account: TopicAccount, onProgress?: (done: number, total: number) => void, abort?: AbortController): Promise<void> {
+    let outdated = await this.readChangedFiles(account);
     // After we know the paths of all files, so that a new file doesn't replace another
     let failed: Topic[] = [];
     let error: Error | null = null;
@@ -161,6 +179,51 @@ export class FileTopicStorage implements TopicAccountStorage {
     }
     if (error) {
       throw new Error(gt`Could not save the topics ${failed.map(topic => topic.name).join(", ")} in ${this.folder.name}` + ": " + error.message, { cause: error });
+    }
+  }
+
+  /** Follows the changes of the folder, its sub-folders and their files, e.g. by the push of the server, and reads them into the topics right away.
+   * Other changes, e.g. by other apps, arrive when the Files account lists the folder again. */
+  protected observe(account: TopicAccount) {
+    for (let unobserve of this.unobserve) {
+      unobserve();
+    }
+    this.unobserve = [];
+    let changed = () => this.changed(account);
+    let observer = { added: changed, removed: changed }; // `unobserve` keeps it, because `registerObserver()` holds it only weakly
+    let observe = (dir: Directory) => {
+      for (let items of [dir.files, dir.subDirs] as Collection<File | Directory>[]) {
+        items.registerObserver(observer);
+        this.unobserve.push(() => items.unregisterObserver(observer));
+      }
+      for (let file of dir.files) {
+        this.unobserve.push(file.subscribe((file, property, oldValue) => property == "lastMod" && oldValue?.getTime() != file.lastMod?.getTime() && changed()));
+      }
+      for (let subDir of dir.subDirs.contents.filter(subDir => subDir.name != kLinksFolder)) { // The link contents are read when needed @see `linkContent()`
+        observe(subDir);
+      }
+    };
+    observe(this.folder);
+  }
+
+  /** The files changed: Reads the changes into the topics, after the sync that runs now.
+   * It doesn't write the files of the topics that changed in the app. `saveTopic()` does that, and they may be in the middle of it. */
+  protected changed(account: TopicAccount) {
+    if (this.changeWaits || this.writing || !account.contentStorage.contains(this) || !appGlobal.topicAccounts.contains(account)) {
+      return; // Its sync didn't start yet, so it sees this change. Or our own change. Or no longer in use.
+    }
+    this.changeWaits = true;
+    this.syncChanges(account)
+      .catch(account.errorCallback);
+  }
+
+  protected async syncChanges(account: TopicAccount): Promise<void> {
+    let lock = await this.changeLock.lock();
+    try {
+      this.changeWaits = false; // A change from now on needs another sync
+      await this.readChangedFiles(account);
+    } finally {
+      lock.release();
     }
   }
 
@@ -188,7 +251,7 @@ export class FileTopicStorage implements TopicAccountStorage {
     for (let name of topicNames) {
       try {
         let folder = folders.get(name);
-        await folder?.listContents();
+        await folder?.listContentsIfNeeded();
         let mainMD = folder?.files.find(file => file.name == kMainFile + ".md");
         let mainJSONLD = folder?.files.find(file => file.name == kMainFile + ".jsonld");
         let md = files.get(name + ".md");
@@ -319,6 +382,7 @@ export class FileTopicStorage implements TopicAccountStorage {
       return; // The root topic is the folder, or the topic is not in this storage
     }
     let lock = await this.lock.lock();
+    this.writing = true;
     try {
       let oldPath = this.paths.get(topic);
       await this.move(topic);
@@ -342,6 +406,7 @@ export class FileTopicStorage implements TopicAccountStorage {
         }
       }
     } finally {
+      this.writing = false;
       lock.release();
     }
     // Not while others wait for the lock, because it may download emails etc.
@@ -353,6 +418,7 @@ export class FileTopicStorage implements TopicAccountStorage {
       return;
     }
     let lock = await this.lock.lock();
+    this.writing = true;
     try {
       let path = this.paths.get(topic);
       if (!path) {
@@ -376,6 +442,7 @@ export class FileTopicStorage implements TopicAccountStorage {
       // The parent may have lost its last sub-topic
       await this.move(topic.parent);
     } finally {
+      this.writing = false;
       lock.release();
     }
     // The siblings after it moved up
