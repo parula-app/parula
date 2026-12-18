@@ -51,7 +51,7 @@ export class CardDAVAddressbook extends Addressbook {
     await this.loginRunOnce.runOnce(async () => {
       let useOAuth2 = this.authMethod == AuthMethod.OAuth2;
       let usePassword = this.authMethod == AuthMethod.Password;
-      let oAuth2 = this.oAuth2 ?? this.mainAccount?.oAuth2;
+      let oAuth2 = this.oAuth2 ?? this.mainAccount?.oAuth2 ?? this.mainAccount?.mainAccount?.oAuth2;
       if (useOAuth2) {
         if (this.isDependentAccount) {
           await this.mainAccount.login(interactive);
@@ -212,7 +212,7 @@ export class CardDAVAddressbook extends Addressbook {
    * If you are in settings (not setup), this function lists the addressbooks are that not set up yet.
    */
   async listPossibleSubAccounts(): Promise<ArrayColl<CardDAVAddressbook>> {
-    assert(!this.isDependentAccount, "Call this on the main account");
+    assert(this.mayHaveSubAccounts, "Call this on the main account");
     let addressbooks = await this.listAddressbooks();
     let newAddressbooks = addressbooks.filterOnce(ab =>
       this.addressbookURL != ab.url &&
@@ -232,7 +232,7 @@ export class CardDAVAddressbook extends Addressbook {
   }
 
   get mayHaveSubAccounts() {
-    return !this.isDependentAccount;
+    return !(this.mainAccount instanceof CardDAVAddressbook);
   }
 
   fromConfigJSON(json: any) {

@@ -4,7 +4,9 @@
     {#if error}
       <ErrorMessageInline ex={error} />
     {/if}
-    {#if isLoginStep}
+    {#if isSaved}
+      <SelectChildServices config={account} onDone={onClose} />
+    {:else if isLoginStep}
       <LoginPage account={account} onContinue={onLoginSucceeded} />
       <Footer />
     {:else}
@@ -23,6 +25,7 @@
   import { mailMustangApp } from "../../Mail/MailMustangApp";
   import LoginPage from "./LoginPage.svelte";
   import CheckConfig from "./CheckConfig.svelte";
+  import SelectChildServices from "./SelectChildServices.svelte";
   import Footer from "../Shared/Footer.svelte";
   import BackgroundVideo from "../Shared/BackgroundVideo.svelte";
   import ErrorMessageInline from "../../Shared/ErrorMessageInline.svelte";
@@ -30,6 +33,7 @@
   export let account: MailAccount;
 
   let isLoginStep = true;
+  let isSaved = false;
   let error: Error | null = null;
   let abort = new AbortController();
 
@@ -38,7 +42,7 @@
   }
   async function onCheckSucceeded() {
     await saveAndInitConfig(account, account.emailAddress, account.password);
-    onClose();
+    isSaved = true;
   }
   function onCheckFailed(ex: Error) {
     isLoginStep = true;

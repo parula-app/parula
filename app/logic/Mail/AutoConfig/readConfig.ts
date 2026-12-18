@@ -81,13 +81,16 @@ export function readConfigFromXML(autoconfigXMLStr: string, forDomain: string | 
   let chat = readFirstServer(fullXML.$chatServer, displayName, fullXML, source, newChatAccountForProtocol) as any as ChatAccount;
   let meet = readFirstServer(fullXML.$videoConference, displayName, fullXML, source, newMeetAccountForProtocol) as any as MeetAccount;
   for (let config of configs) {
-    break; // TODO Fix calendarURL in CalDAV / CardDAV, and implement DB to save WebDAV accounts
+    let setup = config.setup ??= new SetupInfo();
+    setup.fileShare = config.protocol != "jmap" ? fileShare : null; // JMAP brings its own files
+    setup.chat = chat;
+    setup.meet = meet;
+  }
+  // The other mail protocols bring their own calendars and contacts
+  for (let config of imapConfigs) {
     let setup = config.setup ??= new SetupInfo();
     setup.calendar = calendar;
     setup.addressbook = addressbook;
-    setup.fileShare = fileShare;
-    setup.chat = chat;
-    setup.meet = meet;
   }
 
   return configs;
@@ -142,9 +145,11 @@ function readServer(xml: any, displayName: string, fullXML: any, source: ConfigS
     assert(account.tls, "No supported <socketType> in autoconfig");
   }
 
-  let authMethods = ensureArray(xml.$authentication).map(auth => sanitize.translate(auth, {
+  // `<authentication system="http">Basic</authentication>` arrives as `{ "@system": "http", value: "Basic" }`
+  let authMethods = ensureArray(xml.$authentication).map(auth => sanitize.translate(auth?.value ?? auth, {
     "password-cleartext": AuthMethod.Password,
     "basic": AuthMethod.Password,
+    "Basic": AuthMethod.Password,
     "OAuth2": AuthMethod.OAuth2,
     "password-encrypted": AuthMethod.CRAMMD5,
     "GSSAPI": AuthMethod.GSSAPI,

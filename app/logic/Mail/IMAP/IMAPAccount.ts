@@ -75,11 +75,15 @@ export class IMAPAccount extends MailAccount {
 
   async syncOnStartup() {
     await this.startupRunOnce.runOnce(async () => {
-      this.namespaces = await this.getNamespaces();
-      await super.syncOnStartup();
-      this.notifyObservers();
-      (this.inbox as IMAPFolder).startPolling();
-      await this.startIDLE(await this.connection(false, ConnectionPurpose.Main));
+      try {
+        this.namespaces = await this.getNamespaces();
+        await super.syncOnStartup();
+        this.notifyObservers();
+        (this.inbox as IMAPFolder).startPolling();
+        await this.startIDLE(await this.connection(false, ConnectionPurpose.Main));
+      } finally { // Even when the mail folders failed, so that calendar and addressbook still work
+        await this.startupDependentAccounts();
+      }
     });
   }
 

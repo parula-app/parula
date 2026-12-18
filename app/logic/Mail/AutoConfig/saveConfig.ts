@@ -9,7 +9,7 @@ import { FileSharingAccount } from "../../Files/FileSharingAccount";
 import { ChatAccount } from "../../Chat/ChatAccount";
 import { MeetAccount } from "../../Meet/MeetAccount";
 import { appGlobal } from "../../app";
-import { minorError } from "../../util/error";
+import { minorError, showError } from "../../util/error";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { NotReached, UserError, assert } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
@@ -23,7 +23,11 @@ export async function saveAndInitConfig(config: MailAccount, emailAddress: strin
     let services = [s.calendar, s.addressbook, s.fileShare, s.chat, s.meet];
     for (let service of services) {
       if (service) {
-        await saveChildService(service, config);
+        try {
+          await saveChildService(service, config);
+        } catch (ex) {
+          showError(ex); // The mail account works without it
+        }
       }
     }
   }
@@ -58,7 +62,13 @@ export async function saveChildService(config: Account, main: Account): Promise<
   config.name = main.name;
   config.color = main.color;
   config.icon = main.icon;
+  config.workspace = main.workspace;
+  config.oAuth2 = null; // All services share the OAuth2 login of `main`
   config.mainAccount = main;
+  if (config.mayHaveSubAccounts) {
+    return; // CalDAV, CardDAV: Saved once the user selected the calendars, in `SelectChildServices`
+  }
+  await config.verifyLogin();
   addAccountToGlobal(config);
   await config.save();
 }
