@@ -835,7 +835,14 @@ async function listDirectoryContents(dirPath: string, withStats = true, includeH
     file.name = entry.name;
     file.path = path.join(entry.parentPath, entry.name);
     // A symlink as its target, a broken one as a file
-    let type = entry.isSymbolicLink() ? await fsPromises.stat(file.path).catch(() => entry) : entry;
+    let type: fs.Dirent | fs.Stats = entry;
+    if (entry.isSymbolicLink()) {
+      try {
+        type = await fsPromises.stat(file.path);
+      } catch (ex) {
+        // fall back to using the broken symlink itself
+      }
+    }
     if (type.isDirectory()) {
       file.isDirectory = true;
     } else if (type.isFile() || type.isSymbolicLink()) {
