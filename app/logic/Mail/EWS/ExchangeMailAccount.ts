@@ -23,12 +23,12 @@ export class ExchangeMailAccount extends MailAccount {
   protected mayDeleteOutlookRulesCopy = false;
 
   get calendarsAvailable(): Collection<Calendar> {
-    let mailboxCalendars = this.calendarsOfMailbox(this.username);
+    let mailboxCalendars = this.calendarsOfMailbox(this);
     if (mailboxCalendars.hasItems) {
       return mailboxCalendars;
     }
     if (this.isDependentAccount) {
-      let delegateCalendars = this.calendarsOfMailbox(this.mainAccount.username);
+      let delegateCalendars = this.calendarsOfMailbox(this.mainAccount);
       if (delegateCalendars.hasItems) {
         return delegateCalendars;
       }
@@ -36,12 +36,12 @@ export class ExchangeMailAccount extends MailAccount {
     return appGlobal.calendars.filterObservable(cal => cal.canAcceptAnyInvitation);
   }
 
-  /** A mailbox shared with us and its calendars are siblings, not our dependent accounts. */
-  protected calendarsOfMailbox(username: string): ArrayColl<Calendar> {
+  /** A mailbox shared with us and its calendars are siblings, not our dependent accounts, see `Calendar.mailAccount`. */
+  protected calendarsOfMailbox(account: Account): ArrayColl<Calendar> {
     return (this.mainAccount ?? this).dependentAccounts().filterObservable(acc =>
       acc instanceof ExchangeCalendar &&
       acc.useForInvitations &&
-      acc.username == username) as ArrayColl<Calendar>;
+      acc.mailAccount == account) as ArrayColl<Calendar>;
   }
 
   async availableSharedAccounts(): Promise<ArrayColl<PersonUID>> {
@@ -138,15 +138,6 @@ export class ExchangeMailAccount extends MailAccount {
   /** The tags that the server knows, with their colors */
   get tags(): ExchangeTags {
     return this._tags ??= this.newTags();
-  }
-
-  /** The tags of the mailbox that `account` belongs to: our own, or that of a shared mailbox, if we have it as account.
-   * E.g. a calendar of a shared mailbox and that mailbox are both our dependent accounts, with the same `username`. */
-  tagsOfMailbox(account: Account): ExchangeTags {
-    let sharedMailbox = this.dependentAccounts().find(acc =>
-      acc instanceof ExchangeMailAccount &&
-      acc.username == account.username) as ExchangeMailAccount;
-    return (sharedMailbox ?? this).tags;
   }
 
   newTags(): ExchangeTags {
