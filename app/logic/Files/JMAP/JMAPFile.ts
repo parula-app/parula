@@ -1,4 +1,5 @@
 import { File } from "../File";
+import { splitIntoRanges, joinRanges, digestSHA256, type ChangedRange } from "../FileRanges";
 import type { JMAPDirectory } from "./JMAPDirectory";
 import type { JMAPFileAccount } from "./JMAPFileAccount";
 import type { TJMAPFileNode } from "./TJMAPFileNode";
@@ -7,6 +8,7 @@ import { appGlobal } from "../../app";
 import { getFilesDir } from "../../util/backend-wrapper";
 import { Lock } from "../../util/flow/Lock";
 import { LoopGuard } from "../../util/flow/LoopGuard";
+import { base64ToUint8Array } from "../../util/blob";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { assert } from "../../util/util";
 
@@ -178,8 +180,9 @@ export class JMAPFile extends File {
   protected async uploadLocalChanges(): Promise<boolean> {
     let stat = await appGlobal.remoteApp.statFile(this.filepathLocal); // before reading, so that a change while we read is noticed next time
     let lastMod = new Date(stat.lastMod);
-    let contents = await this.readFromDisk(this.filepathLocal);
-    let blobID = await this.account.uploadContents(contents, this.name, this.mimetype);
+    let bytes = await appGlobal.remoteApp.readFile(this.filepathLocal);
+    let blobID = await this.uploadChangedRanges(bytes) ??
+      await this.account.uploadContents(new Blob([bytes], { type: this.mimetype }), this.name, this.mimetype);
     let updated = await this.account.updateFileIfUnchanged(this.nodeID, this.localCopy?.blobID ?? this.blobID, {
       blobId: blobID,
       modified: lastMod.toISOString(),
@@ -189,7 +192,7 @@ export class JMAPFile extends File {
       return false;
     }
     this.blobID = blobID;
-    this.size = contents.size;
+    this.size = bytes.length;
     this.lastMod = new Date(lastMod);
     this.lastModOnServer = new Date(lastMod);
     this.localCopy = { blobID, lastMod, size: stat.size };
@@ -198,6 +201,9 @@ export class JMAPFile extends File {
   }
 
   protected async updateLocalCopy() {
+    if (await this.updateChangedRanges()) {
+      return;
+    }
     let contents = await this.downloadServerVersion();
     try {
       await this.writeLocalFile(contents);
@@ -206,6 +212,102 @@ export class JMAPFile extends File {
         throw ex;
       }
       // Another app has the file open and locked, e.g. on Windows. We'll try again later, and `contents` keeps the download.
+    }
+  }
+
+  /** Downloads only the ranges that changed on the server, and writes them into the file on disk and `contents`
+   * @returns false, if we need to download the whole file */
+  protected async updateChangedRanges(): Promise<boolean> {
+    if (this.contents && (this.contentsBlobID ?? this.localCopy.blobID) != this.localCopy.blobID) {
+      return false; // `contents` has another version, e.g. the server version, because another app locked the file
+    }
+    let changes = await this.downloadChangedRanges();
+    if (!changes) {
+      return false;
+    }
+    let stat: { size: number, lastMod: Date };
+    try {
+      stat = await this.applyChanges(changes, this.size);
+    } catch (ex) {
+      if (!this.isLocked(ex)) {
+        throw ex;
+      }
+      return false; // Another app locked the file, e.g. on Windows. So `contents` keeps the whole download for later.
+    }
+    this.contentsBlobID = this.contents ? this.blobID : null;
+    this.localCopy = { blobID: this.blobID, lastMod: new Date(stat.lastMod), size: stat.size };
+    await this.saveLocally();
+    return true;
+  }
+
+  /** Compares the SHA-256 of each range of the file on disk and of the server version, and downloads the ranges that differ.
+   * Not with the digests of the old version on the server: Stalwart doesn't give its blob anymore, once the node has a new one.
+   * `Blob/get` with `offset`, `length`, `digest:sha-256` and `data:asBase64`, as per RFC 9404 and draft-ietf-jmap-blobext. */
+  protected async downloadChangedRanges(): Promise<ChangedRange[] | null> {
+    let jmap = this.account.jmapAccount;
+    let ranges = splitIntoRanges(this.size);
+    if (ranges.length < 2 || !jmap.haveBlobDigests) {
+      return null;
+    }
+    try {
+      let newDigests = await jmap.getBlobRanges(this.blobID, ranges, "digest:sha-256");
+      let localDigests = await this.digestsOnDisk(ranges);
+      let changed = ranges.filter((range, i) => !localDigests[i] || newDigests[i] != localDigests[i]);
+      if (changed.length > ranges.length * 3 / 4) {
+        return null; // With base64, that's as much as the whole file
+      }
+      let data = await jmap.getBlobRanges(this.blobID, changed, "data:asBase64");
+      let changes: ChangedRange[] = [];
+      for (let [i, range] of changed.entries()) {
+        let bytes = base64ToUint8Array(data[i] ?? "");
+        if (bytes.length != range.length || await digestSHA256(bytes) != newDigests[ranges.indexOf(range)]) {
+          throw new Error(`${this.name}: The server sent other contents than its digest says`);
+        }
+        changes.push({ offset: range.offset, bytes });
+      }
+      return changes;
+    } catch (ex) {
+      console.error(ex); // We download the whole file instead
+      return null;
+    }
+  }
+
+  /** Compares the SHA-256 of each range of `bytes` and of the server version, uploads only the ranges that differ,
+   * and makes a new blob from them and the other ranges of the server version.
+   * `Blob/get` with `digest:sha-256`, and `Blob/upload` (RFC 9404) or `Blob/set` (draft-ietf-jmap-blobext) with `blobId`, `offset` and `length`. */
+  protected async uploadChangedRanges(bytes: Uint8Array<ArrayBuffer>): Promise<string | null> {
+    let jmap = this.account.jmapAccount;
+    let ranges = splitIntoRanges(bytes.length);
+    let oldBlobID = this.localCopy?.blobID;
+    let maxSize = sanitize.integer(jmap.blobCapability?.maxSizeBlobSet, null);
+    if (ranges.length < 2 || !oldBlobID || !jmap.haveBlobDigests || (maxSize != null && bytes.length > maxSize)) {
+      return null;
+    }
+    try {
+      let oldDigests = await jmap.getBlobRanges(oldBlobID, ranges, "digest:sha-256");
+      let changed: boolean[] = [];
+      for (let [i, range] of ranges.entries()) {
+        changed.push(await digestSHA256(bytes.subarray(range.offset, range.offset + range.length)) != oldDigests[i]);
+      }
+      let joined = joinRanges(ranges, changed);
+      if (!changed.includes(false) || joined.length > sanitize.integer(jmap.blobCapability.maxDataSources, 64)) {
+        return null;
+      }
+      let dataSources: Record<string, any>[] = [];
+      for (let range of joined) {
+        dataSources.push(range.changed
+          ? { blobId: await this.account.uploadContents(new Blob([bytes.subarray(range.offset, range.offset + range.length)]), this.name, "application/octet-stream") }
+          : { blobId: oldBlobID, offset: range.offset, length: range.length });
+      }
+      let blobID = await jmap.createBlob(dataSources, bytes.length);
+      let [digest] = await jmap.getBlobRanges(blobID, [{ offset: 0, length: bytes.length }], "digest:sha-256");
+      if (digest != await digestSHA256(bytes)) {
+        throw new Error(`${this.name}: The server put the file together wrongly`);
+      }
+      return blobID;
+    } catch (ex) {
+      console.error(ex); // We upload the whole file instead
+      return null;
     }
   }
 

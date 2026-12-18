@@ -80,6 +80,25 @@ If a name is already taken, we add a number on disk, as above, and the server pi
 We keep the user's changes: Upload it as new file `<name>-modified-<YY-MM-DD-HH-MM-SS>.<ext>`, into the same directory,
 or, if that was deleted too, into the closest parent directory that still exists. The file on disk moves there too (unless it's locked).
 
+### Only what changed
+
+If the server has RFC 9404 (`urn:ietf:params:jmap:blob`) or draft-ietf-jmap-blobext (`urn:ietf:params:jmap:blob2`), with `sha-256` in `supportedDigestAlgorithms`,
+the download and the upload above transfer only the parts of the file that changed:
+
+- We cut the file into ranges of 256 KB, or larger ones for files over 64 MB, so that there are at most 256 (`splitIntoRanges()`).
+- **Download:** `Blob/get` with `offset`, `length` and `digest:sha-256` gives the SHA-256 of each range of `blobID`, the server version.
+  We compare them with the SHA-256 of each range of the file on disk, not with those of `localCopy.blobID` on the server:
+  Stalwart no longer gives a blob of a file once the file has a new one.
+  We download the ranges that differ with `Blob/get` and `data:asBase64`, and also all after the end of the file on disk.
+  We check each against its digest, write it into the file on disk at its place, cut the file to the new size, and put the ranges into `contents`, if loaded.
+- **Upload:** We compare the SHA-256 of each range of the file on disk with that of `localCopy.blobID` on the server, upload the ranges that differ,
+  and make the new blob from them and the other ranges of the old blob (`{ blobId, offset, length }`) with `Blob/upload` (RFC 9404) or `Blob/set` (blobext).
+  We check its size and SHA-256, and then set it on the node, as above.
+- We transfer the whole file, if the file has only 1 range, if the server lacks the capability, if more than 3/4 of the ranges changed for a download
+  (with base64, that's as much as the whole file), or all for an upload, if the file is larger than `maxSizeBlobSet` or needs more than `maxDataSources` parts,
+  and if anything goes wrong, e.g. a digest doesn't match, or the server no longer has the old blob.
+- An insertion or deletion shifts everything after it, so all later ranges differ, and we transfer the rest of the file from the range where it happened.
+
 ### Rounds
 
 A sync of a file runs until nothing changed in the last step, at most 5 rounds.

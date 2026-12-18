@@ -1,4 +1,5 @@
 import { FileOrDirectory } from "./FileOrDirectory";
+import { digestSHA256, type ByteRange, type ChangedRange } from "./FileRanges";
 import { checkExecutableFile, executableMessage, ExecutableKind } from "./FileType/ExecutableFile";
 import type { WebAppListed } from "../WebApps/WebAppListed";
 import { openOSAppForFile } from "../util/os-integration";
@@ -94,6 +95,80 @@ export class File extends FileOrDirectory {
     } else {
       return false;
     }
+  }
+
+  /** The ranges of the server version that differ from the file on disk, with their new contents.
+   * Lets a sync download only what changed, and write it with `applyChanges()`.
+   * @returns null, if the protocol or the server can't tell, so that the caller downloads the whole file */
+  protected async downloadChangedRanges(): Promise<ChangedRange[] | null> {
+    return null;
+  }
+
+  /** Makes `bytes` the new contents on the server, but sends only the ranges that differ from the server version.
+   * @param bytes The file on disk
+   * @returns The server's ID for the new contents, e.g. the JMAP blob ID.
+   *   null, if the protocol or the server can't, so that the caller uploads the whole file */
+  protected async uploadChangedRanges(bytes: Uint8Array<ArrayBuffer>): Promise<string | null> {
+    return null;
+  }
+
+  /** The SHA-256 of each range of the file on disk, read range by range.
+   * null for a range that is not completely on disk. */
+  protected async digestsOnDisk(ranges: ByteRange[]): Promise<(string | null)[]> {
+    let file = await appGlobal.remoteApp.fs.open(this.filepathLocal, "r");
+    try {
+      let digests: (string | null)[] = [];
+      for (let range of ranges) {
+        let { bytesRead, buffer } = await file.read(new Uint8Array(range.length), 0, range.length, range.offset);
+        digests.push(bytesRead == range.length ? await digestSHA256(buffer) : null);
+      }
+      return digests;
+    } finally {
+      await file.close();
+    }
+  }
+
+  /** Writes the changes into the file on disk and into `contents`, without reading the rest of the file.
+   * `contents`, if loaded, must be the same as the file on disk.
+   * Then sets the modification time of the file on disk to that of the server.
+   * @param changes In order, not overlapping. Everything after the end of the file on disk must be in them.
+   * @param size Of the new contents. Cuts the file there.
+   * @returns the stat of the file on disk */
+  protected async applyChanges(changes: ChangedRange[], size: number) {
+    let oldSize = (await appGlobal.remoteApp.statFile(this.filepathLocal)).size;
+    let end = 0;
+    for (let change of changes) {
+      assert(change.offset >= end && change.offset <= Math.max(end, oldSize) && change.offset + change.bytes.length <= size,
+        `${this.name}: The changes don't fit the file`); // Never write outside the file, nor leave a hole
+      end = change.offset + change.bytes.length;
+    }
+    assert(size <= Math.max(end, oldSize), `${this.name}: The changes don't fit the file`);
+
+    let file = await appGlobal.remoteApp.fs.open(this.filepathLocal, "r+");
+    try {
+      for (let change of changes) {
+        await file.write(change.bytes, 0, change.bytes.length, change.offset);
+      }
+      await file.truncate(size);
+    } finally {
+      await file.close();
+    }
+    await appGlobal.remoteApp.fs.utimes(this.filepathLocal, new Date(), this.lastModOnServer);
+    let stat = await appGlobal.remoteApp.statFile(this.filepathLocal);
+    assert(stat.size == size, `${this.name}: The file on disk has the wrong size after the update`);
+
+    if (this.contents) {
+      let parts: BlobPart[] = [];
+      let unchangedStart = 0;
+      for (let change of changes) {
+        parts.push(this.contents.slice(unchangedStart, change.offset), change.bytes);
+        unchangedStart = change.offset + change.bytes.length;
+      }
+      parts.push(this.contents.slice(unchangedStart, size));
+      this.clearURL();
+      this.contents = new globalThis.File(parts, this.name, { type: this.mimetype });
+    }
+    return stat;
   }
 
   /**

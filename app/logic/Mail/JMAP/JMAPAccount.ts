@@ -17,6 +17,7 @@ import { TJMAPObjectTypes, type TJMAPAPIErrorResponse, type TJMAPAPIRequest, typ
 import type { TJMAPFolder, TJMAPIdentity } from "./TJMAPMail";
 import type { TJMAPCalendar } from "../../Calendar/JMAP/TJMAPCalendar";
 import type { TJMAPAddressbook } from "../../Contacts/JMAP/TJMAPAddressbook";
+import type { ByteRange } from "../../Files/FileRanges";
 import { checkChangeError, JMAPCommandError } from "./JMAPError";
 import { AuthMethod } from "../../Abstract/Account";
 import { ConnectError, LoginError } from "../../Abstract/Account";
@@ -222,6 +223,14 @@ export class JMAPAccount extends MailAccount {
   get haveSharing(): boolean {
     return this.hasCapability("urn:ietf:params:jmap:principals");
   }
+  /** RFC 9404, or else draft-ietf-jmap-blobext, like in `makeCalls()` */
+  get blobCapability(): Record<string, any> | null {
+    return this.accountCapabilities["urn:ietf:params:jmap:blob"] ?? this.accountCapabilities["urn:ietf:params:jmap:blob2"] ?? null;
+  }
+  /** `Blob/get` gives the SHA-256 of a range of a blob */
+  get haveBlobDigests(): boolean {
+    return sanitize.array(this.blobCapability?.supportedDigestAlgorithms, []).includes("sha-256");
+  }
   /** One below what the server allows, so that the mail the user clicks on still gets through.
    * @see <https://www.rfc-editor.org/rfc/rfc8620#section-2> `maxConcurrentRequests` */
   get maxParallelRequests(): number {
@@ -312,8 +321,10 @@ export class JMAPAccount extends MailAccount {
     const kOurCapabilities = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission",
       "urn:ietf:params:jmap:contacts", "urn:ietf:params:jmap:calendars", "urn:ietf:params:jmap:principals",
       "urn:ietf:params:jmap:vacationresponse", "urn:ietf:params:jmap:sieve", "urn:ietf:params:jmap:blob",
-      "urn:ietf:params:jmap:filenode", "urn:ietf:params:jmap:conditional"];
-    let using = kOurCapabilities.filter(capability => this.hasCapability(capability));
+      "urn:ietf:params:jmap:blob2", "urn:ietf:params:jmap:filenode", "urn:ietf:params:jmap:conditional"];
+    // draft-ietf-jmap-blobext: Never both blob capabilities in one request. RFC 9404 first, which has `Blob/upload`.
+    let using = kOurCapabilities.filter(capability => this.hasCapability(capability) &&
+      !(capability == "urn:ietf:params:jmap:blob2" && this.hasCapability("urn:ietf:params:jmap:blob")));
     let requestJSON: TJMAPAPIRequest = {
       using: using,
       methodCalls: [],
@@ -503,6 +514,61 @@ export class JMAPAccount extends MailAccount {
       result: "arrayBuffer",
     }));
     return new Blob([bytes], { type: mimeType });
+  }
+
+  /** `Blob/get` with `offset` and `length`, once for each range, as per RFC 9404 and draft-ietf-jmap-blobext.
+   * As many calls in one request as the server allows, and for data, not more than `maxSizeRequest` bytes.
+   * @param property e.g. `digest:sha-256` or `data:asBase64`
+   * @returns the value for each range. null, if the server doesn't have the blob. */
+  async getBlobRanges(blobID: string, ranges: ByteRange[], property: string): Promise<(string | null)[]> {
+    let core = this.getCapability("urn:ietf:params:jmap:core");
+    let maxCalls = sanitize.integerRange(core?.maxCallsInRequest, 1, 1000, 16);
+    let maxBytes = property.startsWith("data") ? sanitize.integerRange(core?.maxSizeRequest, 1, Number.MAX_SAFE_INTEGER, 10000000) : Infinity;
+    let values: (string | null)[] = [];
+    while (values.length < ranges.length) {
+      let batch: ByteRange[] = [];
+      let batchBytes = 0;
+      for (let range of ranges.slice(values.length)) {
+        if (batch.length == maxCalls || (batch.length && batchBytes + range.length > maxBytes)) {
+          break;
+        }
+        batch.push(range);
+        batchBytes += range.length;
+      }
+      let response = await this.makeCombinedCall(batch.map((range, i) => [
+        "Blob/get", {
+          accountId: this.accountID,
+          ids: [blobID],
+          offset: range.offset,
+          length: range.length,
+          properties: [property],
+        },
+        "range" + i,
+      ]));
+      for (let i = 0; i < batch.length; i++) {
+        let value = sanitize.array(response["range" + i]?.list, []).find(json => json?.id == blobID)?.[property];
+        values.push(typeof value == "string" ? value : null);
+      }
+    }
+    return values;
+  }
+
+  /** A new blob from ranges of other blobs, with `Blob/upload` of RFC 9404, or `Blob/set` of draft-ietf-jmap-blobext
+   * @param dataSources `DataSourceObject`s, e.g. `{ blobId, offset, length }`
+   * @param size of the new blob, to check what the server made
+   * @returns blob ID */
+  async createBlob(dataSources: Record<string, any>[], size: number): Promise<string> {
+    let method = this.hasCapability("urn:ietf:params:jmap:blob") ? "Blob/upload" : "Blob/set";
+    let response = await this.makeSingleCall(method, {
+      accountId: this.accountID,
+      create: {
+        blob: { data: dataSources },
+      },
+    }) as TJMAPChangeResponse<any>;
+    checkChangeError(response);
+    let created = response.created?.["blob"];
+    assert(sanitize.integer(created?.size, null) == size, `${method}: The server made a blob of another size`);
+    return sanitize.alphanumdash(created.id);
   }
 
   /** Updates the folders that changed on the server, e.g. their counts.

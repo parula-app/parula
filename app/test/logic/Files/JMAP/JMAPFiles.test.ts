@@ -3,9 +3,11 @@ import { JMAPFileAccount } from "../../../../logic/Files/JMAP/JMAPFileAccount";
 import type { JMAPFile } from "../../../../logic/Files/JMAP/JMAPFile";
 import type { JMAPDirectory } from "../../../../logic/Files/JMAP/JMAPDirectory";
 import { DummyFileStorage } from "../../../../logic/Files/Store/DummyFileStorage";
+import type { ChangedRange } from "../../../../logic/Files/FileRanges";
 import { FakeFileNodeServer } from "./fakeFileNodeServer";
 import { ArrayColl } from "svelte-collections";
 import { mkdtempSync } from "node:fs";
+import { createHash } from "node:crypto";
 import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -36,6 +38,12 @@ appGlobal.remoteApp = {
   },
   fs: {
     ...fsPromises,
+    open: async (filepath: string, flags: string, mode?: number) => {
+      if (lockedPaths.has(filepath) && flags != "r") {
+        throw lockedError();
+      }
+      return await fsPromises.open(filepath, flags, mode);
+    },
     rename: async (from: string, to: string) => {
       if (lockedPaths.has(from)) {
         throw lockedError();
@@ -81,7 +89,7 @@ async function readDisk(filepath: string): Promise<string> {
 }
 
 /** The user changed the file in another app */
-async function editOnDisk(file: JMAPFile, contents: string, lastMod = new Date(2026, 9, 21, 14, 3, 59)) {
+async function editOnDisk(file: JMAPFile, contents: string | Uint8Array, lastMod = new Date(2026, 9, 21, 14, 3, 59)) {
   await fsPromises.writeFile(file.filepathLocal, contents);
   await fsPromises.utimes(file.filepathLocal, lastMod, lastMod);
 }
@@ -262,6 +270,329 @@ test("save() uploads the change on disk", async () => {
   expect(server.contents(fileID)).toBe("changed on disk");
   expect(server.nodes.get(fileID).name).toBe("a.txt");
   expect(errors).toEqual([]);
+});
+
+const kKB = 1024;
+const kRange = 256 * kKB; // `splitIntoRanges()`
+
+/** Different in every range, so that a shift changes all ranges after it */
+function randomBytes(size: number): Uint8Array<ArrayBuffer> {
+  let bytes = new Uint8Array(size);
+  for (let offset = 0; offset < size; offset += 65536) {
+    crypto.getRandomValues(bytes.subarray(offset, offset + 65536));
+  }
+  return bytes;
+}
+
+/** `bytes`, with `insert` instead of the `remove` bytes at `offset` */
+function splice(bytes: Uint8Array, offset: number, remove: number, insert: Uint8Array = new Uint8Array()): Uint8Array<ArrayBuffer> {
+  let result = new Uint8Array(bytes.length - remove + insert.length);
+  result.set(bytes.subarray(0, offset));
+  result.set(insert, offset);
+  result.set(bytes.subarray(offset + remove), offset + insert.length);
+  return result;
+}
+
+/** A server with `/Docs/big.bin`, 2 MB = 8 ranges, which we have on disk */
+async function setupWithBigFile(serverOptions: Partial<FakeFileNodeServer> = {}) {
+  let { server, jmapAccount, files, errors } = await setup({ blob: "rfc9404", ...serverOptions });
+  let docsID = server.addDirectory("Docs");
+  let original = randomBytes(8 * kRange);
+  let fileID = server.addFile("big.bin", original, docsID);
+  await files.sync();
+  let docs = files.rootDir.subDirs.find(dir => dir.nodeID == docsID);
+  await docs.listContents();
+  let file = docs.files.find(file => file.nodeID == fileID);
+  await file.download();
+  server.downloadedBytes = 0;
+  server.calls.length = 0;
+  return { server, jmapAccount, files, errors, file, fileID, original };
+}
+
+/** `bytes`, with the byte at `offset` changed */
+function flip(bytes: Uint8Array, offset: number): Uint8Array<ArrayBuffer> {
+  let result = new Uint8Array(bytes);
+  result[offset] ^= 0xff;
+  return result;
+}
+
+async function expectOnDisk(file: JMAPFile, bytes: Uint8Array) {
+  let onDisk = new Uint8Array(await fsPromises.readFile(file.filepathLocal));
+  expect(onDisk.length).toBe(bytes.length);
+  expect(Buffer.compare(onDisk, bytes)).toBe(0);
+}
+
+function expectSame(actual: Uint8Array, expected: Uint8Array) {
+  expect(actual.length).toBe(expected.length);
+  expect(Buffer.compare(actual, expected)).toBe(0);
+}
+
+/** Another client changes the file on the server, and we sync */
+async function changeOnServer(server: FakeFileNodeServer, files: JMAPFileAccount, file: JMAPFile, bytes: Uint8Array) {
+  server.changeFile(file.nodeID, bytes, "2026-10-20T08:00:00.000Z");
+  await files.fetchChanges();
+}
+
+test("A small change on the server: Only its range is downloaded, and written into the file on disk and into `contents`", async () => {
+  let { server, files, file, original, errors } = await setupWithBigFile();
+  let changed = splice(original, 3 * kRange + 100, 5, new TextEncoder().encode("hello"));
+  await changeOnServer(server, files, file, changed);
+
+  expect(server.downloadedBytes).toBe(kRange);
+  await expectOnDisk(file, changed);
+  expectSame(new Uint8Array(await file.contents.arrayBuffer()), changed);
+  expect((await fsPromises.stat(file.filepathLocal)).mtime.toISOString()).toBe("2026-10-20T08:00:00.000Z");
+  expect(await file.isLocalFileChanged()).toBe(false);
+  expect(file.localCopy.blobID).toBe(file.blobID);
+  expect(callsOf(server, "Blob/get").every(args => args.length <= kRange)).toBe(true);
+  expect(server.calls.length).toBeLessThan(30);
+
+  server.downloadedBytes = 0;
+  let changedAgain = flip(changed, 7 * kRange);
+  await changeOnServer(server, files, file, changedAgain);
+  expect(server.downloadedBytes).toBe(kRange);
+  await expectOnDisk(file, changedAgain);
+  expectSame(new Uint8Array(await file.contents.arrayBuffer()), changedAgain);
+  expect(errors).toEqual([]);
+});
+
+test("A small change on disk: Only its range is uploaded, and the server makes the new blob from it and the old blob", async () => {
+  let { server, files, file, fileID, original, errors } = await setupWithBigFile();
+  let oldBlobID = server.nodes.get(fileID).blobId;
+  let changed = splice(original, 5 * kRange + 7, 3, new TextEncoder().encode("abc"));
+  await editOnDisk(file, changed);
+  server.uploadedBytes = 0;
+
+  await files.syncLocalCopies();
+  expect(server.uploadedBytes).toBe(kRange);
+  expectSame(server.blobs.get(server.nodes.get(fileID).blobId), changed);
+  let [upload] = callsOf(server, "Blob/upload");
+  expect(upload.create.blob.data).toEqual([
+    { blobId: oldBlobID, offset: 0, length: 5 * kRange },
+    { blobId: expect.any(String) },
+    { blobId: oldBlobID, offset: 6 * kRange, length: 2 * kRange },
+  ]);
+  expect(setCalls(server)[0].ifUnchangedBy).toEqual({ [fileID]: { blobId: oldBlobID } });
+  expect(file.blobID).toBe(server.nodes.get(fileID).blobId);
+  expect(await file.isLocalFileChanged()).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("Appended: Only the new end is transferred", async () => {
+  let { server, files, file, original, errors } = await setupWithBigFile();
+  let appended = randomBytes(300 * kKB);
+  let longer = splice(original, original.length, 0, appended);
+  file.contents = null; // not loaded: `contents` stays empty
+  await changeOnServer(server, files, file, longer);
+  expect(server.downloadedBytes).toBe(appended.length);
+  await expectOnDisk(file, longer);
+  expect(file.contents).toBeFalsy();
+
+  let evenLonger = splice(longer, longer.length, 0, appended);
+  await editOnDisk(file, evenLonger);
+  server.uploadedBytes = 0;
+  await files.syncLocalCopies();
+  expect(server.uploadedBytes).toBeLessThanOrEqual(appended.length + 300 * kKB % kRange);
+  expectSame(server.blobs.get(server.nodes.get(file.nodeID).blobId), evenLonger);
+  expect(errors).toEqual([]);
+});
+
+test("Cut at the end: Nothing is transferred", async () => {
+  let { server, files, file, original, errors } = await setupWithBigFile();
+  let shorter = original.slice(0, 5 * kRange + 1000);
+  await changeOnServer(server, files, file, shorter);
+  expect(server.downloadedBytes).toBe(0);
+  await expectOnDisk(file, shorter);
+  expectSame(new Uint8Array(await file.contents.arrayBuffer()), shorter);
+
+  let evenShorter = shorter.slice(0, 3 * kRange);
+  await editOnDisk(file, evenShorter);
+  server.uploadedBytes = 0;
+  await files.syncLocalCopies();
+  expect(server.uploadedBytes).toBe(0);
+  expectSame(server.blobs.get(server.nodes.get(file.nodeID).blobId), evenShorter);
+  expect(errors).toEqual([]);
+});
+
+test("An insertion shifts everything after it: All ranges from there on are transferred, and the whole file if it's near the start", async () => {
+  let { server, files, file, original, errors } = await setupWithBigFile();
+  let inserted = splice(original, 4 * kRange + 5, 0, new TextEncoder().encode("0123456789"));
+  await changeOnServer(server, files, file, inserted);
+  expect(server.downloadedBytes).toBe(inserted.length - 4 * kRange);
+  await expectOnDisk(file, inserted);
+
+  server.downloadedBytes = 0;
+  let atStart = splice(inserted, kRange + 5, 0, new TextEncoder().encode("0123456789"));
+  await changeOnServer(server, files, file, atStart);
+  expect(server.downloadedBytes).toBe(atStart.length); // 8 of 9 ranges changed, and with base64, that's more than the whole file
+  await expectOnDisk(file, atStart);
+
+  let insertedOnDisk = splice(atStart, 10, 0, new TextEncoder().encode("x"));
+  await editOnDisk(file, insertedOnDisk);
+  server.uploadedBytes = 0;
+  await files.syncLocalCopies();
+  expect(server.uploadedBytes).toBe(insertedOnDisk.length); // the whole file
+  expect(callsOf(server, "Blob/upload")).toEqual([]);
+  expectSame(server.blobs.get(server.nodes.get(file.nodeID).blobId), insertedOnDisk);
+  expect(errors).toEqual([]);
+});
+
+test("Without the blob capability, or without SHA-256, the whole file is transferred", async () => {
+  for (let serverOptions of [{ blob: null }, { blobCapability: { maxDataSources: 64, supportedDigestAlgorithms: ["sha"] } }] as Partial<FakeFileNodeServer>[]) {
+    let { server, files, file, original, errors } = await setupWithBigFile(serverOptions);
+    let changed = flip(original, 100);
+    await changeOnServer(server, files, file, changed);
+    expect(server.downloadedBytes).toBe(changed.length);
+    await expectOnDisk(file, changed);
+
+    let changedOnDisk = flip(changed, 100);
+    await editOnDisk(file, changedOnDisk);
+    server.uploadedBytes = 0;
+    await files.syncLocalCopies();
+    expect(server.uploadedBytes).toBe(changedOnDisk.length);
+    expectSame(server.blobs.get(server.nodes.get(file.nodeID).blobId), changedOnDisk);
+    expect(callsOf(server, "Blob/get")).toEqual([]);
+    expect(errors).toEqual([]);
+  }
+});
+
+test("A file over `maxSizeBlobSet`, or that would need more than `maxDataSources` parts, is uploaded whole", async () => {
+  for (let blobCapability of [{ maxSizeBlobSet: 4 * kRange, maxDataSources: 64 }, { maxSizeBlobSet: null, maxDataSources: 4 }]) {
+    let { server, files, file, original, errors } = await setupWithBigFile({ blobCapability: { ...blobCapability, supportedDigestAlgorithms: ["sha-256"] } });
+    let changed = flip(flip(flip(original, 0), 3 * kRange), 6 * kRange);
+    await editOnDisk(file, changed);
+    server.uploadedBytes = 0;
+    await files.syncLocalCopies();
+    expect(server.uploadedBytes).toBe(changed.length);
+    expect(callsOf(server, "Blob/upload")).toEqual([]);
+    expectSame(server.blobs.get(server.nodes.get(file.nodeID).blobId), changed);
+    expect(errors).toEqual([]);
+  }
+});
+
+test("draft-ietf-jmap-blobext: `Blob/set` with `urn:ietf:params:jmap:blob2`. With both capabilities: RFC 9404, and never both in one request.", async () => {
+  for (let blob of ["blobext", "both"] as const) {
+    let { server, files, file, original, errors } = await setupWithBigFile({ blob });
+    let changed = flip(original, kRange);
+    await changeOnServer(server, files, file, changed);
+    expect(server.downloadedBytes).toBe(kRange);
+    await expectOnDisk(file, changed);
+
+    let changedOnDisk = flip(changed, 6 * kRange);
+    await editOnDisk(file, changedOnDisk);
+    server.uploadedBytes = 0;
+    await files.syncLocalCopies();
+    expect(server.uploadedBytes).toBe(kRange);
+    expect(callsOf(server, blob == "both" ? "Blob/upload" : "Blob/set").length).toBe(1);
+    expectSame(server.blobs.get(server.nodes.get(file.nodeID).blobId), changedOnDisk);
+    expect(errors).toEqual([]);
+  }
+});
+
+test("While another app has the file locked, the change on the server waits, and is downloaded whole", async () => {
+  let { server, files, file, original, errors } = await setupWithBigFile();
+  let changed = flip(original, kRange);
+  lockedPaths.add(file.filepathLocal);
+  try {
+    await changeOnServer(server, files, file, changed);
+    await expectOnDisk(file, original);
+    expectSame(new Uint8Array(await file.contents.arrayBuffer()), changed); // like a whole download
+  } finally {
+    lockedPaths.delete(file.filepathLocal);
+  }
+  await files.syncLocalCopies();
+  await expectOnDisk(file, changed);
+  expect(await file.isLocalFileChanged()).toBe(false);
+
+  // `contents` has the server version, and the server changes again before we write it to disk
+  let changedAgain = flip(changed, 5 * kRange);
+  lockedPaths.add(file.filepathLocal);
+  try {
+    await changeOnServer(server, files, file, changedAgain);
+  } finally {
+    lockedPaths.delete(file.filepathLocal);
+  }
+  let third = flip(changed, 6 * kRange);
+  await changeOnServer(server, files, file, third);
+  await expectOnDisk(file, third);
+  expectSame(new Uint8Array(await file.contents.arrayBuffer()), third);
+  expect(errors).toEqual([]);
+});
+
+test("A hostile server: Wrong digests and data don't get into the file on disk. We download the whole file instead.", async () => {
+  let base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+  let sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("base64");
+  let hostile: Record<string, (json: Record<string, any>, args: Record<string, any>, blob: Uint8Array, original: Uint8Array) => void> = {
+    "wrong data": (json, args) => json["data:asBase64"] &&= base64(randomBytes(args.length)),
+    "more data than asked": (json, args) => json["data:asBase64"] &&= base64(randomBytes(args.length + 10)),
+    "less data than asked": (json, args) => json["data:asBase64"] &&= base64(randomBytes(args.length - 10)),
+    "no base64": json => json["data:asBase64"] &&= "%%% not base64 %%%",
+    "no digests": json => delete json["digest:sha-256"],
+    "no digest after the old end": (json, args, blob, original) => args.offset >= original.length && delete json["digest:sha-256"],
+    "digests that aren't strings": json => json["digest:sha-256"] &&= 5,
+    "the same digest for everything": json => json["digest:sha-256"] &&= "same",
+    "ignores the offset": (json, args) => args.offset && json["data:asBase64"] && (json["data:asBase64"] = base64(randomBytes(args.length))),
+    "ignores the length": (json, args, blob) => {
+      json["digest:sha-256"] &&= sha256(blob.subarray(args.offset));
+      json["data:asBase64"] &&= base64(blob.subarray(args.offset));
+    },
+    "another blob": (json, args, blob, original) => {
+      json.id = "B1";
+      json["digest:sha-256"] &&= sha256(original.subarray(args.offset, args.offset + args.length));
+    },
+  };
+  for (let [name, changeBlob] of Object.entries(hostile)) {
+    for (let appended of [0, 1000]) {
+      let { server, files, file, original, errors } = await setupWithBigFile();
+      server.changeResponse = (method, args, response) => method == "Blob/get" && response.list.forEach(json =>
+        changeBlob(json, args, server.blobs.get(json.id), original));
+      let changed = splice(flip(original, 2 * kRange), original.length, 0, randomBytes(appended));
+      await changeOnServer(server, files, file, changed);
+      await expectOnDisk(file, changed);
+      expect(file.filepathLocal.startsWith(accountDir(files) + "/")).toBe(true);
+      expect(errors).toEqual([]);
+    }
+  }
+});
+
+test("A hostile server: A node size that doesn't fit the blob, and a wrong new blob for an upload. We transfer the whole file instead.", async () => {
+  let { server, files, file, fileID, original, errors } = await setupWithBigFile();
+  let changed = flip(original, 2 * kRange);
+  server.changeFile(fileID, changed, "2026-10-20T08:00:00.000Z");
+  server.nodes.get(fileID).size = changed.length + 3 * kRange;
+  await files.fetchChanges();
+  await expectOnDisk(file, changed);
+
+  for (let [i, changeBlob] of [
+    (json: Record<string, any>) => json.size += 1,
+    (json: Record<string, any>) => server.blobs.get(json.id).set([1, 2, 3], 100),
+  ].entries()) {
+    server.changeResponse = (method, args, response) => method == "Blob/upload" && Object.values(response.created ?? {}).forEach(changeBlob);
+    let changedOnDisk = flip(changed, 5 * kRange);
+    await editOnDisk(file, changedOnDisk, new Date(2026, 9, 21 + i));
+    server.uploadedBytes = 0;
+    await files.syncLocalCopies();
+    expect(server.uploadedBytes).toBe(kRange + changedOnDisk.length);
+    expectSame(server.blobs.get(server.nodes.get(fileID).blobId), changedOnDisk);
+    changed = changedOnDisk;
+  }
+  expect(errors).toEqual([]);
+});
+
+test("applyChanges() never writes outside the file, nor leaves a hole after its end", async () => {
+  let { file, original } = await setupWithBigFile();
+  let size = original.length;
+  for (let [changes, newSize] of [
+    [[{ offset: size + 1, bytes: new Uint8Array(10) }], size + 11], // hole
+    [[{ offset: 0, bytes: new Uint8Array(10) }], size + 10], // hole at the end
+    [[{ offset: size - 5, bytes: new Uint8Array(10) }], size], // after the new end
+    [[{ offset: -5, bytes: new Uint8Array(10) }], size], // before the start
+    [[{ offset: 100, bytes: new Uint8Array(10) }, { offset: 105, bytes: new Uint8Array(10) }], size], // overlapping
+    [[{ offset: 200, bytes: new Uint8Array(10) }, { offset: 100, bytes: new Uint8Array(10) }], size], // not in order
+  ] as [ChangedRange[], number][]) {
+    await expect((file as any).applyChanges(changes, newSize)).rejects.toThrow("don't fit");
+    await expectOnDisk(file, original);
+  }
 });
 
 test("Without draft-ietf-jmap-conditional, `ifInState` guards the upload, and we try again when other files changed", async () => {
