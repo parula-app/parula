@@ -286,7 +286,8 @@ export class ActiveSyncAccount extends ExchangeMailAccount {
     } else {
       options.headers.Authorization = `Basic ${btoa(unescape(encodeURIComponent(`${this.username}:${this.password}`)))}`;
     }
-    if (await this.policyKey) {
+    // Not for Provision, which gets the policy key: `this.policyKey` is then the promise of that very call.
+    if (aCommand != "Provision" && await this.policyKey) {
       options.headers["X-MS-PolicyKey"] = await this.policyKey;
     }
     await this.throttle.throttle();
