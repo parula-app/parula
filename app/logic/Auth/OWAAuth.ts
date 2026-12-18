@@ -1,6 +1,6 @@
 import { WebBasedAuth } from "./WebBasedAuth";
+import { newOAuth2UI } from "./UI/OAuth2UIMethod";
 import { OAuth2LoginNeeded } from "./OAuth2Error";
-import { OAuth2Tab } from "./UI/OAuth2Tab";
 import type { OWAAccount } from "../Mail/OWA/OWAAccount";
 import { appGlobal } from "../app";
 import { assert, NotReached, type URLString } from "../util/util";
@@ -8,7 +8,6 @@ import { assert, NotReached, type URLString } from "../util/util";
 /** Log into OWA web interface via browser. Mimics the `OAuth2` API. */
 export class OWAAuth extends WebBasedAuth {
   declare account: OWAAccount;
-  ui: OAuth2Tab | null = null;
   isLoggedIn = false;
 
   constructor(account: OWAAccount) {
@@ -38,7 +37,7 @@ export class OWAAuth extends WebBasedAuth {
 
   // Called from above to match behaviour of OAuth2 class
   async loginWithUI(): Promise<string> {
-    this.ui = new OAuth2Tab(this);
+    this.ui = newOAuth2UI(this.uiMethod, this);
     await this.ui.login();
     this.ui = null;
     return "";
@@ -86,6 +85,9 @@ export class OWAAuth extends WebBasedAuth {
   }
 
   // Called from `MailAccount.toConfigJSON()`
-  toConfigJSON() {
+  toConfigJSON(): any {
+    return {
+      uiMethod: this.uiMethod,
+    };
   }
 }

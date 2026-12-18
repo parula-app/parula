@@ -10,7 +10,9 @@
           {/if}
           <option value={OAuth2UIMethod.Tab}>{$t`Inside app UI`}</option>
           <option value={OAuth2UIMethod.Window}>{$t`Separate window`}</option>
-          <option value={OAuth2UIMethod.SystemBrowser}>{$t`Browser`}</option>
+          {#if oAuth2 instanceof OAuth2}
+            <option value={OAuth2UIMethod.SystemBrowser}>{$t`Browser`}</option>
+          {/if}
           {#if oAuth2.uiMethod == OAuth2UIMethod.Embed}
             <option value={OAuth2UIMethod.Localhost}>{$t`Copy URL`}</option>
           {/if}
@@ -44,6 +46,7 @@
 </HeaderGroupBox>
 
 <script lang="ts">
+  import { OAuth2 } from "../../../../logic/Auth/OAuth2";
   import { OAuth2UIMethod } from "../../../../logic/Auth/UI/OAuth2UIMethod";
   import type { MailAccount } from "../../../../logic/Mail/MailAccount";
   import HeaderGroupBox from "../../../Shared/HeaderGroupBox.svelte";
