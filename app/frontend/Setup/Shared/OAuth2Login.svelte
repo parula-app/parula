@@ -1,6 +1,6 @@
 <vbox flex>
   <hbox class="header">
-    <hbox class="emailAddress value font-small">{$account.emailAddress}</hbox>
+    <hbox class="emailAddress value font-small">{$account instanceof MailAccount ? $account.emailAddress : $account.username}</hbox>
     <hbox flex />
     {#if account.oAuth2 instanceof OAuth2}
       <hbox class="buttons">
@@ -41,7 +41,8 @@
 </vbox>
 
 <script lang="ts">
-  import type { MailAccount } from "../../../logic/Mail/MailAccount";
+  import type { Account } from "../../../logic/Abstract/Account";
+  import { MailAccount } from "../../../logic/Mail/MailAccount";
   import { OAuth2 } from "../../../logic/Auth/OAuth2";
   import { OAuth2UIMethod } from "../../../logic/Auth/UI/OAuth2UIMethod";
   import type { OAuth2UI } from "../../../logic/Auth/UI/OAuth2UI";
@@ -56,7 +57,7 @@
   import { t } from "../../../l10n/l10n";
   import { onMount } from "svelte";
 
-  export let account: MailAccount;
+  export let account: Account;
   export let startWith: OAuth2UIMethod | null = OAuth2UIMethod.Embed;
   export let onContinue = () => undefined;
   export let onError = (ex: Error) => undefined;
