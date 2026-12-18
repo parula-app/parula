@@ -93,16 +93,22 @@ export class SMIMEReadProcessor extends EMailProcessor {
    * encrypted to, and decrypts the symmetric content key with it.
    * @throws if the message was not encrypted to any of our keys */
   protected async decryptSymmetricKey(recipientInfos: any[]): Promise<Uint8Array> {
+    let unsupportedAlgorithm: string | number[] | undefined;
     for (let identity of findAllIdentities()) {
       for (let privateKey of getMyPrivateKeys(identity)) {
         if (privateKey instanceof SMIMEPrivateKey) {
           for (let recipientInfo of recipientInfos) {
             switch (recipientInfo.type) {
             case "ktri":
-              if (recipientInfo.value.keyEncryptionAlgorithm.algorithm == "rsaEncryption" &&
-                  privateKey.isRecipient(recipientInfo.value.rid)) {
-                let rawKey = await privateKey.decryptKey();
-                return unpadPKCS(decrypt(recipientInfo.value.encryptedKey, rawKey), BlockType.Encrypted);
+              if (privateKey.isRecipient(recipientInfo.value.rid)) {
+                let { keyEncryptionAlgorithm, encryptedKey } = recipientInfo.value;
+                if (keyEncryptionAlgorithm.algorithm == "rsaEncryption") {
+                  let rawKey = await privateKey.decryptKey();
+                  return unpadPKCS(decrypt(encryptedKey, rawKey), BlockType.Encrypted);
+                } else if (keyEncryptionAlgorithm.algorithm == "rsaESOAEP") {
+                  return await privateKey.decryptOAEP(encryptedKey, keyEncryptionAlgorithm.parameters);
+                }
+                unsupportedAlgorithm = keyEncryptionAlgorithm.algorithm;
               }
               break;
             case "ori":
@@ -117,6 +123,9 @@ export class SMIMEReadProcessor extends EMailProcessor {
           }
         }
       }
+    }
+    if (unsupportedAlgorithm) {
+      throw new CannotReadMail(null, gt`The key of this message is encrypted with ${algorithmName(unsupportedAlgorithm)}, which is not supported`);
     }
     throw new CannotReadMail(null, gt`This message is encrypted, and the key is not available`);
   }
