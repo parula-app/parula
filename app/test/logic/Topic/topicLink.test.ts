@@ -437,7 +437,7 @@ test("The content of links: vCard, iCalendar, text, MIME source, the file, and n
   expect(await mail.files[0].contents.text()).toContain("Hello");
 
   let missing = newContentFolder();
-  let link = topicLinksFromJSONLD(topic, [{ "@type": TopicLinkType.Event, identifier: "not-there", name: "Gone" }])[0];
+  let link = topicLinksFromJSONLD(topic, [{ "@type": TopicLinkType.CalEvent, identifier: "not-there", name: "Gone" }])[0];
   await link.saveContent(missing.dir, "e");
   expect(missing.files).toEqual([]);
 });
@@ -579,7 +579,7 @@ test("Import: Too large content is not read", async () => {
 test("Import: Broken content is not shared, without error", async () => {
   let email = linkOfType(TopicLinkType.EMail, "mid:abc.123@example.com");
   let person = linkOfType(TopicLinkType.Person, "mailto:fred@example.com");
-  let event = linkOfType(TopicLinkType.Event, "uid-4711");
+  let event = linkOfType(TopicLinkType.CalEvent, "uid-4711");
   let chat = linkOfType(TopicLinkType.ChatMessage, "chat:matrix/room/message");
   let broken: [TopicLink, string][] = [
     [email, ""],
@@ -611,7 +611,7 @@ test("Import: HTML of a shared email or event is sanitized", async () => {
     "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:uid-4711", "DTSTART:20261104T090000Z", "DTEND:20261104T100000Z", "SUMMARY:Kick-off",
     "STYLED-DESCRIPTION;VALUE=TEXT;FMTTYPE=text/html:" + evil, "END:VEVENT", "END:VCALENDAR", "",
   ].join("\r\n");
-  let event = await linkOfType(TopicLinkType.Event, "uid-4711").readContent(receivedFile(ics)) as CalEvent;
+  let event = await linkOfType(TopicLinkType.CalEvent, "uid-4711").readContent(receivedFile(ics)) as CalEvent;
   expect(event.descriptionHTML).toContain("Hello");
   expect(event.descriptionHTML).not.toContain("<script");
   expect(event.descriptionHTML).not.toContain("onerror");
@@ -645,7 +645,7 @@ test("Import: No local paths from the shared content", async () => {
     "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:uid-4711", "DTSTART:20261104T090000Z", "SUMMARY:Kick-off",
     "ATTACH;VALUE=BINARY;ENCODING=BASE64;FMTTYPE=text/plain;FILENAME=../../../.bashrc:ZXZpbA==", "END:VEVENT", "END:VCALENDAR", "",
   ].join("\r\n");
-  let event = await linkOfType(TopicLinkType.Event, "uid-4711").readContent(receivedFile(ics)) as CalEvent;
+  let event = await linkOfType(TopicLinkType.CalEvent, "uid-4711").readContent(receivedFile(ics)) as CalEvent;
   expect(event.attachments.first.filename).not.toContain("/");
 });
 

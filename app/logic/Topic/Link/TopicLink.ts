@@ -147,7 +147,7 @@ export function textFromJSONLD(value: any, fallback: string | null): string | nu
 export enum TopicLinkType {
   EMail = "EmailMessage",
   Person = "Person",
-  Event = "Event",
+  CalEvent = "Event",
   ChatMessage = "Message",
   File = "DigitalDocument",
   /** schema.org has no folder type. A folder is a collection of files. */

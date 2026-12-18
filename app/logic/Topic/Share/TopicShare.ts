@@ -31,7 +31,7 @@ export function topicPartOfLink(link: TopicLink): TopicPart {
   const kParts: Record<TopicLinkType, TopicPart> = {
     [TopicLinkType.EMail]: TopicPart.EMails,
     [TopicLinkType.Person]: TopicPart.Contacts,
-    [TopicLinkType.Event]: TopicPart.Events,
+    [TopicLinkType.CalEvent]: TopicPart.Events,
     [TopicLinkType.ChatMessage]: TopicPart.Chats,
     [TopicLinkType.File]: TopicPart.Files,
     [TopicLinkType.Folder]: TopicPart.Files,

@@ -25,7 +25,7 @@
   /** In the order of the page */
   export const kSections = [
     { type: TopicLinkType.Person, app: contactsMustangApp, section: TopicPersons },
-    { type: TopicLinkType.Event, app: calendarMustangApp, section: TopicEvents },
+    { type: TopicLinkType.CalEvent, app: calendarMustangApp, section: TopicEvents },
     { type: TopicLinkType.File, app: filesMustangApp, section: TopicFiles },
     { type: TopicLinkType.EMail, app: mailMustangApp, section: TopicEMails },
     { type: TopicLinkType.ChatMessage, app: chatMustangApp, section: TopicChatMessages },

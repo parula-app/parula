@@ -203,7 +203,7 @@ export class TopicImport extends Observable {
     const kExtensions: Record<string, string> = {
       [TopicLinkType.EMail]: "eml",
       [TopicLinkType.Person]: "vcf",
-      [TopicLinkType.Event]: "ics",
+      [TopicLinkType.CalEvent]: "ics",
       [TopicLinkType.ChatMessage]: "txt",
     };
     let content = await this.storage?.linkContent(link);
