@@ -1,4 +1,4 @@
-import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMECapabilities, Time, type Certificate, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
+import { DigestAlgorithm, Attributes, SubjectPublicKeyInfo, OctetString, Oid, KeyUsageBit, RSAPrivateKey, RSAPublicKey, SMIMECapabilities, UTCOrGeneralTime, type Certificate, type PrivateKeyInfo, type TBSCertificate } from "./SMIMEASN1";
 import { SMIMEPublicKey, kContentCiphers } from "./SMIMEPublicKey";
 import { KEMAlgorithm, kemPublicKey } from "./SMIMEKEM";
 import { DSAAlgorithm, dsaPublicKey } from "./SMIMEDSA";
@@ -131,7 +131,7 @@ function readContentCiphers(signer: SMIMEPublicKey, signedAttrs: any[]) {
   if (capabilities.length != 1 || capabilities[0].attrValue.length != 1 || signingTime.length != 1 || signingTime[0].attrValue.length != 1) {
     return;
   }
-  let signed = sanitize.date(Time.decode(signingTime[0].attrValue[0]).value);
+  let signed = sanitize.date(UTCOrGeneralTime.decode(signingTime[0].attrValue[0]).value);
   if (signed.getTime() > Date.now() + k1DayMS) { // allows for clock skew
     return;
   }

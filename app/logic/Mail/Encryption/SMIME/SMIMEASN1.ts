@@ -247,11 +247,11 @@ export const UTCTime = define<number>("UTCTime", function() {
 });
 
 /** UTCTime through 2049, GeneralizedTime after, e.g. the signing time, RFC 5652 section 11.3 */
-export interface Time {
+export interface UTCOrGeneralTime {
   type: "utctime" | "gentime";
   value: number;
 }
-export const Time = define<Time>("Time", function() {
+export const UTCOrGeneralTime = define<UTCOrGeneralTime>("UTCOrGeneralTime", function() {
   this.choice({ utctime: this.utctime(), gentime: this.gentime() });
 });
 
@@ -459,7 +459,7 @@ export interface TBSCertificate {
   serialNumber: bigint,
   signature: AlgorithmIdentifier,
   issuer: AttributeValue[],
-  validity: Record<"notBefore" | "notAfter", Time>,
+  validity: Record<"notBefore" | "notAfter", UTCOrGeneralTime>,
   subject: AttributeValue[],
   publicKey: SubjectPublicKeyInfo,
   issuerUniqueId?: BitString,
@@ -473,8 +473,8 @@ export const TBSCertificate = define<TBSCertificate>("TBSCertificate", function(
     this.key("signature").use(AlgorithmIdentifier),
     this.key("issuer").seqof(AttributeValue),
     this.key("validity").seq().obj(
-      this.key("notBefore").use(Time),
-      this.key("notAfter").use(Time),
+      this.key("notBefore").use(UTCOrGeneralTime),
+      this.key("notAfter").use(UTCOrGeneralTime),
     ),
     this.key("subject").seqof(AttributeValue),
     this.key("publicKey").use(SubjectPublicKeyInfo),
