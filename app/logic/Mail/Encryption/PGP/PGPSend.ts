@@ -193,12 +193,20 @@ export class PGPSend {
     return mime;
   }
 
+  /** Folds into lines of at most 78 characters before a space, as RFC 5322 2.2.3, so that the value stays the same.
+   * Base64 has no spaces, so it gets a space per 77 characters, as in AutoCrypt's examples: `keydata` and the `b` of `Sig:` ignore them. */
   protected static wrapHeader(content: string): string[] {
     const maxWidth = 78;
-    const indent = "    ";
-    let lines = [content.slice(0, maxWidth)];
-    for (let i = maxWidth; i < content.length; i += maxWidth - indent.length) {
-      lines.push(indent + content.slice(i, i + maxWidth - indent.length));
+    let [first, ...words] = content.split(" ");
+    let lines = [first];
+    for (let word of words) {
+      if (lines[lines.length - 1].length + 1 + word.length <= maxWidth) {
+        lines[lines.length - 1] += " " + word;
+      } else {
+        for (let i = 0; i < word.length; i += maxWidth - 1) {
+          lines.push(" " + word.substring(i, i + maxWidth - 1));
+        }
+      }
     }
     return lines;
   }

@@ -93,6 +93,22 @@ describe("PGP message with our key in the AutoCrypt header", () => {
     let headerKey = await readAutoCryptKeys(email);
     expect(headerKey?.fingerprint).toBe(key.fingerprint);
   });
+
+  test("is folded only at its spaces and in the key, so that the recipient reads all of it, also with a long address", async () => {
+    let address = "fred.miller@company.example.com"; // So long that `keydata=` doesn't fit on the first line
+    let fred = new MailIdentity(folder.account);
+    fred.emailAddress = address;
+    let fredKey = await PGPPrivateKey.createNewPrivateKey({ realname: "Fred Miller", emailAddress: address });
+    fredKey.encryptByDefault = true;
+    let mail = folder.newEMail();
+    mail.identity = fred;
+    let headers = PGPSend.createMIMEHeader(mail, [], fredKey);
+    expect(headers.every(line => line.length <= 78)).toBe(true);
+    let email = await receive([`From: Fred Miller <${address}>`, ...headers, "", "Hi"].join("\r\n"));
+    let headerKey = await readAutoCryptKeys(email);
+    expect(headerKey?.fingerprint).toBe(fredKey.fingerprint);
+    expect(headerKey.encryptByDefault).toBe(true);
+  });
 });
 
 describe("PGP message signed with the key that the composer chose", () => {
