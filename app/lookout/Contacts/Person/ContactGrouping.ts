@@ -25,7 +25,7 @@ export class ContactGrouping {
     this.groupBy = groupBy;
   }
 
-  groups(sortedContacts: Contact[], collapsedIDs: Set<string> = new Set()): ContactGroupHeader[] {
+  groups(sortedContacts: Contact[], collapsedIDs = new Set<string>()): ContactGroupHeader[] {
     let column = this.groupBy.column;
     let byValue = new Map<string, Contact[]>();
     for (let contact of sortedContacts) {
@@ -48,7 +48,7 @@ export class ContactGrouping {
     });
   }
 
-  rows(sortedContacts: Contact[], collapsedIDs: Set<string> = new Set()): ContactRow[] {
+  rows(sortedContacts: Contact[], collapsedIDs = new Set<string>()): ContactRow[] {
     return this.groups(sortedContacts, collapsedIDs)
       .flatMap(group => group.isCollapsed ? [ group ] : [ group, ...group.contacts ]);
   }
