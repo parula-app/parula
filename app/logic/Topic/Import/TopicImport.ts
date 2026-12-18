@@ -187,7 +187,7 @@ export class TopicImport extends Observable {
     await this.savePlacement(kKept);
   }
 
-  /** The user moved it elsewhere among the topics. Called by `Topic.moveTo()`. */
+  /** The user moved it elsewhere among the topics. Called by `Topic.moveTo()` and `SharedTopics.importFolder()`. */
   async moved(): Promise<void> {
     await this.savePlacement(this.topic.parent.id);
   }
@@ -313,7 +313,7 @@ export class TopicImport extends Observable {
     let filesAccount = appGlobal.fileSharingAccounts.find(filesAccount => filesAccount.id == json?.filesAccountID);
     assert(filesAccount, `The Files account of the shared topic ${json?.name} is gone`);
     let share = new ReceivedShare(filesAccount);
-    share.id = sanitize.nonemptystring(json.shareID);
+    share.id = json.shareID === null ? null : sanitize.nonemptystring(json.shareID); // null: added in the Files app
     assert(typeof json.path == "string" && json.path.startsWith("/"), "Shared topic without path");
     share.path = json.path;
     share.name = sanitize.filename(json.shareName, gt`Shared`);
