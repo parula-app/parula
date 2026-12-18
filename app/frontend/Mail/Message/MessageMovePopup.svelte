@@ -58,18 +58,20 @@
     <FolderList folders={selectedAccount.rootFolders} bind:selectedFolder bind:selectedFolders>
       <svelte:fragment slot="buttons" let:folder>
         {#if folder != sourceFolder}
-          <Button plain
+          <Button
             label={$t`Copy`}
             tooltip={$t`Copy this email to folder ${folder.name}`}
             onClick={() => onCopyTo(folder)}
             icon={CopyIcon}
             iconOnly
+            classes="quick"
             />
-          <Button plain
+          <Button
             label={$t`Move`}
             tooltip={$t`Move this email to folder ${folder.name}`}
             onClick={() => onMoveTo(folder)}
             icon={MoveIcon}
+            classes="quick"
             />
         {/if}
       </svelte:fragment>
@@ -89,6 +91,24 @@
       </svelte:fragment>
     </FolderList>
   </vbox>
+  <hbox class="footer">
+    <hbox flex />
+    <Button
+      label={$t`Cancel`}
+      onClick={onClose}
+      />
+    <Button
+      label={$t`Copy`}
+      disabled={!isOtherFolder}
+      onClick={() => onCopyTo(selectedFolder)}
+      />
+    <Button
+      label={isOtherFolder ? $t`Move to ${selectedFolder.name}` : $t`Choose a folder`}
+      classes="filled"
+      disabled={!isOtherFolder}
+      onClick={() => onMoveTo(selectedFolder)}
+      />
+  </hbox>
 </vbox>
 
 <script lang="ts">
@@ -136,6 +156,7 @@
   let wasSelected = $selectedMessage == messages.first; // just safety measure
   let showAccounts = false;
   const showTagsSetting = getLocalStorage("mail.showTags", true);
+  $: isOtherFolder = selectedFolder && selectedFolder != sourceFolder;
   $: messages, updateTagStates();
 
   function onClose() {
@@ -241,6 +262,29 @@
   }
   .folders {
     height: 22em;
+  }
+  .folders :global(.buttons) {
+    gap: 2px;
+    margin-inline-end: 4px;
+  }
+  .folders :global(.buttons .quick) {
+    font-size: 12px;
+    padding: 1px 10px;
+    background-color: var(--button-bg);
+    color: var(--button-fg);
+  }
+  .footer {
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+  }
+  .footer :global(.filled .label) {
+    display: block;
+    max-width: 12em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .buttons {
     border-top: 1px solid var(--border);

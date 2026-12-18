@@ -71,7 +71,8 @@ test("Add on the row adds the contact to the topic, Remove removes it, with Undo
   expect(row(target, "Project")).toBeUndefined();
 
   button(row(target, "Marketing"), "Add").click();
-  await waitFor(closed);
+  expect(closed()).toBe(true);
+  await waitFor(() => marketing.links.hasItems && JSON.parse(localStorage["topic.picker.recent"] ?? "[]").length > 0);
   expect(marketing.links.first.targetID).toBe("mailto:fred@example.com");
   expect(notifications.isEmpty).toBe(true);
 
