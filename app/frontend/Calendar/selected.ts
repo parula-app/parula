@@ -2,6 +2,7 @@ import type { CalEvent } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
 import type { CalendarViewType } from "./CalendarRange";
 import { ShownCalendars } from "./ShownCalendars";
+import { ShownWorkHours } from "./ShownWorkHours";
 import { AppWindow } from "../MainWindow/AppWindow";
 import { appGlobal } from "../../logic/app";
 import { mergeColls, type Collection } from "svelte-collections";
@@ -20,6 +21,7 @@ export const kDateIntervalViews: Record<DateInterval, CalendarViewType> = {
 };
 
 export let shownCalendars = AppWindow.perWindow(appWindow => new ShownCalendars(appGlobal.calendars, appWindow.uiState(selectedCalendar)));
+export let shownWorkHours = AppWindow.perWindow(appWindow => new ShownWorkHours(appWindow.uiState(shownCalendars)));
 export let shownCalendarEvents: Collection<CalEvent> = AppWindow.perWindow(appWindow =>
   mergeColls(appWindow.uiState(shownCalendars).map(cal => cal.eventsWithRecurrences)).sortBy(ev => ev.startTime.getTime()));
 export let isCalendarListOpen = AppWindow.perWindow(() => writable(false));

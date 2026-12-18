@@ -30,7 +30,7 @@
         </hbox>
       {/each}
       {#each range.days as day, i}
-        <DayColumn {day} column={i + 2} {startHour} {endHour} events={visibleEvents} {overlayEvents}
+        <DayColumn {day} column={i + 2} {startHour} {endHour} events={visibleEvents} {overlayEvents} {workHours}
           {visibleFromRow} {visibleToRow} on:scrolltorow={event => scrollToRow(event.detail)} on:celldblclick>
           <slot name="event-overlay" slot="event-overlay" let:start {start} let:end {end} let:event {event} />
           <slot name="event-hover" slot="event-hover" let:start {start} let:end {end} let:empty {empty} />
@@ -43,6 +43,7 @@
 <script lang="ts">
   import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { CalendarRange } from "../CalendarRange";
+  import type { WorkHours } from "../../../logic/Calendar/WorkHours";
   import { selectedCalendar } from "../selected";
   import { kRowsPerHour } from "./DayColumn";
   import { appGlobal } from "../../../logic/app";
@@ -65,6 +66,8 @@
   export let showHours = 10;
   export let defaultFocusHour: number | null = null;
   export let enlargeSelectedDay = false;
+  /** Shades the time when none of them works */
+  export let workHours: WorkHours[] = [];
 
   let startHour = 0;
   let endHour = 24;

@@ -188,7 +188,7 @@ export async function eventsToICalFile(events: Collection<CalEvent>, filenameWit
   return file;
 }
 
-function line2ical(line: string | string[]): string {
+export function line2ical(line: string | string[]): string {
   if (typeof line == "string") {
     return line;
   }
