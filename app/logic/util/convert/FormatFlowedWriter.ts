@@ -3,7 +3,8 @@ export class FormatFlowedWriter {
   /** The text has a line per paragraph, e.g. from `PlaintextEMailWriter`, the user, or a mail that we received.
    * As RFC 3676 asks: Lines longer than 78 characters wrapped at spaces into lines of 72,
    * with the space at the end. A space before a line that starts with a space, `>` or `From `.
-   * No other line ends with a space. A space and `>` is a `>` that is no quote, as `PlaintextEMailWriter` writes it. */
+   * No other line ends with a space. An unquoted line that starts with a space and `>` is a `>` that is no quote,
+   * as `PlaintextEMailWriter` writes it. */
   static write(text: string): string {
     let lines: string[] = [];
     for (let line of text.split(/\r\n|\r|\n/)) {
@@ -17,7 +18,7 @@ export class FormatFlowedWriter {
       if (depth && content.startsWith(" ")) {
         content = content.substring(1);
       }
-      if (content.startsWith(" >")) {
+      if (!depth && content.startsWith(" >")) {
         content = content.substring(1);
       }
       if (content != "-- ") {

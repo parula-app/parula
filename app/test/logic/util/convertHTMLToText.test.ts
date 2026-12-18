@@ -75,25 +75,30 @@ test("format=flowed: `> > text` is the text `> text` in a quote, as RFC 3676 4.5
   expect(lines.map(line => line.substring(2)).join("")).toBe("> " + kLong);
 });
 
-test("format=flowed: A paragraph that starts with `>` is space-stuffed, so it's no quote, also in a quote", () => {
+test("format=flowed: A paragraph that starts with `>` is space-stuffed, so it's no quote, also in a quote or the signature", () => {
   let html = "<p>&gt; Not a quote</p><p>Line<br>&gt; not a quote</p><ul><li>&gt; Item</li></ul>" +
-    "<blockquote><p>A quote</p><p>&gt; In a quote</p><blockquote><p>A quote in a quote</p></blockquote></blockquote>";
+    "<blockquote><p>&gt; First in a quote</p><p>A quote</p><p>&gt; In a quote</p><blockquote><p>A quote in a quote</p></blockquote></blockquote>" +
+    "<footer class=\"signature\"><p>&gt; Fred</p></footer>";
   let lines = FormatFlowedWriter.write(convertHTMLToText(html)).split("\n");
   expect(lines).toContain(" > Not a quote");
   expect(lines).toContain(" > not a quote");
   expect(lines).toContain("* > Item");
+  expect(lines).toContain(">  > First in a quote");
   expect(lines).toContain("> A quote");
-  expect(lines).toContain("> > In a quote");
+  expect(lines).toContain(">  > In a quote");
   expect(lines).toContain(">> A quote in a quote");
+  expect(lines).toContain(" > Fred");
 });
 
-test("format=flowed: Lines that start with a space, `>` or `From ` are space-stuffed, and quotes stay quotes", () => {
-  let lines = FormatFlowedWriter.write(`  Indented\nFrom here\n${"x".repeat(70)} >${"y".repeat(10)}\n> A quote\n>> > In a quote`).split("\n");
+test("format=flowed: Lines that start with a space, `>` or `From ` are space-stuffed, and quoted lines keep their text", () => {
+  let text = `  Indented\nFrom here\n${"x".repeat(70)} >${"y".repeat(10)}\n> A quote\n>> > In a quote\n>  > Space in a quote`;
+  let lines = FormatFlowedWriter.write(text).split("\n");
   expect(lines).toContain("   Indented");
   expect(lines).toContain(" From here");
   expect(lines).toContain(" >" + "y".repeat(10));
   expect(lines).toContain("> A quote");
   expect(lines).toContain(">> > In a quote");
+  expect(lines).toContain(">  > Space in a quote");
 });
 
 test("format=flowed: Very deep quotes stay one line", () => {
