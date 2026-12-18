@@ -150,6 +150,18 @@ describe("Receiving an Autocrypt v2 certificate", () => {
     expect(await subkeyIDs(publicKey)).toEqual([kFallback]);
     expect(await encryptedTo(publicKey, "2026-07-17T00:00:00Z")).toContain(kFallback);
   });
+
+  test("again: the stored certificate gets the new rotating subkey and loses the one that expired", async () => {
+    let stored = await receive(kInitialCert, "2026-07-02T00:00:00Z");
+    let received = await receive(kNewSubkeyCert, "2026-07-12T00:00:00Z");
+    expect(await stored.merge(received)).toBe(true);
+    let subkeys = await subkeyIDs(stored);
+    expect(subkeys).toContain(kFallback);
+    expect(subkeys).toContain(kSecondRotating);
+    expect(subkeys).not.toContain(kFirstRotating);
+    let saved = await openPGP.readKey({ armoredKey: stored.publicKeyArmored });
+    expect(saved.subkeys.map(subkey => subkey.getKeyID().toHex())).not.toContain(kFirstRotating);
+  });
 });
 
 describe("v6 key that is not an Autocrypt v2 certificate", () => {

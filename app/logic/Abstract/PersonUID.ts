@@ -57,7 +57,8 @@ export class PersonUID extends Observable {
       addressbook.persons.add(this.person);
     }
     if (this.encryptionPublicKey) {
-      this.person.addEncryptionPublicKey(this.encryptionPublicKey);
+      this.person.addEncryptionPublicKey(this.encryptionPublicKey)
+        .catch(addressbook.errorCallback);
     }
     return this.person;
   }
