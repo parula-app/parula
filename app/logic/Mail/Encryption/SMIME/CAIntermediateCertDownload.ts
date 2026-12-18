@@ -1,6 +1,5 @@
 import { AuthorityInfoAccess, Certificate } from "./SMIMEASN1";
 import { appGlobal } from "../../../app";
-import { Timeout } from "../../../util/flow/Timeout";
 import { k1MinuteMS } from "../../../util/date";
 import { assert, type URLString } from "../../../util/util";
 import { sanitize } from "../../../../../lib/util/sanitizeDatatypes";
