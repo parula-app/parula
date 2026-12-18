@@ -24,7 +24,6 @@
   import type { EMailLink } from "../../../logic/Topic/Link/EMailLink";
   import type { EMail } from "../../../logic/Mail/EMail";
   import type { MustangApp } from "../../AppsBar/MustangApp";
-  import { openEMailMessage } from "../../Mail/open";
   import TopicSection from "./TopicSection.svelte";
   import VerticalMessageList from "../../Mail/Vertical/VerticalMessageList.svelte";
   import TableMessageList from "../../Mail/3pane/TableMessageList.svelte";
@@ -56,7 +55,7 @@
     }
     await tick(); // the list selects the email first
     if (selectedMessage) {
-      openEMailMessage(selectedMessage);
+      app.showTopic(topic, selectedMessage);
     }
   }
 </script>

@@ -11,7 +11,7 @@
         {#each group.links as link (link)}
           {@const event = link.target}
           <hbox class="event">
-            <Clickable onClick={() => openEvent(event, false)}>
+            <Clickable onClick={() => app.showTopic(topic, event)}>
               <hbox class="row">
                 <vbox class="day" style="--event-color: {event.color ?? event.calendar?.color}">
                   <hbox class="date">{dateString(event.startTime, group.isPast)}</hbox>
@@ -49,7 +49,6 @@
   import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { MustangApp } from "../../AppsBar/MustangApp";
   import { createNewEvent } from "../../Calendar/event";
-  import { openEvent } from "../../Calendar/open";
   import { appGlobal } from "../../../logic/app";
   import TopicSection from "./TopicSection.svelte";
   import EventFilterSwitcher, { EventFilter } from "./EventFilterSwitcher.svelte";

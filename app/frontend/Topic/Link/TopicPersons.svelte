@@ -3,7 +3,7 @@
   addLabel={$t`New contact`} onAdd={onOpenNewPerson} let:links>
   <grid class="cards">
     {#each sortByName(links as PersonLink[]) as link (link)}
-      <SmallPersonCard person={link.target}>
+      <SmallPersonCard person={link.target} onClick={() => app.showTopic(topic, link.target)}>
         <ButtonMenu buttonIcon={DeleteIcon} label={$t`Remove`} slot="top-right">
           {#if !TopicImport.of(link.topic)?.readonly}
             <MenuItem

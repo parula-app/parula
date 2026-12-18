@@ -37,9 +37,12 @@
 
   export let file: File;
   export let indent = 0;
+  /** After the user selected the file, e.g. to show it in the Files app */
+  export let onSelected: (file: File) => void = null;
 
   function onSelect() {
     $selectedFile = file;
+    onSelected?.(file);
   }
 </script>
 

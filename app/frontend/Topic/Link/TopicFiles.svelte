@@ -6,9 +6,9 @@
   {#if links.length}
     <vbox class="files" style="height: {filesView == "gallery" ? 250 : Math.min(links.length, 8) * 24 + 40}px">
       {#if filesView == "gallery"}
-        <Gallery {files} {dirs} />
+        <Gallery {files} {dirs} onSelected={file => app.showTopic(topic, file)} />
       {:else}
-        <FilesList {files} {dirs} />
+        <FilesList {files} {dirs} onSelected={file => app.showTopic(topic, file)} />
       {/if}
     </vbox>
   {/if}

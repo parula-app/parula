@@ -157,9 +157,14 @@ export class Topic extends Observable {
   async linkTargets(type: TopicLinkType, withSubtopics: boolean): Promise<ArrayColl<LinkTarget>> {
     let topics = withSubtopics ? [this, ...this.descendants] : [this];
     await Promise.all(topics.map(topic => topic.findLinkTargets(type)));
-    return new ArrayColl([...new Set(topics.flatMap(topic => topic.links.contents
+    return new ArrayColl([...new Set(topics.flatMap(topic => topic.foundLinkTargets(type)))]);
+  }
+
+  /** The emails, contacts etc. of this type that we already found, e.g. for the topic page */
+  protected foundLinkTargets(type: TopicLinkType): LinkTarget[] {
+    return this.links.contents
       .filter(link => link.isInSection(type) && link.target)
-      .map(link => link.target)))]);
+      .map(link => link.target);
   }
 
   /** Like `linkTargets(type, true)`, but returns right away. The list fills as the items are found, and follows changes of the links and subtopics. */
@@ -168,7 +173,8 @@ export class Topic extends Observable {
     if (targets) {
       return targets;
     }
-    let ownTargets = new ArrayColl<LinkTarget>();
+    // With those found already, e.g. by the topic page. A list that starts empty makes the Mail app drop the selected email.
+    let ownTargets = new ArrayColl<LinkTarget>(this.foundLinkTargets(type));
     this.links.subscribe(() => catchErrors(async () =>
       ownTargets.replaceAll(await this.linkTargets(type, false)), this.account.errorCallback));
     targets = ownTargets.merge(mergeColls(this.children.map(child => child.linkTargetsObservable(type))));

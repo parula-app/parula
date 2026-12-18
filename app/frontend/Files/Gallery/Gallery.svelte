@@ -1,6 +1,6 @@
 <Scroll>
   <grid class="gallery">
-    <FileOrDirTiles {files} {dirs} />
+    <FileOrDirTiles {files} {dirs} {onSelected} />
   </grid>
 </Scroll>
 
@@ -13,6 +13,8 @@
 
   export let files: Collection<File>;
   export let dirs: Collection<Directory>;
+  /** After the user selected a file, e.g. to show it in the Files app */
+  export let onSelected: (file: File) => void = null;
 </script>
 
 <style>
