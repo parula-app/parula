@@ -25,3 +25,53 @@ test("The tooltip of a mailto: or tel: link shows the address, without \"null\" 
   expect(phoneTitle).not.toContain("null");
   expect(phoneTitle).toContain("+491234567");
 });
+
+/** The `srcset` of an image in a mail */
+function srcset(value: string): string {
+  let html = sanitizeHTML(`<p><img src="cid:a" srcset="${value}"></p>`);
+  return new DOMParser().parseFromString(html, "text/html").querySelector("img").getAttribute("srcset") ?? "";
+}
+
+// How the browser splits them: https://html.spec.whatwg.org/multipage/images.html#parse-a-srcset-attribute
+test.each([
+  "https://evil.example/b",
+  "cid:a 1x, https://evil.example/b 2x",
+  "cid:a 1x ,https://evil.example/b",
+  "cid:a 1x,https://evil.example/b",
+  "cid:a 1x-y,https://evil.example/b",
+  "cid:a -1x,https://evil.example/b",
+  "cid:a 1x+,https://evil.example/b 2x",
+  "cid:a (1x),https://evil.example/b",
+  "cid:a cid:b,https://evil.example/b",
+  "cid:a 1x data:image/png;base64,https://evil.example/b",
+  "cid:a (x) ,https://evil.example/b",
+  "cid:a 1x(,https://evil.example/b)",
+  "cid:a 1x(,cid:b),https://evil.example/b",
+  "cid:a 1x(, cid:b),https://evil.example/b",
+  "cid:a (,data:image/png),https://evil.example/b",
+  "cid:a\t1x-y,\thttps://evil.example/b",
+  "cid:a\n1x-y\n,https://evil.example/b",
+  "cid:a\f1x-y\f,\fhttps://evil.example/b",
+  "cid:a&#13;1x-y&#13;,https://evil.example/b",
+  "https://evil.example/a,b 1x",
+  "cid:a 1x, https://evil.example/b,",
+  "cid:a,, https://evil.example/b",
+  "cid:a 1x,,https://evil.example/b",
+  ",https://evil.example/b",
+  " , https://evil.example/b",
+  "cid:a 1x,HTTPS://evil.example/b",
+])("srcset %j loads no remote image", value => {
+  expect(srcset(value)).not.toContain("evil.example");
+});
+
+test.each([
+  "cid:a 1x, cid:b 2x",
+  "cid:a 1x,cid:b 2x",
+  "cid:a 100w, data:image/png;base64,AAAA 200w",
+  "cid:a 1x,data:image/png;base64,AAAA 2x",
+  "cid:a, cid:b 2x",
+  "cid:a 1x,cid:b 2x,",
+  "cid:a\t1x,\ncid:b\f2x",
+])("srcset %j stays", value => {
+  expect(srcset(value)).toBe(value);
+});
