@@ -133,8 +133,8 @@ export function checkWakeUp(): void {
 /** There is no `online` event when the network was up, but DNS, VPN or the server were not yet */
 function loginUnreachableAccounts(): void {
   for (let account of getAllAccounts()) {
-    if (!account.isLoggedIn && account.wantLoggedIn && account.canLogin() &&
-        isTransientError(account.errors.last)) { // not e.g. a wrong password. Not in `canLogin()`: after a sleep, there is often no error
+    if (!account.isLoggedIn && account.wantLoggedIn && !account.isDependentAccount &&
+        isTransientError(account.errors.last)) { // not e.g. a wrong password
       account.loginAndStartup(false)
         .catch(account.errorCallback);
     }
@@ -144,7 +144,7 @@ function loginUnreachableAccounts(): void {
 /** On wake up */
 function checkAccounts(): void {
   for (let account of getAllAccounts()) {
-    if (!account.isLoggedIn && account.wantLoggedIn && account.canLogin()) {
+    if (!account.isLoggedIn && account.wantLoggedIn && !account.isDependentAccount) {
       // VPN tunnel needs several seconds after the computer network woke up
       retryOnTransientError(() => account.loginAndStartup(false), 2, 4)
         .catch(account.errorCallback);

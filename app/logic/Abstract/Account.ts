@@ -117,11 +117,6 @@ export class Account extends Observable {
     return false;
   }
 
-  /** We have all preconditions to log in, and no known server condition requires us to stay calm. @see `wantLoggedIn` */
-  canLogin(): boolean {
-    return !this.isDependentAccount;
-  }
-
   /**
    * The preparation which allows us to issue any normal call to the server,
    * including sending the password. There are no calls to the server before it.
