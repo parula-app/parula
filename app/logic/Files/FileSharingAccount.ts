@@ -2,7 +2,7 @@ import { ArrayColl, Collection } from "svelte-collections";
 import { Account } from "../Abstract/Account";
 import { Directory } from "./Directory";
 import type { File } from "./File";
-import { LocalCopyWatcher } from "./LocalCopyWatcher";
+import { LocalFileWatcher } from "./LocalFileWatcher";
 import type { ReceivedShare } from "./ReceivedShare";
 import type { FileOrDirectory } from "./FileOrDirectory";
 import type { Share, Sharee } from "./Share";
@@ -14,7 +14,7 @@ export class FileSharingAccount extends Account {
   readonly protocol: string = "files";
   readonly rootDirs = new ArrayColl<Directory>;
   storage: FileStorage;
-  readonly localCopyWatcher = new LocalCopyWatcher();
+  readonly localFileWatcher = new LocalFileWatcher();
 
   newDirectory(name: string, dir = new Directory()): Directory {
     dir.name = name;
@@ -35,14 +35,14 @@ export class FileSharingAccount extends Account {
   protected async watchLocalCopies(dirs: Collection<Directory> = this.rootDirs) {
     for (let dir of dirs) {
       for (let file of dir.files) {
-        await this.localCopyWatcher.watch(file);
+        await this.localFileWatcher.watch(file);
       }
       await this.watchLocalCopies(dir.subDirs);
     }
   }
 
   async disconnect() {
-    await this.localCopyWatcher.unwatchAll();
+    await this.localFileWatcher.unwatchAll();
     await super.disconnect();
   }
 

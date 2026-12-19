@@ -5,7 +5,7 @@ import { Debounce } from "../util/flow/Debounce";
 /** Watches our copies on disk of the files on a server, for when the user edits one in another app.
  * Then the file updates itself and uploads the changes, see `File.changedOnDisk()`.
  * One watch per directory on disk that has copies, and only while it has some. */
-export class LocalCopyWatcher {
+export class LocalFileWatcher {
   /** Directory on disk -> its watch, and our files in it */
   protected readonly directories = new Map<string, WatchedDirectory>();
 
@@ -17,7 +17,7 @@ export class LocalCopyWatcher {
     }
     const kQuietSeconds = 2;
     let watched = { file, debounce: new Debounce(kQuietSeconds) };
-    let { dirPath, filename } = LocalCopyWatcher.split(file.filepathLocal);
+    let { dirPath, filename } = LocalFileWatcher.split(file.filepathLocal);
     let dir = this.directories.get(dirPath);
     if (dir) {
       dir.files.set(filename, watched);
@@ -44,7 +44,7 @@ export class LocalCopyWatcher {
     if (!file.filepathLocal) {
       return;
     }
-    let { dirPath, filename } = LocalCopyWatcher.split(file.filepathLocal);
+    let { dirPath, filename } = LocalFileWatcher.split(file.filepathLocal);
     let dir = this.directories.get(dirPath);
     if (dir?.files.get(filename)?.file != file) {
       return;

@@ -168,7 +168,7 @@ export class File extends FileOrDirectory {
     let contents = new Uint8Array(await this.contents.arrayBuffer());
     await appGlobal.remoteApp.writeFile(this.filepathLocal, 0o600, contents);
     await this.saveLocally(); // file path as marker that we have the file on disk
-    await this.account.localCopyWatcher.watch(this);
+    await this.account.localFileWatcher.watch(this);
   }
 
   async getURL(): Promise<URLString | null> {
@@ -207,7 +207,7 @@ export class File extends FileOrDirectory {
     this.clearURL();
     this.contents = null;
     this.executable = undefined;
-    await this.account.localCopyWatcher.unwatch(this);
+    await this.account.localFileWatcher.unwatch(this);
     let filepathLocal = this.filepathLocal;
     this.filepathLocal = null; // the "on disk" marker, @see saveAsLocalFile()
     if (filepathLocal) {

@@ -23,7 +23,7 @@ This describes how `JMAPFile.syncLocalCopy()` keeps the file on disk and the fil
 
 - The server sends a push notification for `FileNode`. We fetch the changes with `FileNode/changes`, and sync the changed files that we have on disk,
   and those in a changed directory.
-- When another app wrote, renamed or deleted the file on disk, 2 seconds after its last write. `LocalCopyWatcher` watches the directories on disk that have our files.
+- When another app wrote, renamed or deleted the file on disk, 2 seconds after its last write. `LocalFileWatcher` watches the directories on disk that have our files.
 - At login, and with the Refresh button. This also retries what failed, e.g. when we were offline.
 - When the user opens the file.
 

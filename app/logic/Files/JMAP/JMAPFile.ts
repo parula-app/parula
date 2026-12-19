@@ -409,7 +409,7 @@ export class JMAPFile extends File {
     let stat = await this.writeToDisk(this.filepathLocal, contents, this.lastModOnServer);
     this.localCopy = { blobID: this.contentsBlobID ?? this.blobID, lastMod: new Date(stat.lastMod), size: stat.size };
     await this.saveLocally();
-    await this.account.localCopyWatcher.watch(this);
+    await this.account.localFileWatcher.watch(this);
   }
 
   /** @param lastMod The modification time for the file on disk */
@@ -448,10 +448,10 @@ export class JMAPFile extends File {
       }
       throw ex;
     }
-    await this.account.localCopyWatcher.unwatch(this);
+    await this.account.localFileWatcher.unwatch(this);
     this.filepathLocal = newPath;
     await this.saveLocally();
-    await this.account.localCopyWatcher.watch(this);
+    await this.account.localFileWatcher.watch(this);
     await this.removeEmptyLocalDirs(oldPath);
   }
 

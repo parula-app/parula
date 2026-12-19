@@ -11,7 +11,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, test, vi } from "vitest";
 
-const tempDir = mkdtempSync(path.join(tmpdir(), "mustang-local-copy-watcher-"));
+const tempDir = mkdtempSync(path.join(tmpdir(), "mustang-local-file-watcher-"));
 /** Directory on disk -> how the backend tells us about a change of a file in it */
 const watches = new Map<string, (filename: string | null) => Promise<void>>();
 /** Files that we read from disk */
