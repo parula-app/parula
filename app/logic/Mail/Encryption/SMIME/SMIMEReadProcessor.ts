@@ -102,13 +102,15 @@ export class SMIMEReadProcessor extends EMailProcessor {
             case "ktri":
               if (privateKey.isRecipient(recipientInfo.value.rid)) {
                 let { keyEncryptionAlgorithm, encryptedKey } = recipientInfo.value;
-                if (keyEncryptionAlgorithm.algorithm == "rsaEncryption") {
+                switch (keyEncryptionAlgorithm.algorithm) {
+                case "rsaEncryption":
                   let rawKey = await privateKey.decryptKey();
                   return unpadPKCS(decrypt(encryptedKey, rawKey), BlockType.Encrypted);
-                } else if (keyEncryptionAlgorithm.algorithm == "rsaESOAEP") {
+                case "rsaESOAEP":
                   return await privateKey.decryptOAEP(encryptedKey, keyEncryptionAlgorithm.parameters);
+                default:
+                  unsupportedAlgorithm = keyEncryptionAlgorithm.algorithm;
                 }
-                unsupportedAlgorithm = keyEncryptionAlgorithm.algorithm;
               }
               break;
             case "ori":
