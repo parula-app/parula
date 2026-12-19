@@ -97,7 +97,7 @@ test("After a wrong password, we don't try again", async () => {
   expect(remote.loggedIn).toBe(false);
 });
 
-test("After the user logged out, we don't log in again by ourselves, also not after a network error", async () => {
+test("After the user logged out, we don't want to be logged in, so we don't log in by ourselves, also not after a network error", async () => {
   await remote.loginAndStartup(true);
   remote.errors.add(Object.assign(new Error("getaddrinfo ENOTFOUND imap.example.com"), { code: "ENOTFOUND" })); // e.g. a poll while the Wi-Fi was down
   await remote.logout();
@@ -107,11 +107,13 @@ test("After the user logged out, we don't log in again by ourselves, also not af
   window.dispatchEvent(new Event("online"));
   await sleep(0.1);
 
+  expect(remote.wantLoggedIn).toBe(false);
+  expect(remote.isLoggedIn).toBe(false);
   expect(remote.calls).toEqual([]);
-  expect(remote.loggedIn).toBe(false);
 });
 
-test("After the user logged in again, we log in again by ourselves when the network comes back", async () => {
+test("After the user logged out and in again, we want to be logged in, so we log in by ourselves when the connection died", async () => {
+  await remote.logout();
   await remote.loginAndStartup(true);
   remote.loggedIn = false; // the connection died
   remote.calls = [];
@@ -119,6 +121,7 @@ test("After the user logged in again, we log in again by ourselves when the netw
   window.dispatchEvent(new Event("online"));
   await sleep(0.1);
 
+  expect(remote.wantLoggedIn).toBe(true);
   expect(remote.calls).toEqual(["login", "startup"]);
 });
 

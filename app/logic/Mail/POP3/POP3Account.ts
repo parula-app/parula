@@ -144,7 +144,7 @@ export class POP3Account extends MailAccount {
   }
 
   async logout(): Promise<void> {
-    this.stayLoggedOut = true;
+    this.wantLoggedIn = false;
     for (let folder of this.getAllFolders()) {
       (folder as POP3Folder).stopPolling();
     }
