@@ -97,6 +97,64 @@ test("After a wrong password, we don't try again", async () => {
   expect(remote.loggedIn).toBe(false);
 });
 
+test("After the user logged out, we don't want to be logged in, so we don't log in by ourselves, also not after a network error", async () => {
+  await remote.loginAndStartup(true);
+  remote.errors.add(Object.assign(new Error("getaddrinfo ENOTFOUND imap.example.com"), { code: "ENOTFOUND" })); // e.g. a poll while the Wi-Fi was down
+  await remote.logout();
+  remote.calls = [];
+
+  await vi.advanceTimersByTimeAsync(5 * k1MinuteMS);
+  window.dispatchEvent(new Event("online"));
+  await sleep(0.1);
+
+  expect(remote.wantLoggedIn).toBe(false);
+  expect(remote.isLoggedIn).toBe(false);
+  expect(remote.calls).toEqual([]);
+});
+
+test("After the user logged out and in again, we want to be logged in, so we log in by ourselves when the connection died", async () => {
+  await remote.logout();
+  await remote.loginAndStartup(true);
+  remote.loggedIn = false; // the connection died
+  remote.calls = [];
+
+  window.dispatchEvent(new Event("online"));
+  await sleep(0.1);
+
+  expect(remote.wantLoggedIn).toBe(true);
+  expect(remote.calls).toEqual(["login", "startup"]);
+});
+
+test("With \"Login on startup\" off, we want to be logged in only after the user logged in, then we log in by ourselves when the connection died", async () => {
+  let notAtStartup = new TestAccount();
+  notAtStartup.fromConfigJSON({ ...notAtStartup.toConfigJSON(), loginOnStartup: false });
+  notAtStartup.errorCallback = ex => errors.push(ex);
+  appGlobal.chatAccounts.add(notAtStartup);
+
+  window.dispatchEvent(new Event("online"));
+  await sleep(0.1);
+
+  expect(notAtStartup.wantLoggedIn).toBe(false);
+  expect(notAtStartup.calls).toEqual([]);
+
+  await notAtStartup.loginAndStartup(true);
+  notAtStartup.loggedIn = false; // the connection died
+  notAtStartup.errors.add(Object.assign(new Error("getaddrinfo ENOTFOUND imap.example.com"), { code: "ENOTFOUND" }));
+  notAtStartup.calls = [];
+
+  await vi.advanceTimersByTimeAsync(5 * k1MinuteMS);
+  await sleep(0.1);
+
+  expect(notAtStartup.calls).toEqual(["login", "startup"]);
+
+  notAtStartup.loggedIn = false; // the connection died again
+  window.dispatchEvent(new Event("online"));
+  await sleep(0.1);
+
+  expect(errors).toEqual([]);
+  expect(notAtStartup.calls).toEqual(["login", "startup", "login", "startup"]);
+});
+
 /** `login()` only logs in. The caller runs `syncOnStartup()`. */
 class TestAccount extends ChatAccount {
   calls: string[] = [];
@@ -116,6 +174,11 @@ class TestAccount extends ChatAccount {
       throw ex;
     }
     this.loggedIn = true;
+  }
+
+  async logout() {
+    await super.logout();
+    this.loggedIn = false;
   }
 
   async syncOnStartup() {

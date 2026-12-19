@@ -422,6 +422,7 @@ export class IMAPAccount extends MailAccount {
   }
 
   async logout(alsoOAuth2 = true): Promise<void> {
+    this.wantLoggedIn = false;
     this.stopPolling();
     for (let purpose of connectionPurposes) {
       let conn = this.connections.get(purpose);
