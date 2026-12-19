@@ -181,6 +181,10 @@
     box-shadow: 0px -1px 5px 0px rgba(0, 0, 0, 8%);
     z-index: 1;
   }
+  .message-header :global(.avatar) {
+    margin-inline-end: 10px;
+    margin-block-end: 6px;
+  }
   .top-right {
     align-items: end;
   }

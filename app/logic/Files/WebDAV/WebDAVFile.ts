@@ -146,6 +146,29 @@ export class WebDAVFile extends File {
     await this.account.client.moveFile(this.path, renamedPath, { overwrite: false });
     this.setPath(renamedPath);
     await this.parent.listContents();
+    await this.moveLocalFile();
+  }
+
+  /** After a rename or move on the server, of the file or of a folder above it, moves our copy on disk to the same place */
+  async moveLocalFile() {
+    if (!this.filepathLocal) {
+      return;
+    }
+    let path = await this.getLocalFilePath();
+    if (path == this.filepathLocal) {
+      return;
+    }
+    try {
+      await appGlobal.remoteApp.fs.stat(path);
+      return; // Taken by the copy of another file, so ours stays where it is
+    } catch (ex) {
+      if (ex.code != "ENOENT") {
+        throw ex;
+      }
+    }
+    await appGlobal.remoteApp.fs.rename(this.filepathLocal, path);
+    this.filepathLocal = path;
+    await this.saveLocally();
   }
 
   setPath(path: string) {
