@@ -200,11 +200,34 @@ function urlAttribute(url: URLString, includeExternal = false) {
   return "";
 }
 
-/** Keeps `srcset` only if every image in it passes `urlAttribute()` */
+/** Keeps `srcset` only if every image in it passes `urlAttribute()`.
+ * Finds the URLs as in https://html.spec.whatwg.org/multipage/images.html#parse-a-srcset-attribute */
 function srcsetAttribute(srcset: URLString): string {
-  for (let url of srcset.trim().split(/,\s+|\s.*?,\s*/)) {
-    if (url && !urlAttribute(url)) {
+  let isWhitespace = (char: string) => "\t\n\f\r ".includes(char);
+  let i = 0;
+  while (i < srcset.length) {
+    if (isWhitespace(srcset[i]) || srcset[i] == ",") {
+      i++;
+      continue;
+    }
+    let start = i;
+    while (i < srcset.length && !isWhitespace(srcset[i])) {
+      i++;
+    }
+    let end = i;
+    while (srcset[end - 1] == ",") {
+      end--;
+    }
+    if (!urlAttribute(srcset.slice(start, end))) {
       return "";
+    }
+    if (end < i) {
+      continue; // A URL that ends with a comma has no descriptors
+    }
+    for (; i < srcset.length && srcset[i] != ","; i++) {
+      if (srcset[i] == "(") {
+        return ""; // A comma in parentheses doesn't end the descriptors, and no valid descriptor has them
+      }
     }
   }
   return srcset;
