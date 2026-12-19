@@ -37,6 +37,8 @@ export class File extends FileOrDirectory {
   protected readonly readFileRunOnce = new RunOnce<void>();
   protected readonly getURLRunOnce = new RunOnce<URLString | null>();
   protected readonly uploadLock = new Lock();
+  /** The same function for `watchLocalFile()` and `unwatchLocalFile()` */
+  protected readonly localFileChanged = () => this.changedOnDisk();
 
   /** If a File is GCed, the registered blob: URL is revoked automatically.
    * @see Abstract/Attachment. */
@@ -118,6 +120,20 @@ export class File extends FileOrDirectory {
       this.lastMod.getTime() > this.lastModOnServer.getTime();
   }
 
+  /** Uploads what another app saves in our copy on disk. Call after setting `filepathLocal`. */
+  async watchLocalFile() {
+    if (this.filepathLocal) {
+      await this.account.localFileWatcher.watch(this.filepathLocal, this.localFileChanged);
+    }
+  }
+
+  /** Call before clearing or changing `filepathLocal` */
+  async unwatchLocalFile() {
+    if (this.filepathLocal) {
+      await this.account.localFileWatcher.unwatch(this.filepathLocal, this.localFileChanged);
+    }
+  }
+
   /** Another app wrote, renamed or deleted our file on disk.
    * Uploads the changes, and gets the new `contents`, if the UI shows them. */
   async changedOnDisk() {
@@ -168,7 +184,7 @@ export class File extends FileOrDirectory {
     let contents = new Uint8Array(await this.contents.arrayBuffer());
     await appGlobal.remoteApp.writeFile(this.filepathLocal, 0o600, contents);
     await this.saveLocally(); // file path as marker that we have the file on disk
-    await this.account.localFileWatcher.watch(this);
+    await this.watchLocalFile();
   }
 
   async getURL(): Promise<URLString | null> {
@@ -207,7 +223,7 @@ export class File extends FileOrDirectory {
     this.clearURL();
     this.contents = null;
     this.executable = undefined;
-    await this.account.localFileWatcher.unwatch(this);
+    await this.unwatchLocalFile();
     let filepathLocal = this.filepathLocal;
     this.filepathLocal = null; // the "on disk" marker, @see saveAsLocalFile()
     if (filepathLocal) {

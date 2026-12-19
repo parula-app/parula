@@ -167,10 +167,10 @@ export class WebDAVFile extends File {
       }
     }
     await appGlobal.remoteApp.fs.rename(this.filepathLocal, path);
-    await this.account.localFileWatcher.unwatch(this);
+    await this.unwatchLocalFile();
     this.filepathLocal = path;
     await this.saveLocally();
-    await this.account.localFileWatcher.watch(this);
+    await this.watchLocalFile();
   }
 
   setPath(path: string) {

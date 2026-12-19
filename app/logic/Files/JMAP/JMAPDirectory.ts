@@ -166,7 +166,7 @@ export class JMAPDirectory extends Directory {
     file.lastModOnServer = new Date(stat.lastMod);
     this.files.add(file);
     await file.saveLocally(); // If the upload fails, `syncLocalCopy()` tries again later
-    await this.account.localFileWatcher.watch(file);
+    await file.watchLocalFile();
     await file.createOnServer(blobID);
     return file;
   }

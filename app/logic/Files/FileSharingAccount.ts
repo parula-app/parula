@@ -14,7 +14,7 @@ export class FileSharingAccount extends Account {
   readonly protocol: string = "files";
   readonly rootDirs = new ArrayColl<Directory>;
   storage: FileStorage;
-  readonly localFileWatcher = new LocalFileWatcher();
+  readonly localFileWatcher = new LocalFileWatcher(ex => this.errorCallback(ex));
 
   newDirectory(name: string, dir = new Directory()): Directory {
     dir.name = name;
@@ -35,7 +35,7 @@ export class FileSharingAccount extends Account {
   protected async watchLocalCopies(dirs: Collection<Directory> = this.rootDirs) {
     for (let dir of dirs) {
       for (let file of dir.files) {
-        await this.localFileWatcher.watch(file);
+        await file.watchLocalFile();
       }
       await this.watchLocalCopies(dir.subDirs);
     }

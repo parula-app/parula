@@ -1,23 +1,25 @@
-import type { File } from "./File";
 import { appGlobal } from "../app";
 import { Debounce } from "../util/flow/Debounce";
 
-/** Watches our copies on disk of the files on a server, for when the user edits one in another app.
- * Then the file updates itself and uploads the changes, see `File.changedOnDisk()`.
- * One watch per directory on disk that has copies, and only while it has some. */
+/** Tells when another app wrote, renamed or deleted a file on disk.
+ * One watch per directory that has watched files, and only while it has some. */
 export class LocalFileWatcher {
-  /** Directory on disk -> its watch, and our files in it */
+  /** Directory on disk -> its watch, and the watched files in it */
   protected readonly directories = new Map<string, WatchedDirectory>();
 
-  /** Call after setting `file.filepathLocal` */
-  async watch(file: File) {
+  /** @param errorCallback Gets the errors of the watches and of the `onChange` calls */
+  constructor(protected readonly errorCallback: (ex: Error) => void) {
+  }
+
+  /** @param onChange Called when another app wrote, renamed or deleted the file, once it is done writing. Give the same function to `unwatch()`. */
+  async watch(filepath: string, onChange: () => Promise<void>) {
     let watchDirectory = appGlobal.remoteApp.watchDirectory;
-    if (!watchDirectory || !file.filepathLocal) {
+    if (!watchDirectory) {
       return; // Mobile can't watch files
     }
     const kQuietSeconds = 2;
-    let watched = { file, debounce: new Debounce(kQuietSeconds) };
-    let { dirPath, filename } = LocalFileWatcher.split(file.filepathLocal);
+    let watched = { onChange, debounce: new Debounce(kQuietSeconds) };
+    let { dirPath, filename } = LocalFileWatcher.split(filepath);
     let dir = this.directories.get(dirPath);
     if (dir) {
       dir.files.set(filename, watched);
@@ -29,8 +31,8 @@ export class LocalFileWatcher {
       dir.stop = await watchDirectory(dirPath, (name: string | null) => this.changed(dirPath, name));
     } catch (ex) {
       this.directories.delete(dirPath);
-      if (ex.code != "ENOENT") { // Else, the next sync finds that the file is gone
-        file.account.errorCallback(ex);
+      if (ex.code != "ENOENT") { // Else, the file is gone with its directory
+        this.errorCallback(ex);
       }
       return;
     }
@@ -39,14 +41,11 @@ export class LocalFileWatcher {
     }
   }
 
-  /** Call before clearing or changing `file.filepathLocal` */
-  async unwatch(file: File) {
-    if (!file.filepathLocal) {
-      return;
-    }
-    let { dirPath, filename } = LocalFileWatcher.split(file.filepathLocal);
+  /** @param onChange As given to `watch()`. Another watch of the same file stays. */
+  async unwatch(filepath: string, onChange: () => Promise<void>) {
+    let { dirPath, filename } = LocalFileWatcher.split(filepath);
     let dir = this.directories.get(dirPath);
-    if (dir?.files.get(filename)?.file != file) {
+    if (dir?.files.get(filename)?.onChange != onChange) {
       return;
     }
     dir.files.delete(filename);
@@ -66,18 +65,18 @@ export class LocalFileWatcher {
   }
 
   /** From the backend: Another app wrote, renamed or deleted the file `filename` in `dirPath`.
-   * null = any of our files there.
+   * null = any of the watched files there.
    * Returns at once, because the backend drops the events of the file while this call runs. */
   protected changed(dirPath: string, filename: string | null) {
     let files = this.directories.get(dirPath)?.files;
     let changed = filename != null ? [files?.get(filename)] : [...files?.values() ?? []];
     for (let watched of changed) {
       if (!watched) {
-        continue; // Not our file, e.g. the temp file of an editor
+        continue; // Not watched, e.g. the temp file of an editor
       }
       // Waits until the app is done writing
-      watched.debounce.debounce(() => watched.file.changedOnDisk())
-        .catch(watched.file.account.errorCallback);
+      watched.debounce.debounce(watched.onChange)
+        .catch(this.errorCallback);
     }
   }
 
@@ -92,11 +91,11 @@ export class LocalFileWatcher {
 interface WatchedDirectory {
   /** Stops the watch in the backend. null = still starting */
   stop: (() => Promise<void>) | null;
-  /** File name in this directory -> our file */
+  /** File name in this directory -> what to call when it changes */
   files: Map<string, WatchedFile>;
 }
 
 interface WatchedFile {
-  file: File;
+  onChange: () => Promise<void>;
   debounce: Debounce;
 }
