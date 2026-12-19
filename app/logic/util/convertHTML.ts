@@ -202,7 +202,7 @@ function urlAttribute(url: URLString, includeExternal = false) {
 
 /** Keeps `srcset` only if every image in it passes `urlAttribute()` */
 function srcsetAttribute(srcset: URLString): string {
-  for (let url of srcset.trim().split(/,\s+|\s+[\w.]*\s*,\s*/)) {
+  for (let url of srcset.trim().split(/,\s+|\s.*?,\s*/)) {
     if (url && !urlAttribute(url)) {
       return "";
     }
