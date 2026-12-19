@@ -102,20 +102,28 @@ export class WebDAVDirectory extends Directory {
     this.lastMod = sanitize.date(stat.lastmod, new Date());
   }
 
-  protected async moveOrCopyFilesOnServer(action: "move" | "copy", files: Collection<File>) {
+  protected async moveOrCopyFilesOnServer(action: "move" | "copy", files: Collection<WebDAVFile>) {
+    let source = files.first.parent;
     await this.account.login(false);
     for (let file of files) {
       let target = this.childPath(filenameFromPath(file.path));
       if (action == "move") {
         await this.account.client.moveFile(file.path, target, { overwrite: false });
+        file.parent = this;
+        file.setPath(target);
+        this.files.add(file);
       } else {
         await this.account.client.copyFile(file.path, target, { overwrite: false });
       }
     }
     await this.listContents();
-    let source = files.first.parent;
     if (source && source != this) {
       await source.listContents();
+    }
+    if (action == "move") {
+      for (let file of files) {
+        await file.moveLocalFile();
+      }
     }
   }
 
@@ -146,6 +154,11 @@ export class WebDAVDirectory extends Directory {
     return this.subDirs.find(dir => dir.path == subDir.path) ?? subDir;
   }
 
+  async moveFolderHere(folder: WebDAVDirectory) {
+    await super.moveFolderHere(folder);
+    await folder.moveLocalFiles();
+  }
+
   protected async moveFolderOnServer(folder: WebDAVDirectory) {
     let path = this.childPath(filenameFromPath(folder.path), true);
     await this.account.login(false);
@@ -161,6 +174,21 @@ export class WebDAVDirectory extends Directory {
     await this.account.login(false);
     await this.account.client.moveFile(this.path, path, { overwrite: false });
     this.setPath(path);
+  }
+
+  async rename(newName: string) {
+    await super.rename(newName);
+    await this.moveLocalFiles();
+  }
+
+  /** After a rename or move of this folder, moves the copies on disk of the files in it and in its subfolders */
+  protected async moveLocalFiles() {
+    for (let file of this.files) {
+      await file.moveLocalFile();
+    }
+    for (let dir of this.subDirs) {
+      await dir.moveLocalFiles();
+    }
   }
 
   /** Also changes the paths of the contents, which contain our name */

@@ -561,3 +561,53 @@ test("The check of local paths also works for the paths of Windows", async () =>
     appGlobal.remoteApp.path = remotePath;
   }
 });
+
+test("Renaming or moving a file moves its copy on disk along, also with a change that isn't uploaded yet", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Copy moves");
+  let other = await root.createSubDirectory("Copy moves, other folder");
+  await verify.putFileContents("/Copy moves/report.txt", "Report\n");
+  let lastModOnServer = new Date("2025-01-02T03:04:05Z");
+  await fs.utimes(path.join(storageDir, "Copy moves", "report.txt"), lastModOnServer, lastModOnServer);
+  await folder.listContents();
+  let file = folder.files.find(f => f.name == "report.txt");
+  await file.download();
+  let oldCopy = file.filepathLocal;
+  await fs.writeFile(oldCopy, "Changed on disk\n");
+
+  await file.rename("report-old.txt");
+  expect(path.basename(file.filepathLocal)).toBe("report-old.txt");
+  await expect(fs.stat(oldCopy)).rejects.toThrow();
+  await verify.putFileContents("/Copy moves/report.txt", "New report\n");
+  await folder.listContents();
+  let newFile = folder.files.find(f => f.path == "/Copy moves/report.txt");
+  await newFile.download();
+  expect(newFile.filepathLocal).not.toBe(file.filepathLocal);
+
+  await other.moveFilesHere(new ArrayColl([file]));
+  expect(other.files.contains(file)).toBe(true);
+  expect(file.filepathLocal).toContain("/Copy moves, other folder/");
+  await other.uploadChangedFiles();
+  expect(await verify.getFileContents("/Copy moves, other folder/report-old.txt", { format: "text" })).toBe("Changed on disk\n");
+});
+
+test("Renaming or moving a folder moves the copies on disk of its files along", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Folder with copies");
+  let target = await root.createSubDirectory("Folder for folders");
+  await verify.createDirectory("/Folder with copies/Nested");
+  await verify.putFileContents("/Folder with copies/Nested/inside.txt", "Inside\n");
+  await folder.listContents();
+  let nested = folder.subDirs.find(d => d.name == "Nested");
+  await nested.listContents();
+  let file = nested.files.find(f => f.name == "inside.txt");
+  await file.download();
+  let oldCopy = file.filepathLocal;
+
+  await folder.rename("Folder with copies, renamed");
+  expect(file.filepathLocal).toContain("/Folder with copies, renamed/Nested/");
+  await target.moveFolderHere(folder);
+  expect(file.filepathLocal).toContain("/Folder for folders/Folder with copies, renamed/Nested/");
+  expect(await fs.readFile(file.filepathLocal, "utf8")).toBe("Inside\n");
+  await expect(fs.stat(oldCopy)).rejects.toThrow();
+});
