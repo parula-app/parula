@@ -719,3 +719,42 @@ test("Renaming or moving a folder moves the copies on disk of its files along", 
   expect(await fs.readFile(file.filepathLocal, "utf8")).toBe("Inside\n");
   await expect(fs.stat(oldCopy)).rejects.toThrow();
 });
+
+test("After a rename of a file or of its folder, a save in another app uploads to the new path, and the old path isn't watched any more", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Watch follows");
+  await verify.putFileContents("/Watch follows/watched.txt", "From the server\n");
+  let lastModOnServer = new Date("2025-01-02T03:04:05Z");
+  await fs.utimes(path.join(storageDir, "Watch follows", "watched.txt"), lastModOnServer, lastModOnServer);
+  await folder.listContents();
+  let file = folder.files.find(f => f.name == "watched.txt");
+  await file.download();
+  let changedOnDisk = vi.spyOn(file, "changedOnDisk");
+  /** Another app saved `filepath`, and the backend tells us, if we watch its directory */
+  async function saved(filepath: string, contents: string) {
+    await fs.writeFile(filepath, contents);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await watches.get(path.dirname(filepath))?.(path.basename(filepath));
+      await vi.advanceTimersByTimeAsync(2000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await changedOnDisk.mock.results.at(-1)?.value;
+  }
+
+  let oldCopy = file.filepathLocal;
+  await file.rename("renamed.txt");
+  await saved(file.filepathLocal, "Saved after the file rename\n");
+  expect(await verify.getFileContents("/Watch follows/renamed.txt", { format: "text" })).toBe("Saved after the file rename\n");
+  await saved(oldCopy, "Not our file\n");
+  expect(changedOnDisk).toHaveBeenCalledTimes(1);
+
+  oldCopy = file.filepathLocal;
+  await folder.rename("Watch follows, renamed");
+  expect(watches.has(path.dirname(oldCopy))).toBe(false);
+  await saved(file.filepathLocal, "Saved after the folder rename\n");
+  expect(await verify.getFileContents("/Watch follows, renamed/renamed.txt", { format: "text" })).toBe("Saved after the folder rename\n");
+  await saved(oldCopy, "Not our file\n");
+  expect(changedOnDisk).toHaveBeenCalledTimes(2);
+});
