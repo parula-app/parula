@@ -271,6 +271,7 @@ export class Account extends Observable {
     this.name = sanitize.label(json.name, this.username);
     this.acceptBrokenTLSCerts = sanitize.boolean(json.acceptBrokenTLSCerts, false);
     this.loginOnStartup = sanitize.boolean(json.loginOnStartup, this.loginOnStartup);
+    this.wantLoggedIn = this.loginOnStartup;
     this.color = sanitize.nonemptystring(json.color, this.color);
     this.icon = sanitize.url(json.icon, null, ["data"]);
     this.workspace = getWorkspaceByID(sanitize.string(json.workspaceID, null));
