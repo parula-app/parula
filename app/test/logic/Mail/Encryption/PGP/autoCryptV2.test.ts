@@ -7,6 +7,7 @@ import { PGPSend } from "../../../../../logic/Mail/Encryption/PGP/PGPSend";
 import { PGPPrivateKey } from "../../../../../logic/Mail/Encryption/PGP/PGPPrivateKey";
 import type { PGPPublicKey } from "../../../../../logic/Mail/Encryption/PGP/PGPPublicKey";
 import { readAutoCryptKeys } from "../../../../../logic/Mail/Encryption/PGP/AutoCrypt";
+import { autoCryptV2EncryptionKeyID } from "../../../../../logic/Mail/Encryption/PGP/AutoCryptV2";
 import { extractBase64FromArmorned } from "../../../../../logic/Mail/Encryption/KeyUtils";
 import type { Folder } from "../../../../../logic/Mail/Folder";
 import * as openPGP from "openpgp";
@@ -182,6 +183,25 @@ describe("v6 key that is not an Autocrypt v2 certificate", () => {
   test("keeps its expired subkeys", async () => {
     let publicKey = await receive(armored, "2026-07-12T00:00:00Z", "v6@example.com");
     expect(await subkeyIDs(publicKey)).toEqual(ids);
+  });
+});
+
+describe("Subkeys of an Autocrypt v2 certificate that fail", () => {
+  test("to verify are not encrypted to", async () => {
+    vi.setSystemTime(new Date("2026-07-02T00:00:00Z"));
+    let certificate = await openPGP.readKey({ armoredKey: kInitialCert });
+    let rotating = certificate.subkeys.find(subkey => subkey.getKeyID().toHex() == kFirstRotating);
+    let binding = rotating.bindingSignatures[0];
+    binding.signedHashValue = binding.signedHashValue.map(byte => byte ^ 0xff);
+    expect(await autoCryptV2EncryptionKeyID(certificate)).toBeUndefined();
+  });
+
+  test("otherwise, are not ignored", async () => {
+    vi.setSystemTime(new Date("2026-07-02T00:00:00Z"));
+    let certificate = await openPGP.readKey({ armoredKey: kInitialCert });
+    let rotating = certificate.subkeys.find(subkey => subkey.getKeyID().toHex() == kFirstRotating);
+    vi.spyOn(rotating, "getKeyID").mockImplementation(() => { throw new TypeError("not a verification error"); });
+    await expect(autoCryptV2EncryptionKeyID(certificate)).rejects.toThrow("not a verification error");
   });
 });
 

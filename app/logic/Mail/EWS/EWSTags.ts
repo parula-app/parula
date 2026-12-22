@@ -33,7 +33,7 @@ export class EWSTags extends ExchangeTags {
       Name: "CategoryList",
       t$DistinguishedFolderId: {
         Id: "calendar",
-        t$Mailbox: this.account.isDependentAccount ? { t$EmailAddress: this.account.username } : undefined,
+        t$Mailbox: this.account.isDependentAccount ? { t$EmailAddress: this.account.username } : null,
       },
     };
   }
