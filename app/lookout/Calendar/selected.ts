@@ -1,8 +1,10 @@
 import type { CalEvent } from "../../logic/Calendar/Event";
 import type { Calendar } from "../../logic/Calendar/Calendar";
+import { WorkingHours } from "./WorkingHours";
 import type { TaggableObject } from "../../logic/Abstract/Tag";
 import type { CalendarPropertiesTab } from "./CalendarPropertiesDialog.svelte";
 import { shownCalendars } from "../../frontend/Calendar/selected";
+import { ShownWorkHours } from "../../frontend/Calendar/ShownWorkHours";
 import { k1MinuteMS } from "../../logic/util/date";
 import { EventTable } from "./ListView/EventTable";
 import { appGlobal } from "../../logic/app";
@@ -82,8 +84,8 @@ export const now = readable(new Date(), set => {
   return () => clearTimeout(timeout);
 });
 // </copied>
-// export const workWeekHours = WorkingHours.ofAll(new ShownWorkHours(
-//   shownCalendars.filterObservable(calendar => !calendar.isOtherPersonsCalendar)));
+export const workWeekHours = AppWindow.perWindow(appWindow => WorkingHours.ofAll(new ShownWorkHours(
+  appWindow.uiState(shownCalendars).filterObservable(calendar => !calendar.isOtherPersonsCalendar))));
 
 export const timeZoneRulers: Readable<TimeZoneRuler[]> = derived([
   getLocalStorage<string>("lookout.calendar.timeZone.label", ""),

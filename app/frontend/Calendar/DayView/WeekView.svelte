@@ -10,7 +10,7 @@
     <hbox flex />
     <slot name="top-right" />
   </hbox>
-  <DayViewGrid {range} {events} {showHours} {defaultFocusHour} {enlargeSelectedDay}
+  <DayViewGrid {range} {events} {showHours} {defaultFocusHour} {enlargeSelectedDay} workHours={$shownWorkHours}
     on:celldblclick={(param) => newEventMenu.openMenu(param.detail.mouseEvent, param.detail.start)}
     on:swipeleft={() => page(1)}
     on:swiperight={() => page(-1)} />
@@ -21,6 +21,7 @@
 <script lang="ts">
   import type { CalEvent } from "../../../logic/Calendar/Event";
   import type { CalendarRange } from "../CalendarRange";
+  import { shownWorkHours } from "../selected";
   import { getToday } from "../../../logic/util/date";
   import DayViewGrid from "./DayViewGrid.svelte";
   import NewEventMenu from "../NewEventMenu.svelte";
