@@ -16,9 +16,13 @@ export class PlaintextEMailWriter extends MarkdownWriter {
     return text;
   }
 
-  /** A line per paragraph. For emails, `FormatFlowedWriter` wraps them. */
+  /** A line per paragraph. For emails, `FormatFlowedWriter` wraps them. A space before a `>` at the start of a line,
+   * so that it's no quote, as the space-stuffing of RFC 3676. Not in lists, where the marker or indentation comes first. */
   protected wrap(content: string, block: HTMLElement): string {
-    return content;
+    if (block.closest("li")) {
+      return content;
+    }
+    return content.split("\n").map(line => line.startsWith(">") ? " " + line : line).join("\n");
   }
 
   /** A line per paragraph: Our editor writes each line of a signature, e.g. the name and the phone number,
