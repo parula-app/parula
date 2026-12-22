@@ -444,9 +444,9 @@
 
   @media (prefers-color-scheme: dark) {
     .graph-container {
-      --gc-bg:       #0a1628;
-      --gc-fill:     #0d1f3c;
-      --gc-fill-dim: #091628;
+      --gc-bg:       #1E1E1E;
+      --gc-fill:     #1E1E1E;
+      --gc-fill-dim: #1E1E1E;
       --gc-text:     #ffffff;
       /*--gc-line:     #1e4a6e;
       --gc-c0:       #4dd9ff;
