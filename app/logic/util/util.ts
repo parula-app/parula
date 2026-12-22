@@ -73,6 +73,11 @@ export function capitalizeWords(str: string): string {
   return str.split(" ").map(word => capitalizeStart(word)).join(" ");
 }
 
+/** Bidi controls can make a text look like another. Keeps emoji sequences intact. */
+export function removeControlCharacters(text: string): string {
+  return text.replace(/[\p{Cc}\p{Bidi_Control}]+/gu, " ");
+}
+
 /** Abstract class as base class for allowing more specific error classes */
 export class SpecificError extends Error {
   constructor(ex: Error, message: string) {
@@ -142,4 +147,5 @@ export class AbstractFunction extends Error {
 }
 
 export type URLString = string;
+export type HTMLString = string;
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
