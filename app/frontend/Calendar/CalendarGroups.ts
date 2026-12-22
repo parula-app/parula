@@ -1,5 +1,4 @@
 import type { Calendar } from "../../logic/Calendar/Calendar";
-import type { Account } from "../../logic/Abstract/Account";
 import { gt } from "../../l10n/l10n";
 
 export class CalendarGroup {
@@ -59,13 +58,10 @@ export class CalendarGroups {
   }
 
   static isShared(calendar: Calendar): boolean {
-    let ownAccount: Account = calendar.mainAccount;
-    while (ownAccount?.mainAccount) {
-      ownAccount = ownAccount.mainAccount;
-    }
-    if (!ownAccount?.username || !calendar.username) {
+    let ownUsername = calendar.loginAccount.username;
+    if (!ownUsername || !calendar.username) {
       return false;
     }
-    return calendar.username.toLowerCase() != ownAccount.username.toLowerCase();
+    return calendar.username.toLowerCase() != ownUsername.toLowerCase();
   }
 }
