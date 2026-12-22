@@ -99,7 +99,7 @@ export class SignalChatMessage extends ChatMessage {
 
     for (let attachment of data.attachments ?? []) {
       account.media.downloadOne(this, attachment)
-        // download + decrypt in the background
+        // download + decrypt + save in the background
         .catch(ex => account.errorCallback(ex));
     }
   }
