@@ -91,7 +91,7 @@ export class Attachment extends Observable {
   }
 
   /** @returns no values yet, but the class that fits `mimeType` */
-  protected newProps(): FileProps {
+  newProps(): FileProps {
     return this.mimeType?.startsWith("image/") ? new ImageProps()
       : this.mimeType?.startsWith("video/") ? new VideoProps()
       : this.mimeType?.startsWith("audio/") ? new AudioProps()

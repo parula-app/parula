@@ -144,25 +144,15 @@ export class MatrixChatMessage extends ChatMessage {
   }
 
   protected readFileProps(attachment: Attachment, info: any) {
-    let width = sanitize.integerRange(info?.w, 1, kMaxImageSize, null);
-    let height = sanitize.integerRange(info?.h, 1, kMaxImageSize, null);
-    let duration = sanitize.floatRange(info?.duration / 1000, 0.001, kMaxDuration, null); // given in ms
-    if (attachment.mimeType.startsWith("image/")) {
-      let image = new ImageProps();
-      image.width = width;
-      image.height = height;
-      attachment.props = image;
-    } else if (attachment.mimeType.startsWith("video/")) {
-      let video = new VideoProps();
-      video.width = width;
-      video.height = height;
-      video.duration = duration;
-      attachment.props = video;
-    } else if (attachment.mimeType.startsWith("audio/")) {
-      let audio = new AudioProps();
-      audio.duration = duration;
-      attachment.props = audio;
+    let props = attachment.newProps();
+    if (props instanceof ImageProps) { // incl. videos
+      props.width = sanitize.integerRange(info?.w, 1, kMaxImageSize, null);
+      props.height = sanitize.integerRange(info?.h, 1, kMaxImageSize, null);
     }
+    if (props instanceof VideoProps || props instanceof AudioProps) {
+      props.duration = sanitize.floatRange(info?.duration / 1000, 0.001, kMaxDuration, null); // given in ms
+    }
+    attachment.props = props;
   }
 
   /** Downloads and decrypts an attachment's bytes, fills them in, and persists them

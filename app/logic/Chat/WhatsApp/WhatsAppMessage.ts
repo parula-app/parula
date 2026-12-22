@@ -191,35 +191,27 @@ export class WhatsAppMessage extends ChatMessage {
   }
 
   protected readFileProps(attachment: Attachment, media: any) {
-    let width = sanitize.integerRange(media.width, 1, kMaxImageSize, null);
-    let height = sanitize.integerRange(media.height, 1, kMaxImageSize, null);
+    let props = attachment.newProps();
     let duration = sanitize.integerRange(media.seconds, 0, kMaxDuration, null);
     let thumbnail = media.jpegThumbnail?.length <= kMaxThumbnailSize ? base64Encode(media.jpegThumbnail) : null;
-    if (attachment.mimeType.startsWith("image/")) {
-      let image = new ImageProps();
-      image.width = width;
-      image.height = height;
-      image.thumbnail = thumbnail;
-      attachment.props = image;
-    } else if (attachment.mimeType.startsWith("video/")) {
-      let video = new VideoProps();
-      video.width = width;
-      video.height = height;
-      video.thumbnail = thumbnail;
-      video.duration = duration;
-      video.isGIF = sanitize.boolean(media.gifPlayback, false);
-      attachment.props = video;
-    } else if (attachment.mimeType.startsWith("audio/")) {
-      let audio = new AudioProps();
-      audio.duration = duration;
-      audio.isVoiceMessage = sanitize.boolean(media.PTT, false);
-      attachment.props = audio;
-    } else {
-      let doc = new DocumentProps();
-      doc.pageCount = sanitize.integerRange(media.pageCount, 1, kMaxPageCount, null);
-      doc.thumbnail = thumbnail;
-      attachment.props = doc;
+    if (props instanceof ImageProps) { // incl. videos
+      props.width = sanitize.integerRange(media.width, 1, kMaxImageSize, null);
+      props.height = sanitize.integerRange(media.height, 1, kMaxImageSize, null);
+      props.thumbnail = thumbnail;
     }
+    if (props instanceof VideoProps) {
+      props.duration = duration;
+      props.isGIF = sanitize.boolean(media.gifPlayback, false);
+    }
+    if (props instanceof AudioProps) {
+      props.duration = duration;
+      props.isVoiceMessage = sanitize.boolean(media.PTT, false);
+    }
+    if (props instanceof DocumentProps) {
+      props.pageCount = sanitize.integerRange(media.pageCount, 1, kMaxPageCount, null);
+      props.thumbnail = thumbnail;
+    }
+    attachment.props = props;
   }
 
   /** Downloads and decrypts an attachment's bytes and fills them in. Called from

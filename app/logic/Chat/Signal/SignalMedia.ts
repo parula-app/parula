@@ -184,26 +184,20 @@ export class SignalMedia {
   }
 
   protected readFileProps(att: Attachment, pointer: AttachmentPointer) {
-    let width = sanitize.integerRange(pointer.width, 1, kMaxImageSize, null);
-    let height = sanitize.integerRange(pointer.height, 1, kMaxImageSize, null);
+    let props = att.newProps();
     let flags = sanitize.integer(pointer.flags, 0);
-    if (att.mimeType.startsWith("image/")) {
-      let image = new ImageProps();
-      image.width = width;
-      image.height = height;
-      att.props = image;
-    } else if (att.mimeType.startsWith("video/")) {
-      let video = new VideoProps();
-      video.width = width;
-      video.height = height;
-      video.isGIF = !!(flags & AttachmentFlags.Gif);
-      att.props = video;
-    } else if (att.mimeType.startsWith("audio/")) {
-      let audio = new AudioProps();
-      audio.duration = sanitize.floatRange(pointer.audioDurationSeconds, 0, kMaxDuration, null);
-      audio.isVoiceMessage = !!(flags & AttachmentFlags.VoiceMessage);
-      att.props = audio;
+    if (props instanceof ImageProps) { // incl. videos
+      props.width = sanitize.integerRange(pointer.width, 1, kMaxImageSize, null);
+      props.height = sanitize.integerRange(pointer.height, 1, kMaxImageSize, null);
     }
+    if (props instanceof VideoProps) {
+      props.isGIF = !!(flags & AttachmentFlags.Gif);
+    }
+    if (props instanceof AudioProps) {
+      props.duration = sanitize.floatRange(pointer.audioDurationSeconds, 0, kMaxDuration, null);
+      props.isVoiceMessage = !!(flags & AttachmentFlags.VoiceMessage);
+    }
+    att.props = props;
   }
 
   /** Download a message-backup `FilePointer` (Docs/10) by mapping its transit-CDN

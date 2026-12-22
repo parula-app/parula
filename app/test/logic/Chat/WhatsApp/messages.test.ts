@@ -72,8 +72,8 @@ test("a PDF has the page count that the sender gave", () => {
   expect(m.attachments.first.props).toMatchObject({ pageCount: 12 });
 });
 
-test("impossible values and a huge preview from the sender are ignored", () => {
-  let jpegThumbnail = new Uint8Array(10000000);
+test("impossible values and a too large preview from the sender are ignored", () => {
+  let jpegThumbnail = new Uint8Array(100000);
   let video = parse({ videoMessage: { mimetype: "video/mp4", width: 0, height: 1e9, seconds: 1e9, jpegThumbnail, mediaKey: randomBytes(32) } });
   expect(video.attachments.first.props).toMatchObject({ width: null, height: null, duration: null, thumbnail: null });
   let doc = parse({ documentMessage: { mimetype: "application/pdf", pageCount: 1e9, jpegThumbnail, mediaKey: randomBytes(32) } });
