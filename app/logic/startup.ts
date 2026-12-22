@@ -11,6 +11,9 @@ import { readSavedSearches } from './Mail/Virtual/SavedSearchFolder';
 import { loadWorkspaces } from './Abstract/Workspace';
 import { loadTagsList } from './Abstract/Tag';
 import { type Account, getAllAccounts, setMainAccounts } from './Abstract/Account';
+// #if [!WEBMAIL && PROPRIETARY]
+import { GoogleDriveAccount } from './Files/Google/GoogleDriveAccount';
+// #endif
 import { getComputerOn } from './util/backend-wrapper';
 import JPCWebSocket from '../../lib/jpc-ws';
 import { production, webMail } from './build';
@@ -83,6 +86,10 @@ export async function getStartObjects(): Promise<void> {
   appGlobal.calendars.addAll(await readCalendars());
   appGlobal.topicAccounts.addAll(await readTopicAccounts());
   setMainAccounts();
+  // #if [!WEBMAIL && PROPRIETARY]
+  GoogleDriveAccount.startup() // may wait for the license server
+    .catch(logErrorToServer);
+  // #endif
 
   // TODO Save the address book type and ensure that they are of the right type
   appGlobal.personalAddressbook = appGlobal.addressbooks.first;

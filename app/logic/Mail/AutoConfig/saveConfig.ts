@@ -8,6 +8,9 @@ import { Addressbook } from "../../Contacts/Addressbook";
 import { FileSharingAccount } from "../../Files/FileSharingAccount";
 import { ChatAccount } from "../../Chat/ChatAccount";
 import { MeetAccount } from "../../Meet/MeetAccount";
+// #if [!WEBMAIL && PROPRIETARY]
+import { GoogleDriveAccount } from "../../Files/Google/GoogleDriveAccount";
+// #endif
 import { appGlobal } from "../../app";
 import { minorError } from "../../util/error";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
@@ -27,6 +30,9 @@ export async function saveAndInitConfig(config: MailAccount, emailAddress: strin
       }
     }
   }
+  // #if [!WEBMAIL && PROPRIETARY]
+  await GoogleDriveAccount.addToGoogleMailAccounts();
+  // #endif
 
   getFirstMessages(config)
     .catch(minorError);
