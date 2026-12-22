@@ -108,7 +108,7 @@ export class Account extends Observable {
 
   /** Tell the UI that the dependent accounts are logged in etc as well. */
   notifyObserversOfSubaccounts() {
-    for (let account of this.accountsUsingLogin()) {
+    for (let account of this.accountsWithThisLogin()) {
       account.notifyObservers();
     }
   }
@@ -215,7 +215,7 @@ export class Account extends Observable {
     return account;
   }
   /** All accounts below this login account, on all levels. `dependentAccounts()` has only the next level. */
-  accountsUsingLogin(): Collection<Account> {
+  accountsWithThisLogin(): Collection<Account> {
     return getAllAccounts().filter(acc => acc != this && acc.loginAccount == this);
   }
   initFromMainAccount(main: Account) {

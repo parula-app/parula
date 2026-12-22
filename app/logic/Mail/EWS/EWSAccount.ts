@@ -624,7 +624,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     }
     this.notificationAbort = {};
     // Unsubscribe accepts only a single subscription ID per call
-    for (let account of [this as EWSSubscribable, ...this.accountsUsingLogin().contents.filter((account: Account): account is EWSSubscribable => (account as EWSSubscribable).subscriptionID != undefined)]) {
+    for (let account of [this as EWSSubscribable, ...this.accountsWithThisLogin().contents.filter((account: Account): account is EWSSubscribable => (account as EWSSubscribable).subscriptionID != undefined)]) {
       if (!account.subscriptionID) {
         continue;
       }
@@ -740,7 +740,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
 
   /** The shared mailboxes, calendars and address books that stream their notifications under this user name */
   protected subscribedAccounts(username: string): EWSSubscribable[] {
-    return this.accountsUsingLogin().contents.filter(
+    return this.accountsWithThisLogin().contents.filter(
       (account: Account): account is EWSSubscribable => account.username == username && (account as EWSSubscribable).subscriptionID != undefined);
   }
 
