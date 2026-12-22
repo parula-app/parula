@@ -47,7 +47,7 @@
 
   const kIcons: Record<TopicLinkType, ConstructorOfATypedSvelteComponent> = {
     [TopicLinkType.Person]: PersonIcon,
-    [TopicLinkType.Event]: EventIcon,
+    [TopicLinkType.CalEvent]: EventIcon,
     [TopicLinkType.ChatMessage]: ChatIcon,
     [TopicLinkType.EMail]: EMailIcon,
     [TopicLinkType.File]: FileIcon,

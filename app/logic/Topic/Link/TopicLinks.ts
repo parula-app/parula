@@ -14,7 +14,7 @@ import type { Collection } from "svelte-collections";
 const kLinkClasses: Record<TopicLinkType, typeof TopicLink> = {
   [TopicLinkType.EMail]: EMailLink,
   [TopicLinkType.Person]: PersonLink,
-  [TopicLinkType.Event]: EventLink,
+  [TopicLinkType.CalEvent]: EventLink,
   [TopicLinkType.ChatMessage]: ChatMessageLink,
   [TopicLinkType.File]: FileLink,
   [TopicLinkType.Folder]: FolderLink,

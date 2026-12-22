@@ -8,7 +8,7 @@ import { gt } from "../../../l10n/l10n";
 /** The UID of iCalendar. The same for all participants.
  * For a recurring event, it links the whole series. */
 export class EventLink extends TopicLink {
-  readonly type = TopicLinkType.Event;
+  readonly type = TopicLinkType.CalEvent;
   static readonly targetClass = CalEvent;
   protected readonly idProperty = "identifier";
   protected readonly dateProperty = "startDate";
