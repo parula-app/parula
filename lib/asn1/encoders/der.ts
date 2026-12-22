@@ -16,7 +16,7 @@ export class DEREncoder {
     this.tree._init(entity.body);
   }
 
-  encode(data: any, reporter?: Reporter): Uint8Array {
+  encode(data: any, reporter?: Reporter): Uint8Array<ArrayBuffer> {
     return this.tree._encode(data, reporter).join();
   }
 }

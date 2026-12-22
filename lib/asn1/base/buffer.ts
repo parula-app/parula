@@ -102,7 +102,7 @@ export class EncoderBuffer {
     return data instanceof EncoderBuffer;
   }
 
-  join(out?: Uint8Array, offset?: number): Uint8Array {
+  join(out?: Uint8Array<ArrayBuffer>, offset?: number): Uint8Array<ArrayBuffer> {
     if (!out) {
       out = new Uint8Array(this.length);
     }

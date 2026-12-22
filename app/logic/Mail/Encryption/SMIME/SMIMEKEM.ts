@@ -1,4 +1,4 @@
-import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo } from "./SMIMEASN1";
+import { ECPrivateKey, MLPrivateKey, Null, Oid, PrivateKeyInfo, RSAPrivateKey, RSAPublicKey, SubjectPublicKeyInfo, kRSAEncryption } from "./SMIMEASN1";
 import { assert } from "../../../util/util";
 import { ml_kem512, ml_kem768, ml_kem1024 } from "@noble/post-quantum/ml-kem.js";
 import { x25519 } from "@noble/curves/ed25519.js";
@@ -89,7 +89,7 @@ export async function kemDecapsulate(privateKeyInfo: PrivateKeyInfo, cipherText:
   let tradSS: Uint8Array;
   if (typeof trad == "number") {
     assert(tradCT.length == trad / 8, "The RSA-OAEP ciphertext has the wrong length");
-    let key = await crypto.subtle.importKey("pkcs8", PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: kRSAEncryption, privateKey: tradSK }) as BufferSource, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["decrypt"]);
+    let key = await crypto.subtle.importKey("pkcs8", PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: kRSAEncryption, privateKey: tradSK }), { name: "RSA-OAEP", hash: "SHA-256" }, false, ["decrypt"]);
     tradSS = new Uint8Array(await crypto.subtle.decrypt("RSA-OAEP", key, tradCT as BufferSource));
   } else {
     tradSS = ecdh(trad, ecSecretKey(privateKeyInfo, tradSK), tradCT);
@@ -129,7 +129,7 @@ export function kemGenerateKey(algorithm: string): Uint8Array<ArrayBuffer> {
     // Without the public key, composite draft section 4
     privateKey = concatBytes(seed, curve ? ECPrivateKey.encode({ version: 1n, privateKey: tradSK, parameters: Oid.encode(curve) }) : tradSK);
   }
-  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm, parameters: undefined }, privateKey }) as Uint8Array<ArrayBuffer>;
+  return PrivateKeyInfo.encode({ version: 0n, privateKeyAlgorithm: { algorithm }, privateKey });
 }
 
 /** The expanded ML-KEM private key from any of the forms of RFC 9935 section 6, checked as its section 8 requires */
@@ -173,7 +173,5 @@ function ecdh(curve: ECDHCurve, secretKey: Uint8Array, publicKey: Uint8Array): U
 async function rsaOAEPKey(bits: number, rsaPublicKey: Uint8Array): Promise<CryptoKey> {
   assert(RSAPublicKey.decode(rsaPublicKey).n.toString(2).length == bits, "The RSA key of the certificate has the wrong size");
   let spki = SubjectPublicKeyInfo.encode({ algorithmIdentifier: kRSAEncryption, subjectPublicKey: { unused: 0, data: rsaPublicKey } });
-  return await crypto.subtle.importKey("spki", spki as BufferSource, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+  return await crypto.subtle.importKey("spki", spki, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
 }
-
-const kRSAEncryption = { algorithm: "rsaEncryption", parameters: Null.encode() };

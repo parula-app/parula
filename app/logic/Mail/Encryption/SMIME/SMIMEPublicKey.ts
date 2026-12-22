@@ -3,7 +3,7 @@ import { EncryptionSystem, TrustLevel, trustOrder } from "../enums";
 import { DigestAlgorithm, SignatureAlgorithm, ECDSASignatureAlgorithm, NamedCurve, KeyWrapAlgorithm, HKDFAlgorithm, ECDSASigValue, Oid, Certificate, RSAPublicKey, SubjectPublicKeyInfo, SubjectAlternativeName, RDNSequence, TBSCertificate, DigestInfo, SignedData, Any, Null, BasicConstraints, KeyUsage, KeyUsageBit, ExtKeyUsage, NameConstraints, KEMRecipientInfo, SMIMEEncryptionKeyPreference, CMSORIforKEMOtherInfo, algorithmName, type AlgorithmIdentifier, type WebCryptoAlgorithm } from "./SMIMEASN1";
 import { BlockType, unpadPKCS, decrypt, encrypt, padFF, Uint8ArrayFromHex } from "./SMIMERSAES";
 import { KEMAlgorithm, kemEncapsulate } from "./SMIMEKEM";
-import { SignatureKeyAlgorithm, dsaVerify } from "./SMIMEDSA";
+import { DSAAlgorithm, dsaVerify } from "./SMIMEDSA";
 import { sameName, identifiesCertificate, keyWithChain } from "./SMIMEVerify";
 import { appGlobal } from "../../../app";
 import { uint8ArrayToHex, base64ToUint8Array } from "../../../util/blob";
@@ -73,7 +73,7 @@ export class SMIMEPublicKey extends PublicKey {
         this.keyLengthInBits = sanitize.bigint(RSAPublicKey.decode(publicKey.subjectPublicKey.data).n).toString(16).length * 4;
         break;
       default:
-        this.cipher = (sanitize.translate(algorithm, KEMAlgorithm, null) ?? sanitize.translate(algorithm, SignatureKeyAlgorithm, null))?.name;
+        this.cipher = sanitize.translate(algorithm, KEMAlgorithm, null)?.name ?? sanitize.translate(algorithm, DSAAlgorithm, null)?.name;
         if (!this.cipher) {
           throw new NotImplemented(gt`Certificates with ${algorithmName(algorithm)} keys are not supported`);
         }
@@ -202,11 +202,11 @@ export class SMIMEPublicKey extends PublicKey {
           serialNumber: cert.tbsCertificate.serialNumber,
         },
       },
-      kem: { algorithm: cert.tbsCertificate.publicKey.algorithmIdentifier.algorithm, parameters: undefined },
+      kem: { algorithm: cert.tbsCertificate.publicKey.algorithmIdentifier.algorithm },
       kemct: cipherText,
-      kdf: { algorithm: "hkdfWithSHA256", parameters: undefined },
+      kdf: { algorithm: "hkdfWithSHA256" },
       kekLength: BigInt(KeyWrapAlgorithm[wrap] / 8),
-      wrap: { algorithm: wrap, parameters: undefined },
+      wrap: { algorithm: wrap },
       encryptedKey: null,
     };
     kemri.encryptedKey = aeskw(await this.kemKeyEncryptionKey(sharedSecret, kemri)).encrypt(symmetricKey);
@@ -223,7 +223,7 @@ export class SMIMEPublicKey extends PublicKey {
   protected async kemKeyEncryptionKey(sharedSecret: Uint8Array, kemri: KEMRecipientInfo): Promise<Uint8Array> {
     let key = await crypto.subtle.importKey("raw", sharedSecret as BufferSource, "HKDF", false, ["deriveBits"]);
     let info = CMSORIforKEMOtherInfo.encode({ wrap: kemri.wrap, kekLength: kemri.kekLength, ukm: kemri.ukm });
-    return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: HKDFAlgorithm[kemri.kdf.algorithm as string], salt: new Uint8Array(), info: info as BufferSource }, key, Number(kemri.kekLength) * 8));
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: HKDFAlgorithm[kemri.kdf.algorithm as string], salt: new Uint8Array(), info: info }, key, Number(kemri.kekLength) * 8));
   }
 
   /** Copies `contentCiphers` and `contentCiphersSigned` from `signer` to this stored key,
@@ -315,7 +315,7 @@ export class SMIMEPublicKey extends PublicKey {
    * both without parameters: RFC 9881 section 2, RFC 9882 section 3.3, RFC 10082 section 3.4 */
   protected async verifyMLDSA(signature: Uint8Array, content: Uint8Array, signatureAlgorithm: AlgorithmIdentifier, digestAlgorithm?: AlgorithmIdentifier): Promise<boolean> {
     let publicKey = this.decodedCertificate.tbsCertificate.publicKey;
-    let algorithm = sanitize.translate(publicKey.algorithmIdentifier.algorithm, SignatureKeyAlgorithm, null);
+    let algorithm = sanitize.translate(publicKey.algorithmIdentifier.algorithm, DSAAlgorithm, null);
     if (!algorithm || signatureAlgorithm.algorithm != publicKey.algorithmIdentifier.algorithm || signatureAlgorithm.parameters ||
         digestAlgorithm && (!algorithm.digests.includes(digestAlgorithm.algorithm as string) || digestAlgorithm.parameters)) {
       return false;
@@ -355,7 +355,7 @@ export class SMIMEPublicKey extends PublicKey {
     if (!curve || !hash) {
       return false;
     }
-    let key = await crypto.subtle.importKey("spki", SubjectPublicKeyInfo.encode(publicKey) as BufferSource, { name: "ECDSA", namedCurve: "P-" + curve }, false, ["verify"]);
+    let key = await crypto.subtle.importKey("spki", SubjectPublicKeyInfo.encode(publicKey), { name: "ECDSA", namedCurve: "P-" + curve }, false, ["verify"]);
     // WebCrypto wants r and s one after the other, each in the size of the curve
     let size = curve + 7 >> 3;
     let max = 1n << BigInt(size * 8);
@@ -457,7 +457,7 @@ export class SMIMEPublicKey extends PublicKey {
     }
     let algorithm = this.decodedCertificate.tbsCertificate.publicKey.algorithmIdentifier.algorithm;
     // ML-DSA can only sign, also without keyUsage in the certificate
-    return !sanitize.translate(algorithm, SignatureKeyAlgorithm, null) &&
+    return !sanitize.translate(algorithm, DSAAlgorithm, null) &&
       this.allowsAnyKeyUsage(algorithm == "ecPublicKey" ? KeyUsageBit.keyAgreement : KeyUsageBit.keyEncipherment) && this.allowsEMailProtection();
   }
 
