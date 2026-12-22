@@ -269,6 +269,9 @@
     return anchorPos;
   }
 
+  /** Whether the messages show a preview of their links. TODO Not implemented yet */
+  const isShowingLinkPreview = false;
+
   /** Height of the message in px, as measured, or estimated if it was never shown */
   function heightOf(message: Message): number {
     let height = heights.get(message);
@@ -276,10 +279,10 @@
       return height;
     }
     let text = message.rawText ?? message.rawHTMLDangerous ?? ""; // `.text` is slow, because it converts the HTML
-    let links = text.split("://").length - 1;
+    let linkPreviews = isShowingLinkPreview ? text.split("://").length - 1 : 0;
     let images = message.attachments.contents.filter(att => att.mimeType?.startsWith("image/")).length;
     let files = message.attachments.length - images;
-    return 40 + text.length * 0.5 + links * 20 + images * 240 + files * 40;
+    return 40 + text.length * 0.5 + linkPreviews * 80 + images * 240 + files * 40;
   }
 
   function heightOfAll(messages: Message[]): number {
