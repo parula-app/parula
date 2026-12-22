@@ -99,6 +99,7 @@ export class WebDAVFile extends File {
       headers,
     });
     await this.stat();
+    await this.saveLocally(); // Our next start needs the new ETag, else it takes our own upload for a change by somebody else
   }
 
   /** Refresh metadata for this file from the server.

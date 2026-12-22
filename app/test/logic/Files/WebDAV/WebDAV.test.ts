@@ -34,6 +34,8 @@ let openedFiles: { path: string, contents: string | null }[] = [];
 let watches = new Map<string, (filename: string | null) => Promise<void>>();
 /** Runs for each PUT after its If-Match check, before the write, e.g. to make an upload slow */
 let beforePUTWrite = async () => {};
+/** Path of the file on the server -> what the DB has of the file */
+let filesInDB = new Map<string, any>();
 
 async function startServer(): Promise<void> {
   storageDir = await fs.mkdtemp(path.join(os.tmpdir(), "mustang-webdav-test-"));
@@ -135,6 +137,9 @@ beforeAll(async () => {
   });
   account = new WebDAVAccount();
   account.storage = new DummyFileStorage();
+  account.storage.saveFile = async (file: any) => {
+    filesInDB.set(file.path, { lastMod: file.lastMod, lastModOnServer: file.lastModOnServer, etag: file.etag });
+  };
   account.url = `http://127.0.0.1:${port}/`;
   account.username = USERNAME;
   account.password = PASSWORD;
@@ -342,7 +347,7 @@ test("Refresh uploads a downloaded file that was changed on disk", async () => {
   expect(await verify.getFileContents("/edited.txt", { format: "text" })).toBe("Changed on disk\n");
 });
 
-/** A file on the server, downloaded, and how the backend tells us that another app changed it */
+/** A file on the server, downloaded, how the backend tells us that another app changed it, and a restart of our app */
 async function downloadedFile(name: string) {
   let root = account.rootDirs.first;
   await verify.putFileContents("/" + name, "From the server\n");
@@ -364,7 +369,11 @@ async function downloadedFile(name: string) {
     }
     await changedOnDisk.mock.results.at(-1).value;
   }
-  return { file, changed };
+  /** Our app quits and starts again. No folder is listed yet. */
+  function restart() {
+    Object.assign(file, filesInDB.get(file.path));
+  }
+  return { file, changed, restart };
 }
 
 test("Uploads a file as soon as another app saved it, and shows the new contents", async () => {
@@ -415,6 +424,32 @@ test("A save that is reported again while its upload runs is uploaded once, and 
   await fs.writeFile(file.filepathLocal, "Saved again\n");
   await changed();
   expect(await verify.getFileContents("/twice.txt", { format: "text" })).toBe("Saved again\n");
+});
+
+test("After an upload and a restart, the next save uploads, too", async () => {
+  let { file, changed, restart } = await downloadedFile("restarted.txt");
+  await fs.writeFile(file.filepathLocal, "Saved before the restart\n");
+  await changed();
+  restart();
+
+  await fs.writeFile(file.filepathLocal, "Saved after the restart\n");
+  await changed();
+  expect(await verify.getFileContents("/restarted.txt", { format: "text" })).toBe("Saved after the restart\n");
+});
+
+test("After an upload, an edit made while our app isn't running stays on disk at the next start, and Refresh uploads it", async () => {
+  let root = account.rootDirs.first;
+  let { file, changed, restart } = await downloadedFile("offline.txt");
+  let filepath = file.filepathLocal;
+  await fs.writeFile(filepath, "Saved while our app runs\n");
+  await changed();
+  await fs.writeFile(filepath, "Saved while our app isn't running\n");
+  restart();
+
+  await root.listContents(); // as at startup
+  await root.uploadChangedFiles();
+  expect(await fs.readFile(filepath, "utf8")).toBe("Saved while our app isn't running\n");
+  expect(await verify.getFileContents("/offline.txt", { format: "text" })).toBe("Saved while our app isn't running\n");
 });
 
 test("When the user deletes our file on disk, we forget it, and it stays on the server", async () => {
