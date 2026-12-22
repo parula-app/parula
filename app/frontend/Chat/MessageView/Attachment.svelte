@@ -16,8 +16,8 @@
         {#await attachment.getContent()}
           {$t`Loading…`}
         {:then}
-          <!-- Still no content and no `downloadInfo`, e.g. Signal. We assume the protocol downloads it in the background. -->
-          {$t`Downloading…`}
+          <!-- Not on disk, and we don't know how to download it, e.g. an old message -->
+          {$t`Not downloaded`}
         {:catch ex}
           <ErrorMessageInline {ex} />
         {/await}

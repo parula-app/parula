@@ -13,6 +13,7 @@ import type { AttachmentPointer, DataMessage } from "./Proto/signalService";
 import type { FilePointer } from "./Proto/backup";
 import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
+import { base64Encode, base64Decode } from "./Crypto/primitives";
 import { bytesToHex } from "@noble/curves/utils.js";
 
 /** `GET /v4/attachments/form/upload` response — the server's `AttachmentDescriptorV3`
@@ -156,26 +157,40 @@ export class SignalMedia {
       att.filename = `${message.attachments.length + 1}-${att.filename}`;
     }
     att.size = sanitize.integer(pointer.size, null);
+    att.downloadInfo = {
+      cdnKey: pointer.cdnKey,
+      cdnNumber: pointer.cdnNumber,
+      cdnId: pointer.cdnId?.toString(), // JSON has no bigint
+      key: base64Encode(pointer.key),
+      digest: pointer.digest && base64Encode(pointer.digest),
+      size: att.size,
+    };
     message.attachments.add(att);
+    await message.downloadAttachment(att);
+  }
 
+  /** Downloads, decrypts and saves the file, using `Attachment.downloadInfo` */
+  async downloadAttachment(att: Attachment): Promise<void> {
+    let info = att.downloadInfo;
     // V4 (cdnKey) → `attachments/{urlEncode(cdnKey)}`; legacy V2 (cdnId) →
     // `attachments/{cdnId}` (`PushServiceSocket.retrieveAttachment`). CDN downloads
     // are unauthenticated (no chat Authorization header — see downloadFromCdn).
-    let path = pointer.cdnKey
-      ? `attachments/${encodeURIComponent(pointer.cdnKey)}`
-      : `attachments/${pointer.cdnId}`;
-    let url = `${cdnHost(pointer.cdnNumber ?? 0)}/${path}`;
+    let path = info.cdnKey
+      ? `attachments/${encodeURIComponent(sanitize.string(info.cdnKey))}`
+      : `attachments/${sanitize.alphanumdash(info.cdnId)}`;
+    let url = `${cdnHost(sanitize.integer(info.cdnNumber, 0))}/${path}`;
     let res = await fetch(url, { method: "GET" });
     if (!res.ok) {
       throw new Error(`Signal: attachment download failed: HTTP ${res.status}`);
     }
     let blobBytes = new Uint8Array(await res.arrayBuffer());
-    let plaintext = await decryptAttachment(pointer.key, blobBytes, pointer.digest);
-    if (att.size) {
-      plaintext = plaintext.subarray(0, att.size); // The Signal apps hide the real size by adding zeros at the end
+    let key = base64Decode(sanitize.nonemptystring(info.key));
+    let digest = info.digest == null ? undefined : base64Decode(sanitize.string(info.digest));
+    let plaintext = await decryptAttachment(key, blobBytes, digest);
+    let size = sanitize.integer(info.size, null);
+    if (size) {
+      plaintext = plaintext.subarray(0, size); // The Signal apps hide the real size by adding zeros at the end
     }
-    // Opening the chat during the download replaces the attachments with those from the DB
-    att = message.attachments.find(other => other.filename == att.filename) ?? att;
     att.content = new File([plaintext as unknown as BlobPart], att.filename, { type: att.mimeType });
     att.size = plaintext.length;
     await att.save();

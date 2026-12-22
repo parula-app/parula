@@ -175,7 +175,7 @@ export class ChatMessage extends Message {
   }
 
   /** Downloads and saves the file. If its download is already running, waits for that. */
-  protected async downloadAttachment(attachment: Attachment): Promise<void> {
+  async downloadAttachment(attachment: Attachment): Promise<void> {
     await attachment.downloadRunOnce.runOnce(() => this.downloadAttachmentFromServer(attachment));
   }
 

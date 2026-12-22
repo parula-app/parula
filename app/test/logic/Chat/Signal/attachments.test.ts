@@ -83,16 +83,21 @@ function messageIn(room: SignalChatRoom): SignalChatMessage {
   return room.messages.first as any as SignalChatMessage;
 }
 
+/** Reads the chat from the DB, like after a restart */
+async function messageAfterRestart(): Promise<SignalChatMessage> {
+  let room = await account.getOrCreateRoom(kAlice);
+  let restarted = new Signal1to1ChatRoom(account);
+  restarted.dbID = room.dbID;
+  restarted.contact = room.contact as SignalContact;
+  await restarted.listMessages();
+  return messageIn(restarted);
+}
+
 /** Reads the chat from the DB, like after a restart, once its files are saved
  * @returns the texts in the files */
 async function filesAfterRestart(): Promise<string[]> {
-  let room = await account.getOrCreateRoom(kAlice);
   let attachments = await vi.waitFor(async () => {
-    let restarted = new Signal1to1ChatRoom(account);
-    restarted.dbID = room.dbID;
-    restarted.contact = room.contact as SignalContact;
-    await restarted.listMessages();
-    let { attachments } = messageIn(restarted);
+    let { attachments } = await messageAfterRestart();
     expect(attachments.hasItems && attachments.contents.every(a => a.filepathLocal)).toBe(true);
     return attachments;
   });
@@ -139,6 +144,34 @@ test("The zeros that the sender added to hide the size are not part of the file"
   let padded = await upload("contract" + "\0".repeat(500), "contract.txt", "text/plain");
   await account.receive({ dataMessage: { timestamp: 1, attachments: [{ ...padded, size: "contract".length }] } }, kAlice);
   expect(await filesAfterRestart()).toEqual(["contract"]);
+});
+
+test("A file that couldn't be downloaded is downloaded after a restart", async () => {
+  let padded = await upload("contract" + "\0".repeat(500), "contract.txt", "text/plain");
+  let encrypted = cdn.get(padded.cdnKey!)!;
+  cdn.set(padded.cdnKey!, encrypted.map(byte => byte ^ 1));
+  account.errorCallback = vi.fn();
+  await account.receive({ dataMessage: { timestamp: 1, attachments: [{ ...padded, size: "contract".length }] } }, kAlice);
+  await vi.waitFor(() => expect(account.errorCallback).toHaveBeenCalled());
+
+  let attachment = (await messageAfterRestart()).attachments.first;
+  await expect(attachment.getContent()).rejects.toThrow();
+
+  cdn.set(padded.cdnKey!, encrypted);
+  let download = vi.spyOn(globalThis, "fetch");
+  let [content] = await Promise.all([attachment.getContent(), attachment.getContent()]);
+  expect(download).toHaveBeenCalledOnce();
+  expect(await content.text()).toBe("contract");
+  expect(await filesAfterRestart()).toEqual(["contract"]);
+  expect((await messageAfterRestart()).attachments.first.downloadInfo).toBeNull();
+});
+
+test("A file that has a number instead of a key on the CDN is downloaded", async () => {
+  let { cdnKey, ...file } = await upload("sunset");
+  let cdnId = 12345678901234567891n;
+  cdn.set(cdnId.toString(), cdn.get(cdnKey!)!);
+  await account.receive({ dataMessage: { timestamp: 1, attachments: [{ ...file, cdnId, cdnNumber: 0 }] } }, kAlice);
+  expect(await filesAfterRestart()).toEqual(["sunset"]);
 });
 
 test("2 files with the same name in one message are both saved", async () => {
