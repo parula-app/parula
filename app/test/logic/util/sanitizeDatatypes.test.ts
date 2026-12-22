@@ -1,6 +1,15 @@
 import { sanitize } from '../../../../lib/util/sanitizeDatatypes';
 import { expect, test } from 'vitest';
 
+test("Check the range of a float", () => {
+  expect(sanitize.floatRange(12.5, 0, 100)).toBe(12.5);
+  expect(sanitize.floatRange("12.5", 0, 100)).toBe(12.5);
+  for (let value of [-0.1, 100.1, NaN, Infinity, "foo", null, undefined]) {
+    expect(sanitize.floatRange(value, 0, 100, null)).toBeNull();
+    expect(() => sanitize.floatRange(value, 0, 100)).toThrow();
+  }
+});
+
 test("Check Latin email addresses", () => {
   sanitize.emailAddress("dh@example.com");
   sanitize.emailAddress("dh@example.im");

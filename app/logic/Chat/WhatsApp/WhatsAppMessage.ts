@@ -3,6 +3,7 @@ import type { PersonUID } from "../../Abstract/PersonUID";
 import type { Person } from "../../Abstract/Person";
 import type { Group } from "../../Abstract/Group";
 import { Attachment, ContentDisposition } from "../../Abstract/Attachment";
+import { AudioProps, DocumentProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize, kMaxPageCount, kMaxThumbnailSize } from "../../Abstract/FileProps";
 import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { MediaType } from "./Crypto/mediaCrypto";
 import { mediaDescriptorFor, downloadMedia, type MediaDescriptor } from "./WhatsAppMedia";
@@ -168,18 +169,10 @@ export class WhatsAppMessage extends ChatMessage {
 
   protected addMedia(media: any, type: MediaType, caption?: string, inline = false): boolean {
     let attachment = this.newAttachment();
-    attachment.filename = sanitize.filename(media.fileName, `${type}.${fileExtensionForMIMEType(media.mimetype)}`);
-    attachment.mimeType = media.mimetype ?? "application/octet-stream";
-    attachment.size = toNumber(media.fileLength);
-    attachment.setProps({
-      width: media.width,
-      height: media.height,
-      thumbnail: media.jpegThumbnail && base64Encode(media.jpegThumbnail),
-      duration: media.seconds,
-      isGIF: media.gifPlayback,
-      isVoiceMessage: media.PTT,
-      pageCount: media.pageCount,
-    });
+    attachment.mimeType = sanitize.nonemptystring(media.mimetype, "application/octet-stream");
+    attachment.filename = sanitize.filename(media.fileName, `${type}.${fileExtensionForMIMEType(attachment.mimeType)}`);
+    attachment.size = sanitize.integer(toNumber(media.fileLength), null);
+    this.readFileProps(attachment, media);
     attachment.disposition = inline ? ContentDisposition.inline : ContentDisposition.attachment;
     attachment.related = inline; // inline media (stickers, GIFs) render in the message body
     this.attachments.add(attachment);
@@ -195,6 +188,38 @@ export class WhatsAppMessage extends ChatMessage {
         .catch(ex => console.error("WhatsApp: media download failed:", ex));
     }
     return true;
+  }
+
+  protected readFileProps(attachment: Attachment, media: any) {
+    let width = sanitize.integerRange(media.width, 1, kMaxImageSize, null);
+    let height = sanitize.integerRange(media.height, 1, kMaxImageSize, null);
+    let duration = sanitize.integerRange(media.seconds, 0, kMaxDuration, null);
+    let thumbnail = media.jpegThumbnail?.length <= kMaxThumbnailSize ? base64Encode(media.jpegThumbnail) : null;
+    if (attachment.mimeType.startsWith("image/")) {
+      let image = new ImageProps();
+      image.width = width;
+      image.height = height;
+      image.thumbnail = thumbnail;
+      attachment.props = image;
+    } else if (attachment.mimeType.startsWith("video/")) {
+      let video = new VideoProps();
+      video.width = width;
+      video.height = height;
+      video.thumbnail = thumbnail;
+      video.duration = duration;
+      video.isGIF = sanitize.boolean(media.gifPlayback, false);
+      attachment.props = video;
+    } else if (attachment.mimeType.startsWith("audio/")) {
+      let audio = new AudioProps();
+      audio.duration = duration;
+      audio.isVoiceMessage = sanitize.boolean(media.PTT, false);
+      attachment.props = audio;
+    } else {
+      let doc = new DocumentProps();
+      doc.pageCount = sanitize.integerRange(media.pageCount, 1, kMaxPageCount, null);
+      doc.thumbnail = thumbnail;
+      attachment.props = doc;
+    }
   }
 
   /** Downloads and decrypts an attachment's bytes and fills them in. Called from

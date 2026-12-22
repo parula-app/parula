@@ -112,7 +112,7 @@ test("backup proto decodes a rich chat item (attachments, reactions, quote, edit
   expect(item.standardMessage?.quote?.targetSentTimestamp).toBe(100n);
 });
 
-test("GIFs and voice messages from the backup are marked as such", async () => {
+test("Files from the backup have the properties that the sender gave, but not impossible ones", async () => {
   let key = newAttachmentKey();
   let { data, digest } = await encryptAttachment(key, randomBytes(100));
   vi.stubGlobal("fetch", async () => new Response(data as BodyInit));
@@ -121,9 +121,14 @@ test("GIFs and voice messages from the backup are marked as such", async () => {
   let media = new SignalMedia(null);
   await media.downloadFilePointer(message, { flag: MessageAttachmentFlag.Gif, pointer: { contentType: "video/mp4", locatorInfo } });
   await media.downloadFilePointer(message, { flag: MessageAttachmentFlag.VoiceMessage, pointer: { contentType: "audio/aac", audioDurationSeconds: 4.5, locatorInfo } });
+  await media.downloadFilePointer(message, { pointer: { contentType: "audio/aac", audioDurationSeconds: NaN, locatorInfo } });
+  await media.downloadFilePointer(message, { pointer: { contentType: "image/jpeg", width: 1600, height: 1e9, locatorInfo } });
   vi.unstubAllGlobals();
-  expect(message.attachments.first.props).toMatchObject({ isGIF: true });
-  expect(message.attachments.last.props).toMatchObject({ isVoiceMessage: true, duration: 4.5 });
+  let [gif, voice, badAudio, badImage] = message.attachments.contents.map(attachment => attachment.props);
+  expect(gif).toMatchObject({ isGIF: true });
+  expect(voice).toMatchObject({ isVoiceMessage: true, duration: 4.5 });
+  expect(badAudio).toMatchObject({ isVoiceMessage: false, duration: null });
+  expect(badImage).toMatchObject({ width: 1600, height: null });
 });
 
 test("backup proto decodes group recipient + sticker item", () => {

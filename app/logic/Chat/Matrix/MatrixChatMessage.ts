@@ -1,5 +1,6 @@
 import { ChatMessage } from "../ChatMessage";
 import { type Attachment, ContentDisposition } from "../../Abstract/Attachment";
+import { AudioProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize } from "../../Abstract/FileProps";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import type { MatrixRoom } from "./MatrixRoom";
 import { base64Decode, bytesEqual, sha256 } from "../Signal/Crypto/primitives";
@@ -136,14 +137,32 @@ export class MatrixChatMessage extends ChatMessage {
     attachment.filename = sanitize.filename(content.filename || content.body, "file");
     attachment.mimeType = sanitize.string(content.info?.mimetype, "application/octet-stream");
     attachment.size = sanitize.integer(content.info?.size, null);
-    attachment.setProps({
-      width: content.info?.w,
-      height: content.info?.h,
-      duration: content.info?.duration / 1000, // given in ms
-    });
+    this.readFileProps(attachment, content.info);
     attachment.disposition = isImage ? ContentDisposition.inline : ContentDisposition.attachment;
     this.attachments.add(attachment);
     await this.downloadAttachment(attachment, content);
+  }
+
+  protected readFileProps(attachment: Attachment, info: any) {
+    let width = sanitize.integerRange(info?.w, 1, kMaxImageSize, null);
+    let height = sanitize.integerRange(info?.h, 1, kMaxImageSize, null);
+    let duration = sanitize.floatRange(info?.duration / 1000, 0.001, kMaxDuration, null); // given in ms
+    if (attachment.mimeType.startsWith("image/")) {
+      let image = new ImageProps();
+      image.width = width;
+      image.height = height;
+      attachment.props = image;
+    } else if (attachment.mimeType.startsWith("video/")) {
+      let video = new VideoProps();
+      video.width = width;
+      video.height = height;
+      video.duration = duration;
+      attachment.props = video;
+    } else if (attachment.mimeType.startsWith("audio/")) {
+      let audio = new AudioProps();
+      audio.duration = duration;
+      attachment.props = audio;
+    }
   }
 
   /** Downloads and decrypts an attachment's bytes, fills them in, and persists them

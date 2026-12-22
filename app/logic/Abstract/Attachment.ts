@@ -27,7 +27,7 @@ export class Attachment extends Observable {
   @notifyChangedProperty
   size: number | null;
   /** Properties that depend on the type of file, e.g. `ImageProps` for images.
-   * null, if we know none, e.g. for email attachments. @see setProps() */
+   * null, if we know none, e.g. for email attachments. */
   @notifyChangedProperty
   props: FileProps | null = null;
   @notifyChangedProperty
@@ -90,26 +90,17 @@ export class Attachment extends Observable {
     this.disposition = ContentDisposition.attachment;
   }
 
-  /** Sets `props`, with the class that fits `mimeType`, so set that before.
-   * @param values from the sender or our DB, not checked yet. What the class doesn't have is ignored. */
-  setProps(values: any) {
-    if (!values) {
-      this.props = null;
-      return;
-    }
-    let props = this.mimeType?.startsWith("image/") ? new ImageProps()
+  /** @returns no values yet, but the class that fits `mimeType` */
+  protected newProps(): FileProps {
+    return this.mimeType?.startsWith("image/") ? new ImageProps()
       : this.mimeType?.startsWith("video/") ? new VideoProps()
       : this.mimeType?.startsWith("audio/") ? new AudioProps()
       : new DocumentProps();
-    props.fromJSON(values);
-    this.props = props;
   }
 
   /** Adds the `props` that the sender didn't tell us, from the `content` */
   async readPropsFromFile(): Promise<void> {
-    if (!this.props) {
-      this.setProps({});
-    }
+    this.props ??= this.newProps();
     await this.props.fromFile(this);
   }
 
@@ -121,7 +112,7 @@ export class Attachment extends Observable {
     let { message, storage, storageRunOnce } = clone;
     // `_properties` holds the values of all `@notifyChangedProperty`, so the clone needs its own
     Object.assign(clone, this, { _properties: { ...this._properties }, message, storage, storageRunOnce, filepathLocal: null, pID: null, _blobURL: null });
-    clone.setProps(this.props?.toJSON());
+    clone.fromExtraJSON(this.toExtraJSON()); // needs its own `props`
     if (this.content) {
       clone.content = new File([this.content], this.filename, { type: this.mimeType });
     }
@@ -262,7 +253,11 @@ export class Attachment extends Observable {
     this.executable = json?.executable === undefined
       ? undefined
       : sanitize.enum(json.executable, Object.values(ExecutableKind), null);
-    this.setProps(json?.props);
+    this.props = null;
+    if (json?.props) {
+      this.props = this.newProps();
+      this.props.fromJSON(json.props);
+    }
   }
 
   /** Should not show to end user. This is true for auto-processing attachments

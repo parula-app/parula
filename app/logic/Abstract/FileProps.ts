@@ -3,10 +3,16 @@ import { Observable, notifyChangedProperty } from "../util/Observable";
 import { AbstractFunction, type URLString } from "../util/util";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 
+// Limits for values from the sender
+export const kMaxImageSize = 100000; // in px
+export const kMaxDuration = 7 * 24 * 60 * 60; // in seconds
+export const kMaxPageCount = 1000000;
+export const kMaxThumbnailSize = 75 * 1024; // in bytes
+
 /** Properties of an attachment that only its type of file has.
  * They are null, if unknown. */
 export class FileProps extends Observable {
-  /** @param json from the sender or our DB, not checked yet */
+  /** @param json from our DB */
   fromJSON(json: any) {
     throw new AbstractFunction();
   }
@@ -30,10 +36,9 @@ export class ImageProps extends FileProps {
   thumbnail: string | null = null;
 
   fromJSON(json: any) {
-    const kMaxSize = 100000;
-    this.width = inRange(sanitize.integer(json.width, null), 1, kMaxSize);
-    this.height = inRange(sanitize.integer(json.height, null), 1, kMaxSize);
-    this.thumbnail = sanitizeThumbnail(json.thumbnail);
+    this.width = sanitize.integer(json.width, null);
+    this.height = sanitize.integer(json.height, null);
+    this.thumbnail = sanitize.nonemptystring(json.thumbnail, null);
   }
   toJSON(): any {
     return {
@@ -75,7 +80,7 @@ export class VideoProps extends ImageProps {
 
   fromJSON(json: any) {
     super.fromJSON(json);
-    this.duration = sanitizeDuration(json.duration);
+    this.duration = sanitize.float(json.duration, null);
     this.isGIF = json.isGIF != null ? sanitize.boolean(json.isGIF, null) : null;
   }
   toJSON(): any {
@@ -99,7 +104,7 @@ export class AudioProps extends FileProps {
   isVoiceMessage: boolean | null = null;
 
   fromJSON(json: any) {
-    this.duration = sanitizeDuration(json.duration);
+    this.duration = sanitize.float(json.duration, null);
     this.isVoiceMessage = json.isVoiceMessage != null ? sanitize.boolean(json.isVoiceMessage, null) : null;
   }
   toJSON(): any {
@@ -118,8 +123,8 @@ export class DocumentProps extends FileProps {
   thumbnail: string | null = null;
 
   fromJSON(json: any) {
-    this.pageCount = inRange(sanitize.integer(json.pageCount, null), 1, 1000000);
-    this.thumbnail = sanitizeThumbnail(json.thumbnail);
+    this.pageCount = sanitize.integer(json.pageCount, null);
+    this.thumbnail = sanitize.nonemptystring(json.thumbnail, null);
   }
   toJSON(): any {
     return {
@@ -127,20 +132,4 @@ export class DocumentProps extends FileProps {
       thumbnail: this.thumbnail ?? undefined,
     };
   }
-}
-
-function sanitizeDuration(unchecked: any): number | null {
-  const kMaxDuration = 7 * 24 * 60 * 60;
-  return inRange(sanitize.float(unchecked, null), 0.001, kMaxDuration);
-}
-
-function sanitizeThumbnail(unchecked: any): string | null {
-  const kMaxLength = 100 * 1024;
-  let thumbnail = sanitize.nonemptystring(unchecked, null);
-  return thumbnail?.length <= kMaxLength ? thumbnail : null;
-}
-
-/** Not `sanitize.integerRange()`, because that returns NaN as is */
-function inRange(number: number | null, min: number, max: number): number | null {
-  return number >= min && number <= max ? number : null;
 }

@@ -5,6 +5,7 @@
  * Signal-Android `PushServiceSocket` (getResumableUploadUrl / uploadToCdn2 /
  * uploadToCdn3 / retrieveAttachment). See Docs/05-profiles-attachments-cdn. */
 import { Attachment } from "../../Abstract/Attachment";
+import { AudioProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize } from "../../Abstract/FileProps";
 import type { SignalAccount } from "./SignalAccount";
 import type { SignalChatMessage } from "./SignalChatMessage";
 import { encryptAttachment, decryptAttachment, newAttachmentKey } from "./Encryption/AttachmentCipher";
@@ -156,13 +157,7 @@ export class SignalMedia {
       att.filename = `${message.attachments.length + 1}-${att.filename}`;
     }
     att.size = sanitize.integer(pointer.size, null);
-    att.setProps({
-      width: pointer.width,
-      height: pointer.height,
-      duration: pointer.audioDurationSeconds,
-      isGIF: !!(pointer.flags & AttachmentFlags.Gif),
-      isVoiceMessage: !!(pointer.flags & AttachmentFlags.VoiceMessage),
-    });
+    this.readFileProps(att, pointer);
     message.attachments.add(att);
 
     // V4 (cdnKey) → `attachments/{urlEncode(cdnKey)}`; legacy V2 (cdnId) →
@@ -186,6 +181,29 @@ export class SignalMedia {
     att.content = new File([plaintext as unknown as BlobPart], att.filename, { type: att.mimeType });
     att.size = plaintext.length;
     await att.save();
+  }
+
+  protected readFileProps(att: Attachment, pointer: AttachmentPointer) {
+    let width = sanitize.integerRange(pointer.width, 1, kMaxImageSize, null);
+    let height = sanitize.integerRange(pointer.height, 1, kMaxImageSize, null);
+    let flags = sanitize.integer(pointer.flags, 0);
+    if (att.mimeType.startsWith("image/")) {
+      let image = new ImageProps();
+      image.width = width;
+      image.height = height;
+      att.props = image;
+    } else if (att.mimeType.startsWith("video/")) {
+      let video = new VideoProps();
+      video.width = width;
+      video.height = height;
+      video.isGIF = !!(flags & AttachmentFlags.Gif);
+      att.props = video;
+    } else if (att.mimeType.startsWith("audio/")) {
+      let audio = new AudioProps();
+      audio.duration = sanitize.floatRange(pointer.audioDurationSeconds, 0, kMaxDuration, null);
+      audio.isVoiceMessage = !!(flags & AttachmentFlags.VoiceMessage);
+      att.props = audio;
+    }
   }
 
   /** Download a message-backup `FilePointer` (Docs/10) by mapping its transit-CDN

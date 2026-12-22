@@ -38,7 +38,7 @@ test.each([
 ])("The properties of a file of type %s are saved", (mimeType, type, values) => {
   let attachment = new Attachment();
   attachment.mimeType = mimeType;
-  attachment.setProps(values);
+  attachment.props = Object.assign(new type(), values);
   let read = new Attachment();
   read.mimeType = mimeType;
   read.fromExtraJSON(JSON.parse(JSON.stringify(attachment.toExtraJSON())));
@@ -46,28 +46,10 @@ test.each([
   expect(read.props).toMatchObject(values);
 });
 
-test("Impossible values are ignored, because the sender could break our layout with them", () => {
-  let video = new Attachment();
-  video.mimeType = "video/mp4";
-  let document = newAttachment();
-  for (let value of [0, -1000000000, 1e30, NaN, Infinity, "foo", null, undefined]) {
-    video.setProps({ width: value, height: value, duration: value });
-    expect(video.props).toMatchObject({ width: null, height: null, duration: null });
-    document.setProps({ pageCount: value });
-    expect(document.props).toMatchObject({ pageCount: null });
-  }
-});
-
-test("A huge preview is ignored, because it would bloat our DB", () => {
-  let attachment = newAttachment();
-  attachment.setProps({ pageCount: 3, thumbnail: "A".repeat(10000000) });
-  expect(attachment.props).toMatchObject({ pageCount: 3, thumbnail: null });
-});
-
 test("Changing the copy of an attachment doesn't change the original", () => {
   let original = newAttachment();
   original.filepathLocal = "/files/agenda.pdf";
-  original.setProps({ pageCount: 3 });
+  original.props = Object.assign(new DocumentProps(), { pageCount: 3 });
   let copy = original.cloneTo({ newAttachment: () => new Attachment() } as any);
   expect(copy.props).toMatchObject({ pageCount: 3 });
 

@@ -48,6 +48,15 @@ class Sanitize {
     return r;
   }
 
+  /** Unlike `float()`, this also refuses NaN */
+  floatRange(unchecked: number | string | null | undefined, min: number, max: number, fallback: number | null | Symbol = throwErrors): number {
+    let f = this.float(unchecked, fallback);
+    if (!(f >= min && f <= max)) {
+      return haveError("Number not in range", unchecked, fallback);
+    }
+    return f;
+  }
+
   bigint(unchecked: bigint | string | null | undefined, fallback: bigint | null | Symbol = throwErrors): bigint {
     if (typeof (unchecked) == "bigint") {
       return unchecked;
