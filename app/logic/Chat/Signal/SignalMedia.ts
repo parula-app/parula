@@ -14,6 +14,8 @@ import type { FilePointer } from "./Proto/backup";
 import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { base64Encode, base64Decode } from "./Crypto/primitives";
+import { UserError } from "../../util/util";
+import { gt } from "../../../l10n/l10n";
 import { bytesToHex } from "@noble/curves/utils.js";
 
 /** `GET /v4/attachments/form/upload` response — the server's `AttachmentDescriptorV3`
@@ -181,7 +183,7 @@ export class SignalMedia {
     let url = `${cdnHost(sanitize.integer(info.cdnNumber, 0))}/${path}`;
     let res = await fetch(url, { method: "GET" });
     if (!res.ok) {
-      throw new Error(`Signal: attachment download failed: HTTP ${res.status}`);
+      throw new UserError(gt`File download failed` + ` (HTTP ${res.status})`); // e.g. deleted from the server
     }
     let blobBytes = new Uint8Array(await res.arrayBuffer());
     let key = base64Decode(sanitize.nonemptystring(info.key));

@@ -40,7 +40,7 @@
             {#if $attachment.size}
               {fileSize($attachment.size)}
             {:else}
-              {$t`Not downloaded`}
+              {$attachment.downloadRunOnce.running ? $t`Downloading…` : $t`Not downloaded`}
             {/if}
           </hbox>
           <hbox flex />
@@ -67,12 +67,9 @@
   $: isImage = $attachment.mimeType?.startsWith("image/");
 
   async function onOpen() {
-    if (!attachment.content) {
-      await attachment.read(); // restore the bytes from disk if we have them
-    }
     let content = await attachment.getContent();
     if (!content) {
-      return; // not downloaded yet
+      return; // not downloaded
     }
     if (canOpenFileInternally(attachment.mimeType)) {
       await openFileInternallyFromFile(content);

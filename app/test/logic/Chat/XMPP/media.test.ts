@@ -155,11 +155,11 @@ describe("XMPP media (XEP-0363 + OMEMO aesgcm)", () => {
     message.addMediaFromURL("https://files.localhost/gone.txt");
     message.addMediaFromURL("https://files.localhost/notes.txt");
     let [gone, notes] = message.attachments.contents;
-    await expect(notes.getContent()).rejects.toThrow();
+    await vi.waitFor(() => expect(notes.downloadRunOnce.running).toBeNull());
 
     files.set("https://files.localhost/notes.txt", text("hello file"));
-    await expect(gone.getContent()).rejects.toThrow();
     expect(await (await notes.getContent()).text()).toBe("hello file");
+    await expect(gone.getContent()).rejects.toThrow();
   });
 
   test("a link to a local file is refused, without the link in the error", async () => {

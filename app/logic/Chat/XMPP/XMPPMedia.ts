@@ -9,6 +9,7 @@
 import type { XMPPAccount } from "./XMPPAccount";
 import { aesGCMEncrypt, aesGCMDecrypt, randomBytes } from "../Signal/Crypto/primitives";
 import { bytesToHex, hexToBytes } from "@noble/curves/utils.js";
+import { UserError } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
 
 export class XMPPMedia {
@@ -73,7 +74,7 @@ export class XMPPMedia {
     }
     let response = await fetch(url);
     if (!response.ok) {
-      throw new Error(gt`File download failed`);
+      throw new UserError(gt`File download failed`);
     }
     return new Uint8Array(await response.arrayBuffer());
   }
@@ -86,7 +87,7 @@ export class XMPPMedia {
     let iv = hexToBytes(fragment.slice(0, fragment.length - 64));
     let response = await fetch(base.replace(/^aesgcm:/, "https:"));
     if (!response.ok) {
-      throw new Error(gt`File download failed`);
+      throw new UserError(gt`File download failed`);
     }
     let ciphertext = new Uint8Array(await response.arrayBuffer());
     return new Uint8Array(await aesGCMDecrypt(key, iv, ciphertext));

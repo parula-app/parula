@@ -124,7 +124,11 @@ export class Attachment extends Observable {
     if (this.content) {
       return;
     }
-    await this.message.loadAttachments?.();
+    if (this.message.loadAttachment) {
+      await this.message.loadAttachment(this);
+    } else {
+      await this.message.loadAttachments?.();
+    }
   }
 
   async getContent(): Promise<File> {
@@ -312,6 +316,8 @@ export interface MessageWithAttachments {
   newAttachment(): Attachment;
   /** Fetches the attachment contents, for messages that don't have them in memory */
   loadAttachments?(): Promise<void>;
+  /** Same, for messages that can fetch a single attachment */
+  loadAttachment?(attachment: Attachment): Promise<void>;
 }
 
 /** Attaches files that the user picked or dropped */
