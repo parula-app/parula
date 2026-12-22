@@ -1,7 +1,7 @@
 <vbox flex class="setup-calendar-window">
   <hbox flex />
   <vbox class="page-box">
-    <svelte:component this={showPage} bind:showPage bind:config
+    <svelte:component this={showPage} bind:showPage bind:config bind:previousPage bind:nextPage
       onCancel={onClose}
       />
   </vbox>
@@ -20,6 +20,9 @@
 
   let config: Calendar;
   let showPage: ConstructorOfATypedSvelteComponent | null = SelectProtocol;
+  /** For shared steps, e.g. `OAuth2LoginPage` */
+  let previousPage: ConstructorOfATypedSvelteComponent | null = null;
+  let nextPage: ConstructorOfATypedSvelteComponent | null = null;
 
   $: checkClose(showPage);
   function checkClose(_dummy: any) {
