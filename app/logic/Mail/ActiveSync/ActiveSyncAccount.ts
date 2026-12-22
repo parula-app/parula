@@ -4,7 +4,7 @@ import { TLSSocketType } from "../../Abstract/TCPAccount";
 import type { EMail } from "../EMail";
 import type { Folder } from "../Folder";
 import { kMaxCount, ActiveSyncFolder, FolderType } from "./ActiveSyncFolder";
-import { ActiveSyncError } from "./ActiveSyncError";
+import { ActiveSyncError, kFolderSyncKeyError } from "./ActiveSyncError";
 import { ActiveSyncAutoResponder } from "./ActiveSyncAutoResponder";
 import { CreateMIME } from "../SMTP/CreateMIME";
 import { newAddressbookForProtocol } from "../../Contacts/AccountsList/Addressbooks";
@@ -662,5 +662,3 @@ export interface ActiveSyncPingable {
   // The pingable's ActiveSync class name.
   readonly folderClass: "Email" | "Calendar" | "Contacts" | "Tasks";
 }
-
-const kFolderSyncKeyError = "9";
