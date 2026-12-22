@@ -51,7 +51,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
         await this.readAuthEncrypted(email, blob);
       }
     } else if (contentType == "multipart/signed") {
-      await this.readClearSigned(email, contentTypeHeader);
+      await this.readClearSigned(email, contentTypeHeader, postal.sender?.address);
     }
   }
 
@@ -140,13 +140,14 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signedFrom = parsed.from?.address;
     let signer = await verifySignedData(signedData, content, email.received);
     email.rememberSigner(signedFrom?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
-      signer && await signer.preferredEncryptionKey(signedData, email.received));
+      signer && await signer.preferredEncryptionKey(signedData, email.received), parsed.sender?.address);
     await this.rememberContentCiphers(email);
   }
 
   /** Verifies a cleartext message with a detached signature
-   * (`multipart/signed`). */
-  protected async readClearSigned(email: EMail, contentTypeHeader: string) {
+   * (`multipart/signed`).
+   * @param sender `Sender:` address */
+  protected async readClearSigned(email: EMail, contentTypeHeader: string, sender: string) {
     let signatureMimeType = email.attachments.last?.mimeType.toLowerCase();
     if (signatureMimeType != "application/pkcs7-signature" &&
         signatureMimeType != "application/x-pkcs7-signature") { // legacy type name
@@ -165,7 +166,7 @@ export class SMIMEReadProcessor extends EMailProcessor {
     let signer = await verifySignedData(signedData, clearText, email.received);
     let innerFrom = (await EMail.getHeadersFromMIME(clearText)).from;
     email.rememberSigner(!innerFrom || innerFrom.address?.toLowerCase() == email.from.emailAddress.toLowerCase() ? signer : null,
-      signer && await signer.preferredEncryptionKey(signedData, email.received));
+      signer && await signer.preferredEncryptionKey(signedData, email.received), sender);
     await this.rememberContentCiphers(email);
   }
 
