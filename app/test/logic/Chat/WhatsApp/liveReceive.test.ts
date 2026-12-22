@@ -325,6 +325,28 @@ test("decrypts a group message's skmsg content, not just the rides-along sender 
   expect(account.signalStore.senderKeys.has(`${kGroupJID}|${bob.user}.${bob.device}`)).toBe(true);
 });
 
+test("stores a group sender key that comes with a wrapped message", async () => {
+  let account = setup();
+  account.signalStore = SignalStore.createNew();
+  let bob = JID.parse(kBobJID);
+  let bobStore = SignalStore.createNew();
+  initiateSession(bobStore, "us", bundleFrom(account.signalStore));
+
+  // Bob answers our retry receipt: his message again, with his sender key next to it
+  let answer = await encrypt(bobStore, "us", encodeWAMessage({
+    senderKeyDistributionMessage: {
+      groupID: kGroupJID,
+      axolotlSenderKeyDistributionMessage: createDistributionMessage(createSenderKey(42)),
+    },
+    documentWithCaptionMessage: { message: { documentMessage: { fileName: "map.pdf", caption: "The way" } } },
+  }));
+  let node = new WANode("message", { from: kGroupJID, participant: kBobJID, id: "ABC" },
+    [new WANode("enc", { v: "2", type: answer.type }, answer.body)]);
+  await (account as any).decryptStanza(node, JID.parse(kGroupJID), bob);
+
+  expect(account.signalStore.senderKeys.has(`${kGroupJID}|${bob.user}.${bob.device}`)).toBe(true);
+});
+
 test("a contact's new identity key shows a notice in the chat, the first key doesn't", async () => {
   let account = setup();
   account.signalStore = SignalStore.createNew();

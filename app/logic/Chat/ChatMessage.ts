@@ -150,6 +150,7 @@ export class ChatMessage extends Message {
   newAttachment(): Attachment {
     let att = new Attachment();
     att.message = this;
+    att.hidden = false; // The sender shared it, e.g. an .ics, unlike the invitation in an email
     assert(this.room.account.storage.supportsAttachments, "Need ChatAccountStorage that supports attachments");
     att.storage = new ArrayColl([this.room.account.storage]);
     return att;
