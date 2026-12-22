@@ -1,14 +1,22 @@
 import type { CalEvent } from "../Event";
 import { InvitationResponse, ParticipationStatus, type iCalMethod } from "../Invitation/InvitationStatus";
 import { VTimezone } from "./VTimezone";
+import { ICalParser, type ICalContainer, type ICalEntry } from "./ICalParser";
+import { parseDate } from "./ICalToEvent";
 import { myTimezone } from "../../util/date";
 import { appName } from "../../build";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { assert } from "../../util/util";
 import type { Collection } from "svelte-collections";
 
-export async function getICal(event: CalEvent, method?: iCalMethod): Promise<string | null> {
+/**
+ * @param method (Optional) The invitation action, only if this iCal is sent as an invitation email
+ * @param originalICal (Optional) The iCal that the server has, when we save `event` there.
+ *   We keep what we don't know of it as it is, e.g. alarms.
+ */
+export async function getICal(event: CalEvent, method?: iCalMethod, originalICal?: string): Promise<string | null> {
   assert(event, "Need event");
+  let original = originalICal ? new ICalParser(originalICal).containers.vcalendar?.[0] : null;
   /* We have to special-case RRULE as it contains ";"s
    * which must not be escaped as normal text values would */
   const lines: (string | string[])[] = [];
@@ -18,11 +26,12 @@ export async function getICal(event: CalEvent, method?: iCalMethod): Promise<str
   }
   lines.push(["VERSION", "2.0"]);
   lines.push(["PRODID", `-//Beonex//${appName}//EN`]);
-  addVTimezones(lines, event);
-  await addVEvent(lines, event, method);
+  addVTimezones(lines, event, original);
+  await addVEvent(lines, event, method, originalVEvent(original, event));
   for (let exception of event.exceptions) {
-    await addVEvent(lines, exception, method);
+    await addVEvent(lines, exception, method, originalVEvent(original, exception));
   }
+  addUnknown(lines, original, ["version", "prodid", "method", "vtimezone", "vevent"]);
   lines.push(["END", "VCALENDAR"]);
   return lines.map(line2ical).join("");
 }
@@ -32,13 +41,19 @@ export async function getICal(event: CalEvent, method?: iCalMethod): Promise<str
  * uses. Outlook and Exchange do not understand the `TZID` names and would
  * otherwise show the event at the wrong time, RFC 5545 3.6.5.
  */
-function addVTimezones(lines: (string | string[])[], event: CalEvent): void {
+function addVTimezones(lines: (string | string[])[], event: CalEvent, original: ICalContainer | null): void {
   let timezones = new Set([event, ...event.exceptions]
     .filter(occurrence => !occurrence.allDay)
     .map(timezoneOf)
     .filter(timezone => timezone != "UTC")); // written as UTC times, without `TZID`
   for (let timezone of timezones) {
     lines.push(...new VTimezone(timezone, event.startTime).toICalLines());
+  }
+  // The properties that we keep, e.g. `RDATE`, may use the other timezones of the server's iCal
+  for (let vtimezone of original?.containers.vtimezone ?? []) {
+    if (!timezones.has(vtimezone.entries.tzid?.[0].value)) {
+      addComponent(lines, "vtimezone", vtimezone);
+    }
   }
 }
 
@@ -47,8 +62,11 @@ function timezoneOf(event: CalEvent): string {
   return event.timezone || myTimezone();
 }
 
-/** @param method (Optional) The invitation action, only if this iCal is sent as an invitation email */
-async function addVEvent(lines: (string | string[])[], event: CalEvent, method?: iCalMethod): Promise<void> {
+/**
+ * @param method (Optional) The invitation action, only if this iCal is sent as an invitation email
+ * @param original The `VEVENT` that the server has. null for a new event.
+ */
+async function addVEvent(lines: (string | string[])[], event: CalEvent, method: iCalMethod | undefined, original: ICalContainer | null): Promise<void> {
   lines.push(["BEGIN", "VEVENT"]);
   lines.push(["DTSTAMP", utc2ical(new Date())]);
   lines.push(["UID", event.calUID]);
@@ -149,7 +167,67 @@ async function addVEvent(lines: (string | string[])[], event: CalEvent, method?:
     }
     await addAttachments(lines, event);
   } // else: Invitations send the files as email attachments @see OutgoingInvitation.addAttachments()
+  addUnknown(lines, original, kVEventProperties);
+  // `readAttachments()` reads only the files that are in the iCal, not those that it links to
+  addUnknownLines(lines, original?.entries.attach?.filter(entry => entry.properties.value?.toUpperCase() != "BINARY"));
   lines.push(["END", "VEVENT"]);
+}
+
+/** The properties of a `VEVENT` that `addVEvent()` writes or that would contradict it, as `ICalEntry.name`.
+ * They come from the event alone, so that the user can change and remove them. */
+const kVEventProperties = [
+  "dtstamp", "uid", "sequence", "summary", "location", "conference",
+  "description", "styleddescription", "xaltdesc",
+  "dtstart", "dtend", "duration", "xmicrosoftcdoalldayevent", "recurrenceid", "lastmodified",
+  "status", "organizer", "attendee", "rrule", "exdate", "categories", "attach",
+];
+
+/** The `VEVENT` that the server has for this event or for this modified occurrence */
+function originalVEvent(original: ICalContainer | null, event: CalEvent): ICalContainer | null {
+  let vevents = original?.containers.vevent ?? [];
+  if (!event.recurrenceStartTime) {
+    return vevents.find(vevent => !vevent.entries.recurrenceid) ?? null;
+  }
+  let recurrenceStartTime = event.recurrenceStartTime.getTime();
+  return vevents.find(vevent => vevent.entries.recurrenceid &&
+    parseDate(vevent.entries.recurrenceid[0], vevent)[0]?.getTime() == recurrenceStartTime) ?? null;
+}
+
+/**
+ * Writes the properties and components of the server's iCal that we don't know, as they are.
+ * No need to sanitize: They go unchanged into the same component on the server they came from, and nowhere else.
+ * @param original The component that the server has. null for a new event.
+ * @param known The properties and components that we write ourselves
+ */
+function addUnknown(lines: (string | string[])[], original: ICalContainer | null, known: string[]): void {
+  if (!original) {
+    return;
+  }
+  for (let name in original.entries) {
+    if (!known.includes(name)) {
+      addUnknownLines(lines, original.entries[name]);
+    }
+  }
+  for (let name in original.containers) {
+    if (!known.includes(name)) {
+      for (let component of original.containers[name]) {
+        addComponent(lines, name, component);
+      }
+    }
+  }
+}
+
+function addUnknownLines(lines: (string | string[])[], entries: ICalEntry[] | undefined): void {
+  for (let entry of entries ?? []) {
+    lines.push(folded(entry.line));
+  }
+}
+
+/** Writes a component of the server's iCal as it is, e.g. an alarm */
+function addComponent(lines: (string | string[])[], name: string, component: ICalContainer): void {
+  lines.push(["BEGIN", name.toUpperCase()]);
+  addUnknown(lines, component, []);
+  lines.push(["END", name.toUpperCase()]);
 }
 
 /** Inline attachments, RFC 5545 3.8.1.1.
@@ -198,9 +276,13 @@ function line2ical(line: string | string[]): string {
     text += ";" + line.shift() + "=" + escaped(line.shift(), true);
   }
   text += ":" + escaped(value, false);
+  return folded(text);
+}
+
+function folded(line: string): string {
   // Lines longer than 75 octets should be folded.
   // XXX should use TextEncoder to count octets.
-  return text.match(/.{1,75}/gu).join("\r\n ") + "\r\n";
+  return line.match(/.{1,75}/gu).join("\r\n ") + "\r\n";
 }
 
 function utc2ical(date: Date): string {

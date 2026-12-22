@@ -100,14 +100,14 @@ export class CalDAVEvent extends CalEvent {
     }
     await this.calendar.login(false);
     this.calUID ??= crypto.randomUUID();
-    let iCal = await getICal(this);
+    let iCal = await getICal(this, null, this.originalICal);
     if (this.url) {
-      // TODO take `originalICal` and update only the properties we know about
       console.log("updating", this, this.url, "with ICS", iCal);
       let response = await this.calendar.client.updateCalendarObject({
         calendarObject: this.getDAVObject(iCal),
       });
       await assertHTTPResponseOK(response, gt`Saving the event failed`);
+      this.originalICal = iCal;
     } else {
       console.log("creating", this, "with ICS", iCal);
       let filename = sanitize.filename(this.calUID) + ".ics";
