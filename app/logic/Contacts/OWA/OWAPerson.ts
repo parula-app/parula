@@ -7,6 +7,7 @@ import { OWACreatePersonaRequest } from "./Request/OWACreatePersonaRequest";
 import { OWADeletePersonaRequest } from "./Request/OWADeletePersonaRequest";
 import { OWAUpdatePersonaRequest } from "./Request/OWAUpdatePersonaRequest";
 import { owaGetPersonaRequest } from "./Request/OWAPersonRequests";
+import type { OWAAccount } from "../../Mail/OWA/OWAAccount";
 import { owaCreateAttachmentRequest, owaDeleteAttachmentsRequest } from "../../Mail/OWA/Request/OWAAttachmentRequests";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { assert } from "../../util/util";
@@ -114,7 +115,7 @@ export class OWAPerson extends ExchangePerson {
       let request = owaCreateAttachmentRequest(this.itemID, picture);
       request.Body.Attachments[0].IsContactPhoto = true;
       let response;
-      if (this.addressbook.account.authorizationHeader) {
+      if ((this.addressbook.loginAccount as OWAAccount).authorizationHeader) {
         response = await this.addressbook.callOWAWithOffice365Attachment(request, picture);
       } else {
         request.Body.Attachments[0].Content = await blobToBase64(picture.content);

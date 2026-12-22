@@ -2,6 +2,8 @@
 import { appGlobal } from "../../../../logic/app";
 import { OWAAccount } from "../../../../logic/Mail/OWA/OWAAccount";
 import { newAccountForProtocol } from "../../../../logic/Mail/AccountsList/MailAccounts";
+import type { OWAFolder } from "../../../../logic/Mail/OWA/OWAFolder";
+import { SpecialFolder } from "../../../../logic/Mail/Folder";
 import { PersonUID } from "../../../../logic/Abstract/PersonUID";
 import { Provider } from "../../../../logic/Auth/OAuth2URLs";
 import { InProcessSQLiteDatabase } from "../../util/inProcessSQLite";
@@ -80,9 +82,40 @@ test("OWA: Calendar and contacts of a shared mailbox are below that mailbox, and
     expect(account.loginAccount).toBe(alice);
     expect(account.isLoggedIn).toBe(true);
   }
-  // Decides how we save events and attachments
-  expect(calendar.account.provider()).toBe(Provider.Office365);
-  expect(calendar.account.authorizationHeader).toBe("Bearer alice-token");
+  expect(calendar.account.provider()).toBe(Provider.Office365); // decides how we save events
+});
+
+test("OWA: Office 365: Upload the attachments of a shared mailbox, calendar and contacts, using our login", async () => {
+  let { mailbox, calendar, addressbook } = await shareAll();
+  let callServer = vi.spyOn(alice, "callOWAShared").mockResolvedValue({ Attachments: [{ AttachmentId: { Id: "attachment" } }] });
+  async function expectUpload(save: () => Promise<void>) {
+    callServer.mockClear();
+    await save();
+    let uploads = callServer.mock.calls.filter(([url]) => url.endsWith("/CreateAttachmentFromLocalFile"));
+    expect(uploads).toHaveLength(1);
+    let headers = uploads[0][1].headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer alice-token");
+    expect(headers["x-owa-explicitlogonuser"]).toBe("bob@example.com");
+  }
+  let file = new File(["Hello"], "hello.txt", { type: "text/plain" });
+
+  let inbox = mailbox.getSpecialFolder(SpecialFolder.Inbox) as OWAFolder;
+  let email = inbox.newEMail();
+  let emailAttachment = email.newAttachment();
+  emailAttachment.fromFile(file);
+  email.attachments.add(emailAttachment);
+  await expectUpload(() => mailbox.addAttachmentsAndSend(email, inbox, "email"));
+
+  let event = calendar.newEvent();
+  let eventAttachment = event.newAttachment();
+  eventAttachment.fromFile(file);
+  event.attachments.add(eventAttachment);
+  await expectUpload(() => (event as any).saveAttachmentsToServer());
+
+  let person = addressbook.newPerson();
+  person.itemID = "person";
+  person.picture = "data:image/png;base64,iVBORw0KGgo=";
+  await expectUpload(() => (person as any).savePictureToServer());
 });
 
 test("OWA: The requests of the shared calendar and contacts go to the mailbox of the colleague", async () => {

@@ -61,13 +61,7 @@ export class OWAAccount extends ExchangeMailAccount {
    * OAuth2 authorization header for Hotmail or Office 365 environments.
    * In future it might be possible to perform requests from the front end?
    */
-  get authorizationHeader(): string | undefined {
-    return (this.loginAccount as OWAAccount)._authorizationHeader;
-  }
-  set authorizationHeader(val: string | undefined) {
-    this._authorizationHeader = val;
-  }
-  protected _authorizationHeader: string | undefined;
+  authorizationHeader: string | undefined;
   /** requests only work after the login form has been successfully submitted */
   @notifyChangedProperty
   protected hasLoggedIn = false;
@@ -396,7 +390,7 @@ export class OWAAccount extends ExchangeMailAccount {
           Id: itemID,
         },
       });
-      if (this.authorizationHeader) {
+      if ((this.loginAccount as OWAAccount).authorizationHeader) {
         await this.callOWAWithOffice365Attachment(request, attachment);
       } else {
         request.Body.Attachments[0].Content = await attachment.contentAsBase64();
@@ -589,7 +583,7 @@ export class OWAAccount extends ExchangeMailAccount {
   }
 
   provider(): Provider | null {
-    return this.authorizationHeader != null
+    return (this.loginAccount as OWAAccount).authorizationHeader != null
       ? Provider.Office365
       : super.provider();
   }

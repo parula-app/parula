@@ -11,6 +11,7 @@ import { OWACreateOffice365EventRequest } from "./Request/OWACreateOffice365Even
 import { OWAUpdateOffice365EventRequest } from "./Request/OWAUpdateOffice365EventRequest";
 import { OWAUpdateOccurrenceRequest } from "./Request/OWAUpdateOccurrenceRequest";
 import { OWAUpdateOffice365OccurrenceRequest } from "./Request/OWAUpdateOffice365OccurrenceRequest";
+import type { OWAAccount } from "../../Mail/OWA/OWAAccount";
 import { OWACreateItemRequest } from "../../Mail/OWA/Request/OWACreateItemRequest";
 import { OWADeleteItemRequest } from "../../Mail/OWA/Request/OWADeleteItemRequest";
 import { OWAUpdateItemRequest } from "../../Mail/OWA/Request/OWAUpdateItemRequest";
@@ -171,7 +172,7 @@ export class OWAEvent extends ExchangeEvent {
       await attachment.load();
       let request = owaCreateAttachmentRequest(this.itemID, attachment);
       let response;
-      if (this.calendar.account.authorizationHeader) {
+      if ((this.calendar.loginAccount as OWAAccount).authorizationHeader) {
         response = await this.calendar.callOWAWithOffice365Attachment(request, attachment);
       } else {
         request.Body.Attachments[0].Content = await attachment.contentAsBase64();
