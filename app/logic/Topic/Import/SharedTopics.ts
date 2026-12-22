@@ -3,11 +3,14 @@ import type { TopicAccount } from "../TopicAccount";
 import { TopicImport, kPlacementsFile } from "./TopicImport";
 import { textFromJSONLD } from "../Link/TopicLink";
 import type { FileSharingAccount } from "../../Files/FileSharingAccount";
-import type { ReceivedShare } from "../../Files/ReceivedShare";
+import { ReceivedShare } from "../../Files/ReceivedShare";
+import { myHarddrive } from "../../Files/Harddrive/HarddriveAccount";
 import type { Directory } from "../../Files/Directory";
 import { appGlobal } from "../../app";
 import { RunOnce } from "../../util/flow/RunOnce";
 import { k1MinuteMS } from "../../util/date";
+import { assert } from "../../util/util";
+import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { gt } from "../../../l10n/l10n";
 import type { Collection } from "svelte-collections";
 
@@ -79,9 +82,11 @@ export class SharedTopics {
   protected async refreshAccount(filesAccount: FileSharingAccount, account: TopicAccount, placements: Map<string, string>): Promise<void> {
     let shares = (await filesAccount.listSharedWithMe()).filter(share => share.isFolder);
     let imports = appGlobal.topicAccounts.contents.flatMap(topicAccount => topicAccount.imports.contents).filter(imp => imp.share.account == filesAccount);
+    // Added in the Files app, and the server doesn't list them @see `importFolder()`
+    let added = imports.map(imp => imp.share).filter(share => !share.id && !shares.some(listed => listed.path == share.path));
     // `syncState` of a folder, e.g. the etag, changes with every change inside. A fresh one comes with the listing of the folder above.
     let folders = new Map<ReceivedShare, Directory>();
-    for (let share of shares) {
+    for (let share of [...shares, ...added]) {
       let folder = await share.folder();
       if (folder) {
         folders.set(share, folder);
@@ -90,11 +95,18 @@ export class SharedTopics {
     for (let parent of new Set([...folders.values()].map(folder => folder.parent))) {
       await parent?.listContents();
     }
+    // Deleted since we listed the folder above it. The server stops listing the others.
+    for (let share of added) {
+      let folder = folders.get(share);
+      if (folder?.parent && !folder.parent.subDirs.includes(folder)) {
+        folders.delete(share);
+      }
+    }
 
     for (let imp of imports) {
       try {
         // By the ID of the share, or by its path, e.g. shared again
-        let share = shares.find(share => share.id == imp.share.id) ?? shares.find(share => share.path == imp.share.path);
+        let share = shares.find(share => share.id == imp.share.id) ?? shares.find(share => share.path == imp.share.path) ?? added.find(share => share == imp.share);
         let folder = folders.get(share);
         if (share && (share.id != imp.share.id || share.canEdit != imp.share.canEdit) || imp.isShared != !!folder) {
           imp.share.id = share?.id ?? imp.share.id;
@@ -172,6 +184,64 @@ export class SharedTopics {
     await imp.keep();
   }
 
+  /** Adds the topic in the folder with its sub-topics under `parent`, and keeps them in sync with the folder.
+   * E.g. a folder that another user gave us, on a server that doesn't list the shares.
+   * Only on a Files server, not on this computer.
+   * Read-only, because we don't know whether we may change it.
+   * @param dir with the files of a topic @see `FileTopicStorage.isTopicFolder()`
+   * @returns our topic of the folder */
+  async importFolder(dir: Directory, parent: Topic): Promise<Topic> {
+    let topic = this.topicOfFolder(dir);
+    if (topic) {
+      return topic;
+    }
+    // Else, its files would go into the folder of the other user
+    assert(!TopicImport.of(parent), gt`${parent.name} is a topic that another user shared with you`);
+    // This computer only gets the files of `saveAsLocalFiles`
+    assert(dir.account != myHarddrive, gt`Only folders on a Files server can be added to your topics`);
+    let account = parent.account;
+    // E.g. one that the user removed from the topics before
+    let imp = account.imports.find(imp => isSameFolder(imp.share, dir));
+    if (!imp) {
+      await dir.listContents();
+      let share = new ReceivedShare(dir.account);
+      share.id = null; // Not listed by the server @see `refreshAccount()`
+      share.path = dir.path;
+      share.name = sanitize.filename(dir.name, gt`Shared`);
+      share.ownerName = dir.account.name; // We don't know who
+      share.isFolder = true;
+      imp = await TopicImport.fromFolder(share, dir, account);
+      assert(imp, gt`The folder ${share.name} has no topic`);
+      imp.showBanner = false; // The user just chose where it goes
+      account.imports.add(imp);
+    }
+    imp.removed = false;
+    await imp.addTo(parent);
+    await account.save();
+    await imp.moved(); // For the other devices of the user
+    return imp.topic;
+  }
+
+  /** @returns our topic of the folder: one of our own, or one that another user shared with us. null, if none.
+   * Only from what we know, without server calls. */
+  topicOfFolder(dir: Directory): Topic | null {
+    for (let account of appGlobal.topicAccounts) {
+      // Also before the shared folder synced after the start
+      let imp = account.imports.find(imp => imp.topic && isSameFolder(imp.share, dir));
+      if (imp) {
+        return imp.topic;
+      }
+      for (let storage of account.contentStorage) {
+        let topic = storage.folder.account == dir.account && dir.path.startsWith(storage.folder.path) &&
+          account.topics.find(topic => isSameFolder(storage.topicFolder(topic), dir));
+        if (topic) {
+          return topic;
+        }
+      }
+    }
+    return null;
+  }
+
   /** The topic of the person or group who shared it with us, under the root topic.
    * Its ID is made from the server and their ID there, so that all devices of the user have the same topic. */
   protected async sharerTopic(account: TopicAccount, share: ReceivedShare): Promise<Topic> {
@@ -197,6 +267,12 @@ export class SharedTopics {
     await topic.save();
     return topic;
   }
+}
+
+/** Whether `folder` is `dir`. Server paths, which may end with `/` or not. */
+function isSameFolder(folder: { account: FileSharingAccount, path: string } | null, dir: Directory): boolean {
+  let withSlash = (path: string) => path.endsWith("/") ? path : path + "/";
+  return folder?.account == dir.account && withSlash(folder.path) == withSlash(dir.path);
 }
 
 async function sha256Hex(text: string): Promise<string> {
