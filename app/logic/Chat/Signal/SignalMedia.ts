@@ -11,7 +11,9 @@ import { encryptAttachment, decryptAttachment, newAttachmentKey } from "./Encryp
 import { cdnHost } from "./Connection/SignalApi";
 import type { AttachmentPointer, DataMessage } from "./Proto/signalService";
 import type { FilePointer } from "./Proto/backup";
-import { base64Encode } from "./Crypto/primitives";
+import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
+import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
+import { bytesToHex } from "@noble/curves/utils.js";
 
 /** `GET /v4/attachments/form/upload` response — the server's `AttachmentDescriptorV3`
  * record (`entities/AttachmentDescriptorV3.java`). `cdn` is 2 (GCS resumable) or 3
@@ -141,10 +143,21 @@ export class SignalMedia {
     }
   }
 
+  /** Adds the file to the message at once, so that it's saved with the message, then downloads and saves its contents */
   async downloadOne(message: SignalChatMessage, pointer: AttachmentPointer): Promise<void> {
     if (!pointer.key) {
       return;
     }
+    let att = message.newAttachment();
+    att.mimeType = sanitize.nonemptystring(pointer.contentType, "application/octet-stream");
+    att.filename = sanitize.filename(pointer.fileName, `attachment-${bytesToHex(pointer.key.subarray(0, 4))}.${fileExtensionForMIMEType(att.mimeType)}`);
+    // The DB identifies the attachments of a message by filename
+    while (message.attachments.some(other => other.filename == att.filename)) {
+      att.filename = `${message.attachments.length + 1}-${att.filename}`;
+    }
+    att.size = sanitize.integer(pointer.size, null);
+    message.attachments.add(att);
+
     // V4 (cdnKey) → `attachments/{urlEncode(cdnKey)}`; legacy V2 (cdnId) →
     // `attachments/{cdnId}` (`PushServiceSocket.retrieveAttachment`). CDN downloads
     // are unauthenticated (no chat Authorization header — see downloadFromCdn).
@@ -158,22 +171,24 @@ export class SignalMedia {
     }
     let blobBytes = new Uint8Array(await res.arrayBuffer());
     let plaintext = await decryptAttachment(pointer.key, blobBytes, pointer.digest);
-    let att = message.newAttachment();
-    att.mimeType = pointer.contentType || "application/octet-stream";
-    att.filename = pointer.fileName || `attachment-${base64Encode(pointer.key).slice(0, 8)}`;
+    if (att.size) {
+      plaintext = plaintext.subarray(0, att.size); // The Signal apps hide the real size by adding zeros at the end
+    }
+    // Opening the chat during the download replaces the attachments with those from the DB
+    att = message.attachments.find(other => other.filename == att.filename) ?? att;
     att.content = new File([plaintext as unknown as BlobPart], att.filename, { type: att.mimeType });
     att.size = plaintext.length;
-    message.attachments.add(att);
+    await att.save();
   }
 
   /** Download a message-backup `FilePointer` (Docs/10) by mapping its transit-CDN
    * locator onto an AttachmentPointer and reusing {@link downloadOne}. Backup-only
    * (media-tier) attachments without a transit locator are skipped (we can't fetch
-   * them without the media-tier credentials). @returns false if nothing to download. */
-  async downloadFilePointer(message: SignalChatMessage, pointer: FilePointer): Promise<boolean> {
+   * them without the media-tier credentials). */
+  async downloadFilePointer(message: SignalChatMessage, pointer: FilePointer): Promise<void> {
     let loc = pointer.locatorInfo;
     if (!loc?.transitCdnKey || !loc.key?.length) {
-      return false; // not on the transit CDN (e.g. media-tier only, or expired)
+      return; // not on the transit CDN (e.g. media-tier only, or expired)
     }
     await this.downloadOne(message, {
       cdnKey: loc.transitCdnKey,
@@ -185,6 +200,5 @@ export class SignalMedia {
       contentType: pointer.contentType,
       fileName: pointer.fileName,
     });
-    return true;
   }
 }
