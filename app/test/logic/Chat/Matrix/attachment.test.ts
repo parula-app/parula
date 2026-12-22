@@ -70,6 +70,12 @@ test("An image has the size that the sender gave", async () => {
   let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
   let image = { ...content, msgtype: "m.image", body: "photo.jpg", info: { mimetype: "image/jpeg", w: 1600, h: 1200 } };
   let msg = await receive(image, ciphertext);
-  expect(msg.attachments.first.width).toBe(1600);
-  expect(msg.attachments.first.height).toBe(1200);
+  expect(msg.attachments.first.props).toMatchObject({ width: 1600, height: 1200 });
+});
+
+test("A video has the duration that the sender gave", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
+  let video = { ...content, msgtype: "m.video", body: "cat.mp4", info: { mimetype: "video/mp4", duration: 12500 } };
+  let msg = await receive(video, ciphertext);
+  expect(msg.attachments.first.props).toMatchObject({ duration: 12.5 }); // Matrix gives ms
 });

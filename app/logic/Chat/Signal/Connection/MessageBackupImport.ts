@@ -16,7 +16,7 @@ import { DeliveryStatus } from "../../ChatMessage";
 import { ServiceId } from "../ServiceId";
 import { decryptMessageBackup } from "../Encryption/MessageBackupCipher";
 import { decode } from "../Proto/codec";
-import { BackupInfo, Frame, type Contact, type Recipient, type Chat, type ChatItem, type FilePointer, type Reaction } from "../Proto/backup";
+import { BackupInfo, Frame, type Contact, type Recipient, type Chat, type ChatItem, type MessageAttachment, type Reaction } from "../Proto/backup";
 import { cdnHost } from "./SignalApi";
 import { signalLog } from "../util";
 import { gt } from "../../../../l10n/l10n";
@@ -201,10 +201,10 @@ export class MessageBackupImport {
         msg.inReplyTo = String(Number(content.quoteTarget));
       }
       this.applyReactions(msg, content.reactions, recipients);
-      for (let pointer of content.attachments) {
+      for (let attachment of content.attachments) {
         stats.attachments++;
         // Genuine background work: download + decrypt media off the CDN, then persist.
-        this.account.media.downloadFilePointer(msg, pointer)
+        this.account.media.downloadFilePointer(msg, attachment)
           .then(downloaded => downloaded ? msg.save() : undefined)
           .catch(ex => this.account.errorCallback(ex));
       }
@@ -320,7 +320,7 @@ interface RoomResolution {
 /** The renderable content of a ChatItem, normalised across the message item types. */
 interface ItemContent {
   text: string;
-  attachments: FilePointer[];
+  attachments: MessageAttachment[];
   reactions: Reaction[];
   quoteTarget?: bigint;
   deleted?: boolean;
@@ -336,7 +336,7 @@ function extractContent(item: ChatItem): ItemContent | null {
   if (sm) {
     return {
       text: sm.text?.body ?? "",
-      attachments: (sm.attachments ?? []).map(a => a.pointer).filter((p): p is FilePointer => !!p),
+      attachments: (sm.attachments ?? []).filter(a => a.pointer),
       reactions: sm.reactions ?? [],
       quoteTarget: sm.quote?.targetSentTimestamp,
     };
@@ -345,7 +345,7 @@ function extractContent(item: ChatItem): ItemContent | null {
   if (sticker) {
     return {
       text: sticker.sticker?.emoji ?? "",
-      attachments: sticker.sticker?.data ? [sticker.sticker.data] : [],
+      attachments: sticker.sticker?.data ? [{ pointer: sticker.sticker.data }] : [],
       reactions: sticker.reactions ?? [],
     };
   }
@@ -353,7 +353,7 @@ function extractContent(item: ChatItem): ItemContent | null {
   if (viewOnce) {
     return {
       text: "",
-      attachments: viewOnce.attachment?.pointer ? [viewOnce.attachment.pointer] : [],
+      attachments: viewOnce.attachment?.pointer ? [viewOnce.attachment] : [],
       reactions: viewOnce.reactions ?? [],
     };
   }

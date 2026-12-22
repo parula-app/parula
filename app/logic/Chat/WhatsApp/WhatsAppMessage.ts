@@ -11,6 +11,7 @@ import type { WANode } from "./Binary/WANode";
 import { ProtocolMessageType, type WAMessage, type MessageKey } from "./Proto/schema";
 import { JID } from "./Binary/JID";
 import { WhatsAppContact } from "./WhatsAppContact";
+import { base64Encode } from "../Signal/Crypto/primitives";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { assert } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
@@ -168,7 +169,15 @@ export class WhatsAppMessage extends ChatMessage {
     attachment.filename = sanitize.filename(media.fileName, `${type}.${fileExtensionForMIMEType(media.mimetype)}`);
     attachment.mimeType = media.mimetype ?? "application/octet-stream";
     attachment.size = toNumber(media.fileLength);
-    attachment.setImageSize(media.width, media.height);
+    attachment.setProps({
+      width: media.width,
+      height: media.height,
+      thumbnail: media.jpegThumbnail && base64Encode(media.jpegThumbnail),
+      duration: media.seconds,
+      isGIF: media.gifPlayback,
+      isVoiceMessage: media.PTT,
+      pageCount: media.pageCount,
+    });
     attachment.disposition = inline ? ContentDisposition.inline : ContentDisposition.attachment;
     attachment.related = inline; // inline media (stickers, GIFs) render in the message body
     this.attachments.add(attachment);

@@ -1,5 +1,6 @@
 import { File as FileEntry } from "../Files/File";
 import { checkExecutableFile, executableMessage, ExecutableKind } from "../Files/FileType/ExecutableFile";
+import { AudioProps, DocumentProps, ImageProps, VideoProps, type AttachmentProps } from "./AttachmentProps";
 import { EMail } from "../Mail/EMail";
 import { appGlobal } from "../app";
 import { Observable, notifyChangedProperty } from "../util/Observable";
@@ -25,12 +26,10 @@ export class Attachment extends Observable {
    * null, if the attachment wasn't downloaded yet. */
   @notifyChangedProperty
   size: number | null;
-  /** Size of the image, in px, as given by the sender.
-   * null, if unknown or not an image. @see setImageSize() */
+  /** Properties that depend on the type of file, e.g. `ImageProps` for images.
+   * null, if we know none, e.g. for email attachments. @see setProps() */
   @notifyChangedProperty
-  width: number | null = null;
-  @notifyChangedProperty
-  height: number | null = null;
+  props: AttachmentProps | null = null;
   @notifyChangedProperty
   disposition = ContentDisposition.unknown;
   /** embedded image */
@@ -91,11 +90,34 @@ export class Attachment extends Observable {
     this.disposition = ContentDisposition.attachment;
   }
 
-  /** @param width, height from the sender, not checked yet */
-  setImageSize(width: any, height: any) {
-    const kMax = 100000;
-    this.width = sanitize.integerRange(width, 1, kMax, null);
-    this.height = sanitize.integerRange(height, 1, kMax, null);
+  /** Sets `props`, with the class that fits `mimeType`, so set that before.
+   * @param values from the sender or our DB, not checked yet. What the class doesn't have is ignored. */
+  setProps(values: any) {
+    if (!values) {
+      this.props = null;
+      return;
+    }
+    let props = this.mimeType.startsWith("image/") ? new ImageProps()
+      : this.mimeType.startsWith("video/") ? new VideoProps()
+      : this.mimeType.startsWith("audio/") ? new AudioProps()
+      : new DocumentProps();
+    props.fromJSON(values);
+    this.props = props;
+  }
+
+  /** Sets the width and height of an image from the `content`, if the sender didn't give them */
+  async measureImage(): Promise<void> {
+    let props = this.props as ImageProps;
+    if (!this.mimeType?.startsWith("image/") || props?.width && props.height) {
+      return;
+    }
+    try {
+      let bitmap = await createImageBitmap(this.content);
+      this.setProps({ ...this.props?.toJSON(), width: bitmap.width, height: bitmap.height });
+      bitmap.close();
+    } catch (ex) {
+      // The file is corrupt, or the browser can't decode it, e.g. SVG or HEIC
+    }
   }
 
   /** Creates a copy that belongs to the email, chat message or event `to`.
@@ -104,7 +126,9 @@ export class Attachment extends Observable {
   cloneTo(to: MessageWithAttachments): Attachment {
     let clone = to.newAttachment();
     let { message, storage, storageRunOnce } = clone;
-    Object.assign(clone, this, { message, storage, storageRunOnce, filepathLocal: null, pID: null, _blobURL: null });
+    // `_properties` holds the values of all `@notifyChangedProperty`, so the clone needs its own
+    Object.assign(clone, this, { _properties: { ...this._properties }, message, storage, storageRunOnce, filepathLocal: null, pID: null, _blobURL: null });
+    clone.setProps(this.props?.toJSON());
     if (this.content) {
       clone.content = new File([this.content], this.filename, { type: this.mimeType });
     }
@@ -238,15 +262,14 @@ export class Attachment extends Observable {
   toExtraJSON(): any {
     let json: any = {};
     json.executable = this.executable;
-    json.width = this.width ?? undefined;
-    json.height = this.height ?? undefined;
+    json.props = this.props?.toJSON();
     return json;
   }
   fromExtraJSON(json: any) {
     this.executable = json?.executable === undefined
       ? undefined
       : sanitize.enum(json.executable, Object.values(ExecutableKind), null);
-    this.setImageSize(json?.width, json?.height);
+    this.setProps(json?.props);
   }
 
   /** Should not show to end user. This is true for auto-processing attachments

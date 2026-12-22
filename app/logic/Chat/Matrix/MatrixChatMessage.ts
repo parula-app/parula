@@ -127,7 +127,11 @@ export class MatrixChatMessage extends ChatMessage {
     attachment.filename = sanitize.filename(content.body, "file");
     attachment.mimeType = sanitize.string(content.info?.mimetype, "application/octet-stream");
     attachment.size = sanitize.integer(content.info?.size, null);
-    attachment.setImageSize(content.info?.w, content.info?.h);
+    attachment.setProps({
+      width: content.info?.w,
+      height: content.info?.h,
+      duration: content.info?.duration / 1000, // given in ms
+    });
     attachment.disposition = isImage ? ContentDisposition.inline : ContentDisposition.attachment;
     this.attachments.add(attachment);
     await this.downloadAttachment(attachment, content);

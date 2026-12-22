@@ -8,7 +8,7 @@
  * Note: uint64 fields are decoded as JS numbers; that is exact for timestamps
  * (ms since epoch) but would lose precision for full 64-bit random ids — none of
  * those are in this file (CallMessage.id lives in the calling layer). */
-import { message, string, bytes, int, bool, fixed64, sub, repeated, type TypeOf } from "./codec";
+import { message, string, bytes, int, bool, fixed64, float, sub, repeated, type TypeOf } from "./codec";
 
 // --- enums (values are authoritative; fields below use int()) ---
 
@@ -53,6 +53,7 @@ export const AttachmentPointer = message({
   blurHash: string(12),
   uploadTimestamp: int(13),
   clientUuid: bytes(20),
+  audioDurationSeconds: float(22),
 });
 export type AttachmentPointer = TypeOf<typeof AttachmentPointer>;
 

@@ -3,10 +3,14 @@ import { appGlobal } from "../../../../logic/app";
 import { ServiceId } from "../../../../logic/Chat/Signal/ServiceId";
 import { deriveBackupId, deriveMessageBackupKey, decryptMessageBackup } from "../../../../logic/Chat/Signal/Encryption/MessageBackupCipher";
 import { encode, decode } from "../../../../logic/Chat/Signal/Proto/codec";
-import { BackupInfo, Frame, ChatItem } from "../../../../logic/Chat/Signal/Proto/backup";
+import { BackupInfo, Frame, ChatItem, MessageAttachmentFlag } from "../../../../logic/Chat/Signal/Proto/backup";
 import { hkdfSHA256, aesCBCEncrypt, hmacSHA256, concatBytes, randomBytes } from "../../../../logic/Chat/Signal/Crypto/primitives";
+import { encryptAttachment, newAttachmentKey } from "../../../../logic/Chat/Signal/Encryption/AttachmentCipher";
+import { SignalChatMessage } from "../../../../logic/Chat/Signal/SignalChatMessage";
+import { SignalMedia } from "../../../../logic/Chat/Signal/SignalMedia";
+import { DummyChatStorage } from "../../../../logic/Chat/SQL/DummyChatStorage";
 import { hexToBytes, bytesToHex } from "@noble/curves/utils.js";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 void appGlobal;
 
@@ -106,6 +110,20 @@ test("backup proto decodes a rich chat item (attachments, reactions, quote, edit
   expect(item.standardMessage?.attachments?.[0]?.pointer?.contentType).toBe("image/jpeg");
   expect(item.standardMessage?.reactions?.[0]?.emoji).toBe("👍");
   expect(item.standardMessage?.quote?.targetSentTimestamp).toBe(100n);
+});
+
+test("GIFs and voice messages from the backup are marked as such", async () => {
+  let key = newAttachmentKey();
+  let { data, digest } = await encryptAttachment(key, randomBytes(100));
+  vi.stubGlobal("fetch", async () => new Response(data as BodyInit));
+  let message = new SignalChatMessage({ account: { storage: new DummyChatStorage() } } as any);
+  let locatorInfo = { transitCdnKey: "abc", transitCdnNumber: 2, key, encryptedDigest: digest };
+  let media = new SignalMedia(null);
+  await media.downloadFilePointer(message, { flag: MessageAttachmentFlag.Gif, pointer: { contentType: "video/mp4", locatorInfo } });
+  await media.downloadFilePointer(message, { flag: MessageAttachmentFlag.VoiceMessage, pointer: { contentType: "audio/aac", audioDurationSeconds: 4.5, locatorInfo } });
+  vi.unstubAllGlobals();
+  expect(message.attachments.first.props).toMatchObject({ isGIF: true });
+  expect(message.attachments.last.props).toMatchObject({ isVoiceMessage: true, duration: 4.5 });
 });
 
 test("backup proto decodes group recipient + sticker item", () => {

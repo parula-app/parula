@@ -1,6 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../logic/app";
 import { Attachment } from "../../../logic/Abstract/Attachment";
+import { AudioProps, DocumentProps, ImageProps, VideoProps } from "../../../logic/Abstract/AttachmentProps";
 import { UserError } from "../../../logic/util/util";
 import { InMemoryFileReader } from "../util/fileReader";
 import { beforeAll, expect, test } from "vitest";
@@ -29,22 +30,52 @@ test("Attachment without a name gets the extension of its file type", () => {
   expect(attachment.filename.endsWith(".xls")).toBe(true);
 });
 
-test("The size of an image is saved", () => {
-  let attachment = newAttachment();
-  attachment.setImageSize(1600, 1200);
+test.each([
+  ["image/jpeg", ImageProps, { width: 1600, height: 1200, thumbnail: "/9j/4AAQSkZJRg==" }],
+  ["video/mp4", VideoProps, { width: 1280, height: 720, thumbnail: "/9j/4AAQSkZJRg==", duration: 12.5, isGIF: true }],
+  ["audio/ogg; codecs=opus", AudioProps, { duration: 4.2, isVoiceMessage: true }],
+  ["application/pdf", DocumentProps, { pageCount: 3, thumbnail: "/9j/4AAQSkZJRg==" }],
+])("The properties of a file of type %s are saved", (mimeType, type, values) => {
+  let attachment = new Attachment();
+  attachment.mimeType = mimeType;
+  attachment.setProps(values);
   let read = new Attachment();
+  read.mimeType = mimeType;
   read.fromExtraJSON(JSON.parse(JSON.stringify(attachment.toExtraJSON())));
-  expect(read.width).toBe(1600);
-  expect(read.height).toBe(1200);
+  expect(read.props).toBeInstanceOf(type);
+  expect(read.props).toMatchObject(values);
 });
 
-test("An impossible size of an image is ignored, because the sender could break our layout with it", () => {
-  let attachment = newAttachment();
-  for (let size of [0, -1000000000, 1e30, "foo", null, undefined]) {
-    attachment.setImageSize(size, size);
-    expect(attachment.width).toBe(null);
-    expect(attachment.height).toBe(null);
+test("Impossible values are ignored, because the sender could break our layout with them", () => {
+  let video = new Attachment();
+  video.mimeType = "video/mp4";
+  let document = newAttachment();
+  for (let value of [0, -1000000000, 1e30, NaN, Infinity, "foo", null, undefined]) {
+    video.setProps({ width: value, height: value, duration: value });
+    expect(video.props).toMatchObject({ width: null, height: null, duration: null });
+    document.setProps({ pageCount: value });
+    expect(document.props).toMatchObject({ pageCount: null });
   }
+});
+
+test("A huge preview is ignored, because it would bloat our DB", () => {
+  let attachment = newAttachment();
+  attachment.setProps({ pageCount: 3, thumbnail: "A".repeat(10000000) });
+  expect(attachment.props).toMatchObject({ pageCount: 3, thumbnail: null });
+});
+
+test("Changing the copy of an attachment doesn't change the original", () => {
+  let original = newAttachment();
+  original.filepathLocal = "/files/agenda.pdf";
+  original.setProps({ pageCount: 3 });
+  let copy = original.cloneTo({ newAttachment: () => new Attachment() } as any);
+  expect(copy.props).toMatchObject({ pageCount: 3 });
+
+  (copy.props as DocumentProps).pageCount = 1;
+  copy.filename = "agenda-short.pdf";
+  expect(original.props).toMatchObject({ pageCount: 3 });
+  expect(original.filename).toBe("agenda.pdf");
+  expect(original.filepathLocal).toBe("/files/agenda.pdf");
 });
 
 function newAttachment(): Attachment {

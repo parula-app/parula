@@ -9,8 +9,8 @@ import type { SignalAccount } from "./SignalAccount";
 import type { SignalChatMessage } from "./SignalChatMessage";
 import { encryptAttachment, decryptAttachment, newAttachmentKey } from "./Encryption/AttachmentCipher";
 import { cdnHost } from "./Connection/SignalApi";
-import type { AttachmentPointer, DataMessage } from "./Proto/signalService";
-import type { FilePointer } from "./Proto/backup";
+import { AttachmentFlags, type AttachmentPointer, type DataMessage } from "./Proto/signalService";
+import { MessageAttachmentFlag, type MessageAttachment } from "./Proto/backup";
 import { base64Encode } from "./Crypto/primitives";
 
 /** `GET /v4/attachments/form/upload` response — the server's `AttachmentDescriptorV3`
@@ -163,7 +163,13 @@ export class SignalMedia {
     att.filename = pointer.fileName || `attachment-${base64Encode(pointer.key).slice(0, 8)}`;
     att.content = new File([plaintext as unknown as BlobPart], att.filename, { type: att.mimeType });
     att.size = plaintext.length;
-    att.setImageSize(pointer.width, pointer.height);
+    att.setProps({
+      width: pointer.width,
+      height: pointer.height,
+      duration: pointer.audioDurationSeconds,
+      isGIF: !!(pointer.flags & AttachmentFlags.Gif),
+      isVoiceMessage: !!(pointer.flags & AttachmentFlags.VoiceMessage),
+    });
     message.attachments.add(att);
   }
 
@@ -171,7 +177,7 @@ export class SignalMedia {
    * locator onto an AttachmentPointer and reusing {@link downloadOne}. Backup-only
    * (media-tier) attachments without a transit locator are skipped (we can't fetch
    * them without the media-tier credentials). @returns false if nothing to download. */
-  async downloadFilePointer(message: SignalChatMessage, pointer: FilePointer): Promise<boolean> {
+  async downloadFilePointer(message: SignalChatMessage, { pointer, flag }: MessageAttachment): Promise<boolean> {
     let loc = pointer.locatorInfo;
     if (!loc?.transitCdnKey || !loc.key?.length) {
       return false; // not on the transit CDN (e.g. media-tier only, or expired)
@@ -187,6 +193,8 @@ export class SignalMedia {
       fileName: pointer.fileName,
       width: pointer.width,
       height: pointer.height,
+      audioDurationSeconds: pointer.audioDurationSeconds,
+      flags: flag == MessageAttachmentFlag.Gif ? AttachmentFlags.Gif : flag, // the others are the same
     });
     return true;
   }

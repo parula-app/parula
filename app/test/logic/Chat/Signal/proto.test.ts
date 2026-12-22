@@ -1,6 +1,6 @@
 import { encode, decode } from "../../../../logic/Chat/Signal/Proto/codec";
 import {
-  Content, DataMessage, Envelope, EnvelopeType, ReceiptMessage, ReceiptType,
+  AttachmentPointer, Content, DataMessage, Envelope, EnvelopeType, ReceiptMessage, ReceiptType,
 } from "../../../../logic/Chat/Signal/Proto/signalService";
 import { WebSocketMessage, WebSocketMessageType } from "../../../../logic/Chat/Signal/Proto/websocket";
 import { expect, test } from "vitest";
@@ -25,6 +25,12 @@ test("Content/DataMessage round-trips with nested + repeated + reaction + attach
   expect(back.dataMessage!.reaction!.emoji).toBe("❤️");
   expect(back.dataMessage!.quote!.text).toBe("earlier");
   expect(back.dataMessage!.bodyRanges![0].length).toBe(5);
+});
+
+test("A float is an IEEE 754 single, little-endian", () => {
+  let wire = new Uint8Array([0xB5, 0x01, 0x00, 0x00, 0x48, 0x41]); // Field 22, type fixed32, then 12.5
+  expect(decode(AttachmentPointer, wire).audioDurationSeconds).toBe(12.5);
+  expect(encode(AttachmentPointer, { audioDurationSeconds: 12.5 })).toEqual(wire);
 });
 
 test("ReceiptMessage round-trips a repeated uint64 timestamp list", () => {

@@ -14,6 +14,8 @@ import { Participant } from "../../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { ChatMessage } from "../../../../logic/Chat/ChatMessage";
 import { ChatPersonUID } from "../../../../logic/Chat/ChatPersonUID";
+import { DummyChatStorage } from "../../../../logic/Chat/SQL/DummyChatStorage";
+import { SQLChatMessage } from "../../../../logic/Chat/SQL/SQLChatMessage";
 import { findOrCreatePersonUID } from "../../../../logic/Abstract/PersonUID";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
@@ -183,4 +185,43 @@ test("Attachment folders stay in their folder, also when a sanitizer misses a na
   } finally {
     filename.mockRestore();
   }
+});
+
+/** Saves the file of an image in a chat message, whose size the sender didn't give.
+ * @returns what we save in the DB about the attachment */
+async function saveChatImage(createImageBitmap: () => Promise<any>): Promise<any> {
+  let savedJSON: any;
+  let save = vi.spyOn(SQLChatMessage, "saveAttachmentFilename")
+    .mockImplementation(async (msg, attachment) => { savedJSON = attachment.toExtraJSON(); });
+  vi.stubGlobal("createImageBitmap", createImageBitmap); // doesn't exist in node.js
+  try {
+    let message = new ChatMessage({ account: { storage: new DummyChatStorage() } } as any);
+    message.from = new ChatPersonUID("xmpp", "alice@example.com");
+    message.dbID = 2;
+    let attachment = message.newAttachment();
+    attachment.filename = "photo.jpg";
+    attachment.mimeType = "image/jpeg";
+    attachment.content = new File([kContent as BlobPart], "photo.jpg", { type: "image/jpeg" });
+    attachment.setProps({ thumbnail: "/9j/4AAQSkZJRg==" });
+    message.attachments.add(attachment);
+    await new RawFilesAttachment().saveAttachment(attachment);
+    expect(attachment.filepathLocal).toBeTruthy();
+    return savedJSON;
+  } finally {
+    vi.unstubAllGlobals();
+    save.mockRestore();
+  }
+}
+
+test("An image in a chat gets its size from the file, if the sender didn't give it", async () => {
+  let json = await saveChatImage(async () => ({ width: 1600, height: 1200, close() {} }));
+  expect(json.props).toMatchObject({ width: 1600, height: 1200, thumbnail: "/9j/4AAQSkZJRg==" });
+});
+
+test("An image in a chat that cannot be decoded is saved nonetheless", async () => {
+  let json = await saveChatImage(async () => {
+    throw new DOMException("The source image could not be decoded.", "InvalidStateError");
+  });
+  expect(json.props.thumbnail).toBe("/9j/4AAQSkZJRg==");
+  expect(json.props.width).toBeUndefined();
 });

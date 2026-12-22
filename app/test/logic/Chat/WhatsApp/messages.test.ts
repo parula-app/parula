@@ -46,23 +46,29 @@ test("extended text reply", () => {
 });
 
 test("image with caption and attachment", () => {
-  let m = parse({ imageMessage: { mimetype: "image/jpeg", caption: "look", fileLength: 4096, width: 1600, height: 1200, mediaKey: randomBytes(32) } });
+  let m = parse({ imageMessage: { mimetype: "image/jpeg", caption: "look", fileLength: 4096, width: 1600, height: 1200, jpegThumbnail: new Uint8Array([0xFF, 0xD8, 0xFF]), mediaKey: randomBytes(32) } });
   expect(m.text).toBe("look");
   expect(m.attachments.first.mimeType).toBe("image/jpeg");
   expect(m.attachments.first.size).toBe(4096);
-  expect(m.attachments.first.width).toBe(1600);
-  expect(m.attachments.first.height).toBe(1200);
+  expect(m.attachments.first.props).toMatchObject({ width: 1600, height: 1200, thumbnail: "/9j/" });
 });
 
 test("voice note, gif and sticker are represented for display", () => {
   let voice = parse({ audioMessage: { mimetype: "audio/ogg", PTT: true, seconds: 5, mediaKey: randomBytes(32) } });
   expect(voice.attachments.first.mimeType).toBe("audio/ogg");
+  expect(voice.attachments.first.props).toMatchObject({ duration: 5, isVoiceMessage: true });
 
-  let gif = parse({ videoMessage: { mimetype: "video/mp4", gifPlayback: true, mediaKey: randomBytes(32) } });
+  let gif = parse({ videoMessage: { mimetype: "video/mp4", gifPlayback: true, seconds: 3, mediaKey: randomBytes(32) } });
   expect(gif.attachments.first.related).toBe(true); // renders inline
+  expect(gif.attachments.first.props).toMatchObject({ duration: 3, isGIF: true });
 
   let sticker = parse({ stickerMessage: { mimetype: "image/webp", isAnimated: true, mediaKey: randomBytes(32) } });
   expect(sticker.attachments.first.related).toBe(true);
+});
+
+test("a PDF has the page count that the sender gave", () => {
+  let m = parse({ documentMessage: { mimetype: "application/pdf", fileName: "report.pdf", pageCount: 12, mediaKey: randomBytes(32) } });
+  expect(m.attachments.first.props).toMatchObject({ pageCount: 12 });
 });
 
 test("unwraps device-sent and ephemeral wrappers", () => {
