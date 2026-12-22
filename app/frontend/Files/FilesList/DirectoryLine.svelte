@@ -33,11 +33,12 @@
 </Clickable>
 
 {#if open}
-  <FileOrDirLines {files} dirs={subDirs} indent={indent + 1} />
+  <FileOrDirLines {files} dirs={subDirs} indent={indent + 1} {onSelected} />
 {/if}
 
 <script lang="ts">
   import { Directory } from "../../../logic/Files/Directory";
+  import type { File } from "../../../logic/Files/File";
   import { selectedFile } from "../selected";
   import { onDropFile, onDragOverFile } from "../drag";
   import { getDateTimeString } from "../../../logic/util/date";
@@ -50,6 +51,7 @@
 
   export let dir: Directory;
   export let indent = 0;
+  export let onSelected: (file: File) => void = null;
 
   let open = false;
   $: subDirs = dir?.subDirs;

@@ -33,11 +33,14 @@
   import { catchErrors } from "../../Util/error";
 
   export let file: File;
+  /** After the user selected the file, e.g. to show it in the Files app */
+  export let onSelected: (file: File) => void = null;
 
   $: catchErrors(async () => canShowPreview(file) && file.getURL(), console.error);
 
   function onSelect() {
     $selectedFile = file;
+    onSelected?.(file);
   }
 </script>
 

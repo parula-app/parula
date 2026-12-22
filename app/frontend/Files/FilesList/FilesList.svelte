@@ -37,7 +37,7 @@
         iconSize="14px" border={false} classes="sort smallest" />
     </hbox>
 
-    <FileOrDirLines files={filesSorted} dirs={dirsSorted} />
+    <FileOrDirLines files={filesSorted} dirs={dirsSorted} {onSelected} />
   </grid>
 </Scroll>
 
@@ -65,6 +65,8 @@
 
   export let files: Collection<File>;
   export let dirs: Collection<Directory>;
+  /** After the user selected a file, e.g. to show it in the Files app */
+  export let onSelected: (file: File) => void = null;
 
   let sortSetting = getLocalStorage("files.sort", SortCriteria.Name);
   $: sortBy = $sortSetting.value;

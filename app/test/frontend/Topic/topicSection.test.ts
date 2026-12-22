@@ -11,7 +11,9 @@ import type { Topic } from "../../../logic/Topic/Topic";
 import TopicPersons from "../../../frontend/Topic/Link/TopicPersons.svelte";
 import TopicFiles from "../../../frontend/Topic/Link/TopicFiles.svelte";
 import { contactsMustangApp } from "../../../frontend/Contacts/ContactsMustangApp";
-import { ContactsView, selectedContactsView } from "../../../frontend/Contacts/Person/Selected";
+import { ContactsView, selectedContactsView, selectedPerson } from "../../../frontend/Contacts/Person/Selected";
+import { selectedFile, selectedLeftTab } from "../../../frontend/Files/selected";
+import { FilesView } from "../../../frontend/Files/LeftPane/PaneViewSwitcher.svelte";
 import { selectedTopic } from "../../../frontend/Topic/selected";
 import { selectedApp } from "../../../frontend/AppsBar/selectedApp";
 import { waitFor } from "../../logic/util/waitFor";
@@ -77,6 +79,17 @@ test("Show in People opens the topic view of the People app, with the topic sele
   expect(get(selectedApp)).toBe(contactsMustangApp);
   expect(get(selectedContactsView)).toBe(ContactsView.Topic);
   expect(get(selectedTopic)).toBe(project);
+  selectedContactsView.set(ContactsView.Addressbooks);
+});
+
+test("A click on a contact opens the topic view of the People app, with that contact selected", async () => {
+  let target = mountContacts();
+  await waitFor(() => target.textContent.includes("Anna Project"));
+  target.querySelector<HTMLElement>(".card .name").click();
+  expect(get(selectedApp)).toBe(contactsMustangApp);
+  expect(get(selectedContactsView)).toBe(ContactsView.Topic);
+  expect(get(selectedTopic)).toBe(project);
+  expect(get(selectedPerson)).toBe(project.links.first.target);
   selectedContactsView.set(ContactsView.Addressbooks);
 });
 
@@ -148,7 +161,7 @@ test("The trash menu of a contact: remove it from the topic, or delete it from t
   expect(deleted).toEqual(["Anna Project"]);
 });
 
-test("The Files section has the folders and files of the topic", async () => {
+test("The Files section has the folders and files of the topic. A click on a file opens the topic view of the Files app, with that file selected.", async () => {
   let account = new WebDAVAccount();
   account.url = "https://cloud.example.com/remote.php/dav/files/fred/";
   let root = account.newDirectory("Files");
@@ -170,6 +183,12 @@ test("The Files section has the folders and files of the topic", async () => {
     flushSync();
     await waitFor(() => target.textContent.includes("Floor plans"));
     expect(target.textContent).toContain("Offer");
+
+    target.querySelector<HTMLElement>(".file.line .name").click();
+    expect(get(selectedApp)).toBe(filesMustangApp);
+    expect(get(selectedLeftTab)).toBe(FilesView.Topic);
+    expect(get(selectedTopic)).toBe(project);
+    expect(get(selectedFile)).toBe(offer);
   } finally {
     appGlobal.fileSharingAccounts.remove(account);
   }

@@ -26,7 +26,7 @@
         <Message {message} {previousMessage} hideHeaderFollowup={true} />
       {:else}
         <hbox class="message" class:outgoing={message.outgoing}>
-          <Clickable onClick={() => openChatRoomFromOtherApp(message.room)} disabled={!message.room}>
+          <Clickable onClick={() => app.showTopic(topic, message)} disabled={!message.room}>
             <hbox class="row">
               <span class="sender">{(message.from ?? message.contact)?.name}</span>
               <span class="text">{message.text}</span>
@@ -54,7 +54,6 @@
   import { TopicLinkType } from "../../../logic/Topic/Link/TopicLink";
   import type { ChatMessageLink } from "../../../logic/Topic/Link/ChatMessageLink";
   import type { MustangApp } from "../../AppsBar/MustangApp";
-  import { openChatRoomFromOtherApp } from "../../Chat/open";
   import TopicSection from "./TopicSection.svelte";
   import DateSeparator from "../../Chat/MessageView/DateSeparator.svelte";
   import Message from "../../Chat/MessageView/Message.svelte";
