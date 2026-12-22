@@ -19,6 +19,8 @@ beforeAll(() => {
     unobserve() {}
     disconnect() {}
   };
+  // happy-dom has no layout, and `MessageList` shows nothing while it's hidden
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", { get: () => 500 });
   appGlobal.remoteApp = {} as any;
 });
 
