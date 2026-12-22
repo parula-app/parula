@@ -118,13 +118,22 @@ export class MatrixChatMessage extends ChatMessage {
     return kMediaMsgTypes.includes(content?.msgtype);
   }
 
+  /** Whether `body` of a media message is a text from the user. Otherwise, it's the filename. */
+  static hasCaption(content: any): boolean {
+    return !!content.filename && content.filename != content.body;
+  }
+
   /** Turns an `m.image`/`m.video`/`m.audio`/`m.file` msg content into an attachment and
    * downloads and decrypts the content in the background, and stores them.
    * Compare `WhatsAppMessage.addMedia()` and `XMPPChatMessage.addMediaFromURL()` */
   async addMedia(content: any): Promise<void> {
     let isImage = content.msgtype == "m.image";
+    if (MatrixChatMessage.hasCaption(content)) {
+      this.text = sanitize.nonemptystring(content.body, null);
+      this.rawHTMLDangerous = sanitize.nonemptystring(content.formatted_body, null);
+    }
     let attachment = this.newAttachment();
-    attachment.filename = sanitize.filename(content.body, "file");
+    attachment.filename = sanitize.filename(content.filename || content.body, "file");
     attachment.mimeType = sanitize.string(content.info?.mimetype, "application/octet-stream");
     attachment.size = sanitize.integer(content.info?.size, null);
     attachment.setProps({
