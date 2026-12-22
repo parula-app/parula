@@ -65,3 +65,11 @@ test("A changed encrypted attachment is rejected", async () => {
   delete content.file.hashes;
   await expect(receive(content, ciphertext)).rejects.toThrow();
 });
+
+test("An image has the size that the sender gave", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
+  let image = { ...content, msgtype: "m.image", body: "photo.jpg", info: { mimetype: "image/jpeg", w: 1600, h: 1200 } };
+  let msg = await receive(image, ciphertext);
+  expect(msg.attachments.first.width).toBe(1600);
+  expect(msg.attachments.first.height).toBe(1200);
+});

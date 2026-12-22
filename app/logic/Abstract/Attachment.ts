@@ -25,6 +25,12 @@ export class Attachment extends Observable {
    * null, if the attachment wasn't downloaded yet. */
   @notifyChangedProperty
   size: number | null;
+  /** Size of the image, in px, as given by the sender.
+   * null, if unknown or not an image. @see setImageSize() */
+  @notifyChangedProperty
+  width: number | null = null;
+  @notifyChangedProperty
+  height: number | null = null;
   @notifyChangedProperty
   disposition = ContentDisposition.unknown;
   /** embedded image */
@@ -83,6 +89,13 @@ export class Attachment extends Observable {
     this.mimeType = file.type;
     this.size = file.size;
     this.disposition = ContentDisposition.attachment;
+  }
+
+  /** @param width, height from the sender, not checked yet */
+  setImageSize(width: any, height: any) {
+    const kMax = 100000;
+    this.width = sanitize.integerRange(width, 1, kMax, null);
+    this.height = sanitize.integerRange(height, 1, kMax, null);
   }
 
   /** Creates a copy that belongs to the email, chat message or event `to`.
@@ -225,12 +238,15 @@ export class Attachment extends Observable {
   toExtraJSON(): any {
     let json: any = {};
     json.executable = this.executable;
+    json.width = this.width ?? undefined;
+    json.height = this.height ?? undefined;
     return json;
   }
   fromExtraJSON(json: any) {
     this.executable = json?.executable === undefined
       ? undefined
       : sanitize.enum(json.executable, Object.values(ExecutableKind), null);
+    this.setImageSize(json?.width, json?.height);
   }
 
   /** Should not show to end user. This is true for auto-processing attachments

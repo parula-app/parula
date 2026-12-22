@@ -168,6 +168,7 @@ export class WhatsAppMessage extends ChatMessage {
     attachment.filename = sanitize.filename(media.fileName, `${type}.${fileExtensionForMIMEType(media.mimetype)}`);
     attachment.mimeType = media.mimetype ?? "application/octet-stream";
     attachment.size = toNumber(media.fileLength);
+    attachment.setImageSize(media.width, media.height);
     attachment.disposition = inline ? ContentDisposition.inline : ContentDisposition.attachment;
     attachment.related = inline; // inline media (stickers, GIFs) render in the message body
     this.attachments.add(attachment);

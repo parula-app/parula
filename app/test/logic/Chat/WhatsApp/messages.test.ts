@@ -46,10 +46,12 @@ test("extended text reply", () => {
 });
 
 test("image with caption and attachment", () => {
-  let m = parse({ imageMessage: { mimetype: "image/jpeg", caption: "look", fileLength: 4096, mediaKey: randomBytes(32) } });
+  let m = parse({ imageMessage: { mimetype: "image/jpeg", caption: "look", fileLength: 4096, width: 1600, height: 1200, mediaKey: randomBytes(32) } });
   expect(m.text).toBe("look");
   expect(m.attachments.first.mimeType).toBe("image/jpeg");
   expect(m.attachments.first.size).toBe(4096);
+  expect(m.attachments.first.width).toBe(1600);
+  expect(m.attachments.first.height).toBe(1200);
 });
 
 test("voice note, gif and sticker are represented for display", () => {

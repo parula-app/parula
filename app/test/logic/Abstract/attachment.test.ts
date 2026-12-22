@@ -29,6 +29,24 @@ test("Attachment without a name gets the extension of its file type", () => {
   expect(attachment.filename.endsWith(".xls")).toBe(true);
 });
 
+test("The size of an image is saved", () => {
+  let attachment = newAttachment();
+  attachment.setImageSize(1600, 1200);
+  let read = new Attachment();
+  read.fromExtraJSON(JSON.parse(JSON.stringify(attachment.toExtraJSON())));
+  expect(read.width).toBe(1600);
+  expect(read.height).toBe(1200);
+});
+
+test("An impossible size of an image is ignored, because the sender could break our layout with it", () => {
+  let attachment = newAttachment();
+  for (let size of [0, -1000000000, 1e30, "foo", null, undefined]) {
+    attachment.setImageSize(size, size);
+    expect(attachment.width).toBe(null);
+    expect(attachment.height).toBe(null);
+  }
+});
+
 function newAttachment(): Attachment {
   let attachment = new Attachment();
   attachment.filename = "agenda.pdf";

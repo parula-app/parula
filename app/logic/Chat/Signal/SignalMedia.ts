@@ -163,6 +163,7 @@ export class SignalMedia {
     att.filename = pointer.fileName || `attachment-${base64Encode(pointer.key).slice(0, 8)}`;
     att.content = new File([plaintext as unknown as BlobPart], att.filename, { type: att.mimeType });
     att.size = plaintext.length;
+    att.setImageSize(pointer.width, pointer.height);
     message.attachments.add(att);
   }
 
@@ -184,6 +185,8 @@ export class SignalMedia {
       size: loc.size,
       contentType: pointer.contentType,
       fileName: pointer.fileName,
+      width: pointer.width,
+      height: pointer.height,
     });
     return true;
   }
