@@ -95,7 +95,7 @@ export class OWAFolder extends ExchangeFolder {
     let lock = await this.listMessagesLock.lock();
     try {
       if (!this.listening) {
-        await this.account.callOWA(new OWASubscribeToRowNotificationRequest(this.id));
+        await this.account.callOWA(new OWASubscribeToRowNotificationRequest(this.id, this.account.channelID));
         this.listening = true;
       }
       if (!await this.folderCountsChanged()) {

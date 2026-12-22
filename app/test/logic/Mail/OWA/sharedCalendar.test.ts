@@ -43,22 +43,24 @@ class TestOWAAccount extends OWAAccount {
 }
 
 beforeAll(() => {
-  appGlobal.remoteApp ??= { OWA: {} } as any; // `OWAAccount` needs the backend only for the login
+  appGlobal.remoteApp = {
+    OWA: {
+      fetchInSession: async (_partition: string, url: string, options: any) => ({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        url,
+        headers: { "content-type": "application/json; charset=utf-8" },
+        text: async () => JSON.stringify({ Body: { ResponseMessages: { Items: serve(options.headers.Action, JSON.parse(options.body).Body) } } }),
+      }),
+    },
+  } as any;
   account = new TestOWAAccount();
   account.name = "Alice";
   account.username = "alice@example.com";
   account.emailAddress = account.username;
   account.url = "https://outlook.office365.com/owa/";
   account.authorizationHeader = "Bearer alice-token";
-
-  globalThis.fetch = (async (url: string, options: any) => ({
-    ok: true,
-    status: 200,
-    statusText: "OK",
-    url,
-    headers: { get: () => "application/json; charset=utf-8" },
-    text: async () => JSON.stringify({ Body: { ResponseMessages: { Items: serve(options.headers.Action, JSON.parse(options.body).Body) } } }),
-  })) as any;
 });
 
 test("OWA: Open shared calendar: Check only the calendar of the colleague", async () => {

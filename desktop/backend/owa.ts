@@ -11,6 +11,8 @@ const kHotmailServer = "outlook.live.com";
  * Cookie partition name -> HTTP `Authentication` header
  */
 let scrapedAuth: Record<string, string> = {};
+/** Cookie partition name -> HTTP `X-AnchorMailbox` header of the same request */
+let scrapedAnchorMailbox: Record<string, string> = {};
 
 /**
  * Used by the front end to tell whether this is Hotmail or Office 365.
@@ -18,6 +20,10 @@ let scrapedAuth: Record<string, string> = {};
  */
 export function getAnyScrapedAuth(partition: string): string {
   return scrapedAuth[partition];
+}
+
+export function getScrapedAnchorMailbox(partition: string): string {
+  return scrapedAnchorMailbox[partition];
 }
 
 /**
@@ -29,6 +35,11 @@ export function scrapeStartupDataAuth(partition: string) {
     urls: ["https://*/*startupdata*"],
   }, async (details: { requestHeaders: Record<string, string>, frame: { executeJavaScript: (code : string) => Promise<any> } }) => {
     // Note: this differs from the browser.webRequest.onSendHeaders API!
+    for (let name in details.requestHeaders) { // before the front end learns of the login below
+      if (name.toLowerCase() == "x-anchormailbox") {
+        scrapedAnchorMailbox[partition] = details.requestHeaders[name];
+      }
+    }
     for (let name in details.requestHeaders) {
       if (/^Authorization$/i.test(name)) {
         scrapedAuth[partition] = details.requestHeaders[name];
@@ -79,6 +90,22 @@ export async function fetchJSON(partition: string, url: string, options: any) {
     result.body = response.body.pipeThrough(new TextDecoderStream());
   }
   return result;
+}
+
+/** `fetch()` with the cookies, HTTP cache and connections of this partition. The caller does the rest. */
+export async function fetchInSession(partition: string, url: string, options: RequestInit) {
+  let abort = new AbortController();
+  let response = await Session.fromPartition(partition).fetch(url, { ...options, signal: abort.signal });
+  return {
+    ok: response.ok,
+    status: response.status,
+    statusText: response.statusText,
+    url: response.url,
+    headers: Object.fromEntries(response.headers),
+    text: () => response.text(),
+    textStream: () => response.body.pipeThrough(new TextDecoderStream()),
+    abort: () => abort.abort(),
+  };
 }
 
 /**
@@ -138,6 +165,7 @@ export async function fetchText(partition: string, url: string, data?: Dict<stri
 
 export async function clearStorageData(partition: string) {
   delete scrapedAuth[partition];
+  delete scrapedAnchorMailbox[partition];
   let session = Session.fromPartition(partition);
   session.webRequest.onSendHeaders(null);
   await session.clearStorageData();
