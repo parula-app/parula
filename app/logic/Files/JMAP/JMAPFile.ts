@@ -463,34 +463,6 @@ export class JMAPFile extends File {
     return local.startsWith(base + "-") && local.endsWith(ext) && /^[1-9][0-9]*$/.test(number);
   }
 
-  /** @returns `filepath`, or, if that is already taken on disk,
-   * with a number before the extension, e.g. `report-1.docx` */
-  protected async uniqueLocalPath(filepath: string): Promise<string> {
-    let { base, ext } = this.splitExt(filepath);
-    const kMaxTries = 100;
-    for (let i = 0; i <= kMaxTries; i++) {
-      let candidate = i ? `${base}-${i}${ext}` : filepath;
-      try {
-        await appGlobal.remoteApp.fs.stat(candidate);
-      } catch (ex) {
-        if (ex.code == "ENOENT") {
-          return candidate;
-        }
-        throw ex;
-      }
-    }
-    throw new Error(`${this.name}: Too many files with this name`);
-  }
-
-  /** E.g. `/dir/report.docx` -> `/dir/report` and `.docx` */
-  protected splitExt(filepath: string): { base: string, ext: string } {
-    let dot = filepath.lastIndexOf(".");
-    if (dot <= filepath.lastIndexOf("/") + 1) {
-      return { base: filepath, ext: "" };
-    }
-    return { base: filepath.substring(0, dot), ext: filepath.substring(dot) };
-  }
-
   /** A path for a new file in the same directory on disk as our file, which is not yet taken */
   protected async freeLocalPath(name: string): Promise<string> {
     let dir = await appGlobal.remoteApp.path.dirname(this.filepathLocal);
