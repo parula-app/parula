@@ -25,6 +25,8 @@
    * for that, because that disturbs the user's scrolling. At the end of the chat, we stay at the end.
    */
   import type { Message } from "../../../logic/Abstract/Message";
+  import type { Attachment } from "../../../logic/Abstract/Attachment";
+  import type { ImageProps } from "../../../logic/Files/FileProps";
   import DateSeparator from "./DateSeparator.svelte";
   import { catchErrors } from "../../Util/error";
   import type { Collection } from "svelte-collections";
@@ -232,11 +234,19 @@
     }
     let text = message.rawText ?? message.rawHTMLDangerous ?? ""; // `.text` is slow, because it converts the HTML
     let linkPreviews = isShowingLinkPreview ? text.split("://").length - 1 : 0;
-    let images = message.attachments.contents.filter(att => att.mimeType?.startsWith("image/")).length;
-    let files = message.attachments.length - images;
-    height = 40 + text.length * 0.5 + linkPreviews * 80 + images * 240 + files * 40;
+    let attachments = message.attachments.contents.reduce((sum, attachment) => sum + heightOfAttachment(attachment), 0);
+    height = 40 + text.length * 0.5 + linkPreviews * 80 + attachments;
     heights.set(message, height);
     return height;
+  }
+
+  /** As `Attachment.svelte` shows it: An image is at most 280px wide and 320px tall */
+  function heightOfAttachment(attachment: Attachment): number {
+    if (!attachment.mimeType?.startsWith("image/")) {
+      return 40;
+    }
+    let { width, height } = (attachment.props ?? {}) as ImageProps;
+    return width && height ? height * Math.min(280 / width, 320 / height, 1) : 240;
   }
 
   function heightOfAll(messages: Message[]): number {
