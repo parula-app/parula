@@ -26,29 +26,33 @@
       <ManualConfigPage bind:config bind:this={manualConfigEl} {abort} />
     {:else if step == Step.FinalizeConfig}
       <FinalizeConfig {config} />
+    {:else if step == Step.SelectChildServices}
+      <SelectChildServices {config} onDone={() => onClose(config)} />
     {/if}
-    <ButtonsBottom {canContinue}
-      onContinue={onContinue}
-      errorCallback={showError}
-      onReset={reset}
-      showReset={step != Step.EmailAddress}
-      showContinue={step != Step.Login}
-      canCancel={true}
-      onCancel={() => onClose()}
-      >
-      {#if step != Step.ManualConfig && step != Step.CheckConfig && step != Step.FinalizeConfig}
-        <Button label={$t`Manual setup`} classes="secondary"
-          disabled={!canContinue}
-          onClick={onManualSetup}
-          />
-      {/if}
-      <!-- Enable once we offer hosting service -->
-      {#if false && step == Step.EmailAddress}
-        <Button label={$t`New email address`} classes="secondary"
-          onClick={onNewEmailAddress}
-          />
-      {/if}
-    </ButtonsBottom>
+    {#if step != Step.SelectChildServices}
+      <ButtonsBottom {canContinue}
+        onContinue={onContinue}
+        errorCallback={showError}
+        onReset={reset}
+        showReset={step != Step.EmailAddress}
+        showContinue={step != Step.Login}
+        canCancel={true}
+        onCancel={() => onClose()}
+        >
+        {#if step != Step.ManualConfig && step != Step.CheckConfig && step != Step.FinalizeConfig}
+          <Button label={$t`Manual setup`} classes="secondary"
+            disabled={!canContinue}
+            onClick={onManualSetup}
+            />
+        {/if}
+        <!-- Enable once we offer hosting service -->
+        {#if false && step == Step.EmailAddress}
+          <Button label={$t`New email address`} classes="secondary"
+            onClick={onNewEmailAddress}
+            />
+        {/if}
+      </ButtonsBottom>
+    {/if}
     {#if step == Step.EmailAddress}
       <Footer />
     {/if}
@@ -75,6 +79,7 @@
   import FinalizeConfig from "./FinalizeConfig.svelte";
   import ManualConfigPage from "../../Settings/Mail/Manual/ManualConfigPage.svelte";
   import Instructions from "./Instructions.svelte";
+  import SelectChildServices from "./SelectChildServices.svelte";
   import ErrorMessage, { ErrorGravity } from "../../Shared/ErrorMessage.svelte";
   import Footer from "../Shared/Footer.svelte";
   import ButtonsBottom from "../Shared/ButtonsBottom.svelte";
@@ -103,6 +108,7 @@
     ManualConfig = 8,
     Instructions = 9,
     Login = 10,
+    SelectChildServices = 11,
   }
   let step: Step = Step.EmailAddress;
   let abort = new AbortController();
@@ -246,7 +252,7 @@
     }
     isSaving = true;
     await saveAndInitConfig(config, emailAddress, password);
-    onClose(config);
+    step = Step.SelectChildServices;
   }
 
   function onClose(account?: MailAccount) {
