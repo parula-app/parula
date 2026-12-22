@@ -205,7 +205,6 @@ export class MessageBackupImport {
         stats.attachments++;
         // Genuine background work: download + decrypt media off the CDN, then persist.
         this.account.media.downloadFilePointer(msg, attachment)
-          .then(downloaded => downloaded ? msg.save() : undefined)
           .catch(ex => this.account.errorCallback(ex));
       }
     }
