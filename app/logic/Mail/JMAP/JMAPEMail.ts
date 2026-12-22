@@ -160,27 +160,23 @@ export class JMAPEMail extends EMail {
     return e;
   }
 
-  async download() {
-    await this.downloadRunOnce.runOnce(async () => {
-      let account = this.folder.account;
-      if (!this.mimeBlobId) {
-        let response = await account.makeSingleCall(
-          "Email/get", {
-          accountId: account.accountID,
-          "ids": [this.jmapID],
-          properties: ["blobId"],
-        },
-        ) as TJMAPGetResponse<TJMAPEMailHeaders>;
-        let json = response.list[0];
-        assert(json, "JMAP: EMail no longer on server");
-        this.mimeBlobId = sanitize.string(json.blobId);
-      }
+  async downloadMIME(): Promise<Uint8Array> {
+    let account = this.folder.account;
+    if (!this.mimeBlobId) {
+      let response = await account.makeSingleCall(
+        "Email/get", {
+        accountId: account.accountID,
+        "ids": [this.jmapID],
+        properties: ["blobId"],
+      },
+      ) as TJMAPGetResponse<TJMAPEMailHeaders>;
+      let json = response.list[0];
+      assert(json, "JMAP: EMail no longer on server");
+      this.mimeBlobId = sanitize.string(json.blobId);
+    }
 
-      let response = await account.downloadBlob(this.mimeBlobId, "email", "message/rfc822");
-      this.mime = new Uint8Array(await response.arrayBuffer());
-      await this.parseMIME();
-      await this.saveCompleteMessage();
-    });
+    let response = await account.downloadBlob(this.mimeBlobId, "email", "message/rfc822");
+    return new Uint8Array(await response.arrayBuffer());
   }
 
   async markRead(read = true) {
