@@ -1,3 +1,4 @@
+import type { Attachment } from "./Attachment";
 import { Observable, notifyChangedProperty } from "../util/Observable";
 import { AbstractFunction, type URLString } from "../util/util";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
@@ -12,6 +13,9 @@ export class FileProps extends Observable {
   /** Leaves out what's unknown */
   toJSON(): any {
     throw new AbstractFunction();
+  }
+  /** Reads from the file what the sender didn't tell us */
+  async fromFile(attachment: Attachment): Promise<void> {
   }
 }
 
@@ -39,11 +43,13 @@ export class ImageProps extends FileProps {
     };
   }
 
-  /** Sets the width and height from the image file, if the sender didn't give them */
-  async measureImage(url: URLString): Promise<void> {
-    if (this.width && this.height) {
-      return;
+  async fromFile(attachment: Attachment) {
+    if (!this.width || !this.height) {
+      await this.measureImage(attachment.blobURL);
     }
+  }
+
+  protected async measureImage(url: URLString): Promise<void> {
     try {
       let image = new Image(); // Not `createImageBitmap()`, which decodes the image. A small file can need GBs of memory.
       await new Promise((resolve, reject) => {
@@ -51,7 +57,8 @@ export class ImageProps extends FileProps {
         image.onerror = reject;
         image.src = url;
       });
-      this.fromJSON({ ...this.toJSON(), width: image.naturalWidth, height: image.naturalHeight });
+      this.width = image.naturalWidth;
+      this.height = image.naturalHeight;
     } catch (ex) {
       // The file is corrupt, or the browser doesn't know the format, e.g. HEIC
     }
@@ -77,6 +84,9 @@ export class VideoProps extends ImageProps {
       duration: this.duration ?? undefined,
       isGIF: this.isGIF ?? undefined,
     };
+  }
+  async fromFile(attachment: Attachment) {
+    // `Image` can't open videos
   }
 }
 

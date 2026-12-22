@@ -97,12 +97,20 @@ export class Attachment extends Observable {
       this.props = null;
       return;
     }
-    let props = this.mimeType.startsWith("image/") ? new ImageProps()
-      : this.mimeType.startsWith("video/") ? new VideoProps()
-      : this.mimeType.startsWith("audio/") ? new AudioProps()
+    let props = this.mimeType?.startsWith("image/") ? new ImageProps()
+      : this.mimeType?.startsWith("video/") ? new VideoProps()
+      : this.mimeType?.startsWith("audio/") ? new AudioProps()
       : new DocumentProps();
     props.fromJSON(values);
     this.props = props;
+  }
+
+  /** Adds the `props` that the sender didn't tell us, from the `content` */
+  async readPropsFromFile(): Promise<void> {
+    if (!this.props) {
+      this.setProps({});
+    }
+    await this.props.fromFile(this);
   }
 
   /** Creates a copy that belongs to the email, chat message or event `to`.

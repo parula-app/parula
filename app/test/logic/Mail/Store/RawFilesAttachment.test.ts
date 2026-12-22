@@ -246,6 +246,11 @@ test("An image in a chat gets its size from the file, if the sender gave no prop
   expect(json.props).toMatchObject({ width: 1600, height: 1200 });
 });
 
+test("An image in a chat keeps the size that the sender gave", async () => {
+  let json = await saveChatImage(true, { width: 800, height: 600 });
+  expect(json.props).toMatchObject({ width: 800, height: 600 });
+});
+
 test("A video in a chat is not opened as image", async () => {
   let json = await saveChatImage(true, { duration: 5 }, "video/mp4");
   expect(json.props.duration).toBe(5);

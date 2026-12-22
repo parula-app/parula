@@ -1,6 +1,5 @@
 import type { MailContentStorage } from "../MailAccount";
 import type { Attachment, MessageWithAttachments } from "../../Abstract/Attachment";
-import type { ImageProps } from "../../Abstract/FileProps";
 import type { Message } from "../../Abstract/Message";
 import { EMail } from "../EMail";
 import { ChatMessage } from "../../Chat/ChatMessage";
@@ -52,12 +51,7 @@ export class RawFilesAttachment implements MailContentStorage {
     if (message instanceof EMail) {
       await SQLEMail.saveAttachmentFilename(message, attachment);
     } else if (message instanceof ChatMessage) {
-      if (attachment.mimeType?.startsWith("image/")) {
-        if (!attachment.props) {
-          attachment.setProps({});
-        }
-        await (attachment.props as ImageProps).measureImage(attachment.blobURL);
-      }
+      await attachment.readPropsFromFile();
       await SQLChatMessage.saveAttachmentFilename(message, attachment);
     }
   }
