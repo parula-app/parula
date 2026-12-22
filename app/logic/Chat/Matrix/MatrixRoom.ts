@@ -88,17 +88,19 @@ export class MatrixRoom extends ChatRoom {
       let orgMessage = this.messages.find(m => m.id == orgID);
       if (orgMessage) { // In case we're live and received the original - TODO untested
         let content = event.getContent()["m.new_content"];
-        orgMessage.text = content.body;
+        let hasText = !MatrixChatMessage.isMedia(content) || MatrixChatMessage.hasCaption(content);
+        orgMessage.text = hasText ? content.body : null;
         orgMessage.rawHTMLDangerous = content.formatted_body;
         await orgMessage.save();
       }
       return null;
     }
+    let msg = this.newMessage();
+    msg.inReplyTo = sanitize.nonemptystring(event.replyEventId, null); // Only the original event has it, not the replacement
     let replacedBy = event.replacingEvent(); // In case we're restoring history from server, which merges the replacement in
     if (replacedBy) {
       event = replacedBy;
     }
-    let msg = this.newMessage();
     this.fillMessage(event, msg);
     msg.deliveryStatus = msg.outgoing ? DeliveryStatus.User : DeliveryStatus.Server;
     let content = event.getContent();
@@ -106,8 +108,7 @@ export class MatrixRoom extends ChatRoom {
       content = content["m.new_content"];
     }
     if (MatrixChatMessage.isMedia(content)) {
-      // `m.image`/`m.file`/… — `content.body` is the filename, not text for user,
-      // so turn it into an attachment, download and store it.
+      // `m.image`/`m.file`/… — turn it into an attachment, download and store it.
       // This runs in the fetch loop, so download in the background.
       msg.addMedia(content)
         .catch(ex => this.account.errorCallback);
