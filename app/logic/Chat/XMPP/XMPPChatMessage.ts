@@ -186,6 +186,25 @@ export class XMPPChatMessage extends ChatMessage {
     });
   }
 
+  override toExtraJSON(): any {
+    return {
+      ...super.toExtraJSON(),
+      stanzaID: this.stanzaID ?? undefined,
+      originID: this.originID ?? undefined,
+      encrypted: this.encrypted || undefined,
+      retracted: this.retracted || undefined,
+      edited: this.edited || undefined,
+    };
+  }
+  override fromExtraJSON(json: any): void {
+    super.fromExtraJSON(json);
+    this.stanzaID = sanitize.nonemptystring(json.stanzaID, null);
+    this.originID = sanitize.nonemptystring(json.originID, null);
+    this.encrypted = sanitize.boolean(json.encrypted, false);
+    this.retracted = sanitize.boolean(json.retracted, false);
+    this.edited = sanitize.boolean(json.edited, false);
+  }
+
   /** Creates an attachment for a shared-file URL (XEP-0363 / OMEMO media) and
    * downloads it — decrypting an aesgcm:// URL — in the background. */
   addMediaFromURL(url: string): void {
