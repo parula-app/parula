@@ -8,7 +8,7 @@ import { MediaType } from "./Crypto/mediaCrypto";
 import { mediaDescriptorFor, mediaDescriptorToJSON, mediaDescriptorFromJSON, downloadMedia } from "./WhatsAppMedia";
 import type { WhatsAppChatRoom } from "./WhatsAppChatRoom";
 import type { WANode } from "./Binary/WANode";
-import { ProtocolMessageType, type WAMessage, type MessageKey } from "./Proto/schema";
+import { ProtocolMessageType, type WAMessage, type MessageKey, type LocationMessage, type LiveLocationMessage } from "./Proto/schema";
 import { JID } from "./Binary/JID";
 import { WhatsAppContact } from "./WhatsAppContact";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
@@ -19,8 +19,9 @@ import { gt } from "../../../l10n/l10n";
  * A message in a WhatsApp chat, written by a human.
  *
  * Knows how to interpret a decrypted WhatsApp message payload: plain and rich
- * text, replies, and media (images, videos, voice notes, documents, GIFs and
- * stickers — the last two flagged to render inline). Reactions, edits and
+ * text, replies, media (images, videos, voice notes, documents, GIFs and
+ * stickers — the last two flagged to render inline), contacts as vCard files,
+ * and locations and polls as text. Reactions, edits and
  * deletions are *operations on* an existing message, so the chat room applies
  * those (see WhatsAppChatRoom); this class only represents the message itself. */
 export class WhatsAppMessage extends ChatMessage {
@@ -61,7 +62,7 @@ export class WhatsAppMessage extends ChatMessage {
       this.setReplyTo(payload.extendedTextMessage.contextInfo?.stanzaID);
       return true;
     }
-    return this.readMedia(payload);
+    return this.readMedia(payload) || this.readContacts(payload) || this.readLocation(payload) || this.readPoll(payload);
   }
 
   override get canEdit(): boolean {
@@ -147,9 +148,10 @@ export class WhatsAppMessage extends ChatMessage {
     if (payload.imageMessage) {
       return this.addMedia(payload.imageMessage, MediaType.Image, payload.imageMessage.caption);
     }
-    if (payload.videoMessage) {
+    let video = payload.videoMessage ?? payload.ptvMessage;
+    if (video) {
       // A GIF is a short looping video; show it inline like an image.
-      return this.addMedia(payload.videoMessage, MediaType.Video, payload.videoMessage.caption, payload.videoMessage.gifPlayback);
+      return this.addMedia(video, MediaType.Video, video.caption, video.gifPlayback);
     }
     if (payload.audioMessage) {
       return this.addMedia(payload.audioMessage, MediaType.Audio); // voice notes included
@@ -197,22 +199,75 @@ export class WhatsAppMessage extends ChatMessage {
     await attachment.save();
   }
 
+  /** Adds each contact as a vCard file */
+  protected readContacts(payload: WAMessage): boolean {
+    const kMaxContacts = 256; // The sender decides how many files we write
+    let contacts = payload.contactMessage ? [payload.contactMessage] : payload.contactsArrayMessage?.contacts;
+    if (!contacts) {
+      return false;
+    }
+    for (let contact of contacts.slice(0, kMaxContacts)) {
+      let name = sanitize.filename(contact.displayName, "contact");
+      let filename = name + ".vcf";
+      // The DB finds the attachment by its filename
+      for (let i = 2; this.attachments.some(attachment => attachment.filename == filename); i++) {
+        filename = `${name}-${i}.vcf`;
+      }
+      let attachment = this.newAttachment();
+      attachment.fromFile(new File([sanitize.string(contact.vcard, "")], filename, { type: "text/vcard" }));
+      this.attachments.add(attachment);
+    }
+    this.setReplyTo((payload.contactMessage ?? payload.contactsArrayMessage).contextInfo?.stanzaID);
+    return true;
+  }
+
+  protected readLocation(payload: WAMessage): boolean {
+    let location: LocationMessage & LiveLocationMessage = payload.locationMessage ?? payload.liveLocationMessage;
+    if (!location) {
+      return false;
+    }
+    let lines = [location.name, location.address, location.comment, location.caption]
+      .map(line => sanitize.string(line, null))
+      .filter(line => line);
+    let latitude = sanitize.float(location.degreesLatitude, NaN);
+    let longitude = sanitize.float(location.degreesLongitude, NaN);
+    if (Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) { // false for NaN
+      lines.push(`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}`);
+    }
+    this.text = lines.join("\n");
+    this.setReplyTo(location.contextInfo?.stanzaID);
+    return true;
+  }
+
+  /** Reads the question and the options. The votes are separate encrypted messages, which we ignore. */
+  protected readPoll(payload: WAMessage): boolean {
+    let poll = payload.pollCreationMessage ?? payload.pollCreationMessageV2 ?? payload.pollCreationMessageV3 ??
+      payload.pollCreationMessageV5 ?? payload.pollCreationMessageV6;
+    if (!poll) {
+      return false;
+    }
+    let options = sanitize.array(poll.options, [])
+      .map(option => sanitize.string(option.optionName, null))
+      .filter(option => option);
+    this.text = [sanitize.string(poll.name, ""), ...options.map(option => "- " + option)].join("\n");
+    this.setReplyTo(poll.contextInfo?.stanzaID);
+    return true;
+  }
+
   protected setReplyTo(stanzaID: string | undefined) {
     if (stanzaID) {
       this.inReplyTo = stanzaID;
     }
   }
 
-  /** Peels the device-sent, ephemeral and view-once wrappers to the real message. */
+  /** Peels the wrappers, e.g. device-sent, ephemeral and view-once, to the real message. */
   static unwrap(payload: WAMessage): WAMessage {
-    if (payload?.deviceSentMessage?.message) {
-      return WhatsAppMessage.unwrap(payload.deviceSentMessage.message);
-    }
-    if (payload?.ephemeralMessage?.message) {
-      return WhatsAppMessage.unwrap(payload.ephemeralMessage.message);
-    }
-    if (payload?.viewOnceMessageV2?.message) {
-      return WhatsAppMessage.unwrap(payload.viewOnceMessageV2.message);
+    const kWrappers = ["deviceSentMessage", "ephemeralMessage", "viewOnceMessage", "viewOnceMessageV2", "viewOnceMessageV2Extension",
+      "documentWithCaptionMessage", "groupMentionedMessage", "lottieStickerMessage", "pollCreationMessageV4"] as const;
+    let inner = payload;
+    while (inner) {
+      payload = inner;
+      inner = kWrappers.map(name => payload[name]?.message).find(message => message);
     }
     return payload;
   }
