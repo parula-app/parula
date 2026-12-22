@@ -3,6 +3,7 @@ import type { SignalChatRoom } from "./SignalChatRoom";
 import type { SignalContact } from "./SignalContact";
 import type { Content, DataMessage } from "./Proto/signalService";
 import { ReceiptType, TypingAction } from "./Proto/signalService";
+import type { Attachment } from "../../Abstract/Attachment";
 import { assert } from "../../util/util";
 import { gt } from "../../../l10n/l10n";
 
@@ -105,6 +106,10 @@ export class SignalChatMessage extends ChatMessage {
         // download + decrypt + save in the background
         .catch(ex => account.errorCallback(ex));
     }
+  }
+
+  protected override async downloadAttachmentFromServer(attachment: Attachment): Promise<void> {
+    await this.to.account.media.downloadAttachment(attachment);
   }
 
   /** Apply an incoming reaction (DataMessage.reaction) from `sender`. */

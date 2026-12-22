@@ -225,14 +225,19 @@ export class XMPPChatMessage extends ChatMessage {
     attachment.disposition = attachment.mimeType.startsWith("image/")
       ? ContentDisposition.inline
       : ContentDisposition.attachment;
+    attachment.downloadInfo = { url };
     this.attachments.add(attachment);
-    this.chatRoom.account.media.download(url)
-      .then(async data => {
-        attachment.content = new File([new Uint8Array(data)], filename, { type: attachment.mimeType });
-        attachment.size = data.length;
-        await attachment.save();
-      })
+    this.downloadAttachment(attachment)
       .catch(ex => this.chatRoom.account.errorCallback(ex));
+  }
+
+  protected override async downloadAttachmentFromServer(attachment: Attachment): Promise<void> {
+    let url = sanitize.url(attachment.downloadInfo.url, null, ["https", "http", "aesgcm"]);
+    assert(url, gt`File download failed`); // without the URL, because it may contain the key
+    let data = await this.chatRoom.account.media.download(url);
+    attachment.content = new File([new Uint8Array(data)], attachment.filename, { type: attachment.mimeType });
+    attachment.size = data.length;
+    await attachment.save();
   }
 
   /** Sets our HTML from a XEP-0071 XHTML body. stanza gives us a parsed

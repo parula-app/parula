@@ -139,8 +139,9 @@ export class MatrixChatMessage extends ChatMessage {
     attachment.size = sanitize.integer(content.info?.size, null);
     this.readFileProps(attachment, content.info);
     attachment.disposition = isImage ? ContentDisposition.inline : ContentDisposition.attachment;
+    attachment.downloadInfo = { url: content.url, file: content.file };
     this.attachments.add(attachment);
-    await this.downloadAttachment(attachment, content);
+    await this.downloadAttachment(attachment);
   }
 
   protected readFileProps(attachment: Attachment, info: any) {
@@ -157,8 +158,8 @@ export class MatrixChatMessage extends ChatMessage {
 
   /** Downloads and decrypts an attachment's bytes, fills them in, and persists them
    * to disk via the storage provider. Errors are the caller's to log. */
-  protected async downloadAttachment(attachment: Attachment, content: any): Promise<void> {
-    let bytes = await MatrixChatMessage.downloadMedia(content, this.chatRoom.account.client);
+  protected override async downloadAttachmentFromServer(attachment: Attachment): Promise<void> {
+    let bytes = await MatrixChatMessage.downloadMedia(attachment.downloadInfo, this.chatRoom.account.client);
     attachment.content = new File([bytes as BufferSource], attachment.filename, { type: attachment.mimeType });
     attachment.size = bytes.length;
     await attachment.save();
@@ -168,7 +169,7 @@ export class MatrixChatMessage extends ChatMessage {
    * the message carries an `EncryptedFile` (`content.file`, i.e. an encrypted room). */
   protected static async downloadMedia(content: any, client: MatrixClient): Promise<Uint8Array> {
     let encrypted = content.file; // EncryptedFile, present in encrypted rooms
-    let mxcURL = encrypted?.url ?? content.url;
+    let mxcURL = sanitize.url(encrypted?.url ?? content.url, null, ["mxc"]);
     assert(mxcURL, "Matrix media message has no URL");
     let httpURL = client.mxcUrlToHttp(mxcURL, undefined, undefined, undefined, false, true, true);
     assert(httpURL, "Cannot resolve Matrix media URL " + mxcURL);
@@ -200,7 +201,7 @@ export class MatrixChatMessage extends ChatMessage {
 
 /** Matrix encodes attachment keys/IVs as URL-safe, often unpadded base64. */
 function matrixBase64(b64: string): Uint8Array {
-  b64 = b64.replace(/-/g, "+").replace(/_/g, "/");
+  b64 = sanitize.nonemptystring(b64).replace(/-/g, "+").replace(/_/g, "/");
   while (b64.length % 4) {
     b64 += "=";
   }

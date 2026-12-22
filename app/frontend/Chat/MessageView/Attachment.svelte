@@ -13,11 +13,11 @@
       </hbox>
     {:else}
       <hbox class="loading font-smallest">
-        {#await attachment.read()}
+        {#await attachment.getContent()}
           {$t`Loading…`}
         {:then}
-          <!-- Still no content, so file is not on disk. We assume the protocol downloads it in the background. -->
-          {$t`Downloading…`}
+          <!-- Not on disk, and we don't know how to download it, e.g. an old message -->
+          {$t`Not downloaded`}
         {:catch ex}
           <ErrorMessageInline {ex} />
         {/await}
@@ -40,7 +40,7 @@
             {#if $attachment.size}
               {fileSize($attachment.size)}
             {:else}
-              {$t`Downloading…`}
+              {$attachment.downloadRunOnce.running ? $t`Downloading…` : $t`Not downloaded`}
             {/if}
           </hbox>
           <hbox flex />
@@ -67,12 +67,9 @@
   $: isImage = $attachment.mimeType?.startsWith("image/");
 
   async function onOpen() {
-    if (!attachment.content) {
-      await attachment.read(); // restore the bytes from disk if we have them
-    }
     let content = await attachment.getContent();
     if (!content) {
-      return; // not downloaded yet
+      return; // not downloaded
     }
     if (canOpenFileInternally(attachment.mimeType)) {
       await openFileInternallyFromFile(content);

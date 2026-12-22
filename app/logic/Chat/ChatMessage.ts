@@ -5,7 +5,7 @@ import type { ChatPersonUID } from "./ChatPersonUID";
 import type { ChatRoom } from "./ChatRoom";
 import type { ChatRoomEvent } from "./RoomEvent";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
-import { NotSupported, assert } from "../util/util";
+import { AbstractFunction, NotSupported, assert } from "../util/util";
 import { gt } from "../../l10n/l10n";
 import { ArrayColl, type MapColl } from "svelte-collections";
 
@@ -154,6 +154,25 @@ export class ChatMessage extends Message {
     assert(this.room.account.storage.supportsAttachments, "Need ChatAccountStorage that supports attachments");
     att.storage = new ArrayColl([this.room.account.storage]);
     return att;
+  }
+
+  /** Reads the file from the local disk, or downloads it, if it isn't there yet */
+  async loadAttachment(attachment: Attachment): Promise<void> {
+    await attachment.read();
+    if (!attachment.content && attachment.downloadInfo) {
+      await this.downloadAttachment(attachment);
+    }
+  }
+
+  /** Downloads and saves the file. If its download is already running, waits for that. */
+  async downloadAttachment(attachment: Attachment): Promise<void> {
+    await attachment.downloadRunOnce.runOnce(() => this.downloadAttachmentFromServer(attachment));
+  }
+
+  /** Fetches and decrypts the file using `attachment.downloadInfo`,
+   * sets `content` and `size`, and saves the attachment. */
+  protected async downloadAttachmentFromServer(attachment: Attachment): Promise<void> {
+    throw new AbstractFunction();
   }
 }
 

@@ -146,6 +146,7 @@ export class SQLChatMessage {
     await (await getDatabase()).run(sql`
       UPDATE chatAttachment SET
         filepathLocal = ${a.filepathLocal},
+        size = ${a.size},
         json = ${JSON.stringify(a.toExtraJSON(), null, 2)}
       WHERE messageID = ${msg.dbID} AND filename = ${a.filename}
       `);
@@ -195,7 +196,8 @@ export class SQLChatMessage {
     if (msg instanceof ChatMessage) {
       msg.fromExtraJSON(sanitize.json(row.json, {}) as any);
     }
-    if (readAttachments) {
+    // Keep those of a message that just arrived, because their download may still be running
+    if (readAttachments && msg.attachments.isEmpty) {
       let attRows = await (await getDatabase()).all(sql`
         SELECT filename, filepathLocal, mimeType, size, related, json
         FROM chatAttachment

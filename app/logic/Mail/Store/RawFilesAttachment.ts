@@ -44,6 +44,7 @@ export class RawFilesAttachment implements MailContentStorage {
       return;
     }
     attachment.filepathLocal = await this.writeFile(attachment, message);
+    attachment.downloadInfo = null;
     // The OS opens the file by its name on disk, which `sanitize.filename()` changed:
     // the sender's `invoice.b#at` became `invoice-1.bat` here
     await attachment.checkExecutable();

@@ -116,9 +116,9 @@ test("Files from the backup have the properties that the sender gave, but not im
   let key = newAttachmentKey();
   let { data, digest } = await encryptAttachment(key, randomBytes(100));
   vi.stubGlobal("fetch", async () => new Response(data as BodyInit));
-  let message = new SignalChatMessage({ account: { storage: new DummyChatStorage() } } as any);
-  let locatorInfo = { transitCdnKey: "abc", transitCdnNumber: 2, key, encryptedDigest: digest };
   let media = new SignalMedia(null);
+  let message = new SignalChatMessage({ account: { storage: new DummyChatStorage(), media } } as any);
+  let locatorInfo = { transitCdnKey: "abc", transitCdnNumber: 2, key, encryptedDigest: digest };
   await media.downloadFilePointer(message, { flag: MessageAttachmentFlag.Gif, pointer: { contentType: "video/mp4", locatorInfo } });
   await media.downloadFilePointer(message, { flag: MessageAttachmentFlag.VoiceMessage, pointer: { contentType: "audio/aac", audioDurationSeconds: 4.5, locatorInfo } });
   await media.downloadFilePointer(message, { pointer: { contentType: "audio/aac", audioDurationSeconds: NaN, locatorInfo } });

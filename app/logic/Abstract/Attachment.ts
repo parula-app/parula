@@ -41,6 +41,10 @@ export class Attachment extends Observable {
    * null, if the attachment isn't on the server yet. */
   @notifyChangedProperty
   pID: string | null = null;
+  /** How to download the file, as JSON that only the protocol understands.
+   * It comes from the sender, so the protocol must check it when reading it.
+   * null, once we have the file on disk, or if there's nothing to download. */
+  downloadInfo: any | null = null;
   /** File contents. Not populated, if we have the attachment saved on disk */
   @notifyChangedProperty
   content: File;
@@ -60,6 +64,7 @@ export class Attachment extends Observable {
   message: MessageWithAttachments;
   storage: Collection<AttachmentStorage>;
   storageRunOnce = new RunOnce<void>();
+  downloadRunOnce = new RunOnce<void>();
 
   protected static urlFinalizer = new FinalizationRegistry((url: URLString) => {
     URL.revokeObjectURL(url);
@@ -109,10 +114,11 @@ export class Attachment extends Observable {
    * file on disk nor to its attachment on the server. */
   cloneTo(to: MessageWithAttachments): Attachment {
     let clone = to.newAttachment();
-    let { message, storage, storageRunOnce } = clone;
+    let { message, storage, storageRunOnce, downloadRunOnce } = clone;
     // `_properties` holds the values of all `@notifyChangedProperty`, so the clone needs its own
-    Object.assign(clone, this, { _properties: { ...this._properties }, message, storage, storageRunOnce, filepathLocal: null, pID: null, _blobURL: null });
+    Object.assign(clone, this, { _properties: { ...this._properties }, message, storage, storageRunOnce, downloadRunOnce, filepathLocal: null, pID: null, _blobURL: null });
     clone.fromExtraJSON(this.toExtraJSON()); // needs its own `props`
+    clone.downloadInfo = null;
     if (this.content) {
       clone.content = new File([this.content], this.filename, { type: this.mimeType });
     }
@@ -140,7 +146,11 @@ export class Attachment extends Observable {
     if (this.content) {
       return;
     }
-    await this.message.loadAttachments?.();
+    if (this.message.loadAttachment) {
+      await this.message.loadAttachment(this);
+    } else {
+      await this.message.loadAttachments?.();
+    }
   }
 
   async getContent(): Promise<File> {
@@ -246,6 +256,7 @@ export class Attachment extends Observable {
   toExtraJSON(): any {
     let json: any = {};
     json.executable = this.executable;
+    json.downloadInfo = this.downloadInfo ?? undefined;
     json.props = this.props?.toJSON();
     return json;
   }
@@ -253,6 +264,7 @@ export class Attachment extends Observable {
     this.executable = json?.executable === undefined
       ? undefined
       : sanitize.enum(json.executable, Object.values(ExecutableKind), null);
+    this.downloadInfo = sanitize.object(json?.downloadInfo, null);
     this.props = null;
     if (json?.props) {
       this.props = this.newProps();
@@ -332,6 +344,8 @@ export interface MessageWithAttachments {
   newAttachment(): Attachment;
   /** Fetches the attachment contents, for messages that don't have them in memory */
   loadAttachments?(): Promise<void>;
+  /** Same, for messages that can fetch a single attachment */
+  loadAttachment?(attachment: Attachment): Promise<void>;
 }
 
 /** Attaches files that the user picked or dropped */

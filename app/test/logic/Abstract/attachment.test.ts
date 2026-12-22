@@ -50,6 +50,7 @@ test("Changing the copy of an attachment doesn't change the original", () => {
   let original = newAttachment();
   original.filepathLocal = "/files/agenda.pdf";
   original.props = Object.assign(new DocumentProps(), { pageCount: 3 });
+  original.downloadInfo = { url: "https://example.com/agenda.pdf" };
   let copy = original.cloneTo({ newAttachment: () => new Attachment() } as any);
   expect(copy.props).toMatchObject({ pageCount: 3 });
 
@@ -58,6 +59,8 @@ test("Changing the copy of an attachment doesn't change the original", () => {
   expect(original.props).toMatchObject({ pageCount: 3 });
   expect(original.filename).toBe("agenda.pdf");
   expect(original.filepathLocal).toBe("/files/agenda.pdf");
+  expect(original.downloadInfo).not.toBeNull();
+  expect(copy.downloadInfo).toBeNull();
 });
 
 function newAttachment(): Attachment {
