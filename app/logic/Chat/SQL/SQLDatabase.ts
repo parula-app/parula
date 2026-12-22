@@ -1,5 +1,5 @@
 import sql, { type Database } from "../../../../lib/rs-sqlite/index";
-import { chatDatabaseSchema } from "./createDatabase";
+import { chatDatabaseSchema, messageIDIndex } from "./createDatabase";
 import { getSQLiteDatabase } from "../../util/backend-wrapper";
 import { RunOnce } from "../../util/flow/RunOnce";
 
@@ -11,7 +11,7 @@ let openRunOnce = new RunOnce<Database>();
 export async function getDatabase(): Promise<Database> {
   return chatDatabase ?? await openRunOnce.runOnce(async () => {
     let database = await getSQLiteDatabase("chat.db");
-    await database.migrate(chatDatabaseSchema);
+    await database.migrate(chatDatabaseSchema, messageIDIndex);
     await database.pragma('foreign_keys = true');
     await database.pragma('journal_mode = WAL');
     return chatDatabase = database;
