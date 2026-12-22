@@ -1,6 +1,6 @@
 <vbox class="scroll"
   bind:this={containerE}
-  on:mousewheel={onScrollWheel}
+  on:mousewheel|passive|stopPropagation
   on:scroll
   class:hideHorizontalScrollbar>
   <vbox class="inside">
@@ -17,10 +17,6 @@
   }
   export function scrollTo(y: number) {
     containerE.scrollTop = y;
-  }
-
-  function onScrollWheel(event: MouseEvent) {
-    event.stopPropagation();
   }
 </script>
 
