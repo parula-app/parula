@@ -112,11 +112,15 @@ export class Attachment extends Observable {
       return;
     }
     try {
-      let bitmap = await createImageBitmap(this.content);
-      this.setProps({ ...this.props?.toJSON(), width: bitmap.width, height: bitmap.height });
-      bitmap.close();
+      let image = new Image(); // Not `createImageBitmap()`, which decodes the image. A small file can need GBs of memory.
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = this.blobURL;
+      });
+      this.setProps({ ...this.props?.toJSON(), width: image.naturalWidth, height: image.naturalHeight });
     } catch (ex) {
-      // The file is corrupt, or the browser can't decode it, e.g. SVG or HEIC
+      // The file is corrupt, or the browser doesn't know the format, e.g. HEIC
     }
   }
 

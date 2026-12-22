@@ -187,13 +187,34 @@ test("Attachment folders stay in their folder, also when a sanitizer misses a na
   }
 });
 
+/** Loads images like the browser, which doesn't exist in node.js */
+class FakeImage {
+  static canDecode = true;
+  naturalWidth = 0;
+  naturalHeight = 0;
+  onload: () => void;
+  onerror: (ex: any) => void;
+  set src(url: string) {
+    setTimeout(() => {
+      if (FakeImage.canDecode) {
+        this.naturalWidth = 1600;
+        this.naturalHeight = 1200;
+        this.onload();
+      } else {
+        this.onerror(new Event("error"));
+      }
+    }, 0);
+  }
+}
+
 /** Saves the file of an image in a chat message, whose size the sender didn't give.
  * @returns what we save in the DB about the attachment */
-async function saveChatImage(createImageBitmap: () => Promise<any>): Promise<any> {
+async function saveChatImage(canDecode: boolean): Promise<any> {
   let savedJSON: any;
   let save = vi.spyOn(SQLChatMessage, "saveAttachmentFilename")
     .mockImplementation(async (msg, attachment) => { savedJSON = attachment.toExtraJSON(); });
-  vi.stubGlobal("createImageBitmap", createImageBitmap); // doesn't exist in node.js
+  FakeImage.canDecode = canDecode;
+  vi.stubGlobal("Image", FakeImage);
   try {
     let message = new ChatMessage({ account: { storage: new DummyChatStorage() } } as any);
     message.from = new ChatPersonUID("xmpp", "alice@example.com");
@@ -214,14 +235,12 @@ async function saveChatImage(createImageBitmap: () => Promise<any>): Promise<any
 }
 
 test("An image in a chat gets its size from the file, if the sender didn't give it", async () => {
-  let json = await saveChatImage(async () => ({ width: 1600, height: 1200, close() {} }));
+  let json = await saveChatImage(true);
   expect(json.props).toMatchObject({ width: 1600, height: 1200, thumbnail: "/9j/4AAQSkZJRg==" });
 });
 
 test("An image in a chat that cannot be decoded is saved nonetheless", async () => {
-  let json = await saveChatImage(async () => {
-    throw new DOMException("The source image could not be decoded.", "InvalidStateError");
-  });
+  let json = await saveChatImage(false);
   expect(json.props.thumbnail).toBe("/9j/4AAQSkZJRg==");
   expect(json.props.width).toBeUndefined();
 });
