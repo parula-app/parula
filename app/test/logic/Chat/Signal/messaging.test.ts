@@ -186,6 +186,25 @@ test("a reaction routes to the right message", async () => {
   expect(reactors).toContain("👍");
 });
 
+test("a reply refers to the original message", async () => {
+  let alice = newAccount("Alice");
+  let bob = newAccount("Bob");
+  alice.peer = bob;
+  bob.peer = alice;
+  let aliceRoom = await roomTo(alice, bob);
+  let question = messageWith(aliceRoom, "Lunch?");
+  await aliceRoom.sendMessage(question);
+
+  let timestamp = Date.now();
+  await bob.sendContent([alice.aci!], { dataMessage: {
+    body: "Yes!", timestamp,
+    quote: { id: Number(question.id), authorAci: alice.aci!.uuidString(), text: "Lunch?" },
+  } }, timestamp);
+  let reply = aliceRoom.messages.contents.find(
+    (m): m is SignalChatMessage => m instanceof SignalChatMessage && m.text == "Yes!")!;
+  expect(reply.inReplyTo).toBe(question.id);
+});
+
 test("sessions resume after a config save/restore (restart)", async () => {
   let alice = newAccount("Alice");
   let bob = newAccount("Bob");
