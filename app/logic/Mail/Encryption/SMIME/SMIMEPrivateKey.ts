@@ -293,26 +293,9 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
    * Factory function. */
   static async createNewPrivateKey(emailAddress: string, algorithm?: string): Promise<SMIMEPrivateKey> {
     let passphrase = crypto.randomUUID();
-    if (algorithm) {
-      let privateKey = KEMAlgorithm[algorithm] ? kemGenerateKey(algorithm) : dsaGenerateKey(algorithm);
-      let key = await SMIMEPrivateKey.importPrivateKey(await encryptPrivateKey(privateKey, passphrase), passphrase);
-      key.userIDs.add(emailAddress);
-      return key;
-    }
-    let { privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 4096, publicExponent: Uint8Array.of(1, 0, 1), hash: "SHA-256" }, true, ["sign"]);
-    let privateKeyPKCS8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", privateKey));
-    let rsaKey = RSAPrivateKey.decode(PrivateKeyInfo.decode(privateKeyPKCS8).privateKey);
-    let key = new SMIMEPrivateKey();
-    key.privateKeyArmored = await encryptPrivateKey(privateKeyPKCS8, passphrase);
-    key.passphrase = passphrase;
-    key.id = key.keyID(rsaKey);
-    key.name = key.defaultName;
+    let privateKey = KEMAlgorithm[algorithm] ? kemGenerateKey(algorithm) : SignatureKeyAlgorithm[algorithm] ? dsaGenerateKey(algorithm) : await rsaGenerateKey();
+    let key = await SMIMEPrivateKey.importPrivateKey(await encryptPrivateKey(privateKey, passphrase), passphrase);
     key.userIDs.add(emailAddress);
-    key.cipher = "RSA";
-    key.keyLengthInBits = 4096;
-    key.justCreated = true;
-    key.created = new Date();
-    key.fingerprint = "--";
     return key;
   }
 
@@ -416,6 +399,11 @@ export class SMIMEPrivateKey extends SMIMEPublicKey implements PrivateKey {
       this.encryptionKey.fromPrivateJSON(json.encryptionKey);
     }
   }
+}
+
+async function rsaGenerateKey(): Promise<Uint8Array<ArrayBuffer>> {
+  let { privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 4096, publicExponent: Uint8Array.of(1, 0, 1), hash: "SHA-256" }, true, ["sign"]);
+  return new Uint8Array(await crypto.subtle.exportKey("pkcs8", privateKey));
 }
 
 const attributeTypes: Record<string, "printstr" | "utf8str" | "ia5str"> = {

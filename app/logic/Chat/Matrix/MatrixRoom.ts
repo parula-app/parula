@@ -76,7 +76,7 @@ export class MatrixRoom extends ChatRoom {
     msg.id = event.event?.event_id;
     msg.sent = msg.received = new Date(event.getTs());
     let senderUserID = event.getSender();
-    msg.contact = this.account.getPersonUID(senderUserID);
+    msg.from = msg.contact = this.account.getPersonUID(senderUserID);
     msg.outgoing = senderUserID == this.account.globalUserID;
   }
 
@@ -86,28 +86,29 @@ export class MatrixRoom extends ChatRoom {
       // <https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/2676-message-editing.md>
       let orgID = sanitize.nonemptystring(relation.event_id);
       let orgMessage = this.messages.find(m => m.id == orgID);
-      if (orgMessage) { // In case we're live and received the original - TODO untested
-        let content = event.getContent()["m.new_content"];
-        orgMessage.text = content.body;
+      let content = event.getOriginalContent()["m.new_content"];
+      // In case we're live and received the original. The server passes on edits from everybody.
+      if (content && orgMessage instanceof ChatMessage && orgMessage.from?.chatID == event.getSender()) {
+        let hasText = !MatrixChatMessage.isMedia(content) || MatrixChatMessage.hasCaption(content);
+        orgMessage.text = hasText ? content.body : null;
         orgMessage.rawHTMLDangerous = content.formatted_body;
         await orgMessage.save();
       }
       return null;
     }
-    let replacedBy = event.replacingEvent(); // In case we're restoring history from server, which merges the replacement in
-    if (replacedBy) {
-      event = replacedBy;
-    }
     let msg = this.newMessage();
+    msg.inReplyTo = sanitize.nonemptystring(event.replyEventId, null); // Only the original event has it, not the replacement
+    let content = event.getOriginalContent();
+    let replacedBy = event.replacingEvent(); // In case we're restoring history from server, which merges the replacement in
+    let newContent = replacedBy?.getOriginalContent()["m.new_content"];
+    if (newContent && replacedBy.getSender() == event.getSender()) { // The SDK doesn't check the sender of what the server merged in
+      event = replacedBy;
+      content = newContent;
+    }
     this.fillMessage(event, msg);
     msg.deliveryStatus = msg.outgoing ? DeliveryStatus.User : DeliveryStatus.Server;
-    let content = event.getContent();
-    if (replacedBy) {
-      content = content["m.new_content"];
-    }
     if (MatrixChatMessage.isMedia(content)) {
-      // `m.image`/`m.file`/… — `content.body` is the filename, not text for user,
-      // so turn it into an attachment, download and store it.
+      // `m.image`/`m.file`/… — turn it into an attachment, download and store it.
       // This runs in the fetch loop, so download in the background.
       msg.addMedia(content)
         .catch(ex => this.account.errorCallback);

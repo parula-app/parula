@@ -1,6 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../logic/app";
 import { Attachment } from "../../../logic/Abstract/Attachment";
+import { AudioProps, DocumentProps, ImageProps, VideoProps } from "../../../logic/Files/FileProps";
 import { UserError } from "../../../logic/util/util";
 import { InMemoryFileReader } from "../util/fileReader";
 import { beforeAll, expect, test } from "vitest";
@@ -27,6 +28,36 @@ test("Attachment without a name gets the extension of its file type", () => {
   let attachment = new Attachment();
   attachment.fromJSON({ mimeType: "application/vnd.ms-excel" }, 1, null);
   expect(attachment.filename.endsWith(".xls")).toBe(true);
+});
+
+test.each([
+  ["image/jpeg", ImageProps, { width: 1600, height: 1200, thumbnail: "/9j/4AAQSkZJRg==" }],
+  ["video/mp4", VideoProps, { width: 1280, height: 720, thumbnail: "/9j/4AAQSkZJRg==", duration: 12, isGIF: true }],
+  ["audio/ogg; codecs=opus", AudioProps, { duration: 4, isVoiceMessage: true }],
+  ["application/pdf", DocumentProps, { pageCount: 3, thumbnail: "/9j/4AAQSkZJRg==" }],
+])("The properties of a file of type %s are saved", (mimeType, type, values) => {
+  let attachment = new Attachment();
+  attachment.mimeType = mimeType;
+  attachment.props = Object.assign(new type(), values);
+  let read = new Attachment();
+  read.mimeType = mimeType;
+  read.fromExtraJSON(JSON.parse(JSON.stringify(attachment.toExtraJSON())));
+  expect(read.props).toBeInstanceOf(type);
+  expect(read.props).toMatchObject(values);
+});
+
+test("Changing the copy of an attachment doesn't change the original", () => {
+  let original = newAttachment();
+  original.filepathLocal = "/files/agenda.pdf";
+  original.props = Object.assign(new DocumentProps(), { pageCount: 3 });
+  let copy = original.cloneTo({ newAttachment: () => new Attachment() } as any);
+  expect(copy.props).toMatchObject({ pageCount: 3 });
+
+  (copy.props as DocumentProps).pageCount = 1;
+  copy.filename = "agenda-short.pdf";
+  expect(original.props).toMatchObject({ pageCount: 3 });
+  expect(original.filename).toBe("agenda.pdf");
+  expect(original.filepathLocal).toBe("/files/agenda.pdf");
 });
 
 function newAttachment(): Attachment {

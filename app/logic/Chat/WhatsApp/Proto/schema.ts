@@ -2,7 +2,7 @@
  * definition; the TypeScript types are inferred from these declarations (see
  * codec.ts), so there is nothing to keep in sync by hand. To add a field, add
  * one line with its number. */
-import { message, string, bytes, int, bool, sub, repeated, encode, decode, type TypeOf } from "../../Signal/Proto/codec";
+import { message, string, bytes, int, bool, double, sub, repeated, encode, decode, type MessageDef, type TypeOf } from "../../Signal/Proto/codec";
 
 /** ProtocolMessage.type values (used for edits and deletes). */
 export enum ProtocolMessageType {
@@ -51,17 +51,33 @@ export interface WAMessage {
   conversation?: string;
   senderKeyDistributionMessage?: SenderKeyDistributionMessage;
   imageMessage?: ImageMessage;
+  contactMessage?: ContactMessage;
+  locationMessage?: LocationMessage;
   extendedTextMessage?: ExtendedTextMessage;
   documentMessage?: DocumentMessage;
   audioMessage?: AudioMessage;
   videoMessage?: VideoMessage;
   protocolMessage?: ProtocolMessage;
+  contactsArrayMessage?: ContactsArrayMessage;
+  liveLocationMessage?: LiveLocationMessage;
   stickerMessage?: StickerMessage;
   deviceSentMessage?: DeviceSentMessage;
+  viewOnceMessage?: FutureProofMessage;
   ephemeralMessage?: FutureProofMessage;
   reactionMessage?: ReactionMessage;
+  pollCreationMessage?: PollCreationMessage;
+  documentWithCaptionMessage?: FutureProofMessage;
   viewOnceMessageV2?: FutureProofMessage;
   editedMessage?: FutureProofMessage;
+  viewOnceMessageV2Extension?: FutureProofMessage;
+  pollCreationMessageV2?: PollCreationMessage;
+  groupMentionedMessage?: FutureProofMessage;
+  pollCreationMessageV3?: PollCreationMessage;
+  ptvMessage?: VideoMessage;
+  lottieStickerMessage?: FutureProofMessage;
+  pollCreationMessageV4?: FutureProofMessage;
+  pollCreationMessageV5?: PollCreationMessage;
+  pollCreationMessageV6?: PollCreationMessage;
 }
 
 export const ContextInfo = message({
@@ -173,6 +189,53 @@ export const StickerMessage = message({
   contextInfo: sub(17, () => ContextInfo),
 });
 export type StickerMessage = TypeOf<typeof StickerMessage>;
+
+export const ContactMessage = message({
+  displayName: string(1),
+  vcard: string(16),
+  contextInfo: sub(17, () => ContextInfo),
+});
+export type ContactMessage = TypeOf<typeof ContactMessage>;
+
+export const ContactsArrayMessage = message({
+  displayName: string(1),
+  contacts: repeated(sub(2, () => ContactMessage)),
+  contextInfo: sub(17, () => ContextInfo),
+});
+export type ContactsArrayMessage = TypeOf<typeof ContactsArrayMessage>;
+
+export const LocationMessage = message({
+  degreesLatitude: double(1),
+  degreesLongitude: double(2),
+  name: string(3),
+  address: string(4),
+  URL: string(5),
+  isLive: bool(6),
+  comment: string(11),
+  contextInfo: sub(17, () => ContextInfo),
+});
+export type LocationMessage = TypeOf<typeof LocationMessage>;
+
+export const LiveLocationMessage = message({
+  degreesLatitude: double(1),
+  degreesLongitude: double(2),
+  caption: string(6),
+  contextInfo: sub(17, () => ContextInfo),
+});
+export type LiveLocationMessage = TypeOf<typeof LiveLocationMessage>;
+
+export const PollOption = message({
+  optionName: string(1),
+});
+
+export const PollCreationMessage = message({
+  encKey: bytes(1),
+  name: string(2),
+  options: repeated(sub(3, () => PollOption)),
+  selectableOptionsCount: int(4),
+  contextInfo: sub(5, () => ContextInfo),
+});
+export type PollCreationMessage = TypeOf<typeof PollCreationMessage>;
 
 export const ReactionMessage = message({
   key: sub(1, () => MessageKey),
@@ -330,21 +393,37 @@ export const FutureProofMessage = message({
 });
 export type FutureProofMessage = TypeOf<typeof FutureProofMessage>;
 
-export const Message = message({
+export const Message: MessageDef<WAMessage> = message({
   conversation: string(1),
   senderKeyDistributionMessage: sub(2, () => SenderKeyDistributionMessage),
   imageMessage: sub(3, () => ImageMessage),
+  contactMessage: sub(4, () => ContactMessage),
+  locationMessage: sub(5, () => LocationMessage),
   extendedTextMessage: sub(6, () => ExtendedTextMessage),
   documentMessage: sub(7, () => DocumentMessage),
   audioMessage: sub(8, () => AudioMessage),
   videoMessage: sub(9, () => VideoMessage),
   protocolMessage: sub(12, () => ProtocolMessage),
+  contactsArrayMessage: sub(13, () => ContactsArrayMessage),
+  liveLocationMessage: sub(18, () => LiveLocationMessage),
   stickerMessage: sub(26, () => StickerMessage),
   deviceSentMessage: sub(31, () => DeviceSentMessage),
+  viewOnceMessage: sub(37, () => FutureProofMessage),
   ephemeralMessage: sub(40, () => FutureProofMessage),
   reactionMessage: sub(46, () => ReactionMessage),
+  pollCreationMessage: sub(49, () => PollCreationMessage),
+  documentWithCaptionMessage: sub(53, () => FutureProofMessage),
   viewOnceMessageV2: sub(55, () => FutureProofMessage),
   editedMessage: sub(58, () => FutureProofMessage),
+  viewOnceMessageV2Extension: sub(59, () => FutureProofMessage),
+  pollCreationMessageV2: sub(60, () => PollCreationMessage),
+  groupMentionedMessage: sub(62, () => FutureProofMessage),
+  pollCreationMessageV3: sub(64, () => PollCreationMessage),
+  ptvMessage: sub(66, () => VideoMessage), // round video
+  lottieStickerMessage: sub(74, () => FutureProofMessage),
+  pollCreationMessageV4: sub(93, () => FutureProofMessage),
+  pollCreationMessageV5: sub(111, () => PollCreationMessage),
+  pollCreationMessageV6: sub(119, () => PollCreationMessage),
 });
 
 export function encodeWAMessage(value: WAMessage): Uint8Array {

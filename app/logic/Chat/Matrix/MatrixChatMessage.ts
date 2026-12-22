@@ -1,5 +1,6 @@
 import { ChatMessage } from "../ChatMessage";
 import { type Attachment, ContentDisposition } from "../../Abstract/Attachment";
+import { AudioProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize } from "../../Files/FileProps";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import type { MatrixRoom } from "./MatrixRoom";
 import { base64Decode, bytesEqual, sha256 } from "../Signal/Crypto/primitives";
@@ -118,18 +119,40 @@ export class MatrixChatMessage extends ChatMessage {
     return kMediaMsgTypes.includes(content?.msgtype);
   }
 
+  /** Whether `body` of a media message is a text from the user. Otherwise, it's the filename. */
+  static hasCaption(content: any): boolean {
+    return !!content.filename && content.filename != content.body;
+  }
+
   /** Turns an `m.image`/`m.video`/`m.audio`/`m.file` msg content into an attachment and
    * downloads and decrypts the content in the background, and stores them.
    * Compare `WhatsAppMessage.addMedia()` and `XMPPChatMessage.addMediaFromURL()` */
   async addMedia(content: any): Promise<void> {
     let isImage = content.msgtype == "m.image";
+    if (MatrixChatMessage.hasCaption(content)) {
+      this.text = sanitize.nonemptystring(content.body, null);
+      this.rawHTMLDangerous = sanitize.nonemptystring(content.formatted_body, null);
+    }
     let attachment = this.newAttachment();
-    attachment.filename = sanitize.filename(content.body, "file");
+    attachment.filename = sanitize.filename(content.filename || content.body, "file");
     attachment.mimeType = sanitize.string(content.info?.mimetype, "application/octet-stream");
     attachment.size = sanitize.integer(content.info?.size, null);
+    this.readFileProps(attachment, content.info);
     attachment.disposition = isImage ? ContentDisposition.inline : ContentDisposition.attachment;
     this.attachments.add(attachment);
     await this.downloadAttachment(attachment, content);
+  }
+
+  protected readFileProps(attachment: Attachment, info: any) {
+    let props = attachment.newProps();
+    if (props instanceof ImageProps) { // incl. videos
+      props.width = sanitize.integerRange(info?.w, 1, kMaxImageSize, null);
+      props.height = sanitize.integerRange(info?.h, 1, kMaxImageSize, null);
+    }
+    if (props instanceof VideoProps || props instanceof AudioProps) {
+      props.duration = sanitize.integerRange(Math.ceil(info?.duration / 1000) || null, 1, kMaxDuration, null); // given in ms. NaN, if missing
+    }
+    attachment.props = props;
   }
 
   /** Downloads and decrypts an attachment's bytes, fills them in, and persists them

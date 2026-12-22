@@ -17,7 +17,7 @@
  * (string/bytes/nested message), and repeated of those. */
 import { ProtoWriter, readProto } from "./ProtobufLite";
 
-export type WireType = "varint" | "varint64" | "bool" | "string" | "bytes" | "message" | "fixed64" | "fixed32";
+export type WireType = "varint" | "varint64" | "bool" | "string" | "bytes" | "message" | "fixed64" | "fixed32" | "float" | "double";
 
 export interface Field<T = unknown> {
   id: number;
@@ -45,6 +45,8 @@ export function bytes(id: number): Field<Uint8Array> { return { id, wire: "bytes
 export function fixed64(id: number): Field<bigint> { return { id, wire: "fixed64" }; }
 /** proto `fixed32`/`sfixed32`. */
 export function fixed32(id: number): Field<number> { return { id, wire: "fixed32" }; }
+export function float(id: number): Field<number> { return { id, wire: "float" }; }
+export function double(id: number): Field<number> { return { id, wire: "double" }; }
 export function sub<T>(id: number, ref: () => MessageDef<T>): Field<T> {
   return { id, wire: "message", ref: ref as () => MessageDef };
 }
@@ -87,6 +89,8 @@ function writeField(writer: ProtoWriter, field: Field, value: any) {
     case "message": writer.bytes(field.id, encode(field.ref!(), value)); break;
     case "fixed64": writer.fixed64(field.id, value); break;
     case "fixed32": writer.fixed32(field.id, value); break;
+    case "float": writer.fixed32(field.id, new Uint32Array(Float32Array.of(value).buffer)[0]); break;
+    case "double": writer.fixed64(field.id, new BigUint64Array(Float64Array.of(value).buffer)[0]); break;
   }
 }
 
@@ -114,5 +118,7 @@ function readField(field: Field, entry: { int?: bigint, data?: Uint8Array }): an
     case "message": return decode(field.ref!(), entry.data ?? new Uint8Array());
     case "fixed64": return entry.int ?? 0n;
     case "fixed32": return Number(entry.int ?? 0n);
+    case "float": return new Float32Array(Uint32Array.of(Number(entry.int ?? 0n)).buffer)[0];
+    case "double": return new Float64Array(BigUint64Array.of(entry.int ?? 0n).buffer)[0];
   }
 }

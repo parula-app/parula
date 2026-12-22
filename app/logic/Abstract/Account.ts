@@ -46,6 +46,8 @@ export class Account extends Observable {
   acceptBrokenTLSCerts = false;
   @notifyChangedProperty
   loginOnStartup = true;
+  /** The user's last wish was to be logged in, not logged out. @see `isLoggedIn` */
+  wantLoggedIn = true;
   /** Error that broke the server connection, unrecoverable, including login failures. */
   fatalError: Error | null = null;
   /** Non-fatal errors that are not about a single email or data item. */
@@ -141,6 +143,7 @@ export class Account extends Observable {
    */
   async login(interactive: boolean): Promise<void> {
     this.errors.clear();
+    this.wantLoggedIn = true;
 
     if (this.isDependentAccount && !this.isLoggedIn) {
       await this.mainAccount.login(interactive);
@@ -164,6 +167,7 @@ export class Account extends Observable {
   }
 
   async logout(): Promise<void> {
+    this.wantLoggedIn = false;
     await this.disconnect();
     await this.oAuth2?.logout();
   }
@@ -267,6 +271,7 @@ export class Account extends Observable {
     this.name = sanitize.label(json.name, this.username);
     this.acceptBrokenTLSCerts = sanitize.boolean(json.acceptBrokenTLSCerts, false);
     this.loginOnStartup = sanitize.boolean(json.loginOnStartup, this.loginOnStartup);
+    this.wantLoggedIn = this.loginOnStartup;
     this.color = sanitize.nonemptystring(json.color, this.color);
     this.icon = sanitize.url(json.icon, null, ["data"]);
     this.workspace = getWorkspaceByID(sanitize.string(json.workspaceID, null));

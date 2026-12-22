@@ -51,6 +51,7 @@ export class RawFilesAttachment implements MailContentStorage {
     if (message instanceof EMail) {
       await SQLEMail.saveAttachmentFilename(message, attachment);
     } else if (message instanceof ChatMessage) {
+      await attachment.readPropsFromFile();
       await SQLChatMessage.saveAttachmentFilename(message, attachment);
     }
   }

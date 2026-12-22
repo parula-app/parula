@@ -1,8 +1,11 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import { appGlobal } from "../../../../logic/app";
+import { MatrixAccount } from "../../../../logic/Chat/Matrix/MatrixAccount";
+import { MatrixRoom } from "../../../../logic/Chat/Matrix/MatrixRoom";
 import { MatrixChatMessage } from "../../../../logic/Chat/Matrix/MatrixChatMessage";
 import { DummyChatStorage } from "../../../../logic/Chat/SQL/DummyChatStorage";
 import { randomBytes, sha256 } from "../../../../logic/Chat/Signal/Crypto/primitives";
+import { MatrixEvent } from "matrix-js-sdk";
 import { expect, test } from "vitest";
 
 /** Encrypts a file like the sending Matrix client does.
@@ -64,4 +67,117 @@ test("A changed encrypted attachment is rejected", async () => {
   // Without hash
   delete content.file.hashes;
   await expect(receive(content, ciphertext)).rejects.toThrow();
+});
+
+test("An image has the size that the sender gave", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
+  let image = { ...content, msgtype: "m.image", body: "photo.jpg", info: { mimetype: "image/jpeg", w: 1600, h: 1200 } };
+  let msg = await receive(image, ciphertext);
+  expect(msg.attachments.first.props).toMatchObject({ width: 1600, height: 1200 });
+});
+
+test("A video has the duration that the sender gave", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
+  for (let [ms, seconds] of [[12000, 12], [12500, 13], [300, 1]]) {
+    let video = { ...content, msgtype: "m.video", body: "cat.mp4", info: { mimetype: "video/mp4", duration: ms } };
+    let msg = await receive(video, ciphertext);
+    expect(msg.attachments.first.props).toMatchObject({ duration: seconds });
+  }
+});
+
+test("Impossible values from the sender are ignored, because they could break our layout", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
+  for (let value of [0, -1000000000, 1e30, "foo", null, undefined]) {
+    let video = { ...content, msgtype: "m.video", body: "cat.mp4", info: { mimetype: "video/mp4", w: value, h: value, duration: value } };
+    let msg = await receive(video, ciphertext);
+    expect(msg.attachments.first.props).toMatchObject({ width: null, height: null, duration: null });
+  }
+});
+
+test("The caption of a file is the message text", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1]));
+  let msg = await receive({
+    ...content,
+    filename: "offer.txt",
+    body: "Is this *price* OK?",
+    format: "org.matrix.custom.html",
+    formatted_body: "Is this <em>price</em> OK?",
+  }, ciphertext);
+  expect(msg.attachments.first.filename).toBe("offer.txt");
+  expect(msg.text).toBe("Is this *price* OK?");
+  expect(msg.html).toContain("<em>price</em>");
+});
+
+test("The file name of a file without caption is not shown as message text", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1]));
+  for (let filename of [undefined, content.body]) {
+    let msg = await receive({ ...content, filename }, ciphertext);
+    expect(msg.attachments.first.filename).toBe("offer.txt");
+    expect(msg.text).toBe("");
+  }
+});
+
+test("A dangerous file name is cleaned, with and without caption", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1]));
+  for (let names of [{ filename: "../../evil.sh", body: "Look" }, { body: "../../evil.sh" }]) {
+    let msg = await receive({ ...content, ...names }, ciphertext);
+    expect(msg.attachments.first.filename).toContain("evil.sh");
+    expect(msg.attachments.first.filename).not.toContain("/");
+  }
+});
+
+/** An encrypted event, as we get it from the server, and its content after decryption */
+async function encryptedEvent(id: string, relation: any, content: any): Promise<MatrixEvent> {
+  let event = new MatrixEvent({
+    type: "m.room.encrypted",
+    event_id: id,
+    sender: "@alice:matrix.example",
+    origin_server_ts: Date.now(),
+    content: { algorithm: "m.megolm.v1.aes-sha2", ciphertext: "...", "m.relates_to": relation },
+  });
+  await event.attemptDecryption({
+    decryptEvent: async () => ({ clearEvent: { type: "m.room.message", content } }),
+  } as any);
+  return event;
+}
+
+function newRoom(): MatrixRoom {
+  let account = new MatrixAccount();
+  account.storage = new DummyChatStorage();
+  account.errorCallback = () => undefined; // There's no media server
+  let room = new MatrixRoom(account);
+  room.contact = account.getPersonUID("@alice:matrix.example", "Alice");
+  return room;
+}
+
+test("A reply refers to the original message, also after the reply was edited", async () => {
+  let photo = { msgtype: "m.image", url: "mxc://matrix.example/photo", filename: "photo.jpg", body: "This one?" };
+  let reply = await encryptedEvent("$reply", { "m.in_reply_to": { event_id: "$question" } }, photo);
+  let msg = await newRoom().getEvent(reply) as MatrixChatMessage;
+  expect(msg.text).toBe("This one?");
+  expect(msg.inReplyTo).toBe("$question");
+
+  let newContent = { ...photo, body: "Or this one?" };
+  reply.makeReplaced(await encryptedEvent("$edit", { rel_type: "m.replace", event_id: "$reply" }, {
+    ...newContent, "m.new_content": newContent,
+  }));
+  msg = await newRoom().getEvent(reply) as MatrixChatMessage;
+  expect(msg.text).toBe("Or this one?");
+  expect(msg.inReplyTo).toBe("$question");
+});
+
+test("The sender changes and then removes the caption", async () => {
+  let room = newRoom();
+  let photo = { msgtype: "m.image", url: "mxc://matrix.example/photo" };
+  let msg = await room.getEvent(await encryptedEvent("$photo", undefined, { ...photo, filename: "photo.jpg", body: "My hose" })) as MatrixChatMessage;
+  room.messages.add(msg);
+  async function edit(newContent: any) {
+    await room.getEvent(await encryptedEvent("$edit", { rel_type: "m.replace", event_id: "$photo" }, {
+      ...newContent, "m.new_content": newContent,
+    }));
+  }
+  await edit({ ...photo, filename: "photo.jpg", body: "My house" });
+  expect(msg.text).toBe("My house");
+  await edit({ ...photo, body: "photo.jpg" });
+  expect(msg.text).toBe("");
 });
