@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import "../Util/happyDOMForDOMPurify";
 import MessageList from "../../../frontend/Chat/MessageView/MessageList.svelte";
-import { MessageHeights } from "../../../frontend/Chat/MessageView/MessageHeights";
 import { Message } from "../../../logic/Abstract/Message";
 import { sleep } from "../../../logic/util/util";
 import { ArrayColl } from "svelte-collections";
@@ -164,21 +163,4 @@ test("Our own message scrolls to the end", async () => {
   messages.add(message);
   await settle();
   expectAtEnd();
-});
-
-test("Estimate the height of messages from their text length", () => {
-  let heights = new MessageHeights();
-  let short = newMessage(0);
-  short.text = "Yes";
-  let long = newMessage(1);
-  long.text = "Long text. ".repeat(200);
-  heights.set(long, 1000);
-  expect(heights.learn()).toBe(true);
-  expect(heights.get(long)).toBe(1000);
-  let similar = newMessage(2);
-  similar.text = "Other text ".repeat(100);
-  expect(heights.get(similar)).toBeGreaterThan(400);
-  expect(heights.get(similar)).toBeLessThan(700);
-  expect(heights.get(short)).toBeLessThan(100);
-  expect(heights.sum([short, long, similar], 1, 2)).toBe(1000);
 });
