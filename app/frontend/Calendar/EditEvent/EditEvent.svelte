@@ -152,8 +152,10 @@
   $: showOnlineMeeting = $event.isOnline;
   $: showDescription = !!$event.descriptionHTML;
   $: showAttachments = $attachments.hasItems;
-  $: showTags = event.tags.hasItems; // On Event change, but keep section after removing last tag
-  $: showTopics = topicLinksTo(event).hasItems; // Like the tags
+  $: tags = event.tags;
+  $: showTags = $tags.hasItems; // Back to the [+ Tags] expander after removing the last tag
+  $: topicLinks = topicLinksTo(event);
+  $: showTopics = $topicLinks.hasItems || isTopicPickerOpen; // Back to the [+ Topic] expander after removing the last topic, or when the picker closes without one
   let isTopicPickerOpen = false;
 
   let width: number;
@@ -187,9 +189,10 @@
 
   /** Opens the topic picker right away, like the file selector for attachments */
   function expandTopics(): void {
-    // The series, like `EventLink`. Not `event.calUID =`: Svelte would re-run `showTopics` and close the section again.
+    // The series, like `EventLink`
     let master = event.parentEvent ?? event;
     master.calUID ??= crypto.randomUUID(); // A new event gets it only when saved, but needs it now for the topic
+    topicLinks = topicLinksTo(event); // With the new `calUID`
     isTopicPickerOpen = true;
   }
 
