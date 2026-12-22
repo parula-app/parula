@@ -4,6 +4,7 @@ import { setupTestFolder, newTestEMail, addTestAttachment } from "../SQL/setup";
 import type { Folder } from "../../../../logic/Mail/Folder";
 import type { EMail } from "../../../../logic/Mail/EMail";
 import type { Attachment } from "../../../../logic/Abstract/Attachment";
+import { ImageProps, VideoProps, type FileProps } from "../../../../logic/Files/FileProps";
 import { SQLEMail } from "../../../../logic/Mail/SQL/SQLEMail";
 import { SQLMailStorage } from "../../../../logic/Mail/SQL/SQLMailStorage";
 import { getDatabase } from "../../../../logic/Mail/SQL/SQLDatabase";
@@ -14,6 +15,8 @@ import { Participant } from "../../../../logic/Calendar/Participant";
 import { InvitationResponse } from "../../../../logic/Calendar/Invitation/InvitationStatus";
 import { ChatMessage } from "../../../../logic/Chat/ChatMessage";
 import { ChatPersonUID } from "../../../../logic/Chat/ChatPersonUID";
+import { DummyChatStorage } from "../../../../logic/Chat/SQL/DummyChatStorage";
+import { SQLChatMessage } from "../../../../logic/Chat/SQL/SQLChatMessage";
 import { findOrCreatePersonUID } from "../../../../logic/Abstract/PersonUID";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
@@ -183,4 +186,78 @@ test("Attachment folders stay in their folder, also when a sanitizer misses a na
   } finally {
     filename.mockRestore();
   }
+});
+
+/** Loads images like the browser, which doesn't exist in node.js */
+class FakeImage {
+  static canDecode = true;
+  naturalWidth = 0;
+  naturalHeight = 0;
+  onload: () => void;
+  onerror: (ex: any) => void;
+  set src(url: string) {
+    setTimeout(() => {
+      if (FakeImage.canDecode) {
+        this.naturalWidth = 1600;
+        this.naturalHeight = 1200;
+        this.onload();
+      } else {
+        this.onerror(new Event("error"));
+      }
+    }, 0);
+  }
+}
+
+/** Saves the file of an image in a chat message, whose size the sender didn't give.
+ * @returns what we save in the DB about the attachment */
+async function saveChatImage(canDecode: boolean, props: FileProps | null, mimeType = "image/jpeg"): Promise<any> {
+  let savedJSON: any;
+  let save = vi.spyOn(SQLChatMessage, "saveAttachmentFilename")
+    .mockImplementation(async (msg, attachment) => { savedJSON = attachment.toExtraJSON(); });
+  FakeImage.canDecode = canDecode;
+  vi.stubGlobal("Image", FakeImage);
+  try {
+    let message = new ChatMessage({ account: { storage: new DummyChatStorage() } } as any);
+    message.from = new ChatPersonUID("xmpp", "alice@example.com");
+    message.dbID = 2;
+    let attachment = message.newAttachment();
+    attachment.filename = "photo.jpg";
+    attachment.mimeType = mimeType;
+    attachment.content = new File([kContent as BlobPart], "photo.jpg", { type: mimeType });
+    attachment.props = props;
+    message.attachments.add(attachment);
+    await new RawFilesAttachment().saveAttachment(attachment);
+    expect(attachment.filepathLocal).toBeTruthy();
+    return savedJSON;
+  } finally {
+    vi.unstubAllGlobals();
+    save.mockRestore();
+  }
+}
+
+test("An image in a chat gets its size from the file, if the sender didn't give it", async () => {
+  let json = await saveChatImage(true, Object.assign(new ImageProps(), { thumbnail: "/9j/4AAQSkZJRg==" }));
+  expect(json.props).toMatchObject({ width: 1600, height: 1200, thumbnail: "/9j/4AAQSkZJRg==" });
+});
+
+test("An image in a chat gets its size from the file, if the sender gave no properties at all", async () => {
+  let json = await saveChatImage(true, null);
+  expect(json.props).toMatchObject({ width: 1600, height: 1200 });
+});
+
+test("An image in a chat keeps the size that the sender gave", async () => {
+  let json = await saveChatImage(true, Object.assign(new ImageProps(), { width: 800, height: 600 }));
+  expect(json.props).toMatchObject({ width: 800, height: 600 });
+});
+
+test("A video in a chat is not opened as image", async () => {
+  let json = await saveChatImage(true, Object.assign(new VideoProps(), { duration: 5 }), "video/mp4");
+  expect(json.props.duration).toBe(5);
+  expect(json.props.width).toBeUndefined();
+});
+
+test("An image in a chat that cannot be decoded is saved nonetheless", async () => {
+  let json = await saveChatImage(false, Object.assign(new ImageProps(), { thumbnail: "/9j/4AAQSkZJRg==" }));
+  expect(json.props.thumbnail).toBe("/9j/4AAQSkZJRg==");
+  expect(json.props.width).toBeUndefined();
 });

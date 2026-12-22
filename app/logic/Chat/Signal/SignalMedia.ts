@@ -5,12 +5,13 @@
  * Signal-Android `PushServiceSocket` (getResumableUploadUrl / uploadToCdn2 /
  * uploadToCdn3 / retrieveAttachment). See Docs/05-profiles-attachments-cdn. */
 import { Attachment } from "../../Abstract/Attachment";
+import { AudioProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize } from "../../Files/FileProps";
 import type { SignalAccount } from "./SignalAccount";
 import type { SignalChatMessage } from "./SignalChatMessage";
 import { encryptAttachment, decryptAttachment, newAttachmentKey } from "./Encryption/AttachmentCipher";
 import { cdnHost } from "./Connection/SignalApi";
-import type { AttachmentPointer, DataMessage } from "./Proto/signalService";
-import type { FilePointer } from "./Proto/backup";
+import { AttachmentFlags, type AttachmentPointer, type DataMessage } from "./Proto/signalService";
+import { MessageAttachmentFlag, type MessageAttachment } from "./Proto/backup";
 import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { base64Encode, base64Decode } from "./Crypto/primitives";
@@ -159,6 +160,7 @@ export class SignalMedia {
       att.filename = `${message.attachments.length + 1}-${att.filename}`;
     }
     att.size = sanitize.integer(pointer.size, null);
+    this.readFileProps(att, pointer);
     att.downloadInfo = {
       cdnKey: pointer.cdnKey,
       cdnNumber: pointer.cdnNumber,
@@ -198,11 +200,28 @@ export class SignalMedia {
     await att.save();
   }
 
+  protected readFileProps(att: Attachment, pointer: AttachmentPointer) {
+    let props = att.newProps();
+    let flags = sanitize.integer(pointer.flags, 0);
+    if (props instanceof ImageProps) { // incl. videos
+      props.width = sanitize.integerRange(pointer.width, 1, kMaxImageSize, null);
+      props.height = sanitize.integerRange(pointer.height, 1, kMaxImageSize, null);
+    }
+    if (props instanceof VideoProps) {
+      props.isGIF = !!(flags & AttachmentFlags.Gif);
+    }
+    if (props instanceof AudioProps) {
+      props.duration = sanitize.integerRange(Math.ceil(pointer.audioDurationSeconds) || null, 1, kMaxDuration, null); // NaN, if missing
+      props.isVoiceMessage = !!(flags & AttachmentFlags.VoiceMessage);
+    }
+    att.props = props;
+  }
+
   /** Download a message-backup `FilePointer` (Docs/10) by mapping its transit-CDN
    * locator onto an AttachmentPointer and reusing {@link downloadOne}. Backup-only
    * (media-tier) attachments without a transit locator are skipped (we can't fetch
    * them without the media-tier credentials). */
-  async downloadFilePointer(message: SignalChatMessage, pointer: FilePointer): Promise<void> {
+  async downloadFilePointer(message: SignalChatMessage, { pointer, flag }: MessageAttachment): Promise<void> {
     let loc = pointer.locatorInfo;
     if (!loc?.transitCdnKey || !loc.key?.length) {
       return; // not on the transit CDN (e.g. media-tier only, or expired)
@@ -216,6 +235,10 @@ export class SignalMedia {
       size: loc.size,
       contentType: pointer.contentType,
       fileName: pointer.fileName,
+      width: pointer.width,
+      height: pointer.height,
+      audioDurationSeconds: pointer.audioDurationSeconds,
+      flags: flag == MessageAttachmentFlag.Gif ? AttachmentFlags.Gif : flag, // the others are the same
     });
   }
 }

@@ -75,6 +75,31 @@ test("A changed encrypted attachment is rejected", async () => {
   await expect(receive(content, ciphertext)).rejects.toThrow();
 });
 
+test("An image has the size that the sender gave", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
+  let image = { ...content, msgtype: "m.image", body: "photo.jpg", info: { mimetype: "image/jpeg", w: 1600, h: 1200 } };
+  let msg = await receive(image, ciphertext);
+  expect(msg.attachments.first.props).toMatchObject({ width: 1600, height: 1200 });
+});
+
+test("A video has the duration that the sender gave", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
+  for (let [ms, seconds] of [[12000, 12], [12500, 13], [300, 1]]) {
+    let video = { ...content, msgtype: "m.video", body: "cat.mp4", info: { mimetype: "video/mp4", duration: ms } };
+    let msg = await receive(video, ciphertext);
+    expect(msg.attachments.first.props).toMatchObject({ duration: seconds });
+  }
+});
+
+test("Impossible values from the sender are ignored, because they could break our layout", async () => {
+  let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
+  for (let value of [0, -1000000000, 1e30, "foo", null, undefined]) {
+    let video = { ...content, msgtype: "m.video", body: "cat.mp4", info: { mimetype: "video/mp4", w: value, h: value, duration: value } };
+    let msg = await receive(video, ciphertext);
+    expect(msg.attachments.first.props).toMatchObject({ width: null, height: null, duration: null });
+  }
+});
+
 test("The caption of a file is the message text", async () => {
   let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1]));
   let msg = await receive({

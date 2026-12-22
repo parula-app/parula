@@ -1,5 +1,6 @@
 import { ChatMessage } from "../ChatMessage";
 import { type Attachment, ContentDisposition } from "../../Abstract/Attachment";
+import { AudioProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize } from "../../Files/FileProps";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import type { MatrixRoom } from "./MatrixRoom";
 import { base64Decode, bytesEqual, sha256 } from "../Signal/Crypto/primitives";
@@ -136,10 +137,23 @@ export class MatrixChatMessage extends ChatMessage {
     attachment.filename = sanitize.filename(content.filename || content.body, "file");
     attachment.mimeType = sanitize.string(content.info?.mimetype, "application/octet-stream");
     attachment.size = sanitize.integer(content.info?.size, null);
+    this.readFileProps(attachment, content.info);
     attachment.disposition = isImage ? ContentDisposition.inline : ContentDisposition.attachment;
     attachment.downloadInfo = { url: content.url, file: content.file };
     this.attachments.add(attachment);
     await this.downloadAttachment(attachment);
+  }
+
+  protected readFileProps(attachment: Attachment, info: any) {
+    let props = attachment.newProps();
+    if (props instanceof ImageProps) { // incl. videos
+      props.width = sanitize.integerRange(info?.w, 1, kMaxImageSize, null);
+      props.height = sanitize.integerRange(info?.h, 1, kMaxImageSize, null);
+    }
+    if (props instanceof VideoProps || props instanceof AudioProps) {
+      props.duration = sanitize.integerRange(Math.ceil(info?.duration / 1000) || null, 1, kMaxDuration, null); // given in ms. NaN, if missing
+    }
+    attachment.props = props;
   }
 
   /** Downloads and decrypts an attachment's bytes, fills them in, and persists them
