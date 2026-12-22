@@ -1,6 +1,6 @@
 <vbox flex class="background">
-  <vbox class="scroll" bind:this={scrollE}
-    on:scroll={() => catchErrors(fillView)}
+  <vbox class="scroll" bind:this={boundScrollE}
+    on:scroll={() => catchErrors(onScroll)}
     on:mousewheel|passive|stopPropagation>
     <vbox class="messages">
       <div style="height: {spaceAbove}px"></div>
@@ -23,13 +23,16 @@
    * Empty space above and below stands in for the others. @see MessageHeights
    *
    * What the user sees must not move when older messages are loaded, new ones arrive, images load etc.:
-   * - Changes above: `flex-direction: column-reverse` makes the browser count the scroll position
-   *   from the bottom, so they don't move anything. `scrollTop` is 0 at the end, and negative above it.
-   * - Changes below: `keepPosition()` adapts `scrollTop`, before the browser paints.
-   *   At the end, the view stays at the end, so that the user sees the new messages.
+   * We remember where the first visible message is (`anchor`). When something above it changed,
+   * we take the difference out of the empty space above, before the browser paints.
+   * That way, the scroll bar doesn't move either. Setting `scrollTop` would disturb a running scroll.
+   * At the end of the chat, the view stays at the end, so that the user sees the new messages.
    *
-   * The scroll anchoring of the browser doesn't work here: After the user jumped far, it sees only
-   * the empty space, takes the wrong element as anchor, and later moves the view.
+   * What doesn't work in Chromium:
+   * - `flex-direction: column-reverse`, to scroll from the bottom: The view jumps,
+   *   when an image above loads in the same moment as the user scrolls.
+   * - Scroll anchoring of the browser: After the user jumped far, it sees only the empty space,
+   *   takes the wrong element as anchor, and later moves the view.
    */
   import type { Message } from "../../../logic/Abstract/Message";
   import { MessageHeights } from "./MessageHeights";
@@ -51,10 +54,15 @@
   let spaceAbove = 0;
   let spaceBelow = 0;
 
+  let boundScrollE: HTMLDivElement;
+  /** Unlike `boundScrollE`, not null after unmounting, because scroll events and `await`s may still be pending then.
+   * It has no height then, like when it's hidden, so we do nothing. */
   let scrollE: HTMLDivElement;
   let width = 0;
   let heights = new MessageHeights();
   const rows = new Map<Message, HTMLElement>();
+  /** Follow the new messages, until the user scrolls up */
+  let isAtEnd = true;
   /** The message that must not move, and its `positionOf()` */
   let anchor: Message | null = null;
   let anchorPosition = 0;
@@ -74,18 +82,15 @@
     if (messages != previousMessages) {
       previousMessages = messages;
       heights = new MessageHeights();
-      scrollE.scrollTop = 0;
+      isAtEnd = true;
     } else if (newest != previousNewest && newest?.outgoing) {
-      scrollE.scrollTop = 0;
+      isAtEnd = true;
     }
-    if (isAtEnd() || !all.includes(anchor)) {
+    if (!isAtEnd && !all.includes(anchor)) {
       findAnchor();
     }
     await updateRows();
-  }
-
-  function isAtEnd(): boolean {
-    return scrollE.scrollTop > -1;
+    await syncSpaceAbove();
   }
 
   /** Upper edge of the row. Same unit as `scrollTop`, so scrolling doesn't change it. */
@@ -98,47 +103,79 @@
     let top = scrollE.scrollTop;
     let bottom = top + scrollE.clientHeight;
     anchor = null;
-    if (!isAtEnd()) {
-      for (let index of shown) {
-        let row = rows.get(all[index]);
-        let position = positionOf(row);
-        if (position < bottom && position + row.offsetHeight > top) {
-          anchor = all[index];
-          anchorPosition = position;
-        }
-        if (position >= top) {
-          break;
-        }
+    for (let index of shown) {
+      let row = rows.get(all[index]);
+      let position = positionOf(row);
+      if (position < bottom && position + row.offsetHeight > top) {
+        anchor = all[index];
+        anchorPosition = position;
+      }
+      if (position >= top) {
+        break;
       }
     }
-    if (!anchor) { // At the end, or the user jumped far, to messages that are not in the DOM
-      anchorPosition = scrollE.clientHeight;
-      for (let i = all.length - 1; i >= 0 && anchorPosition > top; i--) {
+    if (!anchor) { // The user jumped far, to messages that are not in the DOM
+      let end = 0;
+      for (let i = 0; i < all.length && end <= top; i++) {
         anchor = all[i];
-        anchorPosition -= heights.get(anchor);
+        anchorPosition = end;
+        end += heights.get(anchor);
       }
     }
   }
 
   /** Moves the anchor back to where it was */
-  function keepPosition() {
-    let row = rows.get(anchor);
-    if (!row || isAtEnd()) {
+  async function keepPosition() {
+    if (isAtEnd) {
+      anchor = null;
+      setScrollTop(scrollE.scrollHeight);
       return;
     }
-    let position = positionOf(row);
-    if (position != anchorPosition) {
-      scrollE.scrollTop += position - anchorPosition;
-      anchorPosition = position;
+    let row = rows.get(anchor);
+    if (!row) {
+      return;
     }
+    spaceAbove -= positionOf(row) - anchorPosition;
+    if (spaceAbove < 0 || shown[0] == 0 && spaceAbove >= 1) { // Not enough space there, or some left over at the start
+      await syncSpaceAbove();
+    }
+  }
+
+  /** Corrects the empty space to the height of the messages there, without moving what the user sees */
+  async function syncSpaceAbove() {
+    if (isAtEnd || !shown.length || !scrollE.clientHeight) {
+      return;
+    }
+    let change = Math.ceil(heights.sum(all, 0, shown[0]) - spaceAbove); // The browser rounds `scrollTop`
+    spaceAbove += change;
+    anchorPosition += change;
+    await tick();
+    setScrollTop(scrollE.scrollTop + change);
+  }
+
+  /** To tell our own scroll events from those of the user */
+  let ourScrollTop = -1;
+  function setScrollTop(scrollTop: number) {
+    scrollE.scrollTop = scrollTop;
+    ourScrollTop = scrollE.scrollTop;
+  }
+
+  async function onScroll() {
+    if (scrollE.scrollTop == ourScrollTop) {
+      return;
+    }
+    ourScrollTop = -1;
+    isAtEnd = scrollE.scrollHeight - scrollE.clientHeight - scrollE.scrollTop < 2;
+    await fillView();
   }
 
   /** Adds messages to the DOM, if there are not enough around the visible area */
   async function fillView() {
-    if (!scrollE?.clientHeight || !all.length) {
+    await keepPosition(); // In case that a height changed at the same time
+    await tick();
+    if (!scrollE.clientHeight || !all.length) {
       return;
     }
-    keepPosition(); // In case that a height changed at the same time
     findAnchor();
     let viewHeight = scrollE.clientHeight;
     let top = scrollE.scrollTop;
@@ -146,13 +183,8 @@
     let lastRow = rows.get(all[shown.at(-1)]);
     let hasEnoughAbove = firstRow && (shown[0] == 0 || positionOf(firstRow) < top - viewHeight / 2);
     let hasEnoughBelow = lastRow && (shown.at(-1) == all.length - 1 || positionOf(lastRow) + lastRow.offsetHeight > top + viewHeight * 1.5);
-    if (hasEnoughAbove && hasEnoughBelow) {
-      return;
-    }
-    let isAtStart = scrollE.scrollHeight - viewHeight + top < 1;
-    await updateRows();
-    if (isAtStart && scrollE) { // The messages there may be less tall than estimated
-      scrollE.scrollTop = -scrollE.scrollHeight;
+    if (!hasEnoughAbove || !hasEnoughBelow) {
+      await updateRows();
     }
   }
 
@@ -164,8 +196,14 @@
       return;
     }
     let anchorTop = anchorPosition - scrollE.scrollTop;
-    let first = Math.max(all.indexOf(anchor), 0);
-    let end = first;
+    if (isAtEnd && all.length) {
+      anchor = all.at(-1);
+      anchorPosition = heights.sum(all, 0, all.length - 1);
+      anchorTop = viewHeight - heights.get(anchor);
+    }
+    let anchorIndex = Math.max(all.indexOf(anchor), 0);
+    let first = anchorIndex;
+    let end = anchorIndex;
     for (let bottom = anchorTop; end < all.length && bottom < viewHeight * 2; end++) {
       bottom += heights.get(all[end]);
     }
@@ -178,7 +216,7 @@
       end = Math.max(end, shown.at(-1) + 1);
     }
 
-    spaceAbove = heights.sum(all, 0, first);
+    spaceAbove = Math.max(anchorPosition - heights.sum(all, first, anchorIndex), 0);
     spaceBelow = heights.sum(all, end, all.length);
     let newShown: number[] = [];
     for (let i = first; i < end; i++) {
@@ -186,8 +224,7 @@
     }
     shown = newShown;
     await tick();
-    onLayout();
-    await tick();
+    await onLayout();
     await fillView(); // In case that the messages are less tall than estimated
   }
 
@@ -197,8 +234,8 @@
   }
 
   /** The messages in the DOM or their heights changed, and the browser didn't paint them yet */
-  function onLayout() {
-    if (!scrollE?.clientHeight) {
+  async function onLayout() {
+    if (!scrollE.clientHeight) {
       return;
     }
     if (width != scrollE.clientWidth) {
@@ -208,15 +245,17 @@
     for (let [message, row] of rows) {
       heights.set(message, row.offsetHeight);
     }
-    if (isAtEnd() && heights.learn()) { // Only at the end, because it changes the empty space
+    if (isAtEnd && heights.learn()) { // Only at the end, because it changes the empty space
       spaceAbove = heights.sum(all, 0, shown[0]);
+      await tick();
     }
-    keepPosition();
+    await keepPosition();
+    await tick();
   }
 
   const resizeObserver = new ResizeObserver(() => catchErrors(onResize));
-  function onResize() {
-    onLayout();
+  async function onResize() {
+    await onLayout();
     setTimeout(() => catchErrors(fillView)); // Adding rows right here causes "ResizeObserver loop" errors
   }
 
@@ -231,11 +270,12 @@
     };
   }
 
-  onMount(() => catchErrors(onMessagesChanged));
   onMount(() => {
+    scrollE = boundScrollE;
     resizeObserver.observe(scrollE);
     return () => resizeObserver.disconnect();
   });
+  onMount(() => catchErrors(onMessagesChanged));
 </script>
 
 <style>
@@ -243,7 +283,6 @@
   box-shadow: 2px 0px 6px 0px rgba(0, 0, 0, 10%) inset;
 }
 .scroll {
-  flex-direction: column-reverse;
   flex: 1 0 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -252,7 +291,6 @@
 }
 .messages {
   flex: none;
-  margin-block-end: auto; /* A few messages: Start at the top */
   padding-block-end: 14px;
 }
 </style>

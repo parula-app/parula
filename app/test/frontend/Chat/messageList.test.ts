@@ -11,8 +11,7 @@ import { afterEach, beforeAll, expect, test } from "vitest";
 const kViewHeight = 500;
 const kRowHeight = 50;
 
-/** happy-dom has no layout. This stacks the messages upwards from the end of the chat,
- * like `flex-direction: column-reverse` does. */
+/** happy-dom has no layout. This stacks the messages below each other. */
 beforeAll(() => {
   (globalThis as any).ResizeObserver = class {
     observe() {}
@@ -25,6 +24,10 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
     get() { return heightOf([...this.querySelector(".messages").children]); },
   });
+  Object.defineProperty(HTMLElement.prototype, "scrollTop", {
+    get() { return Math.max(0, Math.min(this.wantedScrollTop ?? 0, this.scrollHeight - this.clientHeight)); },
+    set(y: number) { this.wantedScrollTop = y; },
+  });
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
     get() { return heightOf([this]); },
   });
@@ -33,8 +36,7 @@ beforeAll(() => {
       return { top: 0 } as DOMRect;
     }
     let siblings = [...this.parentElement.children];
-    let fromHere = siblings.slice(siblings.indexOf(this));
-    return { top: kViewHeight - scrollE().scrollTop - heightOf(fromHere) } as DOMRect;
+    return { top: heightOf(siblings.slice(0, siblings.indexOf(this))) - scrollE().scrollTop } as DOMRect;
   };
 });
 
@@ -91,10 +93,14 @@ function rowElements(): HTMLElement[] {
 }
 
 /** A browser fires `scroll` when `scrollTop` changes. happy-dom doesn't. */
-async function scrollTo(y: number) {
-  scrollE().scrollTop = y;
+async function scrollBy(y: number) {
+  scrollE().scrollTop += y;
   scrollE().dispatchEvent(new Event("scroll"));
   await settle();
+}
+
+function expectAtEnd() {
+  expect(Math.abs(rowElements().at(-1).getBoundingClientRect().top - (kViewHeight - kRowHeight))).toBeLessThan(1);
 }
 
 test("Only the messages near the visible area are in the DOM", async () => {
@@ -103,7 +109,7 @@ test("Only the messages near the visible area are in the DOM", async () => {
   expect(rowElements().length).toBeGreaterThanOrEqual(visible);
   expect(rowElements().length).toBeLessThan(visible * 5);
 
-  await scrollTo(-100000);
+  await scrollBy(-100000);
   expect(rowElements().length).toBeGreaterThanOrEqual(visible);
   expect(rowElements().length).toBeLessThan(visible * 5);
   let tops = rowElements().map(row => row.getBoundingClientRect().top);
@@ -114,7 +120,7 @@ test("Only the messages near the visible area are in the DOM", async () => {
 test("What the user reads doesn't move when messages are added or removed", async () => {
   let messages = new ArrayColl(newMessages(1000, 1000));
   await mountList(messages);
-  await scrollTo(-5000);
+  await scrollBy(-5000);
   let row = rowElements().find(row => row.getBoundingClientRect().top >= 0);
   let top = row.getBoundingClientRect().top;
   async function expectSamePlace() {
@@ -134,24 +140,30 @@ test("What the user reads doesn't move when messages are added or removed", asyn
 test("At the end, new messages appear", async () => {
   let messages = new ArrayColl(newMessages(0, 1000));
   await mountList(messages);
-  expect(rowElements().at(-1).getBoundingClientRect().top).toBe(kViewHeight - kRowHeight);
+  expectAtEnd();
   let lastRow = rowElements().at(-1);
   messages.add(newMessage(1000));
   await settle();
   expect(rowElements().at(-1)).not.toBe(lastRow);
-  expect(rowElements().at(-1).getBoundingClientRect().top).toBe(kViewHeight - kRowHeight);
+  expectAtEnd();
+
+  // Also after the user scrolled up and back to the end
+  await scrollBy(-100);
+  await scrollBy(100);
+  messages.add(newMessage(1001));
+  await settle();
+  expectAtEnd();
 });
 
 test("Our own message scrolls to the end", async () => {
   let messages = new ArrayColl(newMessages(0, 1000));
   await mountList(messages);
-  await scrollTo(-5000);
+  await scrollBy(-5000);
   let message = newMessage(1000);
   message.outgoing = true;
   messages.add(message);
   await settle();
-  expect(scrollE().scrollTop).toBe(0);
-  expect(rowElements().at(-1).getBoundingClientRect().top).toBe(kViewHeight - kRowHeight);
+  expectAtEnd();
 });
 
 test("Estimate the height of messages from their text length", () => {
