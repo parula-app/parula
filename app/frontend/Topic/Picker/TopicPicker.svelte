@@ -284,13 +284,14 @@
       } finally {
         isChoosing = false;
       }
+      onClose();
     } else {
+      onClose();
       await topic.addLink(target);
     }
     if (topic != rootTopic) { // It has no row
       recentSetting.value = [topic.id, ...recentSetting.value.filter(id => id != topic.id)].slice(0, 3);
     }
-    onClose();
   }
 
   async function onRemove(topic: Topic) {
