@@ -1,5 +1,11 @@
 import sql, { type Database } from "../../../../lib/rs-sqlite/index";
 
+/** Finds the messages of a chat, and a message by its ID, e.g. before saving it.
+ * Separate from the schema below, for the migration of pre-existing databases. */
+export const messageIDIndex = sql`
+  CREATE INDEX IF NOT EXISTS index_message_chatID_idStr ON message (chatID, idStr);
+`;
+
 export const chatDatabaseSchema = sql`
   CREATE TABLE "message" (
     "id" INTEGER PRIMARY KEY,
@@ -33,6 +39,7 @@ export const chatDatabaseSchema = sql`
       REFERENCES chatRoom (id)
       ON DELETE CASCADE
   );
+  $${messageIDIndex}
 
   CREATE TABLE "chatAttachment" (
     "id" INTEGER PRIMARY KEY,
