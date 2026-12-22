@@ -9,6 +9,9 @@ import { afterEach, beforeAll, expect, test } from "vitest";
 
 const kViewHeight = 500;
 const kRowHeight = 50;
+/** Rows that are not `kRowHeight` tall */
+const rowHeights = new Map<Element, number>();
+let resizeObserver: { observe(target: HTMLElement): void };
 
 /** happy-dom has no layout. This stacks the messages below each other,
  * and tells the list how tall they are, like a browser: all new ones together. */
@@ -16,6 +19,7 @@ beforeAll(() => {
   (globalThis as any).ResizeObserver = class {
     protected targets: HTMLElement[] = [];
     constructor(protected callback: (entries: any[]) => void) {
+      resizeObserver = this;
     }
     observe(target: HTMLElement) {
       if (!this.targets.length) {
@@ -38,8 +42,13 @@ beforeAll(() => {
     get() { return heightOf([...this.children]); },
   });
   Object.defineProperty(HTMLElement.prototype, "scrollTop", {
-    get() { return Math.max(0, Math.min(this.wantedScrollTop ?? 0, this.scrollHeight - this.clientHeight)); },
-    set(y: number) { this.wantedScrollTop = y; },
+    get() {
+      this.scrollTop = this.currentScrollTop ?? 0; // The browser scrolls when the content gets less tall
+      return this.currentScrollTop;
+    },
+    set(y: number) {
+      this.currentScrollTop = Math.max(0, Math.min(y, this.scrollHeight - this.clientHeight));
+    },
   });
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
     get() { return heightOf([this]); },
@@ -54,7 +63,7 @@ beforeAll(() => {
 });
 
 function heightOf(elements: Element[]): number {
-  return elements.reduce((sum, el) => sum + (parseFloat((el as HTMLElement).style.height) || (isSpace(el) ? 0 : kRowHeight)), 0);
+  return elements.reduce((sum, el) => sum + (parseFloat((el as HTMLElement).style.height) || (isSpace(el) ? 0 : rowHeights.get(el) ?? kRowHeight)), 0);
 }
 
 /** The empty space above and below the messages */
@@ -68,13 +77,19 @@ let target: HTMLElement;
 afterEach(() => {
   unmount(app);
   target.remove();
+  rowHeights.clear();
 });
 
-function newMessage(minute: number): Message {
+/** One message per day, so that each row shows its date */
+function newMessage(day: number): Message {
   let message = new Message();
-  message.id = "message " + minute;
-  message.sent = new Date(2026, 0, 1, 0, minute);
+  message.id = "message " + day;
+  message.sent = new Date(2000, 0, 1 + day);
   return message;
+}
+
+function messageOf(row: HTMLElement, messages: ArrayColl<Message>): Message {
+  return messages.find(message => row.textContent.includes(message.sent.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", weekday: "long" })));
 }
 
 function newMessages(first: number, count: number): Message[] {
@@ -148,6 +163,15 @@ test("What the user reads doesn't move when messages are added or removed", asyn
   await expectSamePlace();
   messages.remove(messages.find(message => message.id == "message 1995"));
   await expectSamePlace();
+
+  // A message just above the visible ones. After scrolling in both directions, no other messages need to be rendered for that.
+  await scrollBy(300);
+  await scrollBy(-100);
+  row = rowElements().find(row => row.getBoundingClientRect().top >= 0);
+  top = row.getBoundingClientRect().top;
+  let rowAbove = rowElements()[rowElements().indexOf(row) - 2];
+  messages.remove(messageOf(rowAbove, messages));
+  await expectSamePlace();
 });
 
 test("At the end, new messages appear", async () => {
@@ -166,6 +190,18 @@ test("At the end, new messages appear", async () => {
   messages.add(newMessage(1001));
   await settle();
   expectAtEnd();
+});
+
+test("At the end, the newest message stays visible while its image loads", async () => {
+  await mountList(new ArrayColl(newMessages(0, 1000)));
+  let row = rowElements().at(-1);
+  rowHeights.set(row, 10); // The placeholder disappears, so the browser scrolls
+  expect(scrollE().scrollTop).toBe(scrollE().scrollHeight - kViewHeight);
+  rowHeights.set(row, 300); // The image appears, before the browser tells us
+  scrollE().dispatchEvent(new Event("scroll"));
+  resizeObserver.observe(row);
+  await settle();
+  expect(row.getBoundingClientRect().top).toBeCloseTo(kViewHeight - 300, 0);
 });
 
 test("Our own message scrolls to the end", async () => {

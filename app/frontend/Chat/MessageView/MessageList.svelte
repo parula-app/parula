@@ -70,6 +70,8 @@
   let anchorPos = 0;
   /** `scrollTop` that we set, to tell our scroll events from the user's */
   let ourScrollTop = -1;
+  /** `scrollHeight` at the last scroll */
+  let previousScrollHeight = 0;
 
   function onMessagesChanged() {
     if (!scrollE) { // not yet mounted, see `onMount()`
@@ -104,9 +106,7 @@
       end = newEnd;
     }
     all = newAll;
-    if (atBottom) {
-      setScrollTop(scrollE.scrollHeight);
-    }
+    keepAnchor();
     updateRows();
   }
 
@@ -115,7 +115,10 @@
       return;
     }
     ourScrollTop = -1; // The user may come back to the same place
-    atBottom = scrollE.scrollHeight - scrollE.clientHeight - scrollE.scrollTop < 2;
+    let scrollHeight = scrollE.scrollHeight;
+    let isUser = scrollHeight == previousScrollHeight; // The browser scrolls as well, when the messages get less tall, e.g. while an image loads
+    previousScrollHeight = scrollHeight;
+    atBottom = scrollHeight - scrollE.clientHeight - scrollE.scrollTop < 2 || atBottom && !isUser;
     setAnchor();
     updateRows();
   }
@@ -297,6 +300,7 @@
   function setScrollTop(scrollTop: number) {
     scrollE.scrollTop = scrollTop;
     ourScrollTop = scrollE.scrollTop;
+    previousScrollHeight = scrollE.scrollHeight;
   }
 </script>
 
