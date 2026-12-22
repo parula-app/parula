@@ -1,10 +1,10 @@
 import { Observable, notifyChangedProperty } from "../util/Observable";
-import { AbstractFunction } from "../util/util";
+import { AbstractFunction, type URLString } from "../util/util";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
 
 /** Properties of an attachment that only its type of file has.
  * They are null, if unknown. */
-export class AttachmentProps extends Observable {
+export class FileProps extends Observable {
   /** @param json from the sender or our DB, not checked yet */
   fromJSON(json: any) {
     throw new AbstractFunction();
@@ -15,7 +15,7 @@ export class AttachmentProps extends Observable {
   }
 }
 
-export class ImageProps extends AttachmentProps {
+export class ImageProps extends FileProps {
   /** in px */
   @notifyChangedProperty
   width: number | null = null;
@@ -37,6 +37,24 @@ export class ImageProps extends AttachmentProps {
       height: this.height ?? undefined,
       thumbnail: this.thumbnail ?? undefined,
     };
+  }
+
+  /** Sets the width and height from the image file, if the sender didn't give them */
+  async measureImage(url: URLString): Promise<void> {
+    if (this.width && this.height) {
+      return;
+    }
+    try {
+      let image = new Image(); // Not `createImageBitmap()`, which decodes the image. A small file can need GBs of memory.
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = url;
+      });
+      this.fromJSON({ ...this.toJSON(), width: image.naturalWidth, height: image.naturalHeight });
+    } catch (ex) {
+      // The file is corrupt, or the browser doesn't know the format, e.g. HEIC
+    }
   }
 }
 
@@ -62,7 +80,7 @@ export class VideoProps extends ImageProps {
   }
 }
 
-export class AudioProps extends AttachmentProps {
+export class AudioProps extends FileProps {
   /** in seconds */
   @notifyChangedProperty
   duration: number | null = null;
@@ -82,7 +100,7 @@ export class AudioProps extends AttachmentProps {
   }
 }
 
-export class DocumentProps extends AttachmentProps {
+export class DocumentProps extends FileProps {
   @notifyChangedProperty
   pageCount: number | null = null;
   /** Small preview of the first page from the sender, as JPEG, base64-encoded */

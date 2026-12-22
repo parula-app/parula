@@ -1,6 +1,6 @@
 import { File as FileEntry } from "../Files/File";
 import { checkExecutableFile, executableMessage, ExecutableKind } from "../Files/FileType/ExecutableFile";
-import { AudioProps, DocumentProps, ImageProps, VideoProps, type AttachmentProps } from "./AttachmentProps";
+import { AudioProps, DocumentProps, ImageProps, VideoProps, type FileProps } from "./FileProps";
 import { EMail } from "../Mail/EMail";
 import { appGlobal } from "../app";
 import { Observable, notifyChangedProperty } from "../util/Observable";
@@ -29,7 +29,7 @@ export class Attachment extends Observable {
   /** Properties that depend on the type of file, e.g. `ImageProps` for images.
    * null, if we know none, e.g. for email attachments. @see setProps() */
   @notifyChangedProperty
-  props: AttachmentProps | null = null;
+  props: FileProps | null = null;
   @notifyChangedProperty
   disposition = ContentDisposition.unknown;
   /** embedded image */
@@ -103,25 +103,6 @@ export class Attachment extends Observable {
       : new DocumentProps();
     props.fromJSON(values);
     this.props = props;
-  }
-
-  /** Sets the width and height of an image from the `content`, if the sender didn't give them */
-  async measureImage(): Promise<void> {
-    let props = this.props as ImageProps;
-    if (!this.mimeType?.startsWith("image/") || props?.width && props.height) {
-      return;
-    }
-    try {
-      let image = new Image(); // Not `createImageBitmap()`, which decodes the image. A small file can need GBs of memory.
-      await new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = reject;
-        image.src = this.blobURL;
-      });
-      this.setProps({ ...this.props?.toJSON(), width: image.naturalWidth, height: image.naturalHeight });
-    } catch (ex) {
-      // The file is corrupt, or the browser doesn't know the format, e.g. HEIC
-    }
   }
 
   /** Creates a copy that belongs to the email, chat message or event `to`.

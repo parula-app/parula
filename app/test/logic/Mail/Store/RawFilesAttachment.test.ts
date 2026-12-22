@@ -207,9 +207,11 @@ class FakeImage {
   }
 }
 
+const kThumbnail = { thumbnail: "/9j/4AAQSkZJRg==" };
+
 /** Saves the file of an image in a chat message, whose size the sender didn't give.
  * @returns what we save in the DB about the attachment */
-async function saveChatImage(canDecode: boolean): Promise<any> {
+async function saveChatImage(canDecode: boolean, props: any = kThumbnail, mimeType = "image/jpeg"): Promise<any> {
   let savedJSON: any;
   let save = vi.spyOn(SQLChatMessage, "saveAttachmentFilename")
     .mockImplementation(async (msg, attachment) => { savedJSON = attachment.toExtraJSON(); });
@@ -221,9 +223,9 @@ async function saveChatImage(canDecode: boolean): Promise<any> {
     message.dbID = 2;
     let attachment = message.newAttachment();
     attachment.filename = "photo.jpg";
-    attachment.mimeType = "image/jpeg";
-    attachment.content = new File([kContent as BlobPart], "photo.jpg", { type: "image/jpeg" });
-    attachment.setProps({ thumbnail: "/9j/4AAQSkZJRg==" });
+    attachment.mimeType = mimeType;
+    attachment.content = new File([kContent as BlobPart], "photo.jpg", { type: mimeType });
+    attachment.setProps(props);
     message.attachments.add(attachment);
     await new RawFilesAttachment().saveAttachment(attachment);
     expect(attachment.filepathLocal).toBeTruthy();
@@ -237,6 +239,17 @@ async function saveChatImage(canDecode: boolean): Promise<any> {
 test("An image in a chat gets its size from the file, if the sender didn't give it", async () => {
   let json = await saveChatImage(true);
   expect(json.props).toMatchObject({ width: 1600, height: 1200, thumbnail: "/9j/4AAQSkZJRg==" });
+});
+
+test("An image in a chat gets its size from the file, if the sender gave no properties at all", async () => {
+  let json = await saveChatImage(true, null);
+  expect(json.props).toMatchObject({ width: 1600, height: 1200 });
+});
+
+test("A video in a chat is not opened as image", async () => {
+  let json = await saveChatImage(true, { duration: 5 }, "video/mp4");
+  expect(json.props.duration).toBe(5);
+  expect(json.props.width).toBeUndefined();
 });
 
 test("An image in a chat that cannot be decoded is saved nonetheless", async () => {
