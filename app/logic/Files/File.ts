@@ -5,6 +5,7 @@ import { openOSAppForFile } from "../util/os-integration";
 import { getFilesDir } from "../util/backend-wrapper";
 import { appGlobal } from "../app";
 import { RunOnce } from "../util/flow/RunOnce";
+import { Lock } from "../util/flow/Lock";
 import { notifyChangedProperty } from "../util/Observable";
 import { NotImplemented, UserError, assert, type URLString } from "../util/util";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
@@ -35,6 +36,9 @@ export class File extends FileOrDirectory {
   protected readonly downloadRunOnce = new RunOnce<void>();
   protected readonly readFileRunOnce = new RunOnce<void>();
   protected readonly getURLRunOnce = new RunOnce<URLString | null>();
+  protected readonly uploadLock = new Lock();
+  /** The same function for `watchLocalFile()` and `unwatchLocalFile()` */
+  protected readonly localFileChanged = () => this.changedOnDisk();
 
   /** If a File is GCed, the registered blob: URL is revoked automatically.
    * @see Abstract/Attachment. */
@@ -88,11 +92,16 @@ export class File extends FileOrDirectory {
    * upload it to the server.
    * @return We did an upload */
   async uploadIfChanged(): Promise<boolean> {
-    if (await this.isLocalFileChanged()) {
-      await this.upload();
-      return true;
-    } else {
-      return false;
+    let lock = await this.uploadLock.lock(); // Waits for a running upload, because the check and the upload need its new lastMod and ETag
+    try {
+      if (await this.isLocalFileChanged()) {
+        await this.upload();
+        return true;
+      } else {
+        return false;
+      }
+    } finally {
+      lock.release();
     }
   }
 
@@ -109,6 +118,42 @@ export class File extends FileOrDirectory {
     }
     return this.lastModOnServer &&
       this.lastMod.getTime() > this.lastModOnServer.getTime();
+  }
+
+  /** Uploads what another app saves in our copy on disk. Call after setting `filepathLocal`. */
+  async watchLocalFile() {
+    if (this.filepathLocal) {
+      await this.account.localFileWatcher.watch(this.filepathLocal, this.localFileChanged);
+    }
+  }
+
+  /** Call before clearing or changing `filepathLocal` */
+  async unwatchLocalFile() {
+    if (this.filepathLocal) {
+      await this.account.localFileWatcher.unwatch(this.filepathLocal, this.localFileChanged);
+    }
+  }
+
+  /** Another app wrote, renamed or deleted our file on disk.
+   * Uploads the changes, and gets the new `contents`, if the UI shows them. */
+  async changedOnDisk() {
+    if (!this.filepathLocal) {
+      return;
+    }
+    let shown = !!this.url;
+    try {
+      await this.uploadIfChanged();
+    } catch (ex) {
+      if (ex.code != "ENOENT") {
+        throw ex;
+      }
+      // The user deleted our file on disk. It was only our copy, as in `JMAPFile.syncLocalCopyStep()`.
+      await this.deleteLocalCache();
+      await this.saveLocally();
+    }
+    if (shown && !this.url && this.filepathLocal) {
+      await this.getURL(); // The preview shows the new contents
+    }
   }
 
   /** Reads the local cached file from disk into `this.contents`.
@@ -128,6 +173,7 @@ export class File extends FileOrDirectory {
       if (!array.length) {
         return;
       }
+      this.clearURL();
       this.contents = new globalThis.File([array], this.name, { type: this.mimetype });
     });
   }
@@ -138,7 +184,7 @@ export class File extends FileOrDirectory {
     let contents = new Uint8Array(await this.contents.arrayBuffer());
     await appGlobal.remoteApp.writeFile(this.filepathLocal, 0o600, contents);
     await this.saveLocally(); // file path as marker that we have the file on disk
-    // TODO Watch local file for changes, in case user edited, and then trigger upload
+    await this.watchLocalFile();
   }
 
   async getURL(): Promise<URLString | null> {
@@ -177,10 +223,11 @@ export class File extends FileOrDirectory {
     this.clearURL();
     this.contents = null;
     this.executable = undefined;
+    await this.unwatchLocalFile();
     let filepathLocal = this.filepathLocal;
     this.filepathLocal = null; // the "on disk" marker, @see saveAsLocalFile()
     if (filepathLocal) {
-      await appGlobal.remoteApp.deleteFile(filepathLocal);
+      await appGlobal.remoteApp.fs.rm(filepathLocal, { force: true }); // force: The user may have deleted it already
     }
   }
 

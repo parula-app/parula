@@ -30,6 +30,12 @@ let ArrayColl: any;
 let WebDAVDirectoryCls: any;
 /** What the OS was asked to open, and what was in the file at that moment */
 let openedFiles: { path: string, contents: string | null }[] = [];
+/** Directory on disk -> how the backend tells us about a change of a file in it */
+let watches = new Map<string, (filename: string | null) => Promise<void>>();
+/** Runs for each PUT after its If-Match check, before the write, e.g. to make an upload slow */
+let beforePUTWrite = async () => {};
+/** Path of the file on the server -> what the DB has of the file */
+let filesInDB = new Map<string, any>();
 
 async function startServer(): Promise<void> {
   storageDir = await fs.mkdtemp(path.join(os.tmpdir(), "mustang-webdav-test-"));
@@ -42,6 +48,20 @@ async function startServer(): Promise<void> {
     port: 0,
     httpAuthentication: new v2.HTTPBasicAuthentication(userManager, "test"),
     privilegeManager,
+  });
+  // If-Match like Nextcloud's SabreDAV `Server::checkPreconditions()`: the ETag exactly as in PROPFIND, with its quotes. webdav-server ignores If-Match.
+  server.beforeRequest(async (ctx: any, next: () => void) => {
+    let ifMatch: string = ctx.request.headers["if-match"];
+    let etag = ifMatch && await ctx.getResourceAsync().then((resource: any) => resource.etagAsync()).catch(() => null);
+    if (ifMatch && ifMatch != "*" && !ifMatch.split(",").some(tag => tag.trim() == etag)) {
+      ctx.setCode(412);
+      ctx.exit();
+      return;
+    }
+    if (ctx.request.method == "PUT") {
+      await beforePUTWrite();
+    }
+    next();
   });
   await new Promise<void>(resolve => server.start((httpServer: any) => {
     port = httpServer.address().port;
@@ -99,6 +119,12 @@ beforeAll(async () => {
       join: path.join,
     },
     // </copied>
+    async watchDirectory(dirPath: string, onChange: (filename: string | null) => Promise<void>) {
+      watches.set(dirPath, onChange);
+      return async () => {
+        watches.delete(dirPath);
+      };
+    },
     async openFileInNativeApp(filepath: string) {
       let contents = filepath ? await fs.readFile(filepath, "utf8").catch(() => null) : null;
       openedFiles.push({ path: filepath, contents });
@@ -111,6 +137,9 @@ beforeAll(async () => {
   });
   account = new WebDAVAccount();
   account.storage = new DummyFileStorage();
+  account.storage.saveFile = async (file: any) => {
+    filesInDB.set(file.path, { lastMod: file.lastMod, lastModOnServer: file.lastModOnServer, etag: file.etag });
+  };
   account.url = `http://127.0.0.1:${port}/`;
   account.username = USERNAME;
   account.password = PASSWORD;
@@ -316,6 +345,120 @@ test("Refresh uploads a downloaded file that was changed on disk", async () => {
   await root.uploadChangedFiles();
 
   expect(await verify.getFileContents("/edited.txt", { format: "text" })).toBe("Changed on disk\n");
+});
+
+/** A file on the server, downloaded, how the backend tells us that another app changed it, and a restart of our app */
+async function downloadedFile(name: string) {
+  let root = account.rootDirs.first;
+  await verify.putFileContents("/" + name, "From the server\n");
+  let lastModOnServer = new Date("2025-01-02T03:04:05Z");
+  await fs.utimes(path.join(storageDir, name), lastModOnServer, lastModOnServer);
+  await root.listContents();
+  let file = root.files.find(f => f.name == name);
+  await file.download();
+  let dirPath = path.dirname(file.filepathLocal);
+  let changedOnDisk = vi.spyOn(file, "changedOnDisk");
+  /** The backend saw a change, and the app is done writing */
+  async function changed() {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await watches.get(dirPath)(name);
+      await vi.advanceTimersByTimeAsync(2000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await changedOnDisk.mock.results.at(-1).value;
+  }
+  /** Our app quits and starts again. No folder is listed yet. */
+  function restart() {
+    Object.assign(file, filesInDB.get(file.path));
+  }
+  return { file, changed, restart };
+}
+
+test("Uploads a file as soon as another app saved it, and shows the new contents", async () => {
+  let { file, changed } = await downloadedFile("saved.txt");
+  let oldURL = await file.getURL();
+  await fs.writeFile(file.filepathLocal, "Saved by another app\n");
+
+  await changed();
+  expect(await verify.getFileContents("/saved.txt", { format: "text" })).toBe("Saved by another app\n");
+  expect(await file.contents.text()).toBe("Saved by another app\n");
+  expect(file.url).toBeTruthy();
+  expect(file.url).not.toBe(oldURL);
+});
+
+test("An upload doesn't overwrite what somebody else saved on the server in the meantime", async () => {
+  let { file, changed } = await downloadedFile("both.txt");
+  await verify.putFileContents("/both.txt", "Saved on another device\n");
+  await fs.writeFile(file.filepathLocal, "Saved by another app\n");
+
+  await changed().catch(() => null);
+  expect(await verify.getFileContents("/both.txt", { format: "text" })).toBe("Saved on another device\n");
+});
+
+test("A save that is reported again while its upload runs is uploaded once, and the local copy stays", async () => {
+  let { file, changed } = await downloadedFile("twice.txt");
+  let puts = 0;
+  let reportedAgain: Promise<void>;
+  beforePUTWrite = async () => {
+    if (puts++) {
+      return;
+    }
+    // 1 s: The times on the server have only seconds. A real timer, set before `changed()` fakes them.
+    let slowUpload = new Promise(resolve => setTimeout(resolve, 1000));
+    reportedAgain = changed();
+    await slowUpload;
+  };
+  await fs.writeFile(file.filepathLocal, "Saved by another app\n");
+  try {
+    await changed();
+    await reportedAgain;
+  } finally {
+    beforePUTWrite = async () => {};
+  }
+  expect(puts).toBe(1);
+  expect(await fs.readFile(file.filepathLocal, "utf8")).toBe("Saved by another app\n");
+  expect(await verify.getFileContents("/twice.txt", { format: "text" })).toBe("Saved by another app\n");
+
+  await fs.writeFile(file.filepathLocal, "Saved again\n");
+  await changed();
+  expect(await verify.getFileContents("/twice.txt", { format: "text" })).toBe("Saved again\n");
+});
+
+test("After an upload and a restart, the next save uploads, too", async () => {
+  let { file, changed, restart } = await downloadedFile("restarted.txt");
+  await fs.writeFile(file.filepathLocal, "Saved before the restart\n");
+  await changed();
+  restart();
+
+  await fs.writeFile(file.filepathLocal, "Saved after the restart\n");
+  await changed();
+  expect(await verify.getFileContents("/restarted.txt", { format: "text" })).toBe("Saved after the restart\n");
+});
+
+test("After an upload, an edit made while our app isn't running stays on disk at the next start, and Refresh uploads it", async () => {
+  let root = account.rootDirs.first;
+  let { file, changed, restart } = await downloadedFile("offline.txt");
+  let filepath = file.filepathLocal;
+  await fs.writeFile(filepath, "Saved while our app runs\n");
+  await changed();
+  await fs.writeFile(filepath, "Saved while our app isn't running\n");
+  restart();
+
+  await root.listContents(); // as at startup
+  await root.uploadChangedFiles();
+  expect(await fs.readFile(filepath, "utf8")).toBe("Saved while our app isn't running\n");
+  expect(await verify.getFileContents("/offline.txt", { format: "text" })).toBe("Saved while our app isn't running\n");
+});
+
+test("When the user deletes our file on disk, we forget it, and it stays on the server", async () => {
+  let { file, changed } = await downloadedFile("deleted.txt");
+  await fs.rm(file.filepathLocal);
+
+  await changed();
+  expect(file.filepathLocal).toBeNull();
+  expect(await verify.getFileContents("/deleted.txt", { format: "text" })).toBe("From the server\n");
 });
 
 async function namesOnServer(folder: string): Promise<string[]> {
@@ -610,4 +753,43 @@ test("Renaming or moving a folder moves the copies on disk of its files along", 
   expect(file.filepathLocal).toContain("/Folder for folders/Folder with copies, renamed/Nested/");
   expect(await fs.readFile(file.filepathLocal, "utf8")).toBe("Inside\n");
   await expect(fs.stat(oldCopy)).rejects.toThrow();
+});
+
+test("After a rename of a file or of its folder, a save in another app uploads to the new path, and the old path isn't watched any more", async () => {
+  let root = account.rootDirs.first;
+  let folder = await root.createSubDirectory("Watch follows");
+  await verify.putFileContents("/Watch follows/watched.txt", "From the server\n");
+  let lastModOnServer = new Date("2025-01-02T03:04:05Z");
+  await fs.utimes(path.join(storageDir, "Watch follows", "watched.txt"), lastModOnServer, lastModOnServer);
+  await folder.listContents();
+  let file = folder.files.find(f => f.name == "watched.txt");
+  await file.download();
+  let changedOnDisk = vi.spyOn(file, "changedOnDisk");
+  /** Another app saved `filepath`, and the backend tells us, if we watch its directory */
+  async function saved(filepath: string, contents: string) {
+    await fs.writeFile(filepath, contents);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await watches.get(path.dirname(filepath))?.(path.basename(filepath));
+      await vi.advanceTimersByTimeAsync(2000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await changedOnDisk.mock.results.at(-1)?.value;
+  }
+
+  let oldCopy = file.filepathLocal;
+  await file.rename("renamed.txt");
+  await saved(file.filepathLocal, "Saved after the file rename\n");
+  expect(await verify.getFileContents("/Watch follows/renamed.txt", { format: "text" })).toBe("Saved after the file rename\n");
+  await saved(oldCopy, "Not our file\n");
+  expect(changedOnDisk).toHaveBeenCalledTimes(1);
+
+  oldCopy = file.filepathLocal;
+  await folder.rename("Watch follows, renamed");
+  expect(watches.has(path.dirname(oldCopy))).toBe(false);
+  await saved(file.filepathLocal, "Saved after the folder rename\n");
+  expect(await verify.getFileContents("/Watch follows, renamed/renamed.txt", { format: "text" })).toBe("Saved after the folder rename\n");
+  await saved(oldCopy, "Not our file\n");
+  expect(changedOnDisk).toHaveBeenCalledTimes(2);
 });

@@ -2,6 +2,7 @@ import { ArrayColl, Collection } from "svelte-collections";
 import { Account } from "../Abstract/Account";
 import { Directory } from "./Directory";
 import type { File } from "./File";
+import { LocalFileWatcher } from "./LocalFileWatcher";
 import type { ReceivedShare } from "./ReceivedShare";
 import type { FileOrDirectory } from "./FileOrDirectory";
 import type { Share, Sharee } from "./Share";
@@ -13,6 +14,7 @@ export class FileSharingAccount extends Account {
   readonly protocol: string = "files";
   readonly rootDirs = new ArrayColl<Directory>;
   storage: FileStorage;
+  readonly localFileWatcher = new LocalFileWatcher(ex => this.errorCallback(ex));
 
   newDirectory(name: string, dir = new Directory()): Directory {
     dir.name = name;
@@ -27,6 +29,21 @@ export class FileSharingAccount extends Account {
   }
 
   async sync() {
+  }
+
+  /** Starts watching our copies on disk of the files, for when another app changes them */
+  protected async watchLocalCopies(dirs: Collection<Directory> = this.rootDirs) {
+    for (let dir of dirs) {
+      for (let file of dir.files) {
+        await file.watchLocalFile();
+      }
+      await this.watchLocalCopies(dir.subDirs);
+    }
+  }
+
+  async disconnect() {
+    await this.localFileWatcher.unwatchAll();
+    await super.disconnect();
   }
 
   /** The folders and files that other users shared with us. Empty, if the protocol has no sharing. */

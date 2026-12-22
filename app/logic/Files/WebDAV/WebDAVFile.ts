@@ -89,7 +89,7 @@ export class WebDAVFile extends File {
     let bytes = Buffer.from(await contents.arrayBuffer()); // Buffer needed for JPC
     let headers: Record<string, string> = {};
     if (this.etag) {
-      headers["If-Match"] = this.etag;
+      headers["If-Match"] = `"${this.etag}"`; // The `webdav` library removes the quotes from the ETag
     }
     if (lastMod) {
       headers["X-OC-MTime"] = Math.floor(lastMod.getTime() / 1000).toString();
@@ -99,6 +99,7 @@ export class WebDAVFile extends File {
       headers,
     });
     await this.stat();
+    await this.saveLocally(); // Our next start needs the new ETag, else it takes our own upload for a change by somebody else
   }
 
   /** Refresh metadata for this file from the server.
@@ -167,8 +168,10 @@ export class WebDAVFile extends File {
       }
     }
     await appGlobal.remoteApp.fs.rename(this.filepathLocal, path);
+    await this.unwatchLocalFile();
     this.filepathLocal = path;
     await this.saveLocally();
+    await this.watchLocalFile();
   }
 
   setPath(path: string) {
