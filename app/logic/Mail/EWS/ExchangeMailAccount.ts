@@ -1,6 +1,5 @@
 import { MailAccount, DeleteStrategy } from "../MailAccount";
 import { TLSSocketType } from "../../Abstract/TCPAccount";
-import type { Account } from "../../Abstract/Account";
 import { Calendar } from "../../Calendar/Calendar";
 import { ExchangeCalendar } from "../../Calendar/EWS/ExchangeCalendar";
 import { PersonUID } from "../../Abstract/PersonUID";
@@ -23,25 +22,35 @@ export class ExchangeMailAccount extends MailAccount {
   protected mayDeleteOutlookRulesCopy = false;
 
   get calendarsAvailable(): Collection<Calendar> {
-    let mailboxCalendars = this.calendarsOfMailbox(this.username);
+    let mailboxCalendars = this.dependentAccounts().filterObservable(acc =>
+      acc instanceof ExchangeCalendar &&
+      acc.useForInvitations &&
+      acc.username == this.username) as ArrayColl<Calendar>; // not of a colleague, @see `accountForMailbox()`
     if (mailboxCalendars.hasItems) {
       return mailboxCalendars;
     }
     if (this.isDependentAccount) {
-      let delegateCalendars = this.calendarsOfMailbox(this.mainAccount.username);
-      if (delegateCalendars.hasItems) {
-        return delegateCalendars;
-      }
+      return (this.mainAccount as ExchangeMailAccount).calendarsAvailable;
     }
     return appGlobal.calendars.filterObservable(cal => cal.canAcceptAnyInvitation);
   }
 
-  /** A mailbox shared with us and its calendars are siblings, not our dependent accounts. */
-  protected calendarsOfMailbox(username: string): ArrayColl<Calendar> {
-    return (this.mainAccount ?? this).dependentAccounts().filterObservable(acc =>
-      acc instanceof ExchangeCalendar &&
-      acc.useForInvitations &&
-      acc.username == username) as ArrayColl<Calendar>;
+  /** The calendar and address book of a mailbox that was shared with us are dependent accounts of that mailbox.
+   * If a colleague shared only the calendar or address book, but not the mailbox, they are our dependent accounts.
+   * @returns the `mainAccount` for the calendar and address book of this user */
+  protected accountForMailbox(username: string): ExchangeMailAccount {
+    return this.dependentAccounts().find(acc =>
+      acc instanceof ExchangeMailAccount &&
+      acc.username == username) as ExchangeMailAccount ?? this;
+  }
+
+  /** For a mailbox that was just shared with us:
+   * Takes over its calendar and address book, if they were shared before the mailbox. */
+  protected async takeOverSharedAccounts(): Promise<void> {
+    for (let account of this.mainAccount.dependentAccounts().filterOnce(acc => acc != this && acc.username == this.username)) {
+      account.mainAccount = this;
+      await account.save();
+    }
   }
 
   async availableSharedAccounts(): Promise<ArrayColl<PersonUID>> {
@@ -140,27 +149,7 @@ export class ExchangeMailAccount extends MailAccount {
     return this._tags ??= this.newTags();
   }
 
-  /** The tags of the mailbox that `account` belongs to: our own, or that of a shared mailbox, if we have it as account.
-   * E.g. a calendar of a shared mailbox and that mailbox are both our dependent accounts, with the same `username`. */
-  tagsOfMailbox(account: Account): ExchangeTags {
-    let sharedMailbox = this.dependentAccounts().find(acc =>
-      acc instanceof ExchangeMailAccount &&
-      acc.username == account.username) as ExchangeMailAccount;
-    return (sharedMailbox ?? this).tags;
-  }
-
   newTags(): ExchangeTags {
     return new ExchangeTags(this);
-  }
-
-  async deleteIt(): Promise<void> {
-    if (this.isDependentAccount) {
-      let dependentOfDelegate = this.mainAccount.dependentAccounts()
-        .filterOnce(acc => acc != this && acc.username == this.username);
-      for (let sibling of dependentOfDelegate) {
-        await sibling.deleteIt();
-      }
-    }
-    await super.deleteIt();
   }
 }

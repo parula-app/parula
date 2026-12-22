@@ -30,3 +30,17 @@ export const accountsDatabaseSchema = sql`
     --   ON DELETE CASCADE
   );
 `;
+
+/** The calendar and address book of a mailbox that was shared with us used to be
+ * directly below our own mail account, next to that mailbox.
+ * @see `ExchangeMailAccount.accountForMailbox()` */
+export const moveBelowSharedMailbox = sql`
+  UPDATE account
+  SET mainAccountIDStr = mailbox.idStr
+  FROM account AS mailbox
+  WHERE account.protocol IN ('calendar-ews', 'addressbook-ews', 'calendar-owa', 'addressbook-owa') AND
+    mailbox.protocol IN ('ews', 'owa') AND
+    mailbox.mainAccountIDStr = account.mainAccountIDStr AND
+    json_valid(mailbox.json) AND json_valid(account.json) AND
+    json_extract(mailbox.json, '$.username') = json_extract(account.json, '$.username');
+`;

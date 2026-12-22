@@ -2,13 +2,15 @@ import { CalendarGroups } from "../../../frontend/Calendar/CalendarGroups";
 import type { Calendar } from "../../../logic/Calendar/Calendar";
 import { expect, test } from "vitest";
 
-// CalendarGroups needs only `username` and `mainAccount`, so plain objects stand in for accounts
+// CalendarGroups needs only `username` and `loginAccount`, so plain objects stand in for accounts
 function account(username: string | null, mainAccount: any = null): any {
-  return { username, mainAccount };
+  let account: any = { username };
+  account.loginAccount = mainAccount?.loginAccount ?? account;
+  return account;
 }
 
 function calendar(name: string, username: string | null, mainAccount: any = null): Calendar {
-  return { name, username, mainAccount } as Calendar;
+  return { name, ...account(username, mainAccount) } as Calendar;
 }
 
 test("Calendars of my own accounts are mine", () => {

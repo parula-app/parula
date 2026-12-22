@@ -37,13 +37,13 @@ export class EWSCalendar extends ExchangeCalendar implements EWSSubscribable {
   }
 
   async disconnect(): Promise<void> {
-    await this.account.unsubscribeNotifications(this);
+    await (this.loginAccount as EWSAccount).unsubscribeNotifications(this);
   }
 
   async syncOnStartup(): Promise<void> {
     await super.syncOnStartup();
-    if (this.username != this.account.username) {
-      await this.account.subscribeToNotificationsForSubaccount(this);
+    if (this.username != this.loginAccount.username) {
+      await (this.loginAccount as EWSAccount).subscribeToNotificationsForSubaccount(this);
     }
   }
 
