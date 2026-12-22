@@ -79,8 +79,9 @@
 
   async function onAddAccount(newAccount: Account) {
     newAccounts.remove(newAccount);
-    subAccounts.add(newAccount);
-    newAccount.mainAccount = account;
+    if (newAccount.mainAccount == account) {
+      subAccounts.add(newAccount);
+    }
     getAppGlobalListForAccount(newAccount).add(newAccount);
     await newAccount.save();
     await newAccount.syncOnStartup();

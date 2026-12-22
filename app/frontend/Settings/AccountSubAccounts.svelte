@@ -95,7 +95,7 @@
     // Returns all server resources that could be accounts, but are not yet.
     // As `Account`, but not `save()`d yet.
     // Then, show them in a list, with (+) buttons, to allow the user to add them.
-    // Once the user does, set their `.mainAccount`, and `save()` them.
+    // Once the user does, `save()` them.
     newAccounts = await account.listPossibleSubAccounts();
 
     if (!newAccounts?.hasItems) {
@@ -106,8 +106,9 @@
 
   async function onAddAccount(newAccount: Account) {
     newAccounts.remove(newAccount);
-    subAccounts.add(newAccount);
-    newAccount.mainAccount = account;
+    if (newAccount.mainAccount == account) {
+      subAccounts.add(newAccount);
+    }
     getAppGlobalListForAccount(newAccount).add(newAccount);
     await newAccount.save();
     await newAccount.syncOnStartup();

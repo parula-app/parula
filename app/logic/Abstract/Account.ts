@@ -108,8 +108,8 @@ export class Account extends Observable {
 
   /** Tell the UI that the dependent accounts are logged in etc as well. */
   notifyObserversOfSubaccounts() {
-    for (let dependent of this.dependentAccounts()) {
-      dependent.notifyObservers();
+    for (let account of this.accountsUsingLogin()) {
+      account.notifyObservers();
     }
   }
 
@@ -203,6 +203,20 @@ export class Account extends Observable {
   }
   dependentAccounts(): Collection<Account> {
     return getAllAccounts().filter(acc => acc.dependsOn(this));
+  }
+  /** The account that the user logs in to, and that has the connection to the server.
+   * E.g. for the calendar of a mailbox that was shared with us:
+   * `mainAccount` is the shared mailbox, and `loginAccount` is our own mail account. */
+  get loginAccount(): Account {
+    let account: Account = this;
+    while (account.mainAccount) {
+      account = account.mainAccount;
+    }
+    return account;
+  }
+  /** All accounts below this login account, on all levels. `dependentAccounts()` has only the next level. */
+  accountsUsingLogin(): Collection<Account> {
+    return getAllAccounts().filter(acc => acc != this && acc.loginAccount == this);
   }
   initFromMainAccount(main: Account) {
     this.mainAccount = main;

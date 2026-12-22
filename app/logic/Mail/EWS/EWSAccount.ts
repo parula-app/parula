@@ -624,7 +624,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     }
     this.notificationAbort = {};
     // Unsubscribe accepts only a single subscription ID per call
-    for (let account of [this as EWSSubscribable, ...this.dependentAccounts().contents.filter((account: Account): account is EWSSubscribable => (account as EWSSubscribable).subscriptionID != undefined)]) {
+    for (let account of [this as EWSSubscribable, ...this.accountsUsingLogin().contents.filter((account: Account): account is EWSSubscribable => (account as EWSSubscribable).subscriptionID != undefined)]) {
       if (!account.subscriptionID) {
         continue;
       }
@@ -738,9 +738,9 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     }
   }
 
-  /** The shared mailboxes that stream their notifications under this user name */
+  /** The shared mailboxes, calendars and address books that stream their notifications under this user name */
   protected subscribedAccounts(username: string): EWSSubscribable[] {
-    return this.dependentAccounts().contents.filter(
+    return this.accountsUsingLogin().contents.filter(
       (account: Account): account is EWSSubscribable => account.username == username && (account as EWSSubscribable).subscriptionID != undefined);
   }
 
@@ -850,14 +850,14 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
           continue;
         }
         let addressbook = appGlobal.addressbooks.find((addressbook: EWSAddressbook) =>
-          addressbook.mainAccount == this &&
+          addressbook.loginAccount == this &&
           addressbook.folderID == id) as EWSAddressbook | null;
         if (addressbook) {
           await addressbook.listContacts();
           continue;
         }
         let calendar = appGlobal.calendars.find((calendar: EWSCalendar) =>
-          calendar.mainAccount == this &&
+          calendar.loginAccount == this &&
           calendar.folderID == id) as EWSCalendar | null;
         if (calendar) {
           await calendar.listEvents();
@@ -1057,6 +1057,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
   async listPossibleSubAccounts(): Promise<ArrayColl<Account>> {
     let accounts = await super.listPossibleSubAccounts();
     if (this.mainAccount) {
+      accounts.addAll((await this.mainAccount.listPossibleSubAccounts()).filterOnce(acc => acc.mainAccount == this));
       return accounts;
     }
     let query = {
@@ -1148,19 +1149,16 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
 
   private createAddressbookAccount(folder: any, dependentAcc?: EWSAccount): EWSAddressbook | null {
     assert(folder.ExtendedProperty?.Value != "true", "Need visible addressbook");
-    if (this.dependentAccounts().find(account => account.protocol == "addressbook-ews" &&
+    let mailbox = dependentAcc ?? this;
+    if (mailbox.dependentAccounts().find(account => account.protocol == "addressbook-ews" &&
           (account as EWSAddressbook).folderID == folder.FolderId.Id)) {
       return null;
     }
     let addressbook = newAddressbookForProtocol("addressbook-ews") as EWSAddressbook;
-    addressbook.initFromMainAccount(this);
+    addressbook.initFromMainAccount(mailbox);
     let isPrimary = !dependentAcc && folder.DistinguishedFolderId == "contacts";
     if (!isPrimary && folder.DisplayName) {
-      addressbook.name = `${(dependentAcc || this).name} ${sanitize.nonemptylabel(folder.DisplayName)}`;
-    }
-    if (dependentAcc) {
-      addressbook.username = dependentAcc.username;
-      addressbook.color = dependentAcc.color;
+      addressbook.name = `${mailbox.name} ${sanitize.nonemptylabel(folder.DisplayName)}`;
     }
     addressbook.folderID = sanitize.nonemptystring(folder.FolderId.Id);
     return addressbook;
@@ -1168,12 +1166,13 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
 
   createCalendarAccount(folder: any, owner?: EWSAccount | { name: string, username: string, color: string }): EWSCalendar | null {
     assert(folder.FolderClass == "IPF.Appointment", "Need calendar");
-    if (this.dependentAccounts().find(account => account.protocol == "calendar-ews" &&
+    let mailbox = this.accountForMailbox(owner?.username);
+    if (mailbox.dependentAccounts().find(account => account.protocol == "calendar-ews" &&
           (account as EWSCalendar).folderID == folder.FolderId.Id)) {
       return null;
     }
     let calendar = newCalendarForProtocol("calendar-ews") as EWSCalendar;
-    calendar.initFromMainAccount(this);
+    calendar.initFromMainAccount(mailbox);
     let isPrimary = folder.DistinguishedFolderId == "calendar";
     calendar.useForInvitations = isPrimary;
     if ((owner || !isPrimary) && folder.DisplayName) {
@@ -1265,6 +1264,7 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     account.identities.add(identity);
     await account.save();
     appGlobal.emailAccounts.add(account);
+    await account.takeOverSharedAccounts();
     await account.syncOnStartup();
     return account;
   }
@@ -1291,13 +1291,14 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     let result = await this.callEWS(request);
     let folder = result.Folders.ContactsFolder;
     let folderID = sanitize.nonemptystring(folder.FolderId.Id);
-    let existing = this.dependentAccounts().find(account =>
+    let mailbox = this.accountForMailbox(person.emailAddress);
+    let existing = mailbox.dependentAccounts().find(account =>
       account.protocol == "addressbook-ews" && (account as EWSAddressbook).folderID == folderID) as EWSAddressbook;
     if (existing) {
       return existing;
     }
     let addressbook = newAddressbookForProtocol("addressbook-ews") as EWSAddressbook;
-    addressbook.initFromMainAccount(this);
+    addressbook.initFromMainAccount(mailbox);
     addressbook.color = this.colorForSharedAccount(person);
     addressbook.name = `${person.name} ${sanitize.label(folder.DisplayName)}`;
     addressbook.username = person.emailAddress;
@@ -1329,13 +1330,14 @@ export class EWSAccount extends ExchangeMailAccount implements EWSSubscribable {
     let result = await this.callEWS(request);
     let folder = result.Folders.CalendarFolder;
     let folderID = sanitize.nonemptystring(folder.FolderId.Id);
-    let existing = this.dependentAccounts().find(account =>
+    let mailbox = this.accountForMailbox(person.emailAddress);
+    let existing = mailbox.dependentAccounts().find(account =>
       account.protocol == "calendar-ews" && (account as EWSCalendar).folderID == folderID) as EWSCalendar;
     if (existing) {
       return existing;
     }
     let calendar = newCalendarForProtocol("calendar-ews") as EWSCalendar;
-    calendar.initFromMainAccount(this);
+    calendar.initFromMainAccount(mailbox);
     calendar.color = this.colorForSharedAccount(person);
     calendar.name = `${person.name} ${sanitize.label(folder.DisplayName)}`;
     calendar.username = person.emailAddress;

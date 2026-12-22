@@ -61,7 +61,13 @@ export class OWAAccount extends ExchangeMailAccount {
    * OAuth2 authorization header for Hotmail or Office 365 environments.
    * In future it might be possible to perform requests from the front end?
    */
-  authorizationHeader: string | undefined;
+  get authorizationHeader(): string | undefined {
+    return (this.loginAccount as OWAAccount)._authorizationHeader;
+  }
+  set authorizationHeader(val: string | undefined) {
+    this._authorizationHeader = val;
+  }
+  protected _authorizationHeader: string | undefined;
   /** requests only work after the login form has been successfully submitted */
   @notifyChangedProperty
   protected hasLoggedIn = false;
@@ -272,11 +278,11 @@ export class OWAAccount extends ExchangeMailAccount {
           .catch(this.errorCallback);
       }
     }
-    for (let addressbook of appGlobal.addressbooks.filterOnce(addressbook => addressbook.mainAccount == this)) {
+    for (let addressbook of appGlobal.addressbooks.filterOnce(addressbook => addressbook.loginAccount == this)) {
       addressbook.listContacts()
         .catch(this.errorCallback);
     }
-    for (let calendar of appGlobal.calendars.filterOnce(calendar => calendar.mainAccount == this)) {
+    for (let calendar of appGlobal.calendars.filterOnce(calendar => calendar.loginAccount == this)) {
       calendar.listEvents()
         .catch(this.errorCallback);
     }
@@ -633,12 +639,12 @@ export class OWAAccount extends ExchangeMailAccount {
 
   protected handleHierarchyNotification(notification: any) {
     try {
-      let addressbook = appGlobal.addressbooks.find((addressbook: OWAAddressbook) => addressbook.mainAccount == this && addressbook.folderID == notification.folderId) as OWAAddressbook | null;
+      let addressbook = appGlobal.addressbooks.find((addressbook: OWAAddressbook) => addressbook.loginAccount == this && addressbook.folderID == notification.folderId) as OWAAddressbook | null;
       if (addressbook) {
         addressbook.listContacts().catch(this.errorCallback);
         return;
       }
-      let calendar = appGlobal.calendars.find((calendar: OWACalendar) => calendar.mainAccount == this && calendar.folderID == notification.folderId) as OWACalendar | null;
+      let calendar = appGlobal.calendars.find((calendar: OWACalendar) => calendar.loginAccount == this && calendar.folderID == notification.folderId) as OWACalendar | null;
       if (calendar) {
         calendar.listEvents().catch(this.errorCallback);
         return;
@@ -708,6 +714,7 @@ export class OWAAccount extends ExchangeMailAccount {
   async listPossibleSubAccounts(): Promise<ArrayColl<Account>> {
     let accounts = await super.listPossibleSubAccounts();
     if (this.isDependentAccount) {
+      accounts.addAll((await this.mainAccount.listPossibleSubAccounts()).filterOnce(acc => acc.mainAccount == this));
       return accounts;
     }
     let response = await this.callOWA(new OWAGetPeopleFiltersRequest());
@@ -745,18 +752,15 @@ export class OWAAccount extends ExchangeMailAccount {
 
   private createAddressbookAccount(folder: any, isPrimary: boolean, dependentAcc?: OWAAccount): OWAAddressbook | null {
     assert(!folder.IsReadOnly && folder.FolderId?.Id, "Need writable addressbook");
-    if (this.dependentAccounts().find(account => account.protocol == "addressbook-owa" &&
+    let mailbox = dependentAcc ?? this;
+    if (mailbox.dependentAccounts().find(account => account.protocol == "addressbook-owa" &&
           (account as OWAAddressbook).folderID == folder.FolderId.Id)) {
       return null;
     }
     let addressbook = newAddressbookForProtocol("addressbook-owa") as OWAAddressbook;
-    addressbook.initFromMainAccount(this);
+    addressbook.initFromMainAccount(mailbox);
     if (!isPrimary && folder.DisplayName) {
-      addressbook.name = `${(dependentAcc || this).name} ${sanitize.nonemptylabel(folder.DisplayName)}`;
-    }
-    if (dependentAcc) {
-      addressbook.username = dependentAcc.username;
-      addressbook.color = dependentAcc.color;
+      addressbook.name = `${mailbox.name} ${sanitize.nonemptylabel(folder.DisplayName)}`;
     }
     addressbook.folderID = sanitize.nonemptystring(folder.FolderId.Id);
     return addressbook;
@@ -764,12 +768,13 @@ export class OWAAccount extends ExchangeMailAccount {
 
   createCalendarAccount(folder: any, owner?: OWAAccount | { name: string, username: string, color: string }): OWACalendar | null{
     assert(folder.FolderClass == "IPF.Appointment", "Need calendar");
-    if (this.dependentAccounts().find(account => account.protocol == "calendar-owa" &&
+    let mailbox = this.accountForMailbox(owner?.username);
+    if (mailbox.dependentAccounts().find(account => account.protocol == "calendar-owa" &&
           (account as OWACalendar).folderID == folder.FolderId.Id)) {
       return null;
     }
     let calendar = newCalendarForProtocol("calendar-owa") as OWACalendar;
-    calendar.initFromMainAccount(this);
+    calendar.initFromMainAccount(mailbox);
     let isPrimary = folder.DistinguishedFolderId == "calendar";
     calendar.useForInvitations = isPrimary;
     if ((owner || !isPrimary) && folder.DisplayName) {
@@ -831,6 +836,7 @@ export class OWAAccount extends ExchangeMailAccount {
     account.identities.add(identity);
     await account.save();
     appGlobal.emailAccounts.add(account);
+    await account.takeOverSharedAccounts();
     await account.listFolders();
     return account;
   }
@@ -846,13 +852,14 @@ export class OWAAccount extends ExchangeMailAccount {
     let result = await this.callOWA(owaSharedFolderRequest(["contacts"], person.emailAddress));
     let folder = result.Folders[0];
     let folderID = sanitize.nonemptystring(folder.FolderId.Id);
-    let existing = this.dependentAccounts().find(account =>
+    let mailbox = this.accountForMailbox(person.emailAddress);
+    let existing = mailbox.dependentAccounts().find(account =>
       account.protocol == "addressbook-owa" && (account as OWAAddressbook).folderID == folderID) as OWAAddressbook;
     if (existing) {
       return existing;
     }
     let addressbook = newAddressbookForProtocol("addressbook-owa") as OWAAddressbook;
-    addressbook.initFromMainAccount(this);
+    addressbook.initFromMainAccount(mailbox);
     addressbook.color = this.colorForSharedAccount(person);
     addressbook.name = `${person.name} ${folder.DisplayName}`;
     addressbook.username = person.emailAddress;
@@ -873,13 +880,14 @@ export class OWAAccount extends ExchangeMailAccount {
     let result = await this.callOWA(owaSharedFolderRequest(["calendar"], person.emailAddress));
     let folder = result.Folders[0];
     let folderID = sanitize.nonemptystring(folder.FolderId.Id);
-    let existing = this.dependentAccounts().find(account =>
+    let mailbox = this.accountForMailbox(person.emailAddress);
+    let existing = mailbox.dependentAccounts().find(account =>
       account.protocol == "calendar-owa" && (account as OWACalendar).folderID == folderID) as OWACalendar;
     if (existing) {
       return existing;
     }
     let calendar = newCalendarForProtocol("calendar-owa") as OWACalendar;
-    calendar.initFromMainAccount(this);
+    calendar.initFromMainAccount(mailbox);
     calendar.color = this.colorForSharedAccount(person);
     calendar.name = `${person.name} ${folder.DisplayName}`;
     calendar.username = person.emailAddress;

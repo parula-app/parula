@@ -1,5 +1,5 @@
 import sql, { type Database } from "../../../../../lib/rs-sqlite/index";
-import { accountsDatabaseSchema } from "./createDatabase";
+import { accountsDatabaseSchema, moveBelowSharedMailbox } from "./createDatabase";
 import { getSQLiteDatabase } from "../../../util/backend-wrapper";
 import { RunOnce } from "../../../util/flow/RunOnce";
 
@@ -14,7 +14,7 @@ let openRunOnce = new RunOnce<Database>();
 export async function getDatabase(): Promise<Database> {
   return accountsDatabase ?? await openRunOnce.runOnce(async () => {
     let db = await getSQLiteDatabase("account.db");
-    await db.migrate(accountsDatabaseSchema);
+    await db.migrate(accountsDatabaseSchema, moveBelowSharedMailbox);
     await db.pragma('foreign_keys = true');
     await db.pragma('journal_mode = DELETE');
     return accountsDatabase = db;

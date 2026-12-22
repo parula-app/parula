@@ -163,7 +163,7 @@ export class Calendar extends Account {
       .catch(this.errorCallback);
   }
   get meetAccountsAvailable(): Collection<MeetAccount> {
-    let dependentMeetAccounts = this.mainAccount?.dependentAccounts().filterObservable(acc =>
+    let dependentMeetAccounts = this.loginAccount.dependentAccounts().filterObservable(acc =>
       acc instanceof MeetAccount && acc.canCreateURL) as ArrayColl<MeetAccount>;
     return dependentMeetAccounts?.hasItems
       ? dependentMeetAccounts

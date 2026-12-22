@@ -166,7 +166,7 @@ test("EWS: A tag of an event in the calendar of a shared mailbox goes to the cat
   sharedMailbox.initFromMainAccount(account);
   sharedMailbox.username = "shared@example.com";
   appGlobal.emailAccounts.add(sharedMailbox);
-  calendar.username = "shared@example.com";
+  calendar.initFromMainAccount(sharedMailbox);
   let addedToShared = vi.spyOn(sharedMailbox.tags, "add").mockResolvedValue();
   let addedToOwn = vi.spyOn(account.tags, "add").mockResolvedValue();
   let event = newEvent(calendar) as EWSEvent;

@@ -44,8 +44,7 @@ let bob = new EWSAccount();
 bob.initFromMainAccount(alice);
 bob.username = "bob@example.com";
 let bobCalendar = new ExchangeCalendar();
-bobCalendar.initFromMainAccount(alice);
-bobCalendar.username = bob.username;
+bobCalendar.initFromMainAccount(bob);
 bobCalendar.useForInvitations = true;
 
 // Carol shared no calendar
