@@ -82,8 +82,11 @@
       heightSum = 0;
       atBottom = true;
       start = end = newAll.length;
-      setSpace(newAll.length * averageHeight(), 0);
+      setSpace(heightOfAll(newAll), 0);
     } else {
+      if (newAll.at(-1) != all.at(-1) && newAll.at(-1)?.outgoing) { // We sent it, so show it
+        atBottom = true;
+      }
       let index = new Map(newAll.map((msg, i) => [msg, i]));
       let kept = all.slice(start, end).map(msg => index.get(msg)).filter(i => i != null);
       let newStart = kept.length ? Math.min(...kept) : Math.min(start, newAll.length);
@@ -91,8 +94,8 @@
         : kept.length ? Math.max(...kept) + 1 : newStart;
       // Messages added or removed outside the rows only change the space for them.
       // Same for `scrollTop`, so that the rows don't move.
-      let addedAbove = Math.round((newStart - start) * averageHeight()); // whole px, because the browser rounds `scrollTop`
-      setSpace(topSpace + addedAbove, bottomSpace + (newAll.length - newEnd - (all.length - end)) * averageHeight());
+      let addedAbove = Math.round(heightOfAll(newAll.slice(0, newStart)) - heightOfAll(all.slice(0, start))); // whole px, because the browser rounds `scrollTop`
+      setSpace(topSpace + addedAbove, bottomSpace + heightOfAll(newAll.slice(newEnd)) - heightOfAll(all.slice(end)));
       if (addedAbove && !atBottom) {
         setScrollTop(scrollE.scrollTop + addedAbove);
       }
@@ -108,9 +111,10 @@
   }
 
   function onScroll() {
-    if (scrollE.scrollTop == ourScrollTop) {
+    if (!scrollE || scrollE.scrollTop == ourScrollTop) {
       return;
     }
+    ourScrollTop = -1; // The user may come back to the same place
     atBottom = scrollE.scrollHeight - scrollE.clientHeight - scrollE.scrollTop < 2;
     setAnchor();
     updateRows();
@@ -118,7 +122,7 @@
 
   /** Adds the rows that are on screen or up to one screen away. Removes rows further away. */
   function updateRows() {
-    if (!scrollE) { // destroyed
+    if (!scrollE?.clientHeight) { // destroyed or hidden
       return;
     }
     let viewTop = scrollE.scrollTop;
@@ -140,7 +144,7 @@
     if (rowsTop > viewTop - viewHeight) {
       // The `ResizeObserver` takes the space for these rows from `topSpace`
       newStart = Math.max(0, start - Math.ceil((rowsTop - viewTop + viewHeight) / averageHeight()));
-    } else {
+    } else if (!hasSelectedText()) {
       for (let msg = all[newStart]; heights.has(msg) && rowsTop + heights.get(msg) < viewTop - 2 * viewHeight; msg = all[newStart]) {
         rowsTop += heights.get(msg);
         newTopSpace += heights.get(msg);
@@ -152,7 +156,7 @@
       for (let i = end; i < newEnd; i++) {
         newBottomSpace -= heightOf(all[i]);
       }
-    } else {
+    } else if (!hasSelectedText()) {
       for (let msg = all[newEnd - 1]; heights.has(msg) && rowsBottom - heights.get(msg) > viewBottom + 2 * viewHeight; msg = all[newEnd - 1]) {
         rowsBottom -= heights.get(msg);
         newBottomSpace += heights.get(msg);
@@ -164,6 +168,12 @@
     setSpace(newTopSpace, newEnd == all.length ? 0 : Math.max(0, newBottomSpace));
   }
 
+  /** Keep the rows while text is selected, because the user may scroll before copying it */
+  function hasSelectedText(): boolean {
+    let selection = scrollE.ownerDocument.getSelection();
+    return !selection.isCollapsed && scrollE.contains(selection.anchorNode);
+  }
+
   /** The user dragged the scroll bar far away from the rows. Shows the messages that are there in the same proportion. */
   function jumpTo(viewTop: number, viewHeight: number, rowsTop: number, rowsBottom: number) {
     let scrollHeight = rowsBottom + bottomSpace;
@@ -173,12 +183,15 @@
     start = Math.min(index, all.length - 1);
     end = Math.min(all.length, start + Math.ceil(2 * viewHeight / averageHeight()));
     let space = start > 0 ? viewTop : 0;
-    setSpace(space, end == all.length ? 0 : Math.max(0, scrollHeight - space - (end - start) * averageHeight()));
+    setSpace(space, end == all.length ? 0 : Math.max(0, scrollHeight - space - heightOfAll(all.slice(start, end))));
     anchor = all[start];
     anchorPos = space;
   }
 
   const resizeObserver = new ResizeObserver(entries => {
+    if (!scrollE?.clientHeight) { // hidden
+      return;
+    }
     for (let entry of entries) {
       let msg = rowMessages.get(entry.target);
       if (msg) {
@@ -202,7 +215,7 @@
   }
 
   onMount(() => {
-    scrollE.addEventListener("mousewheel", event => event.stopPropagation()); // Only one component should use the scroll wheel at a time, like `Scroll`
+    scrollE.addEventListener("mousewheel", event => event.stopPropagation(), { passive: true }); // Only one component should use the scroll wheel at a time, like `Scroll`
     resizeObserver.observe(scrollE);
     onMessagesChanged();
     return () => resizeObserver.disconnect();
@@ -211,7 +224,7 @@
   /** Puts the anchor row back to where the user saw it */
   function keepAnchor() {
     if (atBottom) {
-      setSpace(start * averageHeight(), bottomSpace);
+      setSpace(heightOfAll(all.slice(0, start)), bottomSpace);
       setScrollTop(scrollE.scrollHeight);
       return;
     }
@@ -253,8 +266,14 @@
     return anchorPos;
   }
 
+  /** Height of the message in px, as measured, or estimated if it was never shown.
+   * To estimate better, e.g. from the text length, adapt only this function. */
   function heightOf(message: Message): number {
     return heights.get(message) ?? averageHeight();
+  }
+
+  function heightOfAll(messages: Message[]): number {
+    return messages.reduce((sum, message) => sum + heightOf(message), 0);
   }
 
   function averageHeight(): number {
