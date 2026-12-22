@@ -238,3 +238,67 @@ test("Shared with me: Hostile names and IDs", async () => {
   expect(shares.map(share => share.id)).not.toContain("a/b");
   expect(errors.length).toBeGreaterThan(0);
 });
+
+/** Our `/Docs/` with `a.txt`, `Sub/b.txt` and `Sub/Deep/c.txt`, and `/other.txt`
+ * @param draft14 The server implements draft -14, like Stalwart v0.16 */
+async function setupWithTree(draft14: boolean) {
+  let { server, files } = setup();
+  server.draft14 = draft14;
+  files.jmapAccount.session = server.session();
+  let docsID = server.addDirectory("Docs");
+  server.addFile("a.txt", "a", docsID);
+  let subID = server.addDirectory("Sub", docsID);
+  server.addFile("b.txt", "b", subID);
+  let deepID = server.addDirectory("Deep", subID);
+  server.addFile("c.txt", "c", deepID);
+  let otherID = server.addFile("other.txt", "o");
+  await files.sync();
+  let docs = files.rootDir.subDirs.find(dir => dir.nodeID == docsID);
+  let inside = [...server.nodes.keys()].filter(id => id != docsID && id != otherID);
+  return { server, files, docs, docsID, otherID, inside };
+}
+
+test("Share a folder on Stalwart v0.16: The files and folders deeper inside get the share too, also when it changes or ends", async () => {
+  let { server, files, docs, docsID, otherID, inside } = await setupWithTree(true);
+  let share = await files.addShare(docs, newSharee("p1"), false);
+  for (let id of [docsID, ...inside]) {
+    expect(server.nodes.get(id).shareWith).toEqual({ p1: kRead });
+  }
+
+  share = await files.updateShare(share, true);
+  for (let id of [docsID, ...inside]) {
+    expect(server.nodes.get(id).shareWith).toEqual({ p1: kEdit });
+  }
+
+  await files.removeShare(share);
+  for (let id of [docsID, ...inside]) {
+    expect(server.nodes.get(id).shareWith).toEqual({});
+  }
+  expect(server.nodes.get(otherID).shareWith).toBeUndefined();
+});
+
+test("Share a folder on a server with a newer draft: Only the folder gets the share, without extra calls", async () => {
+  let { server, files, docs, docsID, inside } = await setupWithTree(false);
+  server.calls = [];
+  await files.addShare(docs, newSharee("p1"), false);
+  expect(server.nodes.get(docsID).shareWith).toEqual({ p1: kRead });
+  for (let id of inside) {
+    expect(server.nodes.get(id).shareWith).toBeUndefined();
+  }
+  expect(server.calls.map(([method]) => method)).toEqual(["FileNode/set"]);
+});
+
+test("Share a folder on Stalwart v0.16: Hostile IDs in the listing of the folder are left out", async () => {
+  let { server, files, docs } = await setupWithTree(true);
+  server.changeResponse = (method, args, response) => {
+    if (method == "FileNode/query") {
+      response.ids = [...response.ids, "a/b", "../x", "x~1y", "shareWith/p2"];
+    }
+  };
+  await files.addShare(docs, newSharee("p1"), false);
+  let updated = callsOf(server, "FileNode/set").flatMap(args => Object.keys(args.update));
+  expect(updated.length).toBeGreaterThan(1);
+  for (let id of updated) {
+    expect(id).toMatch(/^[a-zA-Z0-9_-]+$/);
+  }
+});
