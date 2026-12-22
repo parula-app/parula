@@ -675,7 +675,9 @@ export class WhatsAppAccount extends ChatAccount {
         let payload = type == "pkmsg"
           ? await decryptPreKeyMessage(this.signalStore!, address, bytes)
           : await decryptSignalMessage(this.signalStore!, address, bytes);
-        this.processSenderKeyDistribution(WhatsAppMessage.unwrap(decodeWAMessage(payload)), sender);
+        let message = decodeWAMessage(payload);
+        // The key is next to the wrapped content, not in it, e.g. in the answer to our retry receipt
+        this.processSenderKeyDistribution(message.deviceSentMessage?.message ?? message, sender);
         pairwiseContent ??= payload;
       } catch (ex) {
         waLog("decrypt", type, "failed:", (ex as any)?.message ?? ex);

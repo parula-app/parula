@@ -2,6 +2,9 @@
 import { appGlobal } from "../../../../logic/app";
 import { ChatAccount } from "../../../../logic/Chat/ChatAccount";
 import { SQLChatRoom } from "../../../../logic/Chat/SQL/SQLChatRoom";
+import { SQLChatMessage } from "../../../../logic/Chat/SQL/SQLChatMessage";
+import { SQLChatStorage } from "../../../../logic/Chat/SQL/SQLChatStorage";
+import { WhatsAppAccount } from "../../../../logic/Chat/WhatsApp/WhatsAppAccount";
 import { getDatabase as getChatDatabase } from "../../../../logic/Chat/SQL/SQLDatabase";
 import { getDatabase as getContactsDatabase } from "../../../../logic/Contacts/SQL/SQLDatabase";
 import { SQLPerson } from "../../../../logic/Contacts/SQL/SQLPerson";
@@ -104,4 +107,28 @@ test("rooms whose contacts aren't in memory yet are loaded from the DB, not drop
   // load dedups against it). A 1:1 contact is a chat-only ChatPersonUID, not an
   // address-book Person, so it is not re-added there.
   expect(addressbook.groups.some(g => g.dbID == group.dbID)).toBe(true);
+});
+
+test("shared contacts are still visible after a restart, also 2 with the same name", async () => {
+  let account = new WhatsAppAccount();
+  account.storage = new SQLChatStorage();
+  let accRow = await (await getChatDatabase()).run(sql`
+    INSERT INTO chatAccount (idStr, protocol) VALUES (${account.id}, ${account.protocol})`);
+  account.dbID = accRow.lastInsertRowid;
+  let room = account.newRoom();
+  room.id = kAliceJID;
+  room.contact = account.getPersonUID(kAliceJID, "Alice Example");
+  await SQLChatRoom.save(room);
+
+  let message = room.newMessage();
+  message.id = "M1";
+  message.sent = message.received = new Date();
+  message.readContent({ contactsArrayMessage: { contacts: [{ displayName: "Bob", vcard: "BEGIN:VCARD" }, { displayName: "Bob", vcard: "BEGIN:VCARD" }] } });
+  await SQLChatMessage.save(message);
+
+  await SQLChatMessage.readAll(room);
+  let reloaded = room.messages.first;
+  expect(reloaded).not.toBe(message);
+  expect(reloaded.attachments.length).toBe(2);
+  expect(reloaded.attachments.contents.some(attachment => attachment.hidden)).toBe(false);
 });

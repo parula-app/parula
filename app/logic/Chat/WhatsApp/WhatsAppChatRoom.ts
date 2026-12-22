@@ -72,7 +72,7 @@ export class WhatsAppChatRoom extends ChatRoom {
     let message = this.newMessage();
     let contact = outgoing ? await this.account.getOwnContact() : this.contactForSender(sender);
     if (!message.fromWAMessage(stanza, payload, contact as any, outgoing)) {
-      return; // a type we cannot display (call, poll, …)
+      return; // a type we cannot display (call, poll vote, …)
     }
     this.messages.add(message);
     this.lastMessage = message;
@@ -101,7 +101,7 @@ export class WhatsAppChatRoom extends ChatRoom {
       ? await this.account.getOwnContact()
       : this.historySender(info.key);
     if (!message.readContent(WhatsAppMessage.unwrap(info.message))) {
-      return false; // a type we cannot display (call, poll, system event, …)
+      return false; // a type we cannot display (call, poll vote, system event, …)
     }
     this.messages.add(message);
     if (!this.lastMessage || message.sent > this.lastMessage.sent) {
