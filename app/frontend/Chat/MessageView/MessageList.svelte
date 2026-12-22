@@ -94,7 +94,7 @@
         : kept.length ? Math.max(...kept) + 1 : newStart;
       // Messages added or removed outside the rows only change the space for them.
       // Same for `scrollTop`, so that the rows don't move.
-      let addedAbove = Math.round(heightOfAll(newAll.slice(0, newStart)) - heightOfAll(all.slice(0, start))); // whole px, because the browser rounds `scrollTop`
+      let addedAbove = newStart == start ? 0 : Math.round(heightOfAll(newAll.slice(0, newStart)) - heightOfAll(all.slice(0, start))); // whole px, because the browser rounds `scrollTop`
       setSpace(topSpace + addedAbove, bottomSpace + heightOfAll(newAll.slice(newEnd)) - heightOfAll(all.slice(end)));
       if (addedAbove && !atBottom) {
         setScrollTop(scrollE.scrollTop + addedAbove);
@@ -266,10 +266,17 @@
     return anchorPos;
   }
 
-  /** Height of the message in px, as measured, or estimated if it was never shown.
-   * To estimate better, e.g. from the text length, adapt only this function. */
+  /** Height of the message in px, as measured, or estimated if it was never shown */
   function heightOf(message: Message): number {
-    return heights.get(message) ?? averageHeight();
+    let height = heights.get(message);
+    if (height) {
+      return height;
+    }
+    let text = message.rawText ?? message.rawHTMLDangerous ?? ""; // `.text` is slow, because it converts the HTML
+    let links = text.split("://").length - 1;
+    let images = message.attachments.contents.filter(att => att.mimeType?.startsWith("image/")).length;
+    let files = message.attachments.length - images;
+    return 40 + text.length * 0.5 + links * 20 + images * 240 + files * 40;
   }
 
   function heightOfAll(messages: Message[]): number {
