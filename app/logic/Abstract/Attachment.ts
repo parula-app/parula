@@ -1,5 +1,6 @@
 import { File as FileEntry } from "../Files/File";
 import { checkExecutableFile, executableMessage, ExecutableKind } from "../Files/FileType/ExecutableFile";
+import { AudioProps, DocumentProps, ImageProps, VideoProps, type FileProps } from "../Files/FileProps";
 import { EMail } from "../Mail/EMail";
 import { appGlobal } from "../app";
 import { Observable, notifyChangedProperty } from "../util/Observable";
@@ -25,6 +26,10 @@ export class Attachment extends Observable {
    * null, if the attachment wasn't downloaded yet. */
   @notifyChangedProperty
   size: number | null;
+  /** Properties that depend on the type of file, e.g. `ImageProps` for images.
+   * null, if we know none, e.g. for email attachments. */
+  @notifyChangedProperty
+  props: FileProps | null = null;
   @notifyChangedProperty
   disposition = ContentDisposition.unknown;
   /** embedded image */
@@ -85,13 +90,29 @@ export class Attachment extends Observable {
     this.disposition = ContentDisposition.attachment;
   }
 
+  /** @returns no values yet, but the class that fits `mimeType` */
+  newProps(): FileProps {
+    return this.mimeType?.startsWith("image/") ? new ImageProps()
+      : this.mimeType?.startsWith("video/") ? new VideoProps()
+      : this.mimeType?.startsWith("audio/") ? new AudioProps()
+      : new DocumentProps();
+  }
+
+  /** Adds the `props` that the sender didn't tell us, from the `content` */
+  async readPropsFromFile(): Promise<void> {
+    this.props ??= this.newProps();
+    await this.props.fromFile(this);
+  }
+
   /** Creates a copy that belongs to the email, chat message or event `to`.
    * The copy isn't saved yet, so it must not point to the original's
    * file on disk nor to its attachment on the server. */
   cloneTo(to: MessageWithAttachments): Attachment {
     let clone = to.newAttachment();
     let { message, storage, storageRunOnce } = clone;
-    Object.assign(clone, this, { message, storage, storageRunOnce, filepathLocal: null, pID: null, _blobURL: null });
+    // `_properties` holds the values of all `@notifyChangedProperty`, so the clone needs its own
+    Object.assign(clone, this, { _properties: { ...this._properties }, message, storage, storageRunOnce, filepathLocal: null, pID: null, _blobURL: null });
+    clone.fromExtraJSON(this.toExtraJSON()); // needs its own `props`
     if (this.content) {
       clone.content = new File([this.content], this.filename, { type: this.mimeType });
     }
@@ -225,12 +246,18 @@ export class Attachment extends Observable {
   toExtraJSON(): any {
     let json: any = {};
     json.executable = this.executable;
+    json.props = this.props?.toJSON();
     return json;
   }
   fromExtraJSON(json: any) {
     this.executable = json?.executable === undefined
       ? undefined
       : sanitize.enum(json.executable, Object.values(ExecutableKind), null);
+    this.props = null;
+    if (json?.props) {
+      this.props = this.newProps();
+      this.props.fromJSON(json.props);
+    }
   }
 
   /** Should not show to end user. This is true for auto-processing attachments

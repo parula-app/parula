@@ -8,7 +8,7 @@
  * The decompressed backup is a varint-length-delimited stream: one {@link BackupInfo}
  * then a run of {@link Frame}s. Oneofs are modelled as independent optional fields —
  * the codec reads each field by number, and only the set one appears on the wire. */
-import { message, string, bytes, int, int64, bool, sub, repeated, type TypeOf } from "./codec";
+import { message, string, bytes, int, int64, bool, float, sub, repeated, type TypeOf } from "./codec";
 
 export const BackupInfo = message({
   version: int64(1),
@@ -84,12 +84,16 @@ export const FilePointer = message({
   width: int(8),
   height: int(9),
   locatorInfo: sub(13, () => LocatorInfo),
+  audioDurationSeconds: float(15),
 });
 export type FilePointer = TypeOf<typeof FilePointer>;
 
+/** MessageAttachment.flag. Not bits, unlike `AttachmentFlags` of the live messages. */
+export enum MessageAttachmentFlag { None = 0, VoiceMessage = 1, Borderless = 2, Gif = 3 }
+
 export const MessageAttachment = message({
   pointer: sub(1, () => FilePointer),
-  flag: int(2),                   // NONE | VOICE_MESSAGE | BORDERLESS | GIF
+  flag: int(2),                   // MessageAttachmentFlag
 });
 export type MessageAttachment = TypeOf<typeof MessageAttachment>;
 
