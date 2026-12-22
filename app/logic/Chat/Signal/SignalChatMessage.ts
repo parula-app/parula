@@ -96,10 +96,13 @@ export class SignalChatMessage extends ChatMessage {
     this.sent = new Date(data.timestamp ?? Date.now());
     this.received = new Date();
     this.deliveryStatus = isOutgoing ? DeliveryStatus.Server : DeliveryStatus.User;
+    if (data.quote?.id) {
+      this.inReplyTo = String(data.quote.id);
+    }
 
     for (let attachment of data.attachments ?? []) {
       account.media.downloadOne(this, attachment)
-        // download + decrypt in the background
+        // download + decrypt + save in the background
         .catch(ex => account.errorCallback(ex));
     }
   }
