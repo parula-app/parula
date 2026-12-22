@@ -48,6 +48,12 @@ bobCalendar.initFromMainAccount(alice);
 bobCalendar.username = bob.username;
 bobCalendar.useForInvitations = true;
 
+// Dave shared only his calendar, not his mailbox
+let daveCalendar = new ExchangeCalendar();
+daveCalendar.initFromMainAccount(alice);
+daveCalendar.username = "dave@example.com";
+daveCalendar.useForInvitations = true;
+
 // Carol shared no calendar
 let carol = new EWSAccount();
 carol.initFromMainAccount(alice);
@@ -57,7 +63,7 @@ let aliceInbox = newInbox(alice, "alice-inbox");
 let bobInbox = newInbox(bob, "bob-inbox");
 
 appGlobal.emailAccounts.addAll([alice, bob, carol]);
-appGlobal.calendars.addAll([aliceCalendar, bobCalendar]);
+appGlobal.calendars.addAll([aliceCalendar, bobCalendar, daveCalendar]);
 
 beforeAll(() => gLicense.license = { valid: true });
 
@@ -102,4 +108,9 @@ test("New mail in a mailbox shared with us is downloaded as it arrives", async (
   await bobInbox.downloadedNewMail.promise;
 
   expect(bobInbox.downloaded.length).toBe(1);
+});
+
+test("Invitations to our own mailbox do not go to the calendar that a colleague shared", () => {
+  expect(alice.calendarsAvailable.contents).not.toContain(daveCalendar);
+  expect(carol.calendarsAvailable.contents).not.toContain(daveCalendar);
 });
