@@ -58,7 +58,7 @@ beforeAll(() => {
       return { top: 0 } as DOMRect;
     }
     let siblings = [...this.parentElement.children];
-    return { top: heightOf(siblings.slice(0, siblings.indexOf(this))) - scrollE().scrollTop } as DOMRect;
+    return { top: heightOf(siblings.slice(0, siblings.indexOf(this))) - scrollE().scrollTop, height: heightOf([this]) } as DOMRect;
   };
 });
 
