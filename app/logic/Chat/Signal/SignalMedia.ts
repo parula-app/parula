@@ -5,7 +5,7 @@
  * Signal-Android `PushServiceSocket` (getResumableUploadUrl / uploadToCdn2 /
  * uploadToCdn3 / retrieveAttachment). See Docs/05-profiles-attachments-cdn. */
 import { Attachment } from "../../Abstract/Attachment";
-import { AudioProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize } from "../../Abstract/FileProps";
+import { AudioProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize } from "../../Files/FileProps";
 import type { SignalAccount } from "./SignalAccount";
 import type { SignalChatMessage } from "./SignalChatMessage";
 import { encryptAttachment, decryptAttachment, newAttachmentKey } from "./Encryption/AttachmentCipher";

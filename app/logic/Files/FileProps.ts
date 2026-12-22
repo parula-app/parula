@@ -1,4 +1,4 @@
-import type { Attachment } from "./Attachment";
+import type { Attachment } from "../Abstract/Attachment";
 import { Observable, notifyChangedProperty } from "../util/Observable";
 import { AbstractFunction, type URLString } from "../util/util";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";

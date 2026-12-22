@@ -1,6 +1,6 @@
 import { File as FileEntry } from "../Files/File";
 import { checkExecutableFile, executableMessage, ExecutableKind } from "../Files/FileType/ExecutableFile";
-import { AudioProps, DocumentProps, ImageProps, VideoProps, type FileProps } from "./FileProps";
+import { AudioProps, DocumentProps, ImageProps, VideoProps, type FileProps } from "../Files/FileProps";
 import { EMail } from "../Mail/EMail";
 import { appGlobal } from "../app";
 import { Observable, notifyChangedProperty } from "../util/Observable";

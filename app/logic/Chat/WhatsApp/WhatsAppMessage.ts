@@ -3,7 +3,7 @@ import type { PersonUID } from "../../Abstract/PersonUID";
 import type { Person } from "../../Abstract/Person";
 import type { Group } from "../../Abstract/Group";
 import { Attachment, ContentDisposition } from "../../Abstract/Attachment";
-import { AudioProps, DocumentProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize, kMaxPageCount, kMaxThumbnailSize } from "../../Abstract/FileProps";
+import { AudioProps, DocumentProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize, kMaxPageCount, kMaxThumbnailSize } from "../../Files/FileProps";
 import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { MediaType } from "./Crypto/mediaCrypto";
 import { mediaDescriptorFor, downloadMedia, type MediaDescriptor } from "./WhatsAppMedia";

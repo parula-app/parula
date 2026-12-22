@@ -4,7 +4,7 @@ import { setupTestFolder, newTestEMail, addTestAttachment } from "../SQL/setup";
 import type { Folder } from "../../../../logic/Mail/Folder";
 import type { EMail } from "../../../../logic/Mail/EMail";
 import type { Attachment } from "../../../../logic/Abstract/Attachment";
-import { ImageProps, VideoProps, type FileProps } from "../../../../logic/Abstract/FileProps";
+import { ImageProps, VideoProps, type FileProps } from "../../../../logic/Files/FileProps";
 import { SQLEMail } from "../../../../logic/Mail/SQL/SQLEMail";
 import { SQLMailStorage } from "../../../../logic/Mail/SQL/SQLMailStorage";
 import { getDatabase } from "../../../../logic/Mail/SQL/SQLDatabase";

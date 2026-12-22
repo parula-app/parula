@@ -1,7 +1,7 @@
 // app first, to resolve the import cycle around Abstract/Account.ts
 import "../../../logic/app";
 import { Attachment } from "../../../logic/Abstract/Attachment";
-import { AudioProps, DocumentProps, ImageProps, VideoProps } from "../../../logic/Abstract/FileProps";
+import { AudioProps, DocumentProps, ImageProps, VideoProps } from "../../../logic/Files/FileProps";
 import { UserError } from "../../../logic/util/util";
 import { InMemoryFileReader } from "../util/fileReader";
 import { beforeAll, expect, test } from "vitest";

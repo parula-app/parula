@@ -1,6 +1,6 @@
 import { ChatMessage } from "../ChatMessage";
 import { type Attachment, ContentDisposition } from "../../Abstract/Attachment";
-import { AudioProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize } from "../../Abstract/FileProps";
+import { AudioProps, ImageProps, VideoProps, kMaxDuration, kMaxImageSize } from "../../Files/FileProps";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import type { MatrixRoom } from "./MatrixRoom";
 import { base64Decode, bytesEqual, sha256 } from "../Signal/Crypto/primitives";
