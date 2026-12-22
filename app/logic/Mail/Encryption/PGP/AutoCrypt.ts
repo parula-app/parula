@@ -56,14 +56,13 @@ export async function importAutoCryptKeys(mail: EMail) {
 
   let person = mail.from.createPerson(appGlobal.collectedAddressbook);
   let existing = person.encryptionPublicKeys.find(key => key.fingerprint == publicKey.fingerprint);
-  if (existing) {
-    // Anybody can send this header, so it must not change a key that is trusted more
-    if (existing.encryptByDefault != preferEncrypted && trustOrder(existing.trustLevel) <= trustOrder(publicKey.trustLevel)) {
-      existing.encryptByDefault = preferEncrypted;
-      await person.save();
-    }
-  } else {
-    person.encryptionPublicKeys.add(publicKey);
+  let changed = await person.addEncryptionPublicKey(publicKey);
+  // Anybody can send this header, so it must not change a key that is trusted more
+  if (existing && existing.encryptByDefault != preferEncrypted && trustOrder(existing.trustLevel) <= trustOrder(publicKey.trustLevel)) {
+    existing.encryptByDefault = preferEncrypted;
+    changed = true;
+  }
+  if (changed) {
     await person.save();
   }
 }

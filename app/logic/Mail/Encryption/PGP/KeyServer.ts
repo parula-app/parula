@@ -32,7 +32,7 @@ export async function queryPGPKeyServersForUID(uid: PersonUID): Promise<boolean>
   // Both match S/MIME Class 1 validation from CAs.
   publicKey.trustLevel = TrustLevel.ThirdParty;
   publicKey.caName = key.source;
-  addPublicKeyToPersonUID(uid, publicKey);
+  await addPublicKeyToPersonUID(uid, publicKey);
   await uid.findPerson()?.save();
   return true;
 }
