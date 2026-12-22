@@ -126,7 +126,7 @@ test("Files from the backup have the properties that the sender gave, but not im
   vi.unstubAllGlobals();
   let [gif, voice, badAudio, badImage] = message.attachments.contents.map(attachment => attachment.props);
   expect(gif).toMatchObject({ isGIF: true });
-  expect(voice).toMatchObject({ isVoiceMessage: true, duration: 4.5 });
+  expect(voice).toMatchObject({ isVoiceMessage: true, duration: 5 });
   expect(badAudio).toMatchObject({ isVoiceMessage: false, duration: null });
   expect(badImage).toMatchObject({ width: 1600, height: null });
 });

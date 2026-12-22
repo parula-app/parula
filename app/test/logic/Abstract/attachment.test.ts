@@ -32,8 +32,8 @@ test("Attachment without a name gets the extension of its file type", () => {
 
 test.each([
   ["image/jpeg", ImageProps, { width: 1600, height: 1200, thumbnail: "/9j/4AAQSkZJRg==" }],
-  ["video/mp4", VideoProps, { width: 1280, height: 720, thumbnail: "/9j/4AAQSkZJRg==", duration: 12.5, isGIF: true }],
-  ["audio/ogg; codecs=opus", AudioProps, { duration: 4.2, isVoiceMessage: true }],
+  ["video/mp4", VideoProps, { width: 1280, height: 720, thumbnail: "/9j/4AAQSkZJRg==", duration: 12, isGIF: true }],
+  ["audio/ogg; codecs=opus", AudioProps, { duration: 4, isVoiceMessage: true }],
   ["application/pdf", DocumentProps, { pageCount: 3, thumbnail: "/9j/4AAQSkZJRg==" }],
 ])("The properties of a file of type %s are saved", (mimeType, type, values) => {
   let attachment = new Attachment();

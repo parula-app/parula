@@ -71,7 +71,7 @@ export class ImageProps extends FileProps {
 }
 
 export class VideoProps extends ImageProps {
-  /** in seconds */
+  /** in seconds, rounded up */
   @notifyChangedProperty
   duration: number | null = null;
   /** Short video to be shown like an animated GIF: in a loop, without sound */
@@ -80,7 +80,7 @@ export class VideoProps extends ImageProps {
 
   fromJSON(json: any) {
     super.fromJSON(json);
-    this.duration = sanitize.float(json.duration, null);
+    this.duration = sanitize.integer(json.duration, null);
     this.isGIF = json.isGIF != null ? sanitize.boolean(json.isGIF, null) : null;
   }
   toJSON(): any {
@@ -96,7 +96,7 @@ export class VideoProps extends ImageProps {
 }
 
 export class AudioProps extends FileProps {
-  /** in seconds */
+  /** in seconds, rounded up */
   @notifyChangedProperty
   duration: number | null = null;
   /** Recorded in the chat, as opposed to e.g. a song */
@@ -104,7 +104,7 @@ export class AudioProps extends FileProps {
   isVoiceMessage: boolean | null = null;
 
   fromJSON(json: any) {
-    this.duration = sanitize.float(json.duration, null);
+    this.duration = sanitize.integer(json.duration, null);
     this.isVoiceMessage = json.isVoiceMessage != null ? sanitize.boolean(json.isVoiceMessage, null) : null;
   }
   toJSON(): any {

@@ -150,7 +150,7 @@ export class MatrixChatMessage extends ChatMessage {
       props.height = sanitize.integerRange(info?.h, 1, kMaxImageSize, null);
     }
     if (props instanceof VideoProps || props instanceof AudioProps) {
-      props.duration = sanitize.floatRange(info?.duration / 1000, 0.001, kMaxDuration, null); // given in ms
+      props.duration = sanitize.integerRange(Math.ceil(info?.duration / 1000) || null, 1, kMaxDuration, null); // given in ms. NaN, if missing
     }
     attachment.props = props;
   }

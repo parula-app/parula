@@ -78,9 +78,11 @@ test("An image has the size that the sender gave", async () => {
 
 test("A video has the duration that the sender gave", async () => {
   let { content, ciphertext } = await encryptedFileMessage(new Uint8Array([1, 2, 3]));
-  let video = { ...content, msgtype: "m.video", body: "cat.mp4", info: { mimetype: "video/mp4", duration: 12500 } };
-  let msg = await receive(video, ciphertext);
-  expect(msg.attachments.first.props).toMatchObject({ duration: 12.5 }); // Matrix gives ms
+  for (let [ms, seconds] of [[12000, 12], [12500, 13], [300, 1]]) {
+    let video = { ...content, msgtype: "m.video", body: "cat.mp4", info: { mimetype: "video/mp4", duration: ms } };
+    let msg = await receive(video, ciphertext);
+    expect(msg.attachments.first.props).toMatchObject({ duration: seconds });
+  }
 });
 
 test("Impossible values from the sender are ignored, because they could break our layout", async () => {

@@ -194,7 +194,7 @@ export class SignalMedia {
       props.isGIF = !!(flags & AttachmentFlags.Gif);
     }
     if (props instanceof AudioProps) {
-      props.duration = sanitize.floatRange(pointer.audioDurationSeconds, 0, kMaxDuration, null);
+      props.duration = sanitize.integerRange(Math.ceil(pointer.audioDurationSeconds) || null, 1, kMaxDuration, null); // NaN, if missing
       props.isVoiceMessage = !!(flags & AttachmentFlags.VoiceMessage);
     }
     att.props = props;
