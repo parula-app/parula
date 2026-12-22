@@ -5,7 +5,7 @@ import type { Group } from "../../Abstract/Group";
 import { Attachment, ContentDisposition } from "../../Abstract/Attachment";
 import { fileExtensionForMIMEType } from "../../Files/FileType/MIMETypes";
 import { MediaType } from "./Crypto/mediaCrypto";
-import { mediaDescriptorFor, downloadMedia, type MediaDescriptor } from "./WhatsAppMedia";
+import { mediaDescriptorFor, mediaDescriptorToJSON, mediaDescriptorFromJSON, downloadMedia } from "./WhatsAppMedia";
 import type { WhatsAppChatRoom } from "./WhatsAppChatRoom";
 import type { WANode } from "./Binary/WANode";
 import { ProtocolMessageType, type WAMessage, type MessageKey } from "./Proto/schema";
@@ -179,18 +179,19 @@ export class WhatsAppMessage extends ChatMessage {
     // failed or slow download never blocks showing the message.
     let descriptor = mediaDescriptorFor(media, type);
     if (descriptor) {
-      this.mediaDownload = this.downloadAttachment(attachment, descriptor)
+      attachment.downloadInfo = mediaDescriptorToJSON(descriptor);
+      this.mediaDownload = this.downloadAttachment(attachment)
         .catch(ex => console.error("WhatsApp: media download failed:", ex));
     }
     return true;
   }
 
   /** Downloads and decrypts an attachment's bytes and fills them in. Called from
-   * {@link addMedia} (both live and history-import paths); errors are the
-   * caller's to log, since a missing file must not break the message. */
-  protected async downloadAttachment(attachment: Attachment, descriptor: MediaDescriptor): Promise<void> {
+   * {@link addMedia} (both live and history-import paths) and when the user opens
+   * the file; errors are the caller's to log, since a missing file must not break the message. */
+  protected override async downloadAttachmentFromServer(attachment: Attachment): Promise<void> {
     let connection = (this.room as WhatsAppChatRoom)?.account?.connection ?? null;
-    let bytes = await downloadMedia(connection, descriptor);
+    let bytes = await downloadMedia(connection, mediaDescriptorFromJSON(attachment.downloadInfo));
     attachment.content = new File([bytes as BufferSource], attachment.filename, { type: attachment.mimeType });
     attachment.size = bytes.length;
     await attachment.save();

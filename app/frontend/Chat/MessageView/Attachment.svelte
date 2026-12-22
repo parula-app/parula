@@ -13,10 +13,10 @@
       </hbox>
     {:else}
       <hbox class="loading font-smallest">
-        {#await attachment.read()}
+        {#await attachment.getContent()}
           {$t`Loading…`}
         {:then}
-          <!-- Still no content, so file is not on disk. We assume the protocol downloads it in the background. -->
+          <!-- Still no content and no `downloadInfo`, e.g. Signal. We assume the protocol downloads it in the background. -->
           {$t`Downloading…`}
         {:catch ex}
           <ErrorMessageInline {ex} />
@@ -40,7 +40,7 @@
             {#if $attachment.size}
               {fileSize($attachment.size)}
             {:else}
-              {$t`Downloading…`}
+              {$t`Not downloaded`}
             {/if}
           </hbox>
           <hbox flex />

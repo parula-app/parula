@@ -4,8 +4,9 @@ import { notifyChangedProperty } from "../util/Observable";
 import type { ChatPersonUID } from "./ChatPersonUID";
 import type { ChatRoom } from "./ChatRoom";
 import type { ChatRoomEvent } from "./RoomEvent";
+import { PromiseAllDone } from "../util/flow/PromiseAllDone";
 import { sanitize } from "../../../lib/util/sanitizeDatatypes";
-import { NotSupported, assert } from "../util/util";
+import { AbstractFunction, NotSupported, assert } from "../util/util";
 import { gt } from "../../l10n/l10n";
 import { ArrayColl, type MapColl } from "svelte-collections";
 
@@ -153,6 +154,35 @@ export class ChatMessage extends Message {
     assert(this.room.account.storage.supportsAttachments, "Need ChatAccountStorage that supports attachments");
     att.storage = new ArrayColl([this.room.account.storage]);
     return att;
+  }
+
+  /** Reads the files from the local disk, and downloads those that aren't there yet */
+  async loadAttachments(): Promise<void> {
+    let loading = new PromiseAllDone(); // If one file fails, still get the others
+    for (let attachment of this.attachments) {
+      loading.add(this.loadAttachment(attachment));
+    }
+    await loading.wait();
+  }
+
+  protected async loadAttachment(attachment: Attachment): Promise<void> {
+    if (!attachment.content) {
+      await attachment.read();
+    }
+    if (!attachment.content && attachment.downloadInfo) {
+      await this.downloadAttachment(attachment);
+    }
+  }
+
+  /** Downloads and saves the file. If its download is already running, waits for that. */
+  protected async downloadAttachment(attachment: Attachment): Promise<void> {
+    await attachment.downloadRunOnce.runOnce(() => this.downloadAttachmentFromServer(attachment));
+  }
+
+  /** Fetches and decrypts the file using `attachment.downloadInfo`,
+   * sets `content` and `size`, and saves the attachment. */
+  protected async downloadAttachmentFromServer(attachment: Attachment): Promise<void> {
+    throw new AbstractFunction();
   }
 }
 

@@ -36,6 +36,10 @@ export class Attachment extends Observable {
    * null, if the attachment isn't on the server yet. */
   @notifyChangedProperty
   pID: string | null = null;
+  /** How to download the file, as JSON that only the protocol understands.
+   * It comes from the sender, so the protocol must check it when reading it.
+   * null, once we have the file on disk, or if there's nothing to download. */
+  downloadInfo: any | null = null;
   /** File contents. Not populated, if we have the attachment saved on disk */
   @notifyChangedProperty
   content: File;
@@ -55,6 +59,7 @@ export class Attachment extends Observable {
   message: MessageWithAttachments;
   storage: Collection<AttachmentStorage>;
   storageRunOnce = new RunOnce<void>();
+  downloadRunOnce = new RunOnce<void>();
 
   protected static urlFinalizer = new FinalizationRegistry((url: URLString) => {
     URL.revokeObjectURL(url);
@@ -90,8 +95,8 @@ export class Attachment extends Observable {
    * file on disk nor to its attachment on the server. */
   cloneTo(to: MessageWithAttachments): Attachment {
     let clone = to.newAttachment();
-    let { message, storage, storageRunOnce } = clone;
-    Object.assign(clone, this, { message, storage, storageRunOnce, filepathLocal: null, pID: null, _blobURL: null });
+    let { message, storage, storageRunOnce, downloadRunOnce } = clone;
+    Object.assign(clone, this, { message, storage, storageRunOnce, downloadRunOnce, filepathLocal: null, pID: null, downloadInfo: null, _blobURL: null });
     if (this.content) {
       clone.content = new File([this.content], this.filename, { type: this.mimeType });
     }
@@ -225,12 +230,14 @@ export class Attachment extends Observable {
   toExtraJSON(): any {
     let json: any = {};
     json.executable = this.executable;
+    json.downloadInfo = this.downloadInfo ?? undefined;
     return json;
   }
   fromExtraJSON(json: any) {
     this.executable = json?.executable === undefined
       ? undefined
       : sanitize.enum(json.executable, Object.values(ExecutableKind), null);
+    this.downloadInfo = sanitize.object(json?.downloadInfo, null);
   }
 
   /** Should not show to end user. This is true for auto-processing attachments

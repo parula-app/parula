@@ -14,12 +14,13 @@ import type { WhatsAppConnection } from "./WhatsAppConnection";
 import { kServerUser } from "./Binary/JID";
 import { WANode } from "./Binary/WANode";
 import { decryptMedia, encryptMedia, MediaType, type EncryptedMedia } from "./Crypto/mediaCrypto";
-import { bytesEqual, sha256, randomBytes, base64Encode } from "../Signal/Crypto/primitives";
+import { bytesEqual, sha256, randomBytes, base64Encode, base64Decode } from "../Signal/Crypto/primitives";
 import { kWaHttpUserAgent } from "./clientInfo";
 import type { ImageMessage, VideoMessage, AudioMessage, DocumentMessage, StickerMessage, WAMessage } from "./Proto/schema";
 import { sanitize } from "../../../../lib/util/sanitizeDatatypes";
 import { appGlobal } from "../../app";
-import { assert } from "../../util/util";
+import { UserError, assert } from "../../util/util";
+import { gt } from "../../../l10n/l10n";
 
 /** Everything needed to fetch and decrypt one media file, distilled from the
  * media protobuf so the downloader doesn't depend on the message shape. */
@@ -54,6 +55,30 @@ export function mediaDescriptorFor(media: MediaMessage, type: MediaType): MediaD
   };
 }
 
+/** For `Attachment.downloadInfo` */
+export function mediaDescriptorToJSON(media: MediaDescriptor): any {
+  return {
+    type: media.type,
+    directPath: media.directPath,
+    url: media.url,
+    mediaKey: base64Encode(media.mediaKey),
+    fileEncSHA256: media.fileEncSHA256 && base64Encode(media.fileEncSHA256),
+    fileSHA256: media.fileSHA256 && base64Encode(media.fileSHA256),
+  };
+}
+
+/** `downloadMedia()` checks the URL and the hashes */
+export function mediaDescriptorFromJSON(json: any): MediaDescriptor {
+  return {
+    type: sanitize.enum(json.type, Object.values(MediaType)),
+    directPath: sanitize.string(json.directPath, ""),
+    url: sanitize.string(json.url, null),
+    mediaKey: base64Decode(sanitize.nonemptystring(json.mediaKey)),
+    fileEncSHA256: json.fileEncSHA256 == null ? undefined : base64Decode(sanitize.string(json.fileEncSHA256)),
+    fileSHA256: json.fileSHA256 == null ? undefined : base64Decode(sanitize.string(json.fileSHA256)),
+  };
+}
+
 /** WhatsApp serves all media and avatars from hosts under `whatsapp.net`
  * Block localhost and other domains to avoid SSRF.
  * @throws */
@@ -75,7 +100,12 @@ export function checkMediaURL(url: string): string {
  * plaintext file bytes. Needs the live connection (for the media host). */
 export async function downloadMedia(connection: WhatsAppConnection | null, media: MediaDescriptor): Promise<Uint8Array> {
   let url = media.url ? checkMediaURL(media.url) : await mediaURL(connection, media.directPath);
-  let encrypted = await httpGet(url);
+  let encrypted: Uint8Array;
+  try {
+    encrypted = await httpGet(url);
+  } catch (ex) { // The error message contains the URL with our auth token
+    throw new UserError(gt`File download failed` + (ex.httpCode ? ` (HTTP ${ex.httpCode})` : ""));
+  }
   let decrypted = await decryptMedia(encrypted, media.mediaKey, media.type, media.fileEncSHA256);
   if (media.fileSHA256?.length && !bytesEqual(sha256(decrypted), media.fileSHA256)) {
     throw new Error("Decrypted media hash does not match");

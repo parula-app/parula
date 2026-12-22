@@ -5,15 +5,21 @@ import { encodeWAMessage, decodeWAMessage, type WAMessage } from "../../../../lo
 import { MediaType, encryptMedia, decryptMedia } from "../../../../logic/Chat/WhatsApp/Crypto/mediaCrypto";
 import { mediaDescriptorFor, downloadMedia, checkMediaURL, uploadMedia, buildMediaMessage, mediaTypeForMIME } from "../../../../logic/Chat/WhatsApp/WhatsAppMedia";
 import { randomBytes, bytesEqual } from "../../../../logic/Chat/Signal/Crypto/primitives";
+import { WhatsAppAccount } from "../../../../logic/Chat/WhatsApp/WhatsAppAccount";
 import { WhatsAppContact } from "../../../../logic/Chat/WhatsApp/WhatsAppContact";
+import type { WhatsAppChatRoom } from "../../../../logic/Chat/WhatsApp/WhatsAppChatRoom";
 import { JID } from "../../../../logic/Chat/WhatsApp/Binary/JID";
 import { WANode } from "../../../../logic/Chat/WhatsApp/Binary/WANode";
 import { RawFilesAttachment } from "../../../../logic/Mail/Store/RawFilesAttachment";
 import { Attachment } from "../../../../logic/Abstract/Attachment";
 import { DummyChatStorage } from "../../../../logic/Chat/SQL/DummyChatStorage";
+import { SQLChatStorage } from "../../../../logic/Chat/SQL/SQLChatStorage";
 import { SQLChatMessage } from "../../../../logic/Chat/SQL/SQLChatMessage";
+import { makeTestChatStorage } from "../../util/chatStorage";
 import path from "node:path";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+
+afterEach(() => vi.restoreAllMocks());
 
 let peer = JID.parse("412300000000@s.whatsapp.net");
 
@@ -267,4 +273,70 @@ test("an attachment's bytes are written to disk and read back (RawFilesAttachmen
   reloaded.filepathLocal = attachment.filepathLocal;
   expect(await store.readAttachment(reloaded)).toBe(true);
   expect(new Uint8Array(await reloaded.content.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4])); // read back
+});
+
+/** The chat with Alice, as after an app start, with the messages from the DB */
+async function startApp(): Promise<WhatsAppChatRoom> {
+  let account = new WhatsAppAccount();
+  account.storage = new SQLChatStorage();
+  account.connection = { sendIQ: async () => new WANode("iq", {}, [new WANode("media_conn", { auth: "TOKEN" })]) } as any;
+  let room = account.newRoom();
+  room.dbID = 1;
+  room.contact = new WhatsAppContact(peer, "Alice");
+  await SQLChatMessage.readAll(room);
+  return room;
+}
+
+test("A file that couldn't be downloaded is downloaded after a restart", async () => {
+  let disk = await makeTestChatStorage();
+  let plaintext = new TextEncoder().encode("a tiny document");
+  let mediaKey = randomBytes(32);
+  let enc = await encryptMedia(plaintext, mediaKey, MediaType.Document);
+  let offline = true;
+  let get = vi.fn(async (url: string) => {
+    if (offline) {
+      throw new Error(`HTTP GET <${url}> failed`);
+    }
+    return enc.enc.slice().buffer;
+  });
+  appGlobal.remoteApp.kyCreate = async () => ({ get });
+
+  let message = (await startApp()).newMessage();
+  message.fromWAMessage(new WANode("message", { id: "MSG1" }), {
+    documentMessage: {
+      mimetype: "application/pdf", fileName: "report.pdf", fileLength: plaintext.length,
+      mediaKey, fileEncSHA256: enc.fileEncSHA256, fileSHA256: enc.fileSHA256, directPath: "/v/doc",
+    },
+  }, message.to.contact);
+  await message.save();
+  await message.mediaDownload;
+
+  let attachment = (await startApp()).messages.first.attachments.first;
+  let error = await attachment.getContent().catch(ex => ex);
+  expect(error).toBeInstanceOf(Error);
+  expect(error.message).not.toContain("TOKEN");
+
+  offline = false;
+  get.mockClear();
+  let [content] = await Promise.all([attachment.getContent(), attachment.getContent()]);
+  expect(get).toHaveBeenCalledOnce();
+  expect(await content.text()).toBe("a tiny document");
+  expect(disk.get(attachment.filepathLocal)).toEqual(plaintext);
+
+  // From now on, it's on disk
+  attachment = (await startApp()).messages.first.attachments.first;
+  expect(attachment.downloadInfo).toBeNull();
+  expect(await (await attachment.getContent()).text()).toBe("a tiny document");
+  expect(get).toHaveBeenCalledOnce();
+});
+
+test("Downloading a file again refuses untrusted hosts, too", async () => {
+  let get = vi.fn();
+  appGlobal.remoteApp = { kyCreate: async () => ({ get }) };
+  let message = parse({
+    imageMessage: { mimetype: "image/jpeg", mediaKey: randomBytes(32), URL: "https://attacker.test/payload" },
+  });
+  await message.mediaDownload;
+  await expect(message.attachments.first.getContent()).rejects.toThrow(/untrusted/i);
+  expect(get).not.toHaveBeenCalled();
 });
