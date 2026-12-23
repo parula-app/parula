@@ -439,17 +439,24 @@ export class EMail extends Message {
 
     // Attachments
     let fallbackID = 0;
+    let filenames = new Set<string>();
     let oldAttachments = new ArrayColl<Attachment>(this.attachments);
     this.attachments.replaceAll(mail.attachments.map(a => {
       try {
-        let attachment = this.newAttachment();
-        attachment.contentID = sanitize.nonemptystring(a.contentId, "" + ++fallbackID);
-        attachment.mimeType = sanitize.nonemptystring(a.mimeType, "application/octet-stream");
-        attachment.filename = sanitize.nonemptystring(a.filename, "attachment-" + fallbackID + "." + fileExtensionForMIMEType(attachment.mimeType));
-        attachment.filepathLocal = oldAttachments.find(old =>
-          old.contentID == attachment.contentID &&
-          old.filename == attachment.filename)
-          ?.filepathLocal;
+        let contentID = sanitize.nonemptystring(a.contentId, "" + ++fallbackID);
+        let mimeType = sanitize.nonemptystring(a.mimeType, "application/octet-stream");
+        let originalFilename = sanitize.nonemptystring(a.filename, "attachment-" + fallbackID + "." + fileExtensionForMIMEType(mimeType));
+        let filename = originalFilename;
+        let extPos = originalFilename.includes(".") ? originalFilename.lastIndexOf(".") : originalFilename.length;
+        for (let i = 2; filenames.has(filename); i++) { // The database needs unique names within the email
+          filename = originalFilename.slice(0, extPos) + "-" + i + originalFilename.slice(extPos);
+        }
+        filenames.add(filename);
+        // Same object, because the UI shows it, and a running download may be saving its file
+        let attachment = oldAttachments.find(old => old.contentID == contentID && old.filename == filename) ?? this.newAttachment();
+        attachment.contentID = contentID;
+        attachment.mimeType = mimeType;
+        attachment.filename = filename;
         attachment.disposition = sanitize.translate(a.disposition, {
           attachment: ContentDisposition.attachment,
           inline: ContentDisposition.inline,
@@ -600,6 +607,7 @@ export class EMail extends Message {
           await this.folder.account.contentStorage.first.read(this);
           if (this.mime) {
             await this.parseMIME();
+            await this.saveMissingAttachmentFiles();
             return;
           }
         } catch (ex) {
@@ -610,6 +618,18 @@ export class EMail extends Message {
     });
   }
 
+  /** Until #2185, attachments could end up without file on disk, or with the file of another attachment with the same name */
+  protected async saveMissingAttachmentFiles() {
+    let storage = this.folder.account.contentStorage.find(store => store instanceof RawFilesAttachment);
+    if (!storage || !this.downloadComplete || this.attachments.every(a => a.filepathLocal)) {
+      return;
+    }
+    for (let attachment of this.attachments) {
+      attachment.filepathLocal = null;
+    }
+    await storage.save(this);
+  }
+
   async loadAttachments() {
     if (this.attachments.every(a => a.content)) {
       return;
@@ -618,6 +638,7 @@ export class EMail extends Message {
       let storage = this.folder.account.contentStorage.find(store => store instanceof RawFilesAttachment);
       assert(storage, "Raw attachment storage not configured");
       await storage.read(this);
+      assert(this.attachments.every(a => a.content), "Attachment file is missing on disk");
     } catch (ex) {
       console.error(ex);
       // fallback
