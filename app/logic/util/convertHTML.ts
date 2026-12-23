@@ -145,6 +145,7 @@ export function sanitizeHTMLWithoutStyleTag(html: string): string {
  * - the `blob:` images of a forwarded mail
  * - the size of resized images, in `containerstyle` and `wrapperstyle`
  * And it drops all `style` attributes. The editor has no styles.
+ * Except inside a signature that the user wrote as HTML, see `CustomHTMLSignature.ts`.
  * @returns HTML snipplet, not whole document */
 export function sanitizeHTMLForEditor(html: string): string {
   if (!html) {
@@ -156,7 +157,6 @@ export function sanitizeHTMLForEditor(html: string): string {
     return DOMPurify.sanitize(html, {
       USE_PROFILES: { html: true },
       FORBID_TAGS: ["svg", "mathml", "style", "form"],
-      FORBID_ATTR: ["style"],
       // `tiptap-extension-resize-image` keeps the image size in these
       ADD_ATTR: ["containerstyle", "wrapperstyle"],
       ADD_URI_SAFE_ATTR: ["containerstyle", "wrapperstyle"],
@@ -271,6 +271,13 @@ DOMPurify.addHook('uponSanitizeElement', (node, data) => {
     const output: string[] = [];
     addCSSRules(output, (node as HTMLStyleElement)?.sheet?.cssRules);
     node.textContent = output.join("\n");
+  }
+});
+
+DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
+  // The editor has no styles, except in a signature that the user wrote as HTML
+  if (forEditor && data.attrName == "style" && !node.closest("div[data-html-signature]")) {
+    data.keepAttr = false;
   }
 });
 

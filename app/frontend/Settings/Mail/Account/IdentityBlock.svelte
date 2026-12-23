@@ -48,8 +48,7 @@
       <vbox class="signature">
         {$t`Signature`}
         <vbox class="signature-editor-box">
-          <HTMLEditorToolbar {editor} />
-          <HTMLEditor bind:html={identity.signatureHTML} bind:editor />
+          <SignatureField bind:html={identity.signatureHTML} />
           {#if showSentBy}
             <hbox class="sentBy">
               <div>
@@ -78,7 +77,7 @@
         {/if}
         {#each $altSignatures.each as signatureHTML, i}
           <vbox class="signature-editor-box alt-signature">
-            <HTMLEditorToolbar editor={altEditors[i]}>
+            <SignatureField html={signatureHTML} on:change={event => onAltSignatureChange(i, event.detail)}>
               <Button
                 label={$t`Delete this signature`}
                 icon={DeleteIcon}
@@ -86,9 +85,7 @@
                 onClick={() => identity.altSignatures.splice(i, 1)}
                 slot="end"
                 />
-            </HTMLEditorToolbar>
-            <HTMLEditor html={signatureHTML} bind:editor={altEditors[i]}
-              on:change={event => onAltSignatureChange(i, event.detail)} />
+            </SignatureField>
           </vbox>
         {/each}
         {#key $altSignatures.length} <!-- The expander button hides itself when clicked, so it comes back for the next one -->
@@ -116,8 +113,7 @@
   import type { MailIdentity } from "../../../../logic/Mail/MailIdentity";
   import { gLicense } from "../../../../logic/util/License";
   import SentByExplainer from "./SentByExplainer.svelte";
-  import HTMLEditor from "../../../Shared/Editor/HTMLEditor.svelte";
-  import HTMLEditorToolbar from "../../../Shared/Editor/HTMLEditorToolbar.svelte";
+  import SignatureField from "./SignatureField.svelte";
   import Encryption from "./Encryption.svelte";
   import ExpanderButton from "../../../Shared/ExpanderButton.svelte";
   import ExpanderButtons from "../../../Shared/ExpanderButtons.svelte";
@@ -126,7 +122,6 @@
   import Button from "../../../Shared/Button.svelte";
   import DeleteIcon from "lucide-svelte/icons/trash-2";
   import RemoveIcon from "lucide-svelte/icons/circle-x";
-  import type { Editor } from "@tiptap/core";
   import { appName, siteRoot } from "../../../../logic/build";
   import { isLicensed } from "../../../../logic/util/LicenseClient";
   import { catchErrors } from "../../../Util/error";
@@ -147,8 +142,6 @@
   $: keys = identity.encryptionPrivateKeys;
   $: showEncryption = $keys.hasItems;
   let showEncryptionOverride = false;
-  let editor: Editor;
-  let altEditors: Editor[] = [];
   $: altSignatures = identity.altSignatures;
   let emailInput: HTMLInputElement;
   $: $identity.emailAddress && checkInputField(() => sanitize.emailAddress($identity.emailAddress.replace("*", "any")), emailInput);

@@ -11,6 +11,7 @@
   import ImageResize from 'tiptap-extension-resize-image';
   import { SplitBlockquote } from './SplitBlockquote';
   import { Footer } from './Footer';
+  import { HTMLSignature } from './HTMLSignature';
   import { BoldStar, ItalicSlash, StrikeDoubleTidle } from './StdConventions';
   import { ParagraphNewLine } from './ParagraphNewLine';
   import { TabIndent } from './TabIndent';
@@ -59,6 +60,7 @@
         CodeWordFeature,
         SplitBlockquote,
         Footer,
+        HTMLSignature,
         ImageResize.configure({
           allowBase64: true,
           inline: false,
@@ -133,6 +135,14 @@
 </script>
 
 <style>
+  /* Its `style` attributes must not draw over the app, e.g. with `position: fixed` */
+  .html-editor :global(div[data-html-signature]) {
+    contain: paint;
+  }
+  /* A click on a link would leave the app */
+  .html-editor :global(div[data-html-signature] *) {
+    pointer-events: none !important;
+  }
   /** Fix app.css, see .value */
   .html-editor :global(*) {
     user-select: text;
