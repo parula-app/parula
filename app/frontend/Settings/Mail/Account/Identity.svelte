@@ -70,6 +70,10 @@
     assert(identities.hasItems, $t`Need at least 1 identity`);
     for (let identity of identities) {
       sanitize.emailAddress(identity.emailAddress?.replace("*", "any"));
+      // E.g. an HTML source that the user cleared
+      if (identity.signatureHTML && new MailBody(identity.signatureHTML).isEmpty) {
+        identity.signatureHTML = null;
+      }
       // Alternative signatures that the user added, but left empty
       identity.altSignatures.removeAll(identity.altSignatures.contents.filter(signatureHTML => new MailBody(signatureHTML).isEmpty));
     }
