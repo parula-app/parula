@@ -255,13 +255,16 @@ export class SQLEMail {
   static async saveAttachmentFilename(email: EMail, a: Attachment) {
     assert(email.dbID, "Need to save email before attachment");
     let filepath = a.filepathLocal?.replace(JSONEMail.filesDir + "/", "");
-    await (await getDatabase()).run(sql`
+    let update = await (await getDatabase()).run(sql`
       UPDATE emailAttachment SET
         filepathLocal = ${filepath},
         json = ${JSON.stringify(a.toExtraJSON(), null, 2)}
       WHERE emailID = ${email.dbID}
         AND filename = ${a.filename}
       `);
+    if (!update.changes) {
+      await this.saveAttachment(email, a);
+    }
   }
 
   static async saveTags(email: EMail) {
@@ -506,8 +509,10 @@ export class SQLEMail {
         WHERE emailID $${inEMails(emails)}
       `) as any[], row => row.emailID);
     for (let email of emails) {
+      if (email.attachments.hasItems) { // e.g. just downloaded, and the files are not saved yet
+        continue;
+      }
       let fallbackID = 0;
-      email.attachments.clear();
       for (let row of attachmentRows.get(email.dbID) ?? []) {
         try {
           let a = email.newAttachment();
